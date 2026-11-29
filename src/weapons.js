@@ -380,18 +380,24 @@ class Trails {
 import { makePod, makeRocket, POD } from './rocketPod.js';
 export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = null) {
   const gltf = await loadGltfJson('models/weapons/missiles.gltf.json');
-  let src = null;
-  gltf.scene.traverse(o => { if (!src && /Sidewinder/i.test(o.name)) src = o; });   // (the loader rewrites spaces in names)
-  src.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(src), c = box.getCenter(new THREE.Vector3());
-  const proto = new THREE.Group();
-  const holder = new THREE.Group(); holder.add(src.clone(true));
-  holder.children[0].position.sub(c);                        // centre the missile on its origin
-  holder.rotation.y = Math.PI / 2;                           // source nose points -X; ours points +Z
-  proto.add(holder);
-  proto.traverse(o => { if (o.isMesh) o.material = o.material.clone(); });
+  // a missile of the set as a model: centred on its origin, nose +Z (the source's noses point -X)
+  const missileModel = (re) => {
+    let src = null;
+    gltf.scene.traverse(o => { if (!src && re.test(o.name)) src = o; });   // (the loader rewrites spaces in names)
+    if (!src) return null;
+    src.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(src), c = box.getCenter(new THREE.Vector3());
+    const m = new THREE.Group(), holder = new THREE.Group(); holder.add(src.clone(true));
+    holder.children[0].position.sub(c); holder.rotation.y = Math.PI / 2;
+    m.add(holder); m.traverse(o => { if (o.isMesh) o.material = o.material.clone(); });
+    return m;
+  };
+  const proto = missileModel(/Sidewinder/i);                 // the IR missile
+  const radarProto = missileModel(/Amraam/i) || proto;        // the radar missile (a jet's pylons, where it says so)
   // the jet's own stations, gun ports and missile, where it has them (the MiG-21); else the F-5's
   const RAILS = jet.rails || RAILS_F5, MUZZLES = jet.muzzles || MUZZLES_F5, JCG = jet.cg || CG, mproto = jet.missileProto || proto;
+  // what each station carries: the jet's missile, or per station ('ir' / 'radar': jet.railKinds)
+  const protoAt = (k) => jet.railKinds?.[k] === 'radar' ? radarProto : mproto;
 
   const glow = new Sprites(2500, true), smoke = new Sprites(5000, false), trails = new Trails(), tracers = new Tracers(600, cfg.tracer), vortices = new Vortices();
   scene.add(glow.mesh, smoke.mesh, trails.mesh, tracers.mesh, vortices.mesh);
@@ -407,7 +413,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     podHome.set(m, { parent: m.parent, pos: m.position.clone(), quat: m.quaternion.clone() });   // (where it goes back to on rearming; not in userData: clones copy that as JSON)
     return m; });
   const podFalling = [];   // empty pods released, on their way down
-  const railMeshes = RAILS.map(r => { const m = mproto.clone(true); m.userData.missile = true; m.position.copy(r).add(JCG); jet.model.add(m); attachToPart(jet.model, m); return m; });
+  const railMeshes = RAILS.map((r, k) => { const m = protoAt(k).clone(true); m.userData.missile = true; m.position.copy(r).add(JCG); jet.model.add(m); attachToPart(jet.model, m); return m; });
 
   const S = {
     selected: 1, firing: false,
@@ -1139,7 +1145,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     if (k < 0) return;
     S.loaded[k] = false;
     const p = RAILS[k].clone().applyQuaternion(ac.quat).add(ac.pos);
-    const obj = mproto.clone(true); scene.add(obj);
+    const obj = protoAt(k).clone(true); scene.add(obj);
     const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(ac.quat);
     S.missiles.push({ obj, p, prev: p.clone(), v: ac.vel.clone().add(_v.set(0, -4, 0).applyQuaternion(ac.quat)), dir, t: 0, target: S.locked ? S.seeker : null, trail: trails.start(), owner: 'player' });
     S.lock = 0;

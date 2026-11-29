@@ -114,6 +114,27 @@ export const SU25 = {
 export const SU25_WEAPONS = { muzzleVelocity: 870, gunSpread: 0.0016, gunRate: 50, gunDamage: 2.8, roundLife: 3.6, missiles: 4,
   tracer: { core: [1.0, 0.52, 0.42], halo: [1.0, 0.06, 0.03] } };   // (redder tracers)
 
+// The F-16 (third player jet, dev kit only for now): lighter on its wings, a lot more thrust (burner), quicker roll,
+// one fast rotary cannon; flaperons (ailerons and flaps in one), leading-edge flaps, all-moving stabilators
+export const F16 = {
+  ...JSON.parse(JSON.stringify(F5)),
+  mass: 10000,
+  wingArea: 27.9,
+  thrustMil: 70000,
+  thrustAB: 112000,
+  clMax: 2.1,
+  cd0: 0.02,
+  waveDrag: 0.026,
+  machCrit: 0.88,
+  machPeak: 1.08,
+  rollRate: 250,
+  turnBoost: 1.35,
+};
+F16.surfaces = { ...F16.surfaces, aileron: 20, rudder: 30, stabUp: 20, stabDown: 8, leFlap: 25, teFlap: 20 };
+// its weapons over the shared WEAPONS: the rotary 20 mm (fast, light rounds), 6 missiles (4 radar on the pylons, 2 heat
+// seekers on the wingtips)
+export const F16_WEAPONS = { gunRate: 100, gunDamage: 0.9, gunSpread: 0.0011, missiles: 6 };
+
 // The mouse-aim "instructor": flies the jet toward wherever the camera points.
 export const INSTRUCTOR = {
   aimRate: 1.7,           // 1/s: turn rate commanded per radian of error (higher = snappier, too high = overshoot)
