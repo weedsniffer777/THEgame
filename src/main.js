@@ -190,9 +190,9 @@ function endingCamera(dt) {
     ending.cv.y += dt * 7 * (1 - THREE.MathUtils.smoothstep(t, 4, 8));   // ...and rising
     ending.cam.addScaledVector(ending.cv, dt);
   } else {
-    // failed while still flying: like the last kill's shot, the camera starts off moving with the jet, then lets go,
-    // slowing to a stop as it flies on and away
-    ending.focus.lerp(P, Math.min(1, dt * 1.2));
+    // failed while still flying: like the last kill's shot, the camera starts off moving with the jet, then lets go:
+    // it slows to a stop and stops turning after it too (where it looks settles), and the jet flies on out of the shot
+    if (t < 2.5) ending.focus.lerp(P, Math.min(1, dt * 1.2));
     ending.cv.multiplyScalar(Math.exp(-dt * (t < 2.5 ? 0.12 : 0.9)));   // (keeps with it for a couple of seconds first)
     ending.cv.y += dt * 4 * (1 - THREE.MathUtils.smoothstep(t, 3, 6));
     ending.cam.addScaledVector(ending.cv, dt);
@@ -406,7 +406,7 @@ function tutorialStep(dt) {
       if (first) { tutAllow.w1 = true; document.body.classList.remove('tut-noarms'); overlay.say('Select cannon to destroy the enemy');
         const col = { sel: '#arms .col[data-w="1"]', pad: 6 };
         const foe = foeSpot(tut.gt || A);
-        if (T) { overlay.spot([foe, col], TDIM); overlay.point([{ ...col, from: fromFor(col.sel) }]); } else { showKeys(() => overlay.keys([cap('guns')])); overlay.spot([foe, col], 0.35); }
+        if (T) { overlay.spot([foe, col], TDIM); overlay.point([{ ...col, from: fromFor(col.sel) }]); } else { showKeys(() => overlay.keys([capOf('Digit1')])); overlay.spot([foe, col], 0.35); }
       }
       capsStep(dt, (dt) => W.selected === 1 ? dt / 0.2 : 0, () => tutGo('close', 0.1));
       break;
@@ -443,7 +443,7 @@ function tutorialStep(dt) {
         overlay.say('Use missiles to destroy farther enemies!');
         const col = { sel: '#arms .col[data-w="2"]', pad: 6 };
         if (T) { overlay.spot([foeSpot(B), col], 0.5); overlay.point([{ ...col, from: fromFor(col.sel) }]); }
-        else { showKeys(() => overlay.keys([cap('missiles')])); overlay.spot([foeSpot(B), col], 0.25); }
+        else { showKeys(() => overlay.keys([capOf('Digit2')])); overlay.spot([foeSpot(B), col], 0.25); }
       }
       capsStep(dt, (dt) => W.selected === 2 ? dt / 0.2 : 0, () => { B.noLock = false; tutGo('lock', 0.1); });
       break;
@@ -457,7 +457,7 @@ function tutorialStep(dt) {
       if (first) {
         overlay.say('Use missiles to destroy farther enemies!');
         const col = { sel: '#arms .col[data-w="2"]', pad: 6 };
-        if (T) { overlay.spot([col], TDIM); overlay.point([{ ...col, from: fromFor(col.sel) }]); } else { showKeys(() => overlay.keys([cap('missiles')])); overlay.spot([col], 0.3); }
+        if (T) { overlay.spot([col], TDIM); overlay.point([{ ...col, from: fromFor(col.sel) }]); } else { showKeys(() => overlay.keys([capOf('Digit2')])); overlay.spot([col], 0.3); }
       }
       capsStep(dt, (dt) => W.selected === 2 ? dt / 0.2 : 0, () => tutGo('lock', 0.1));
       break;
@@ -533,10 +533,6 @@ spawn();
 let mouseDX = 0, mouseDY = 0, abHold = 0;
 function actDown(id) {
   if (id === 'pause') togglePause();
-  else if (id === 'guns') pickWeapon(1);
-  else if (id === 'missiles') pickWeapon(2);
-  else if (id === 'rockets') pickWeapon(3);
-  else if (id === 'nextTarget') weapons.cycleTarget();
   else if (id === 'gear') toggleGear();
   else if (id === 'fire') { if (running && !dead && !overlay.open && !ending.on) weapons.setFiring(true, performance.now() / 1000); }
   else if (id === 'track') rig.zooming = true;
@@ -554,6 +550,9 @@ addEventListener('keydown', e => {
   if (e.code === 'Backquote') import('./dev.js').then(m => m.toggleDev({ ac, terrain, renderer, spawn }));
   if (isBound(e.code) || e.code === 'Tab') e.preventDefault();
   if (!e.repeat) inputDown(e.code);
+  // the weapon keys: 1-4 pick that slot of the weapon panel (fixed, not rebindable; unless bound to something else)
+  const slot = /^(Digit|Numpad)([1-4])$/.exec(e.code);
+  if (slot && !e.repeat && !isBound(e.code)) { e.preventDefault(); if (running) pickWeapon(+slot[2]); }
 });
 addEventListener('keyup', e => inputUp(e.code));
 // mouse buttons count only on the game itself (not on menus and buttons over it)

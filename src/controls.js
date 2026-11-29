@@ -4,6 +4,7 @@
 // (Steering with the mouse itself isn't an action: the flying keys are its alternative.)
 import { save, writeSave } from './save.js';
 
+// (the weapon keys aren't here: 1-4 always pick whatever is in that slot of the weapon panel, by what's on the hardpoints)
 export const ACTIONS = [
   { id: 'pitchDown', name: 'PITCH DOWN', group: 'FLIGHT', def: ['KeyW', 'ArrowUp'] },
   { id: 'pitchUp', name: 'PITCH UP', group: 'FLIGHT', def: ['KeyS', 'ArrowDown'] },
@@ -17,10 +18,6 @@ export const ACTIONS = [
   { id: 'gear', name: 'LANDING GEAR', group: 'FLIGHT', def: ['KeyG', null] },
   { id: 'fire', name: 'FIRE', group: 'COMBAT', def: ['Mouse0', 'Space'] },
   { id: 'track', name: 'TRACK ENEMY', group: 'COMBAT', def: ['Mouse2', null] },
-  { id: 'guns', name: 'CANNON', group: 'COMBAT', def: ['Digit1', null] },
-  { id: 'missiles', name: 'MISSILES', group: 'COMBAT', def: ['Digit2', null] },
-  { id: 'rockets', name: 'ROCKETS', group: 'COMBAT', def: ['Digit3', null] },
-  { id: 'nextTarget', name: 'NEXT TARGET', group: 'COMBAT', def: ['KeyR', null] },
   { id: 'map', name: 'MAP', group: 'OTHER', def: ['KeyM', null] },
   { id: 'pause', name: 'PAUSE', group: 'OTHER', def: ['KeyP', null] },   // (Esc always pauses too)
 ];

@@ -114,15 +114,20 @@ export async function loadSu25(url, cfg) {
   const podPts = [2, 3].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean).map(station);
   // ---- canopy: its frame pieces and the glass aft of the windscreen, hinged along the right-hand sill (the pilot's
   // right, -X): it tilts over to the right, the way in being from the left
-  const canopyFrame = bits.filter(c => c.center.y > 2.4 && c.center.z > 2.2 && c.center.z < 3.15 && Math.abs(c.center.x) < 0.5 && c.tris.length >= 40 && c.tris.length <= 90);
-  const canopyMeshes = canopyFrame.map(c => new THREE.Mesh(subset(g, c.tris), hull.material));
+  // (the moving canopy is placed from its glass, which is always there: the glass aft of the windscreen, and whatever
+  // frame pieces sit right round it)
+  const canopyMeshes = [];
+  const cbox = new THREE.Box3();
   if (glassMesh) {
     const cut = clipGeometry(glassMesh.geometry, new THREE.Plane(new THREE.Vector3(0, 0, -1), 3.12));   // (z <= 3.12)
     glassMesh.geometry = clipGeometry(glassMesh.geometry, new THREE.Plane(new THREE.Vector3(0, 0, 1), -3.12));
+    cut.computeBoundingBox(); cbox.copy(cut.boundingBox);
     canopyMeshes.push(new THREE.Mesh(cut, glassMesh.material));
   }
-  const cbox = new THREE.Box3(); for (const c of canopyFrame) cbox.union(c.box);
-  const canopy = pivotOn(model, new THREE.Vector3(cbox.min.x, cbox.min.y, (cbox.min.z + cbox.max.z) / 2), new THREE.Vector3(0, 0, 1), canopyMeshes[0] || new THREE.Object3D());
+  const near = cbox.clone().expandByScalar(0.06);
+  const canopyFrame = cbox.isEmpty() ? [] : bits.filter(c => c.tris.length <= 120 && c.center.y > 2.3 && near.containsPoint(c.center) && near.intersectsBox(c.box) && c.box.min.z > cbox.min.z - 0.06 && c.box.max.z < cbox.max.z + 0.06);
+  for (const c of canopyFrame) canopyMeshes.push(new THREE.Mesh(subset(g, c.tris), hull.material));
+  const canopy = pivotOn(model, cbox.isEmpty() ? new THREE.Vector3(-0.45, 2.4, 2.7) : new THREE.Vector3(cbox.min.x, cbox.min.y, (cbox.min.z + cbox.max.z) / 2), new THREE.Vector3(0, 0, 1), canopyMeshes[0] || new THREE.Object3D());
   for (const m of canopyMeshes.slice(1)) { model.add(m); model.updateMatrixWorld(true); canopy.attach(m); }
   for (const m of canopyMeshes) m.userData.noSplit = m.userData.noBulk = true;
 
@@ -179,7 +184,17 @@ export async function loadSu25(url, cfg) {
       const edge = innerFront ? (() => { const m = Math.min(...vs.map(v => Math.abs(v.x))); return vs.filter(v => Math.abs(v.x) < m + 0.04); })() : vs.filter(v => v.y > c.box.max.y - 0.03);
       const at = edge.reduce((s, v) => s.add(v), new THREE.Vector3()).divideScalar(edge.length);
       const ex = Math.max(...edge.map(v => v.x)) - Math.min(...edge.map(v => v.x)), ez = Math.max(...edge.map(v => v.z)) - Math.min(...edge.map(v => v.z));
-      const axis = innerFront || ez >= ex ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+      let axis = innerFront || ez >= ex ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+      if (!innerFront && edge.length > 3) {
+        // (along the door's own top edge as it really runs, a straight line fitted through all of it, so it closes flush)
+        const m = edge.reduce((t, v) => t.add(v), new THREE.Vector3()).divideScalar(edge.length);
+        const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+        for (const v of edge) { const d = [v.x - m.x, v.y - m.y, v.z - m.z]; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) C[r][c] += d[r] * d[c]; }
+        let u = axis.clone();
+        for (let it = 0; it < 30; it++) u = new THREE.Vector3(C[0][0] * u.x + C[0][1] * u.y + C[0][2] * u.z, C[1][0] * u.x + C[1][1] * u.y + C[1][2] * u.z, C[2][0] * u.x + C[2][1] * u.y + C[2][2] * u.z).normalize();
+        if (u.dot(axis) < 0) u.negate();
+        axis = u; at.copy(m);
+      }
       const cen = c.center.clone().sub(at), q = new THREE.Quaternion(), r = new THREE.Vector3(), w = new THREE.Vector3();
       // closed: as flat as it will lie (its vertices' height spread smallest), below the hinge, toward the bay's middle
       let best = 0, bestScore = -1e9;
@@ -205,24 +220,21 @@ export async function loadSu25(url, cfg) {
   // the nose bay's door: the long flat panel behind the leg (shut with the gear down, as modelled); hinged along one
   // long edge, it swings down and out only while the gear moves
   let skinGeo = subset(g, skin.tris).toNonIndexed();
-  const noseBayDoor = bits.find(c => c.tris.length > 60 && c.tris.length < 140 && Math.abs(c.center.x) < 0.05 && c.center.z > 0.9 && c.center.z < 2.1
-    && c.box.max.x - c.box.min.x > 0.35 && c.box.max.y - c.box.min.y < 0.15 && c.box.max.z - c.box.min.z > 1.0 && c.box.max.y < 1.3);
-  if (noseBayDoor) {
-    // the door's outer face is part of the skin: that rectangle (the plate's footprint, below its top) is cut out of it
-    // and swings with the plate behind it
-    const b = noseBayDoor.box, cut = [new THREE.Plane(new THREE.Vector3(1, 0, 0), -b.min.x), new THREE.Plane(new THREE.Vector3(-1, 0, 0), b.max.x),
-      new THREE.Plane(new THREE.Vector3(0, 0, 1), -b.min.z), new THREE.Plane(new THREE.Vector3(0, 0, -1), b.max.z), new THREE.Plane(new THREE.Vector3(0, -1, 0), b.max.y + 0.06)];
+  // (the rectangle outlined in the skin's texture behind the nose leg, measured: it is part of the skin itself)
+  {
+    const B = { x0: -0.235, x1: 0.25, z0: 0.86, z1: 2.16, y1: 1.3 };
+    const cut = [new THREE.Plane(new THREE.Vector3(1, 0, 0), -B.x0), new THREE.Plane(new THREE.Vector3(-1, 0, 0), B.x1),
+      new THREE.Plane(new THREE.Vector3(0, 0, 1), -B.z0), new THREE.Plane(new THREE.Vector3(0, 0, -1), B.z1), new THREE.Plane(new THREE.Vector3(0, -1, 0), B.y1)];
     let face = skinGeo; const rest = [];
     for (const pl of cut) { rest.push(clipGeometry(face, pl.clone().negate())); face = clipGeometry(face, pl); }
-    const dm = new THREE.Mesh(subset(g, noseBayDoor.tris), hull.material); dm.userData.noSplit = dm.userData.noBulk = true;
-    gearRig.noseDoor = pivotOn(model, new THREE.Vector3(b.max.x, b.max.y, (b.min.z + b.max.z) / 2), new THREE.Vector3(0, 0, 1), dm);   // hinged on its left edge
     if (face.attributes.position.count) {
       skinGeo = mergeGeometries(rest.filter(x => x.attributes.position.count));
+      face.computeBoundingBox(); const fb = face.boundingBox;
       const fm = new THREE.Mesh(face, hull.material); fm.userData.noSplit = fm.userData.noBulk = true;
-      model.add(fm); model.updateMatrixWorld(true); gearRig.noseDoor.attach(fm);
+      gearRig.noseDoor = pivotOn(model, new THREE.Vector3(B.x1, fb.min.y, (B.z0 + B.z1) / 2), new THREE.Vector3(0, 0, 1), fm);   // hinged on its left edge
     }
   }
-  const usedGear = new Set([...gearComps, ...canopyFrame, ...(noseBayDoor ? [noseBayDoor] : [])]);
+  const usedGear = new Set([...gearComps, ...canopyFrame]);
   for (let k = bits.length - 1; k >= 0; k--) if (usedGear.has(bits[k])) bits.splice(k, 1);
   hull.geometry = skinGeo;
   // ragged breaks: along each damage line, a narrow band of the skin is cut into small cells which the split assigns to
