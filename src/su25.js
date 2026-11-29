@@ -150,16 +150,17 @@ export async function loadSu25(url, cfg) {
     const legMesh = new THREE.Mesh(subset(g, legs.flatMap(c => c.tris)), hull.material); legMesh.userData.noSplit = legMesh.userData.noBulk = true;
     const wheel = legs.slice().sort((a, b) => b.tris.length - a.tris.length)[0].center;
     const main = nm !== 'N', sx = Math.sign(cx) || 1, R90 = Math.PI / 2;
-    const target = main ? new THREE.Vector3(sx * 0.6, 1.45, -0.5) : new THREE.Vector3(0, 1.62, 3.05);
+    const target = main ? new THREE.Vector3(sx * 0.6, 1.45, -0.5) : new THREE.Vector3(0, 1.38, 1.3);   // (nose: back into its bay under the cockpit)
+    const foldSign = main ? -1 : 1;   // main legs fold forward, the nose leg backward
     const foot = wheel.clone().setX(top.x);
     let best = null;
     for (let hy = 0.9; hy <= 1.9; hy += 0.05) for (let hz = wheel.z - 1.2; hz <= wheel.z + 0.6; hz += 0.05) for (let yaw = main ? -30 : 0; yaw <= (main ? 30 : 0); yaw += 5) for (const sg of main ? [1, -1] : [0]) {
       const H = new THREE.Vector3(top.x, hy, hz), legAxis = foot.clone().sub(H).normalize(), fold = new THREE.Vector3(Math.cos(yaw * Math.PI / 180), 0, Math.sin(yaw * Math.PI / 180));
-      const F = wheel.clone().sub(H).applyAxisAngle(legAxis, sg * R90).applyAxisAngle(fold, -R90).add(H), d = F.distanceTo(target);
+      const F = wheel.clone().sub(H).applyAxisAngle(legAxis, sg * R90).applyAxisAngle(fold, foldSign * R90).add(H), d = F.distanceTo(target);
       if (!best || d < best.d) best = { d, H, legAxis, fold, sg };
     }
     const { H: hinge, legAxis, fold, sg } = best, X = new THREE.Vector3(1, 0, 0);
-    if (!main) gearRig.legs.push({ turn: pivotOn(model, hinge, fold, legMesh), max: 90 });
+    if (!main) gearRig.legs.push({ turn: pivotOn(model, hinge, fold, legMesh), max: -90 });   // (rotation -(1-k)*max: backward)
     else {
       // (only the lower leg, the wheel and its fork, turns; the upper strut and the braces just fold)
       const low = legs.filter(c => c.center.y < 0.7), up = legs.filter(c => c.center.y >= 0.7);
@@ -195,23 +196,18 @@ export async function loadSu25(url, cfg) {
       } else gearRig.doors.push({ turn, close: best * Math.PI / 180 });
     }
   }
-  // the big forward nose door: a panel of the skin ahead of the nose leg, where the wheel goes when it folds forward
+  // the nose bay's door: the long flat panel behind the leg (shut with the gear down, as modelled); hinged along one
+  // long edge, it swings down and out only while the gear moves
   const skinGeo = subset(g, skin.tris).toNonIndexed();
-  {
-    const box = [new THREE.Plane(new THREE.Vector3(1, 0, 0), 0.22), new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0.22), new THREE.Plane(new THREE.Vector3(0, 0, 1), -2.88),
-      new THREE.Plane(new THREE.Vector3(0, 0, -1), 3.72), new THREE.Plane(new THREE.Vector3(0, -1, 0), 1.25)];   // |x| < 0.22, 2.88 < z < 3.72, y < 1.25
-    let door = skinGeo; const rest = [];
-    for (const pl of box) { rest.push(clipGeometry(door, pl.clone().negate())); door = clipGeometry(door, pl); }
-    if (door.attributes.position.count) {
-      hull.userData.skinRest = mergeGeometries(rest.filter(x => x.attributes.position.count));
-      const dm = new THREE.Mesh(door, hull.material); dm.userData.noSplit = dm.userData.noBulk = true;
-      door.computeBoundingBox(); const b = door.boundingBox;
-      gearRig.noseDoor = pivotOn(model, new THREE.Vector3(b.max.x, b.max.y, (b.min.z + b.max.z) / 2), new THREE.Vector3(0, 0, 1), dm);   // hinged on its left edge
-    }
+  const noseBayDoor = bits.find(c => c.tris.length > 60 && c.tris.length < 140 && Math.abs(c.center.x) < 0.05 && c.center.z > 0.9 && c.center.z < 2.1
+    && c.box.max.x - c.box.min.x > 0.35 && c.box.max.y - c.box.min.y < 0.15 && c.box.max.z - c.box.min.z > 1.0 && c.box.max.y < 1.3);
+  if (noseBayDoor) {
+    const b = noseBayDoor.box, dm = new THREE.Mesh(subset(g, noseBayDoor.tris), hull.material); dm.userData.noSplit = dm.userData.noBulk = true;
+    gearRig.noseDoor = pivotOn(model, new THREE.Vector3(b.max.x, b.max.y, (b.min.z + b.max.z) / 2), new THREE.Vector3(0, 0, 1), dm);   // hinged on its left edge
   }
-  const usedGear = new Set([...gearComps, ...canopyFrame]);
+  const usedGear = new Set([...gearComps, ...canopyFrame, ...(noseBayDoor ? [noseBayDoor] : [])]);
   for (let k = bits.length - 1; k >= 0; k--) if (usedGear.has(bits[k])) bits.splice(k, 1);
-  hull.geometry = hull.userData.skinRest || skinGeo; delete hull.userData.skinRest;
+  hull.geometry = skinGeo;
   // ragged breaks: along each damage line, a narrow band of the skin is cut into small cells which the split assigns to
   // one side or the other with a blocky jitter (REGIONS.su25.jag / jagWings), so a break tears instead of slicing
   // (the skin's long thin wing triangles would otherwise leave slivers, or a ruler-straight edge)
