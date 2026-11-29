@@ -174,16 +174,22 @@ export async function loadSu25(url, cfg) {
     }
     // each door: hinged along its top edge, closing to lie flat toward the middle of its bay
     for (const c of doors) {
-      const vs = vertsOf(c), topY = c.box.max.y, edge = vs.filter(v => v.y > topY - 0.03);
+      const vs = vertsOf(c), innerFront = nm !== 'N' && c.tris.length === 72;
+      // the hinge: its top edge, or (the inboard front door of a main bay) its inboard long edge, along the jet
+      const edge = innerFront ? (() => { const m = Math.min(...vs.map(v => Math.abs(v.x))); return vs.filter(v => Math.abs(v.x) < m + 0.04); })() : vs.filter(v => v.y > c.box.max.y - 0.03);
       const at = edge.reduce((s, v) => s.add(v), new THREE.Vector3()).divideScalar(edge.length);
       const ex = Math.max(...edge.map(v => v.x)) - Math.min(...edge.map(v => v.x)), ez = Math.max(...edge.map(v => v.z)) - Math.min(...edge.map(v => v.z));
-      const axis = ez >= ex ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
-      const cen = c.center.clone().sub(at), q = new THREE.Quaternion(), r = new THREE.Vector3();
+      const axis = innerFront || ez >= ex ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+      const cen = c.center.clone().sub(at), q = new THREE.Quaternion(), r = new THREE.Vector3(), w = new THREE.Vector3();
+      // closed: as flat as it will lie (its vertices' height spread smallest), below the hinge, toward the bay's middle
       let best = 0, bestScore = -1e9;
-      for (let a = -150; a <= 150; a += 2) {
-        r.copy(cen).applyQuaternion(q.setFromAxisAngle(axis, a * Math.PI / 180));
+      for (let a = -150; a <= 150; a += 0.5) {
+        q.setFromAxisAngle(axis, a * Math.PI / 180);
+        r.copy(cen).applyQuaternion(q);
         if (r.y > 0.02) continue;                                    // (never up into the airframe)
-        const score = r.y * 4 - Math.abs(at.x + r.x - cx) * 0.5 - Math.abs(a) * 0.002;   // flat, toward the bay's middle, the short way
+        let lo = 1e9, hi = -1e9;
+        for (let k = 0; k < vs.length; k += 3) { const y = w.copy(vs[k]).sub(at).applyQuaternion(q).y; lo = Math.min(lo, y); hi = Math.max(hi, y); }
+        const score = -(hi - lo) * 6 - Math.abs(at.x + r.x - cx) * 0.5 - Math.abs(a) * 0.002;
         if (score > bestScore) { bestScore = score; best = a; }
       }
       const dm = new THREE.Mesh(subset(g, c.tris), hull.material); dm.userData.noSplit = dm.userData.noBulk = true;
@@ -320,13 +326,14 @@ export async function loadSu25(url, cfg) {
       // gear: the doors open first, then the legs come down (the reverse going up); the forward nose door only while
       // the gear is moving
       const gk = V.active ? (V.gear ?? 1) : (acReal.gear || 0);
-      const doorK = THREE.MathUtils.smoothstep(gk, 0, 0.15), legK = THREE.MathUtils.smoothstep(gk, 0.15, 1);
+      // (the legs only move once the transit doors are fully open, and are locked before those close)
+      const doorK = THREE.MathUtils.smoothstep(gk, 0, 0.15), legK = THREE.MathUtils.smoothstep(gk, 0.15, 0.85);
       for (const l of gearRig.legs) {
         l.turn.rotation.x = -(1 - legK) * l.max * DEG; l.turn.visible = gk > 0.02;
         if (l.upper) l.upper.visible = legK > 0.35;   // (folded that far, the upper strut is buried in the nacelle but for its tip)
         if (l.twist) l.twist.rotation.x = (1 - THREE.MathUtils.smoothstep(legK, 0.25, 0.9)) * l.twistMax * DEG;   // (turned flat early in the fold)
       }
-      const transitK = THREE.MathUtils.smoothstep(gk, 0.02, 0.15) * (1 - THREE.MathUtils.smoothstep(gk, 0.85, 0.98));   // (open only while it moves)
+      const transitK = THREE.MathUtils.smoothstep(gk, 0.02, 0.14) * (1 - THREE.MathUtils.smoothstep(gk, 0.86, 0.98));   // (open only while it moves)
       for (const d of gearRig.doors) d.turn.rotation.x = d.transit ? d.transit * transitK : d.close * (1 - doorK);
       if (gearRig.noseDoor) gearRig.noseDoor.rotation.x = 85 * DEG * transitK;   // (swings out, not into the nose)
       canopy.rotation.x = (V.active ? V.canopy || 0 : acReal.canopy || 0) * 70 * DEG;

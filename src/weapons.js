@@ -959,7 +959,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       r.v.y -= G * dt; r.v.multiplyScalar(1 - ROCKET.drag * dt);
       r.p.addScaledVector(r.v, dt); r.dir.copy(r.v).normalize();
       // thick dark smoke, puffed out along the path while the motor burns (it starts a few metres behind the rocket)
-      if (r.t < ROCKET.burn + 0.3) {   // (puffing on a little past the burn)
+      if (r.t < 0.8) {   // (smoke along the first 0.8 s: the motor burns on a little longer, clean)
         const seg = r.prev.distanceTo(r.p);
         for (r.sd += seg; r.sd >= ROCKET.puffEvery; r.sd -= ROCKET.puffEvery) {
           const k = seg > 0 ? Math.max(0, 1 - r.sd / seg) : 1;
