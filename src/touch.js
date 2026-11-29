@@ -1,4 +1,4 @@
-import { MISSILE, ROCKET } from './hudArms.js';
+import { MISSILE, MISSILE_RADAR, ROCKET } from './hudArms.js';
 // Touch controls (phones, tablets). Flight controls on the left, weapons on the right; icons, plus GEAR and BRAKE.
 //  - drag anywhere else to move the aim, like the mouse;
 //  - left: a throttle (a thin black bar with a sliding block and the power % over it; stays where you leave it; notches for the detents, the
@@ -79,11 +79,12 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
     // the engine power readout over the lever (the HUD's own throttle scale is hidden on touch)
     setPct(p, ab) { const t = p == null ? '' : p + '%'; if (pctEl.textContent !== t) pctEl.textContent = t; pctEl.classList.toggle('ab', !!ab); },
     setLocked(on) { fire.classList.toggle('locked', on); },
-    // the fire button's icon: 0 nothing selected (empty), 1 guns, 2 missiles, 3 rockets
+    // the fire button's icon: the selected weapon's kind ('gun', 'ir', 'radar', 'rocket'; 0: nothing selected, empty)
     setWeapon(k) {
       if (k === fire._w) return; fire._w = k;
       fire.classList.toggle('none', !k);                         // (nothing selected: an empty button, not the cannon's bullet)
-      fire.innerHTML = !k ? '' : k === 2 ? MISSILE.replace('<svg ', '<svg class="wpn msl" ') : k === 3 ? ROCKET.replace('<svg ', '<svg class="wpn rkt" fill="#fff" ') : k === 4 ? BOMB : BULLET;
+      fire.innerHTML = !k ? '' : k === 'ir' ? MISSILE.replace('<svg ', '<svg class="wpn msl" ') : k === 'radar' ? MISSILE_RADAR.replace('<svg ', '<svg class="wpn msl" ')
+        : k === 'rocket' ? ROCKET.replace('<svg ', '<svg class="wpn rkt" fill="#fff" ') : k === 'bomb' ? BOMB : BULLET;
     },
     // the gear button: shown only when it makes sense (slow or low, or the gear is already down); lit while down
     setGear(show, down) { if (gear.hidden === show) gear.hidden = !show; gear.classList.toggle('down', !!down); },

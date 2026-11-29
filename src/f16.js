@@ -85,6 +85,26 @@ export async function loadF16(url, cfg) {
     for (const w of bits.slice()) if (w.tris.length < 60 && near.intersectsBox(w.box) && Math.abs(w.center.x) > 1.2) { ride(bitMesh(w), s['stab' + side(c)]); bits.splice(bits.indexOf(w), 1); }
   }
 
+  // ---- the nozzle's petals (pieces of their own round the exit): they open and close with the throttle (petalsTo)
+  const NZ = { y: 1.9, z0: -3.62, z1: -4.42 };
+  const petals = bits.filter(c => { const r = Math.hypot(c.center.x, c.center.y - NZ.y); return c.box.min.z > -4.5 && c.box.max.z < -3.55 && r > 0.15 && r < 0.65; });
+  for (const c of petals) bits.splice(bits.indexOf(c), 1);
+  const petalMesh = new THREE.Mesh(mergeGeometries(petals.map(c => subset(g, c.tris).toNonIndexed())), mat);
+  petalMesh.userData.noSplit = petalMesh.userData.noBulk = true; model.add(petalMesh);
+  const petal0 = petalMesh.geometry.attributes.position.array.slice();
+  let petalK = null;
+  // k: how far the exit is opened (+) or closed (-), as a fraction of its radius (0: as modelled); 0 at the petals' roots
+  const petalsTo = (k) => {
+    if (petalK !== null && Math.abs(k - petalK) < 0.002) return;
+    petalK = k;
+    const a = petalMesh.geometry.attributes.position, P = a.array;
+    for (let i = 0; i < P.length; i += 3) {
+      const t = THREE.MathUtils.clamp((NZ.z0 - petal0[i + 2]) / (NZ.z0 - NZ.z1), 0, 1), f = 1 + k * t;
+      P[i] = petal0[i] * f; P[i + 1] = NZ.y + (petal0[i + 1] - NZ.y) * f;
+    }
+    a.needsUpdate = true;
+  };
+
   // ---- the surfaces cut out of the skin
   let skinGeo = subset(g, skin.tris).toNonIndexed();
   const take = (planes) => { const [inside, rest] = cutOut(skinGeo, planes); skinGeo = rest; return inside; };
@@ -237,8 +257,10 @@ export async function loadF16(url, cfg) {
   for (const b of brakes) model.getObjectByName('part:tail')?.attach(b.t.parent);
   // afterburner (the F-5's flames, scaled up to this nozzle), riding the tail
   const NOZ = new THREE.Vector3(0, 1.9, -4.42);
-  const flames = [afterburner(cfg.afterburner)];
+  const flames = [afterburner(cfg.afterburner, { width: 2.1, length: 1.3, gain: 1.6 })];   // (a plume as broad as the nozzle)
   for (const f of flames) { f.group.position.copy(NOZ); f.group.scale.set(2.1, 2.1, 1.4); model.add(f.group); model.updateMatrixWorld(true); model.getObjectByName('part:tail')?.attach(f.group); }
+  model.updateMatrixWorld(true); model.getObjectByName('part:tail')?.attach(petalMesh);
+  let nozK = 0;
 
   // (the damage split hangs the surfaces' hinges straight onto their parts, which leaves each with its hinge's tilt as
   // its resting orientation: they're turned from that, about their own hinge axis)
@@ -312,6 +334,11 @@ export async function loadF16(url, cfg) {
       canopy.rotation.x = (V.active ? V.canopy || 0 : acReal.canopy || 0) * 35 * DEG;
       const ab = THREE.MathUtils.clamp(((ac.engine ?? 0) - 1) / 0.1, 0, 1), mil = THREE.MathUtils.clamp(ac.engine ?? 0, 0, 1);
       for (const f of flames) f.update(mil, ab, time);
+      // the nozzle: wide open at idle and in burner, closed down a little at full dry power (moving over about a second)
+      const want = (0.03 - 0.15 * mil) + 0.23 * ab;
+      nozK += THREE.MathUtils.clamp(want - nozK, -0.012, 0.012);
+      petalsTo(nozK);
+      for (const f of flames) { const sc = 2.1 * (1 + 0.85 * nozK); f.group.scale.x = f.group.scale.y = sc; }
     },
   };
 }

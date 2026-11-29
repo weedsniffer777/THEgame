@@ -133,7 +133,7 @@ export const F16 = {
 F16.surfaces = { ...F16.surfaces, aileron: 20, rudder: 30, stabUp: 20, stabDown: 8, leFlap: 25, teFlap: 20 };
 // its weapons over the shared WEAPONS: the rotary 20 mm (fast, light rounds), 6 missiles (4 radar on the pylons, 2 heat
 // seekers on the wingtips)
-export const F16_WEAPONS = { gunRate: 100, gunDamage: 0.9, gunSpread: 0.0011, missiles: 6 };
+export const F16_WEAPONS = { gunRate: 100, gunDamage: 0.9, gunSpread: 0.0011, missiles: 6, tracerEvery: 2, tracerWidthPx: 3.0 };   // (the F-5's 20 mm tracers, every other round: as dense as the F-5's stream)
 
 // The mouse-aim "instructor": flies the jet toward wherever the camera points.
 export const INSTRUCTOR = {

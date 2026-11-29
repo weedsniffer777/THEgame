@@ -32,7 +32,7 @@ function hinge(model, name, edge) {
 const BB_VS = `
 attribute vec4 aInst;   // x: position along the plume (0..1), y: half width (m), z: half length (0..1 of plume), w: 0 flame / 1 diamond
 attribute float aSeed;
-uniform float uLen;
+uniform float uLen; uniform float uWidth;
 varying vec2 vUv; varying float vT; varying float vKind; varying float vSeed;
 void main() {
   bool flame = aInst.w < 0.5;
@@ -41,14 +41,14 @@ void main() {
   vec3 ax = normalize(mat3(modelViewMatrix) * vec3(0.0, 0.0, -1.0));
   float l = length(ax.xy);
   vec2 dx = l > 1e-3 ? ax.xy / l : vec2(1.0, 0.0), dy = vec2(-dx.y, dx.x);
-  float w = aInst.y * (flame ? 1.0 + aInst.x * 0.4 : 1.0);
+  float w = aInst.y * uWidth * (flame ? 1.0 + aInst.x * 0.4 : 1.0);
   float hl = mix(w, max(w, aInst.z * (flame ? uLen : 1.0)), l);
   c.xy += dx * position.x * hl + dy * position.y * w;
   vUv = position.xy; vT = aInst.x; vKind = aInst.w; vSeed = aSeed;
   gl_Position = projectionMatrix * c;
 }`;
 const BB_FS = `
-uniform float uAB; uniform float uTime; uniform vec3 uHot; uniform vec3 uCool; uniform vec3 uDia;
+uniform float uAB; uniform float uTime; uniform float uGain; uniform vec3 uHot; uniform vec3 uCool; uniform vec3 uDia;
 varying vec2 vUv; varying float vT; varying float vKind; varying float vSeed;
 void main() {
   float r2 = dot(vUv, vUv);
@@ -56,7 +56,7 @@ void main() {
   float soft = (exp(-r2 * 3.0) - 0.05) / 0.95;
   float fl = 0.8 + 0.2 * sin(uTime * 53.0 + vSeed * 11.0) * sin(uTime * 37.0 + vSeed * 5.0);
   vec3 col; float i;
-  if (vKind < 0.5) { col = mix(uHot, uCool, smoothstep(0.0, 0.8, vT)); i = uAB * pow(1.0 - vT, 1.3) * 0.55 * fl; }
+  if (vKind < 0.5) { col = mix(uHot, uCool, smoothstep(0.0, 0.8, vT)); i = uAB * pow(1.0 - vT, 1.3) * 0.55 * uGain * fl; }
   else { col = uDia; i = uAB * (1.0 - vT * 0.08) * 0.9 * fl; }
   gl_FragColor = vec4(col * i * soft, 1.0);
 }`;
@@ -86,7 +86,10 @@ void main() {
   gl_FragColor = vec4(c, 1.0);
 }`;
 
-export function afterburner(kind) {
+// (opts, for a bigger engine than the F-5's: width scales the plume's breadth (it is drawn in view space, so the group's
+// own scale doesn't reach it), length its length, gain its brightness)
+export function afterburner(kind, opts = {}) {
+  const PW = opts.width ?? 1, PL = opts.length ?? 1, PG = opts.gain ?? 1;
   const g = new THREE.Group();
   const core = new THREE.Mesh(new THREE.CircleGeometry(0.198, 32).rotateY(Math.PI), new THREE.ShaderMaterial({
     uniforms: { uMil: { value: 0 }, uAB: { value: 0 }, uTime: { value: 0 } },
@@ -116,7 +119,7 @@ export function afterburner(kind) {
   geo.instanceCount = seeds.length;
   const plume = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     uniforms: {
-      uLen: { value: 1 }, uAB: { value: 0 }, uTime: { value: 0 },
+      uLen: { value: 1 }, uWidth: { value: PW }, uGain: { value: PG }, uAB: { value: 0 }, uTime: { value: 0 },
       uHot: { value: new THREE.Color(1.0, 0.62, 0.36) }, uCool: { value: new THREE.Color(0.45, 0.42, 1.0) },
       uDia: { value: new THREE.Color(1.0, 0.86, 0.72) },
     },
@@ -131,7 +134,7 @@ export function afterburner(kind) {
       for (const m of [core, liner]) { const u = m.material.uniforms; u.uMil.value = mil; u.uAB.value = ab; u.uTime.value = t; }
       const u = plume.material.uniforms;
       u.uAB.value = ab; u.uTime.value = t;
-      u.uLen.value = (diamonds ? 1.3 : 3.2) * (0.3 + 0.7 * ab) * (1 + 0.05 * Math.sin(t * 61) * Math.sin(t * 37));   // (flicker from the clock: stops when the game is paused)
+      u.uLen.value = PL * (diamonds ? 1.3 : 3.2) * (0.3 + 0.7 * ab) * (1 + 0.05 * Math.sin(t * 61) * Math.sin(t * 37));   // (flicker from the clock: stops when the game is paused)
       plume.visible = ab > 0.01;
     },
   };

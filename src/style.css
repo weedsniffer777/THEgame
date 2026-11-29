@@ -64,6 +64,9 @@ body.viewing #game { cursor: grab; }
 #arms .msl i svg { position: absolute; left: 50%; top: 50%; width: 62px; height: 10.5px; transform: translate(-50%, -50%) rotate(-90deg); }
 #arms .msl i svg path { fill: #fff; }
 #arms .msl i.spent svg path { fill-opacity: 0.22; }
+#arms .msl.radar { height: 77px; }
+#arms .msl.radar i { width: 9px; height: 77px; }
+#arms .msl.radar i svg { width: 77px; height: 10px; }
 #arms .rkt { display: flex; flex-direction: column; gap: 4px; height: 64px; }
 #arms .rkt > span { display: flex; gap: 1px; height: 30px; }
 #arms .rkt i { position: relative; width: 5px; height: 30px; }

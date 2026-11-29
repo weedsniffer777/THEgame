@@ -503,12 +503,14 @@ function tutorialStep(dt) {
   }
 }
 // selecting a weapon: not until the tutorial has taught it, and never an empty one (that says so instead)
+const isMsl = (t) => t === 'ir' || t === 'radar';
 let outT = 0, outWhat = 'missiles';   // how long the "out of missiles / rockets" notice still shows
 function pickWeapon(k) {
   if (!tutAllow['w' + k]) return;
-  if (k === 2 && weapons.S.stock === 0) { outT = 2.5; outWhat = 'missiles'; return; }
-  if (k === 3 && !weapons.S.rocketMax) return;
-  if (k === 3 && weapons.S.rockets === 0) { outT = 2.5; outWhat = 'rockets'; return; }
+  const kind = weapons.S.slots[k - 1];                  // (the slot's weapon: 'gun', 'ir', 'radar' or 'rocket')
+  if (!kind) return;
+  if ((kind === 'ir' || kind === 'radar') && !weapons.S.stocks[kind]) { outT = 2.5; outWhat = 'missiles'; return; }
+  if (kind === 'rocket' && weapons.S.rockets === 0) { outT = 2.5; outWhat = 'rockets'; return; }
   weapons.select(k);
 }
 // landing gear up / down: not before the tutorial is done, and never up while sitting on it
@@ -520,7 +522,7 @@ function toggleGear() {
 let trackLock = null;   // the aircraft right click is tracking
 function trackTarget() {
   const ok = (d) => d && d.alive && !d.falling && !d.hidden;
-  if (weapons.S.selected === 2 && ok(weapons.S.seeker)) return weapons.S.seeker;
+  if (isMsl(weapons.S.sel) && ok(weapons.S.seeker)) return weapons.S.seeker;
   if (ok(weapons.S.target)) return weapons.S.target;
   let best = null, bd = Infinity;
   for (const d of weapons.drones) if (ok(d)) { const dd = d.pos.distanceToSquared(ac.pos); if (dd < bd) { bd = dd; best = d; } }
@@ -814,7 +816,7 @@ let areaK = 0, areaLast = 0;   // outside the mission area: the 'plane lost' loo
 const _p = new THREE.Vector3();
 const _n = new THREE.Vector3(), fpvEl = document.getElementById('fpv');
 const seekerEl = document.getElementById('seeker'), lockEl = document.getElementById('lockc'), tgtEl = document.getElementById('tgt'), tgtEls = [], mslEls = [];
-const armsHud = createArmsHud(document.getElementById('arms'), WCFG.missiles, (k) => { if (running) pickWeapon(k); }, weapons.S.rocketMax);
+const armsHud = createArmsHud(document.getElementById('arms'), weapons.S.slots.map(t => ({ type: t, count: t === 'rocket' ? weapons.S.rocketMax : weapons.S.stocks[t] || 0 })), (k) => { if (running) pickWeapon(k); });
 const rpipEl = document.getElementById('rpip');
 const gunSvg = document.getElementById('gunsol'), [gunBox, gunLine, gunCirc] = gunSvg.children;
 
@@ -844,8 +846,8 @@ function notes(dt) {
   gearWarnT = Math.max(0, gearWarnT - dt);
   // the selected weapon ran dry: back to guns, and say so
   // (the trigger is let go: still holding fire doesn't start the guns, it takes a fresh press)
-  if (weapons.S.selected === 2 && weapons.S.stock === 0 && running && !dead) { weapons.setFiring(false); weapons.select(1); outT = 2.5; outWhat = 'missiles'; }
-  if (weapons.S.selected === 3 && weapons.S.rockets === 0 && running && !dead) { weapons.setFiring(false); weapons.select(1); outT = 2.5; outWhat = 'rockets'; }
+  if (isMsl(weapons.S.sel) && !weapons.S.stocks[weapons.S.sel] && running && !dead) { weapons.setFiring(false); weapons.select(1); outT = 2.5; outWhat = 'missiles'; }
+  if (weapons.S.sel === 'rocket' && weapons.S.rockets === 0 && running && !dead) { weapons.setFiring(false); weapons.select(1); outT = 2.5; outWhat = 'rockets'; }
   outT = Math.max(0, outT - dt);
   // warnings: high in the centre, light red, one per row; status: a little below the centre, white, one per row
   const warn = [];
@@ -893,7 +895,7 @@ function hud(dt = 1 / 60) {
   if (running && !dead) { flightHud(ac, camera, rig); mapHud(ac, weapons.drones, weapons.S.missiles); touchUi?.setPct(flightHud.pct, flightHud.ab); }
   const D = CAMERA.aimDistance;
   place(aimEl, _p.copy(camera.position).addScaledVector(rig.fwd, D));
-  aimEl.style.opacity = manual ? 0.25 : weapons.S.selected === 1 ? 0.45 : 1;   // (guns: the gun cross is what aims, the steering circle steps back)
+  aimEl.style.opacity = manual ? 0.25 : weapons.S.sel === 'gun' ? 0.45 : 1;   // (guns: the gun cross is what aims, the steering circle steps back)
   place(noseEl, _n.set(0, 0, 1).applyQuaternion(drawQuat).multiplyScalar(D).add(drawPos));
   if (ac.t.speed > 5) place(fpvEl, _n.copy(ac.vel).normalize().multiplyScalar(D).add(drawPos));
   {   // the flight path marker fades out as it closes on the gun cross, gone a little before they would overlap
@@ -902,10 +904,10 @@ function hud(dt = 1 / 60) {
     const o = k.toFixed(2); if (fpvEl.style.opacity !== o) fpvEl.style.opacity = o;
   }
   // weapons HUD
-  const W = weapons.S, msl = W.selected === 2;
+  const W = weapons.S, msl = isMsl(W.sel);
   noseEl.style.visibility = msl ? 'hidden' : '';
   // rockets (and bombs later): while the impact pipper shows, the nose cross fades out (the pipper is what aims)
-  { const o = W.selected >= 3 && W.rocketPip ? '0' : '1'; if (noseEl.style.opacity !== o) noseEl.style.opacity = o; }
+  { const o = W.sel === 'rocket' && W.rocketPip ? '0' : '1'; if (noseEl.style.opacity !== o) noseEl.style.opacity = o; }
   seekerEl.hidden = lockEl.hidden = !msl;
   if (msl) {
     const nosePt = _n.set(0, 0, 1).applyQuaternion(drawQuat).multiplyScalar(D).add(drawPos);
@@ -946,7 +948,7 @@ function hud(dt = 1 / 60) {
     el.hidden = !d.alive || d.falling || !running || d.hidden;
     if (el.hidden) return;
     place(el, d.obj.position);
-    const sel = (W.selected === 1 && d === W.target) || (W.selected === 2 && d === W.seeker);   // (a selected target always shows it)
+    const sel = (W.sel === 'gun' && d === W.target) || (msl && d === W.seeker);   // (a selected target always shows it)
     const txt = d === nearD || d === midD || sel ? distText(d.pos.distanceTo(ac.pos)) : '';
     if (txt !== el._txt) { el._b.innerHTML = txt; el._txt = txt; }
     el.classList.toggle('sel', d === W.target);
@@ -1016,7 +1018,7 @@ function hud(dt = 1 / 60) {
   }
   // gun solution: square on the selected enemy, a line, and the lead circle, drawn as one SVG shape so they always join
   // guns selected: the box shows at any range; another weapon selected: only once the target is inside gun range
-  const showSel = W.target && running && W.target.alive && !W.target.falling && (W.selected === 1 || (msl && W.target.pos.distanceTo(ac.pos) <= WEAPONS.gunRange));
+  const showSel = W.target && running && W.target.alive && !W.target.falling && (W.sel === 'gun' || (msl && W.target.pos.distanceTo(ac.pos) <= WEAPONS.gunRange));
   const a = showSel ? screenOf(W.target.obj.position) : null;
   const b = showSel && W.lead && W.target.pos.distanceTo(ac.pos) <= WEAPONS.gunRange ? screenOf(W.lead) : null;
   gunSvg.style.display = a ? '' : 'none';
@@ -1039,16 +1041,16 @@ function hud(dt = 1 / 60) {
     }
   }
   // rockets: the impact pipper where they'd land
-  const rp = running && !dead && W.selected === 3 && W.rocketPip ? screenOf(W.rocketPip) : null;
+  const rp = running && !dead && W.sel === 'rocket' && W.rocketPip ? screenOf(W.rocketPip) : null;
   rpipEl.style.display = rp ? '' : 'none';
   if (rp) rpipEl.style.transform = `translate(${rp[0]}px, ${rp[1]}px)`;
   xray();
-  armsHud(W.selected, W.stock, msl && W.locked, W.rockets);
+  armsHud(W.selected, W.stocks, msl && W.locked, W.rockets);
   if (touchUi) {                                         // the gear button: only when slow or low (or already down)
     const agl = ac.pos.y - terrain.heightAt(ac.pos.x, ac.pos.z);
     touchUi.setGear(running && !dead && tutAllow.gear && (ac.t.ias * 1.944 < 250 || agl < 300 || ac.gearCmd > 0), ac.gearCmd > 0);
     touchUi.setLocked(msl && W.locked);
-    touchUi.setWeapon(W.selected);
+    touchUi.setWeapon(W.selected ? W.sel : 0);
   }
   aimEl.classList.toggle('stall', ac.t.stall > 0.3);
   thrFill.style.height = `${Math.min(ac.throttle, 1) * 100}%`;
@@ -1126,7 +1128,7 @@ function frameBody(now) {
     if (recentre > 0 && !manual) rig.recenter(_n.set(0, 0, 1).applyQuaternion(ac.quat), Math.min(1, dt * 12));
     rig.look(mouseDX, mouseDY);
     }
-    if (!ending.on && isTouch && weapons.S.lead && weapons.S.selected === 1) {          // aim assist on touch screens
+    if (!ending.on && isTouch && weapons.S.lead && weapons.S.sel === 'gun') {          // aim assist on touch screens
       const toLead = _n.subVectors(weapons.S.lead, camera.position).normalize();
       const off = toLead.angleTo(rig.fwd);
       if (off < 0.08) rig.recenter(toLead, Math.min(1, dt * 6 * WEAPONS.magnetism * (1 - off / 0.08)));
