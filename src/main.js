@@ -219,6 +219,7 @@ function areaCheck(dt) {
   else { areaT = AREA_GRACE; if (d < AREA_WARN) want = 'Leaving mission area'; }
   if (want !== areaShown) { areaShown = want; if (want) showBanner(want, 'warn'); else if (bannerEl?.classList.contains('warn')) hideBanner(); }
 }
+let crit = null;   // critically damaged: the spin and the time left (physics)
 function spawn() {
   const s = WORLD.spawn;
   weapons.rearm(); jet.damage.repair();
@@ -226,7 +227,7 @@ function spawn() {
   else { weapons.S.allow.gun = weapons.S.allow.missile = true; ac.reset(new THREE.Vector3(s.x, s.y, s.z), s.heading, s.speed); rig.reset(ac.quat); weapons.placeDrones(); }
   ending.on = false; deathShown = false; deathBanner = false; areaT = AREA_GRACE; hideBanner(); overlay.hideEnd(); document.body.classList.remove('ending', 'ending-blur', 'dead-blur');
   prevPos.copy(ac.pos); prevQuat.copy(ac.quat);
-  dead = 0; jet.object.visible = true; document.body.classList.remove('lost', 'dead');
+  dead = 0; crit = null; jet.object.visible = true; document.body.classList.remove('lost', 'dead');
 }
 let dead = 0, deathShown = false, deathBanner = false;
 let shake = 0, shakeT = 0, machSide = null;   // (screen shake: how much, its clock; which side of Mach 1 the jet was)
@@ -751,19 +752,31 @@ function physics(dt) {
   const lost = jet.damage.dead;
   // the fuselage is the real health bar: once it is gone the jet is destroyed on the spot (it blows apart in the air)
   if (jet.damage.bodyHp <= 0) { crash(false, true); return; }
-  if (lost) {                                                         // critically damaged: still flown (what's left of it)...
-    const maxG = INSTRUCTOR.maxG; INSTRUCTOR.maxG = maxG * (1 - 0.4 * ac.gear);
-    instruct(ac, aimPoint, INSTRUCTOR, kb, dt);
-    INSTRUCTOR.maxG = maxG;
-    // ...but it comes apart in the air: a piece at a time, the fuselage failing with it, until nothing is left flying
-    breakupT -= dt;
-    if (breakupT <= 0) {
-      breakupT = 0.45 + Math.random() * 0.8;
-      const left = Object.keys(jet.damage.parts).filter(n => !jet.damage.parts[n].broken);
-      if (left.length) jet.damage.breakPart(left[Math.floor(Math.random() * left.length)], ac.vel);
-      jet.damage.bodyHp -= left.length ? 3 : 8;                          // (the fuselage failing with it: at 0, see above)
+  if (lost) {
+    // critically damaged: out of control. What's gone decides how it goes: a wing (root) gone, the other one rolls it
+    // over and over toward the missing side, yawing that way; the tailplane (or the whole tail) gone, nothing holds
+    // the nose and it pitches and tumbles. The fuselage fails in the same time for every airframe however tough, and
+    // a few more parts (one to all of them) come away on the way.
+    const P = jet.damage.parts, gone = (n) => !!P[n]?.broken, alive = () => Object.keys(P).filter(n => !P[n].broken);
+    if (!crit) {
+      const T = 4 + Math.random() * 1.5, left = alive().length;
+      const n = left ? 1 + Math.floor(Math.random() * left) : 0;
+      crit = { t: 0, T, hp0: Math.max(jet.damage.bodyHp, 1), ph: Math.random() * 6,
+        at: Array.from({ length: n }, () => 0.3 + Math.random() * (T - 0.7)).sort((a, b) => a - b),
+        wing: gone('wingInnerL') ? -1 : gone('wingInnerR') ? 1 : 0, tail: gone('tail') || (gone('stabL') && gone('stabR')) };
     }
+    crit.t += dt;
+    const tt = crit.t, w = crit.wing;
+    let pitch = 0, roll = 0, yaw = 0;
+    if (w) { roll = w; yaw = 0.6 * w; pitch = 0.35; }
+    if (crit.tail) { pitch += 0.45 + 0.75 * Math.sin(tt * 2.2 + crit.ph); roll += 0.35 * Math.sin(tt * 0.9 + crit.ph); yaw += 0.5 * Math.sin(tt * 1.3); }
+    if (!w && !crit.tail) { roll = 0.6; yaw = 0.3; pitch = -0.2; }
+    const e = 1 - Math.exp(-dt / 0.25), cl = (v) => THREE.MathUtils.clamp(v, -1, 1);
+    ac.input.pitch += (cl(pitch) - ac.input.pitch) * e; ac.input.roll += (cl(roll) - ac.input.roll) * e; ac.input.yaw += (cl(yaw) - ac.input.yaw) * e;
+    while (crit.at.length && crit.at[0] <= tt) { crit.at.shift(); const l = alive(); if (l.length) jet.damage.breakPart(l[Math.floor(Math.random() * l.length)], ac.vel); }
+    jet.damage.bodyHp -= crit.hp0 * dt / crit.T;                         // (at 0 it's destroyed in the air, see above)
   } else {
+    crit = null;
     breakupT = 0.6;
     // gear down: the flaps are held at their landing notches, so less turn is available
     const maxG = INSTRUCTOR.maxG; INSTRUCTOR.maxG = maxG * (1 - 0.4 * ac.gear);
