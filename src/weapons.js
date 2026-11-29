@@ -952,7 +952,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       r.v.y -= G * dt; r.v.multiplyScalar(1 - ROCKET.drag * dt);
       r.p.addScaledVector(r.v, dt); r.dir.copy(r.v).normalize();
       // thick dark smoke, puffed out along the path while the motor burns (it starts a few metres behind the rocket)
-      if (r.t < ROCKET.burn + 0.05) {
+      if (r.t < ROCKET.burn + 0.3) {   // (puffing on a little past the burn)
         const seg = r.prev.distanceTo(r.p);
         for (r.sd += seg; r.sd >= ROCKET.puffEvery; r.sd -= ROCKET.puffEvery) {
           const k = seg > 0 ? Math.max(0, 1 - r.sd / seg) : 1;
@@ -1037,7 +1037,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     return best;
   }
 
-  const ROCKET = { launch: 30, accel: 520, burn: 0.75, drag: 0.03, life: 8, blast: 26, warhead: 220, puffEvery: 4, smokeLife: 15 };
+  const ROCKET = { launch: 30, accel: 520, burn: 1.0, drag: 0.03, life: 8, blast: 26, warhead: 220, puffEvery: 4, smokeLife: 15 };
   const _rq = new THREE.Quaternion();
   function fireRocket(fwd) {
     for (let n = 0; n < podMeshes.length; n++) {
@@ -1286,13 +1286,15 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     for (const r of S.rocketsInFlight) {
       r.obj.position.copy(r.prev).lerp(r.p, alpha);
       r.obj.quaternion.copy(_rq.setFromUnitVectors(_v.set(0, 0, 1), r.dir));
-      if (r.t < ROCKET.burn) {
-        // a pure white core in a big, rich yellow glow, and a very short hot streak behind it
-        const tailP = tmpA.copy(r.dir).multiplyScalar(-0.9).add(r.obj.position), end = tmpB.copy(r.dir).multiplyScalar(-3.2 - Math.random() * 1.2).add(r.obj.position);
-        glow.push(tailP, end, 1.0, 0.8, 0.4, 1.2, 0.32);
-        glow.push(tailP, null, 1.0, 0.62, 0.14, 0.75, 2.8 + Math.random() * 0.6, Math.random());
-        glow.push(tailP, null, 1.0, 0.82, 0.35, 0.8, 1.3 + Math.random() * 0.2, Math.random());
-        glow.push(tailP, null, 1.0, 1.0, 0.96, 1.5, 0.5 + Math.random() * 0.1, Math.random());
+      {
+        // a pure white core in a big, rich yellow glow, and a very short hot streak behind it: all the way to impact
+        // (a little smaller once the motor has burnt out)
+        const k = r.t < ROCKET.burn ? 1 : 0.7;
+        const tailP = tmpA.copy(r.dir).multiplyScalar(-0.9).add(r.obj.position), end = tmpB.copy(r.dir).multiplyScalar((-3.2 - Math.random() * 1.2) * k).add(r.obj.position);
+        glow.push(tailP, end, 1.0, 0.8, 0.4, 1.2 * k, 0.32 * k);
+        glow.push(tailP, null, 1.0, 0.62, 0.14, 0.75 * k, (2.8 + Math.random() * 0.6) * k, Math.random());
+        glow.push(tailP, null, 1.0, 0.82, 0.35, 0.8 * k, (1.3 + Math.random() * 0.2) * k, Math.random());
+        glow.push(tailP, null, 1.0, 1.0, 0.96, 1.5, (0.5 + Math.random() * 0.1) * k, Math.random());
       }
     }
     // the pods' backblast as each motor lights: a flame out of its tube's back end, a flash at the front
