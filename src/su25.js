@@ -95,6 +95,10 @@ export async function loadSu25(url, cfg) {
       const near = e.box.clone().expandByScalar(0.06);
       for (const c of bits.slice()) if (c.tris.length < 60 && side(c) === sd && near.intersectsBox(c.box) && c.center.z < e.box.max.z - 0.1) ride(c, s['stab' + sd]);
     }
+    if (s.rudder) for (const c of bits.slice()) {
+      const w = c.box.max.x - c.box.min.x;
+      if (c.tris.length < 100 && w < 0.1 && Math.abs(c.center.x) < 0.06 && c.center.z > -7.05 && c.center.z < -6.2 && c.center.y > 2.4 && c.center.y < 3.9) ride(c, s.rudder);   // (upper segment, cap, trim tabs)
+    }
     for (const c of bits.slice()) {
       if (c.tris.length >= 30 || Math.abs(c.center.x) < 6.7 || c.box.max.z > -3.35 || c.box.min.z < -3.9) continue;
       const mine = brakeComps.filter(([b]) => side(b) === side(c)).sort((a, b) => Math.abs(a[0].center.y - c.center.y) - Math.abs(b[0].center.y - c.center.y))[0];
@@ -102,7 +106,7 @@ export async function loadSu25(url, cfg) {
     }
   }
   // the pylons (thin vertical blades under the wing): the two outermost a side carry missiles, the next two rocket pods
-  const pylons = bits.filter(c => c.tris.length >= 50 && c.tris.length <= 70 && c.box.max.x - c.box.min.x < 0.12 && Math.abs(c.center.x) > 1.9 && c.box.max.y - c.box.min.y < 0.45)
+  const pylons = bits.filter(c => c.tris.length >= 50 && c.tris.length <= 70 && c.box.max.x - c.box.min.x < 0.12 && Math.abs(c.center.x) > 1.9 && c.box.max.y - c.box.min.y > 0.25 && c.box.max.y - c.box.min.y < 0.45)   // (deep blades: not the short rail out at ~5.1 m)
     .sort((a, b) => Math.abs(b.center.x) - Math.abs(a.center.x));
   const station = (c) => new THREE.Vector3(c.center.x, c.box.min.y - 0.075, c.center.z);     // hung just under the pylon
   const bySide = (sx) => pylons.filter(c => Math.sign(c.center.x) === sx);
@@ -125,7 +129,8 @@ export async function loadSu25(url, cfg) {
   // ---- gear (modelled down): the main legs fold forward into the nacelles, the nose leg forward into the nose; the
   // doors hanging beside them close flush once the legs are up; the big forward nose door (closed in the skin when the
   // gear is down) is cut out of the skin and swings open only while the gear is moving
-  const inGear = (c) => (c.box.max.y < 1.5 && Math.abs(c.center.x) > 0.25 && Math.abs(c.center.x) < 1.5 && c.center.z > -1.7 && c.center.z < 0.35) || (c.box.max.y < 1.8 && c.box.min.y < 1.2 && Math.abs(c.center.x) < 0.3 && c.center.z > 1.6 && c.center.z < 3.2);   // (the nose leg's upper strut reaches up into the nose)
+  const inGear = (c) => (c.box.max.y < 1.5 && Math.abs(c.center.x) > 0.25 && Math.abs(c.center.x) < 1.5 && c.center.z > -1.7 && c.center.z < 0.35) || (c.box.max.y < 1.8 && c.box.min.y < 1.2 && Math.abs(c.center.x) < 0.3 && c.center.z > 1.6 && c.center.z < 3.2)
+    || (c.tris.length < 20 && c.box.max.x - c.box.min.x > 0.5 && Math.abs(c.center.x) < 0.05 && Math.abs(c.center.z - 2.39) < 0.1 && c.center.y > 1.5 && c.center.y < 1.75);   // (and the cross bar at the top of the nose strut)   // (the nose leg's upper strut reaches up into the nose)
   const gearComps = bits.filter(c => inGear(c) && !pylons.includes(c));
   const isDoor = (c) => { const sz = c.box.getSize(new THREE.Vector3()); return c.tris.length < 130 && Math.min(sz.x, sz.y, sz.z) < 0.06 && Math.max(sz.x, sz.y, sz.z) > 0.45; };
   const vertsOf = (c) => { const pos = g.attributes.position, idx = g.index.array, out = []; for (const t of c.tris) for (let k = 0; k < 3; k++) out.push(new THREE.Vector3().fromBufferAttribute(pos, idx[3 * t + k])); return out; };
@@ -182,7 +187,12 @@ export async function loadSu25(url, cfg) {
       }
       const dm = new THREE.Mesh(subset(g, c.tris), hull.material); dm.userData.noSplit = dm.userData.noBulk = true;
       const turn = pivotOn(model, at, axis, dm);
-      gearRig.doors.push({ turn, close: best * Math.PI / 180 / (axis.x ? 1 : 1) });
+      if (nm !== 'N' && (c.tris.length === 92 || c.tris.length === 72)) {
+        // (shut as modelled, gear up or down: they swing open, down and away from the bay, only while the gear moves)
+        const lowY = (a) => r.copy(cen).applyQuaternion(q.setFromAxisAngle(axis, a)).y;
+        const open = lowY(80 * Math.PI / 180) < lowY(-80 * Math.PI / 180) ? 80 : -80;
+        gearRig.doors.push({ turn, transit: open * Math.PI / 180 });
+      } else gearRig.doors.push({ turn, close: best * Math.PI / 180 });
     }
   }
   // the big forward nose door: a panel of the skin ahead of the nose leg, where the wheel goes when it folds forward
@@ -320,8 +330,9 @@ export async function loadSu25(url, cfg) {
         if (l.upper) l.upper.visible = legK > 0.35;   // (folded that far, the upper strut is buried in the nacelle but for its tip)
         if (l.twist) l.twist.rotation.x = (1 - THREE.MathUtils.smoothstep(legK, 0.25, 0.9)) * l.twistMax * DEG;   // (turned flat early in the fold)
       }
-      for (const d of gearRig.doors) d.turn.rotation.x = d.close * (1 - doorK);
-      if (gearRig.noseDoor) gearRig.noseDoor.rotation.x = -85 * DEG * THREE.MathUtils.smoothstep(gk, 0.02, 0.15) * (1 - THREE.MathUtils.smoothstep(gk, 0.85, 0.98));
+      const transitK = THREE.MathUtils.smoothstep(gk, 0.02, 0.15) * (1 - THREE.MathUtils.smoothstep(gk, 0.85, 0.98));   // (open only while it moves)
+      for (const d of gearRig.doors) d.turn.rotation.x = d.transit ? d.transit * transitK : d.close * (1 - doorK);
+      if (gearRig.noseDoor) gearRig.noseDoor.rotation.x = 85 * DEG * transitK;   // (swings out, not into the nose)
       canopy.rotation.x = (V.active ? V.canopy || 0 : acReal.canopy || 0) * 70 * DEG;
       // airbrakes: the petals split, upper up and lower down
       for (const b of brakes) b.t.rotation.x = b.up * (ac.airbrake || 0) * 55 * DEG;
