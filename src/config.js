@@ -133,7 +133,8 @@ export const F16 = {
   boostDrag: 0.21,        // (the arcade lift costs it less: it powers round a sustained 9 G turn in burner)
   lowSpeedBleed: 2,
 };
-F16.surfaces = { ...F16.surfaces, aileron: 20, rudder: 30, stabUp: 20, stabDown: 8, leFlap: 25, teFlap: 20 };
+// (the stabilators' real travel, +-25 deg, shown in full from 15 deg of angle of attack: they move visibly in a hard turn)
+F16.surfaces = { ...F16.surfaces, aileron: 20, rudder: 30, stabUp: 25, stabDown: 25, stabFullAoA: 15, stabFullNegAoA: 10, stabRoll: 8, leFlap: 25, teFlap: 20 };
 // its weapons over the shared WEAPONS: the rotary 20 mm (fast, light rounds), 6 missiles (4 radar on the pylons, 2 heat
 // seekers on the wingtips)
 export const F16_WEAPONS = { gunRate: 100, gunDamage: 0.9, gunSpread: 0.0011, missiles: 6, tracerEvery: 2, tracerWidthPx: 3.0 };   // (the F-5's 20 mm tracers, every other round: as dense as the F-5's stream)

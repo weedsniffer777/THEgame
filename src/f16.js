@@ -143,8 +143,8 @@ export async function loadF16(url, cfg) {
   const brakes = [];
   for (const sx of [1, -1]) {
     const box = (y0, y1) => [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -0.62), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), 1.12), keep('z', -3.1, -1), keep('z', -4.7), keep('y', y0), keep('y', y1, -1)];
-    const up = take(box(1.85, 2.12)), lo = take(box(1.66, 1.85));
-    brakes.push({ t: hung(up, new THREE.Vector3(sx * 0.87, 1.85, -3.1), new THREE.Vector3(1, 0, 0)), up: 1 }, { t: hung(lo, new THREE.Vector3(sx * 0.87, 1.85, -3.1), new THREE.Vector3(1, 0, 0)), up: -1 });
+    const up = take(box(1.90, 2.12)), lo = take(box(1.66, 1.90));   // (the strake's mid-height, front to back: equal halves)
+    brakes.push({ t: hung(up, new THREE.Vector3(sx * 0.87, 1.90, -3.1), new THREE.Vector3(1, 0, 0)), up: 1 }, { t: hung(lo, new THREE.Vector3(sx * 0.87, 1.90, -3.1), new THREE.Vector3(1, 0, 0)), up: -1 });
   }
   // ragged breaks along each damage line (rig.js)
   {
@@ -302,8 +302,9 @@ export async function loadF16(url, cfg) {
       const sp = V.active ? i.pitch : i.pitch > 0 ? i.pitch / stabFullUp : i.pitch / stabFullDown;
       // the stabilators also roll the jet a little (differential), as the real ones do
       const st = THREE.MathUtils.clamp(sp, -1, 1) * (sp > 0 ? SF.stabUp : SF.stabDown);
-      turn(s.stabL, (st - i.roll * 4) * DEG);
-      turn(s.stabR, (st + i.roll * 4) * DEG);
+      const sr = (SF.stabRoll ?? 4) * i.roll;
+      turn(s.stabL, THREE.MathUtils.clamp(st - sr, -SF.stabDown, SF.stabUp) * DEG);
+      turn(s.stabR, THREE.MathUtils.clamp(st + sr, -SF.stabDown, SF.stabUp) * DEG);
       turn(s.rudder, i.yaw * SF.rudder * DEG);
       // flaps (the F-5's schedule): out with angle of attack at lower speeds, and to their landing notches with the gear down
       const kt = (ac.t?.ias || 0) * 1.944, aoa = ac.t?.aoa || 0, gear = ac.gear || 0;

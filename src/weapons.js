@@ -1157,7 +1157,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(ac.quat);
     S.missiles.push({ obj, p, prev: p.clone(), v: ac.vel.clone().add(_v.set(0, -4, 0).applyQuaternion(ac.quat)), dir, t: 0, target: S.locked ? S.seeker : null, trail: trails.start(), owner: 'player',
       // (a radar missile: a longer motor burn and flight, for its longer reach)
-      motor: cfg.motorTime * (KIND[k] === 'radar' ? 1.4 : 1), life: cfg.missileLife * (KIND[k] === 'radar' ? 1.5 : 1) });
+      kind: KIND[k], motor: cfg.motorTime * (KIND[k] === 'radar' ? 1.4 : 1), life: cfg.missileLife * (KIND[k] === 'radar' ? 1.5 : 1) });
     S.lock = 0;
   }
 

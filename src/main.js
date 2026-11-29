@@ -968,20 +968,21 @@ function hud(dt = 1 / 60) {
     }
     ringHud(screenOf(_n.copy(camera.position).addScaledVector(rig.fwd, D)), items, camera);
   }
-  // missiles in flight: a bright solid diamond on each (ours white, or green with the green HUD; the enemy's red), the
-  // enemy's with their distance above
+  // missiles in flight: a bright solid diamond on each (ours white, or green with the green HUD; the enemy's red), a
+  // chevron under it on long-range (radar) missiles, the enemy's with their distance above
   // (nm, then ft inside 1.5 nm; km, then m inside 2 km)
   {
     const ms = weapons.S.missiles;
     for (let k = 0; k < Math.max(ms.length, mslEls.length); k++) {
       let el = mslEls[k];
-      if (!el) { el = mslEls[k] = document.createElement('div'); el.className = 'mmark'; el.innerHTML = '<b></b><u></u>'; el._b = el.firstChild; el._txt = ''; tgtEl.parentNode.appendChild(el); }
+      if (!el) { el = mslEls[k] = document.createElement('div'); el.className = 'mmark'; el.innerHTML = '<b></b><u></u><i></i>'; el._b = el.firstChild; el._txt = ''; tgtEl.parentNode.appendChild(el); }
       const m = ms[k];
       if (!m || !running) { el.style.display = 'none'; continue; }
       if (el._own !== m.owner) { el.classList.toggle('foe', m.owner !== 'player'); el._own = m.owner; }
+      if (el._lr !== (m.kind === 'radar')) { el._lr = m.kind === 'radar'; el.classList.toggle('lr', el._lr); }   // (long-range missiles: a chevron under the diamond)
       // ours: none while the motor burns (the smoke trail shows where it is), fading in as the trail ends; the enemy's:
       // a moment after launch, fading in over half a second
-      const burnout = 0.12 + WEAPONS.motorTime;
+      const burnout = 0.12 + (m.motor ?? WEAPONS.motorTime);
       const op = m.owner === 'player' ? THREE.MathUtils.clamp((m.t - burnout + 1.1) / 0.6, 0, 1) : THREE.MathUtils.clamp((m.t - 0.2) / 0.5, 0, 1);
       el.style.opacity = op.toFixed(2);
       place(el, m.p);
