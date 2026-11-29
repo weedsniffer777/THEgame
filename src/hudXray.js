@@ -33,8 +33,13 @@ export function createXray(root, damage, maxHp, renderer, model) {
   const scene = new THREE.Scene();
   scene.add(copy);
   copy.updateMatrixWorld(true);
-  const box = new THREE.Box3();
-  for (const [o] of meshes) box.expandByObject(o);
+  const box = new THREE.Box3(), ob = new THREE.Box3();
+  // (an empty mesh, e.g. a rig piece with nothing left in it, has no bounds: it would make the framing NaN)
+  for (let i = meshes.length - 1; i >= 0; i--) {
+    ob.makeEmpty().expandByObject(meshes[i][0]);
+    if (ob.isEmpty() || ![ob.min.x, ob.min.y, ob.min.z, ob.max.x, ob.max.y, ob.max.z].every(Number.isFinite)) { meshes[i][0].visible = false; meshes.splice(i, 1); continue; }
+    box.union(ob);
+  }
   const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
   const half = Math.max(s.x / 2 * H / W, s.z / 2) * 1.06;
   const cam = new THREE.OrthographicCamera(-half * W / H, half * W / H, half, -half, 0.1, 100);

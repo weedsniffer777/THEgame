@@ -1005,7 +1005,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         }
       } else if (speed > 1) m.dir.copy(m.v).normalize();
       m.p.addScaledVector(m.v, dt);
-      if (m.p.y < terrain.heightAt(m.p.x, m.p.z)) { explode(m.p, new THREE.Vector3(), 0.6); m.t = 1e9; }
+      if (m.p.y < terrain.heightAt(m.p.x, m.p.z)) { if (terrain.isWater(m.p.x, m.p.z)) splash(m.p, m.v, 2.4); else explode(m.p, new THREE.Vector3(), 0.6); m.t = 1e9; }   // (on water: a white column, no fireball)
       if (m.t > IGNITE && m.t < IGNITE + cfg.motorTime) {                  // a trail point every 6 m of flight
         const last = m.trail.pts[m.trail.pts.length - 1];
         if (!last || last.p.distanceTo(m.p) > 6) trails.add(m.trail, m.p, S.simT);
@@ -1082,10 +1082,11 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     if (d.dmg.dead) killDrone(d); else S.onHit?.(d);
   }
   function rocketBurst(p, vel, air, target = null) {
-    explode(p, vel.clone().multiplyScalar(air ? 0.3 : 0.05), air ? 1.1 : 1.5, !air);
+    const wet = !air && terrain.isWater(p.x, p.z);
+    if (wet) splash(p, vel, 2.4);                                  // on water: a white column of spray, no fireball or soot
+    else explode(p, vel.clone().multiplyScalar(air ? 0.3 : 0.05), air ? 1.1 : 1.5, !air);
     // a thick dark cloud where it went off, lingering
-    for (let n = 0; n < (air ? 4 : 7); n++) S.rocketSmoke.push({ p: p.clone().add(_w.set(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5).multiplyScalar(6)), t: S.simT + n * 0.04, seed: Math.random(), s0: 2.2 + Math.random() * 1.5, burst: 1, drift: new THREE.Vector3(Math.random() - 0.5, 0.6 + Math.random() * 0.8, Math.random() - 0.5) });
-    if (!air && terrain.isWater(p.x, p.z)) splash(p, vel, 0.8);
+    if (!wet) for (let n = 0; n < (air ? 4 : 7); n++) S.rocketSmoke.push({ p: p.clone().add(_w.set(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5).multiplyScalar(6)), t: S.simT + n * 0.04, seed: Math.random(), s0: 2.2 + Math.random() * 1.5, burst: 1, drift: new THREE.Vector3(Math.random() - 0.5, 0.6 + Math.random() * 0.8, Math.random() - 0.5) });
     // its warhead: the same kind of blast as a missile's (a hit kills by the damage it does), on anything near
     for (const d of drones) if (d.alive && (d === target || d.pos.distanceTo(p) < ROCKET.blast + (d.def.hitRadius || 7))) warheadBlast(d, p, ROCKET.warhead, ROCKET.blast, 'rocket');
   }

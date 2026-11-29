@@ -877,6 +877,8 @@ function hud(dt = 1 / 60) {
   // weapons HUD
   const W = weapons.S, msl = W.selected === 2;
   noseEl.style.visibility = msl ? 'hidden' : '';
+  // rockets (and bombs later): while the impact pipper shows, the nose cross fades out (the pipper is what aims)
+  { const o = W.selected >= 3 && W.rocketPip ? '0' : '1'; if (noseEl.style.opacity !== o) noseEl.style.opacity = o; }
   seekerEl.hidden = lockEl.hidden = !msl;
   if (msl) {
     const nosePt = _n.set(0, 0, 1).applyQuaternion(drawQuat).multiplyScalar(D).add(drawPos);
