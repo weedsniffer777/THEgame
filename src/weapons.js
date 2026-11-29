@@ -402,7 +402,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const onJet = (o) => { for (let p = o.parent; p; p = p.parent) if (p === jet.model) return true; return false; };
   // rocket pods (a jet with pod stations: the Su-25): 5 rockets each, fired one at a time alternating pods while held
   const PODS = jet.podStations || [];
-  const podMeshes = PODS.map(p => { const m = makePod(); m.position.copy(p).add(JCG).add(_v.set(0, -(POD.radius - 0.075), 0)); m.userData.left = POD.rockets; jet.model.add(m); attachToPart(jet.model, m); return m; });
+  const podMeshes = PODS.map(p => { const m = makePod(); m.position.copy(p).add(JCG).add(_v.set(0, -(POD.radius - 0.075), 0)); m.userData.left = POD.rockets; jet.model.add(m); attachToPart(jet.model, m);
+    m.userData.home = { parent: m.parent, pos: m.position.clone(), quat: m.quaternion.clone() };   // (where it goes back to on rearming)
+    return m; });
+  const podFalling = [];   // empty pods released, on their way down
   const railMeshes = RAILS.map(r => { const m = mproto.clone(true); m.userData.missile = true; m.position.copy(r).add(JCG); jet.model.add(m); attachToPart(jet.model, m); return m; });
 
   const S = {
@@ -948,6 +951,24 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // rockets: one every ~0.1 s while held (alternating pods), unguided: a short motor burn, then gravity; they burst on
     // the ground or passing close to an aircraft, with blast damage around
     podMeshes.forEach(m => { if (!onJet(m)) m.userData.left = 0; });
+    // an empty pod is let go (a moment after its last rocket has cleared): it falls away, tumbling, until it hits the ground
+    for (const m of podMeshes) if (m.userData.dropAt && S.simT >= m.userData.dropAt) {
+      m.userData.dropAt = 0;
+      if (!onJet(m)) continue;
+      scene.attach(m);
+      podFalling.push({ m, v: ac.vel.clone().add(_v.set(0, -3, 0).applyQuaternion(ac.quat)), w: new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 1, (Math.random() - 0.5) * 2.5) });
+    }
+    for (let k = podFalling.length - 1; k >= 0; k--) {
+      const f = podFalling[k];
+      f.v.y -= G * dt; f.v.multiplyScalar(1 - 0.08 * dt);
+      f.m.position.addScaledVector(f.v, dt);
+      f.m.rotateX(f.w.x * dt); f.m.rotateY(f.w.y * dt); f.m.rotateZ(f.w.z * dt);
+      const gy = terrain.heightAt(f.m.position.x, f.m.position.z);
+      if (f.m.position.y < gy + 0.3 || f.m.position.distanceTo(ac.pos) > 9000) {
+        if (f.m.position.y < gy + 0.3) { if (terrain.isWater(f.m.position.x, f.m.position.z)) splash(f.m.position, f.v, 0.6); else explode(f.m.position, f.v.clone().multiplyScalar(0.05), 0.25); }
+        f.m.visible = false; podFalling.splice(k, 1);
+      }
+    }
     S.rockets = podMeshes.reduce((n, m) => n + m.userData.left, 0);
     if (S.firing && S.selected === 3 && S.allow.gun && S.rockets > 0) {
       S.rocketAcc += dt * (cfg.rocketRate || 10);
@@ -1052,6 +1073,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (pod.userData.left <= 0 || !onJet(pod)) continue;
       S.podNext = (k + 1) % podMeshes.length;
       const i = POD.rockets - pod.userData.left; pod.userData.left--;
+      if (!pod.userData.left) pod.userData.dropAt = S.simT + 0.35;
       pod.userData.tips[i].visible = false;
       const p = pod.localToWorld(pod.userData.mouths[i].clone());
       const obj = makeRocket(); scene.add(obj);
@@ -1429,7 +1451,14 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     placeDrones() { drones.forEach((d, k) => placeDrone(d, k)); },   // around wherever the player is now (or on their tracks)
     resetStats() { S.kills.length = 0; S.shots = 0; S.hits = 0; },
     rocketBurst: (p, v, air = false) => rocketBurst(p, v, air),   // (dev: test a rocket burst)
-    rearm() { S.loaded.fill(true); S.firing = false; podMeshes.forEach(m => { m.userData.left = POD.rockets; m.userData.tips.forEach(t => { t.visible = true; }); }); },
+    rearm() {
+      S.loaded.fill(true); S.firing = false; podFalling.length = 0;
+      podMeshes.forEach(m => {
+        m.userData.left = POD.rockets; m.userData.dropAt = 0; m.userData.tips.forEach(t => { t.visible = true; });
+        const H = m.userData.home; if (m.parent !== H.parent) { H.parent.add(m); m.position.copy(H.pos); m.quaternion.copy(H.quat); }
+        m.visible = true;
+      });
+    },
     explode, hitFx, killDrone,   // (used by the dev tests)
     vapour, contrailsStep,
     step, render,
