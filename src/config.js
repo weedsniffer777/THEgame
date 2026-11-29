@@ -118,17 +118,20 @@ export const SU25_WEAPONS = { muzzleVelocity: 870, gunSpread: 0.0016, gunRate: 5
 // one fast rotary cannon; flaperons (ailerons and flaps in one), leading-edge flaps, all-moving stabilators
 export const F16 = {
   ...JSON.parse(JSON.stringify(F5)),
-  mass: 10000,
+  mass: 9000,
   wingArea: 27.9,
-  thrustMil: 70000,
-  thrustAB: 112000,
+  thrustMil: 78000,
+  thrustAB: 126000,       // thrust over weight ~1.4 at sea level, ~1.1 at the mission's height
   clMax: 2.1,
-  cd0: 0.02,
+  cd0: 0.019,
+  inducedDrag: 0.12,
   waveDrag: 0.026,
-  machCrit: 0.88,
-  machPeak: 1.08,
+  machCrit: 0.9,
+  machPeak: 1.1,
   rollRate: 250,
   turnBoost: 1.35,
+  boostDrag: 0.21,        // (the arcade lift costs it less: it powers round a sustained 9 G turn in burner)
+  lowSpeedBleed: 2,
 };
 F16.surfaces = { ...F16.surfaces, aileron: 20, rudder: 30, stabUp: 20, stabDown: 8, leFlap: 25, teFlap: 20 };
 // its weapons over the shared WEAPONS: the rotary 20 mm (fast, light rounds), 6 missiles (4 radar on the pylons, 2 heat
