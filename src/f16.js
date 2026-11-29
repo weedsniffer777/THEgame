@@ -18,8 +18,10 @@ const CG = new THREE.Vector3(0, 2.1, 0.4);
 const body = (x, y, z) => new THREE.Vector3(x, y, z).sub(CG);
 REGIONS.f16 = { jag: 0.18, jagWings: true, noseZ: 7.6, tail: { z: -3.2 }, stab: { x: 1.05, y: 1.2, z: -2.0, yMax: 2.6 }, fin: { y: 2.65, z: -1.8 },
   outer: { x: 2.9, y: 2.5, z0: -1.6, z1: 2.4 }, inner: { x: 1.15, y: 2.4, z0: -1.6, z1: 3.3 } };
-// the wing's leading edge (measured): z = LE0 - LE_SWEEP * |x|
-const LE0 = 3.567, LE_SWEEP = 0.839;
+// lines measured off the skin (model space, at |x| or y): the wing's leading edge z = LE0 - LE_SWEEP * |x|, the
+// leading-edge flaps' hinge z = LEF0 - LEF_SWEEP * |x|, the flaperons' hinge z = FLAP0 - FLAP_SLANT * |x|, the
+// rudder's hinge z = RUD0 - RUD_SLANT * y
+const LE0 = 4.10, LE_SWEEP = 0.85, LEF0 = 3.20, LEF_SWEEP = 0.73, FLAP0 = 0.0063, FLAP_SLANT = 0.145, RUD0 = -0.89, RUD_SLANT = 0.747;
 
 // a plane keeping v[axis] * sign >= at * sign
 const keep = (axis, at, sign = 1) => { const n = new THREE.Vector3(); n[axis] = sign; return new THREE.Plane(n, -sign * at); };
@@ -90,36 +92,39 @@ export async function loadF16(url, cfg) {
   const OX = REGIONS.f16.outer.x;
   for (const sx of [1, -1]) {
     const sd = sx > 0 ? 'L' : 'R', span = (a, b) => [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -a), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), b)];
-    // flaperons: the trailing edge from the root out to 3.55 m, hinged 0.6 m ahead of it; cut at the outer wing's line
-    // (the inner piece rides the inner wing as its flap, the outer one the outer wing as its aileron, on the same hinge)
-    const flap = [keep('z', -0.36, -1), keep('y', 1.6), keep('y', 2.35, -1)];
-    const fin_ = take([...span(1.17, OX), ...flap]), fout = take([...span(OX, 3.55), ...flap]);
-    fin_.computeBoundingBox();
-    const fy = fin_.boundingBox.isEmpty() ? 1.97 : (fin_.boundingBox.min.y + fin_.boundingBox.max.y) / 2;
-    s['flap' + sd] = hung(fin_, new THREE.Vector3(sx * 1.17, fy, -0.36), new THREE.Vector3(1, 0, 0));
-    s['aileron' + sd] = hung(fout, new THREE.Vector3(sx * OX, fy, -0.36), new THREE.Vector3(1, 0, 0));
-    // leading-edge flaps: the full span, hinged on a line 0.5 m behind the leading edge (along it); cut in two the same way
-    const lePl = new THREE.Plane(new THREE.Vector3(LE_SWEEP * sx, 0, 1), -(LE0 - 0.5));
-    const le = [lePl, new THREE.Plane(new THREE.Vector3(-LE_SWEEP * sx, 0, -1), LE0 + 0.15), keep('y', 1.6), keep('y', 2.4, -1)];   // (not the strake ahead of the edge)
-    const lin = take([...span(1.35, OX), ...le]), lout = take([...span(OX, 4.45), ...le]);
-    const leAxis = new THREE.Vector3(1, 0, -LE_SWEEP * sx).normalize(), leAt = (x) => new THREE.Vector3(sx * x, 1.98, LE0 - 0.5 - LE_SWEEP * x);
+    // flaperons: the trailing edge from the root out to 3.49 m, behind their slanted hinge line (as outlined on the
+    // skin: 0.78 m of chord at the root, 0.43 m at the outer end); cut at the outer wing's line (the inner piece rides the
+    // inner wing as its flap, the outer one the outer wing as its aileron, on the same hinge)
+    const fz = (x) => FLAP0 - FLAP_SLANT * x;                        // the hinge line, at |x|
+    const flap = [new THREE.Plane(new THREE.Vector3(-FLAP_SLANT * sx, 0, -1), FLAP0), keep('y', 1.6), keep('y', 2.35, -1)];
+    const fin_ = take([...span(1.07, OX), ...flap]), fout = take([...span(OX, 3.49), ...flap]);
+    const fAxis = new THREE.Vector3(1, 0, -FLAP_SLANT * sx).normalize();
+    s['flap' + sd] = hung(fin_, new THREE.Vector3(sx * 1.07, 1.95, fz(1.07)), fAxis);
+    s['aileron' + sd] = hung(fout, new THREE.Vector3(sx * OX, 1.95, fz(OX)), fAxis);
+    // leading-edge flaps: from the strake out to the tip, ahead of their hinge line (as outlined on the skin: it runs
+    // less swept than the edge, 0.73 m of chord at the root, 0.36 m at the tip); cut in two the same way
+    const lz = (x) => LEF0 - LEF_SWEEP * x;
+    const le = [new THREE.Plane(new THREE.Vector3(LEF_SWEEP * sx, 0, 1), -LEF0), keep('y', 1.6), keep('y', 2.4, -1)];
+    const lin = take([...span(1.38, OX), ...le]), lout = take([...span(OX, 4.57), ...le]);
+    const leAxis = new THREE.Vector3(1, 0, -LEF_SWEEP * sx).normalize(), leAt = (x) => new THREE.Vector3(sx * x, 1.98, lz(x));
     extra.push(['wingInner' + sd, hung(lin, leAt(2), leAxis)], ['wingOuter' + sd, hung(lout, leAt(3.5), leAxis)]);
   }
-  // rudder: the fin's trailing part from just above the housing at its foot up to 4.5 m, hinged 0.55 m ahead of the
-  // (swept) trailing edge, along it
+  // rudder: the fin's trailing part from just above the housing at its foot up to under the cap, behind its hinge line
+  // (as outlined on the skin: 0.77 m of chord at the foot, 0.34 m at the top)
   {
-    const zh = (y) => -1.936 - 0.48 * y;
-    const rud = take([keep('x', -0.2), keep('x', 0.2, -1), keep('y', 3.12), keep('y', 4.5, -1), new THREE.Plane(new THREE.Vector3(0, -0.48, -1), -1.936)]);
-    s.rudder = hung(rud, new THREE.Vector3(0, 3.12, zh(3.12)), new THREE.Vector3(0, 1, -0.48).normalize());
-    for (const w of bits.slice()) if (w.tris.length < 60 && Math.abs(w.center.x) < 0.06 && w.center.y > 3.12 && w.center.y < 4.5 && w.center.z < zh(w.center.y)) { ride(bitMesh(w), s.rudder); bits.splice(bits.indexOf(w), 1); }
+    const zh = (y) => RUD0 - RUD_SLANT * y;
+    const rud = take([keep('x', -0.2), keep('x', 0.2, -1), keep('y', 3.12), keep('y', 4.78, -1), new THREE.Plane(new THREE.Vector3(0, -RUD_SLANT, -1), RUD0)]);
+    s.rudder = hung(rud, new THREE.Vector3(0, 3.12, zh(3.12)), new THREE.Vector3(0, 1, -RUD_SLANT).normalize());
+    for (const w of bits.slice()) if (w.tris.length < 60 && Math.abs(w.center.x) < 0.06 && w.center.y > 3.12 && w.center.y < 4.78 && w.center.z < zh(w.center.y)) { ride(bitMesh(w), s.rudder); bits.splice(bits.indexOf(w), 1); }
   }
-  // speedbrakes: the back ends of the strakes either side of the nozzle, each split into an upper and a lower petal,
-  // hinged at the front (where the strake parts from the fuselage)
+  // speedbrakes: the back ends of the (thin) strakes either side of the nozzle, each split along the middle into an upper
+  // petal (its top skin) and a lower one (its bottom skin), hinged at the front (where the strake parts from the
+  // fuselage): they open like a clamshell, the upper up, the lower down
   const brakes = [];
   for (const sx of [1, -1]) {
     const box = (y0, y1) => [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -0.62), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), 1.12), keep('z', -3.1, -1), keep('z', -4.7), keep('y', y0), keep('y', y1, -1)];
-    const up = take(box(1.705, 2.0)), lo = take(box(1.4, 1.705));
-    brakes.push({ t: hung(up, new THREE.Vector3(sx * 0.87, 1.9, -3.1), new THREE.Vector3(1, 0, 0)), up: 1 }, { t: hung(lo, new THREE.Vector3(sx * 0.87, 1.51, -3.1), new THREE.Vector3(1, 0, 0)), up: -1 });
+    const up = take(box(1.85, 2.12)), lo = take(box(1.66, 1.85));
+    brakes.push({ t: hung(up, new THREE.Vector3(sx * 0.87, 1.85, -3.1), new THREE.Vector3(1, 0, 0)), up: 1 }, { t: hung(lo, new THREE.Vector3(sx * 0.87, 1.85, -3.1), new THREE.Vector3(1, 0, 0)), up: -1 });
   }
   // ragged breaks along each damage line (rig.js)
   {
@@ -235,6 +240,10 @@ export async function loadF16(url, cfg) {
   const flames = [afterburner(cfg.afterburner)];
   for (const f of flames) { f.group.position.copy(NOZ); f.group.scale.set(2.1, 2.1, 1.4); model.add(f.group); model.updateMatrixWorld(true); model.getObjectByName('part:tail')?.attach(f.group); }
 
+  // (the damage split hangs the surfaces' hinges straight onto their parts, which leaves each with its hinge's tilt as
+  // its resting orientation: they're turned from that, about their own hinge axis)
+  const rest = new Map(Object.values(s).map(t => [t, t.quaternion.clone()])), _q = new THREE.Quaternion(), AX = new THREE.Vector3(1, 0, 0);
+  const turn = (t, a) => { if (t) t.quaternion.copy(rest.get(t)).multiply(_q.setFromAxisAngle(AX, a)); };
   model.position.copy(CG).negate();
   const object = new THREE.Group().add(model);
   const SFc = cfg.surfaces, DEG = Math.PI / 180;
@@ -271,9 +280,9 @@ export async function loadF16(url, cfg) {
       const sp = V.active ? i.pitch : i.pitch > 0 ? i.pitch / stabFullUp : i.pitch / stabFullDown;
       // the stabilators also roll the jet a little (differential), as the real ones do
       const st = THREE.MathUtils.clamp(sp, -1, 1) * (sp > 0 ? SF.stabUp : SF.stabDown);
-      if (s.stabL) s.stabL.rotation.x = (st - i.roll * 4) * DEG;
-      if (s.stabR) s.stabR.rotation.x = (st + i.roll * 4) * DEG;
-      if (s.rudder) s.rudder.rotation.x = i.yaw * SF.rudder * DEG;
+      turn(s.stabL, (st - i.roll * 4) * DEG);
+      turn(s.stabR, (st + i.roll * 4) * DEG);
+      turn(s.rudder, i.yaw * SF.rudder * DEG);
       // flaps (the F-5's schedule): out with angle of attack at lower speeds, and to their landing notches with the gear down
       const kt = (ac.t?.ias || 0) * 1.944, aoa = ac.t?.aoa || 0, gear = ac.gear || 0;
       let k = THREE.MathUtils.smoothstep(aoa, SF.flapAoA[0], SF.flapAoA[1]) * (1 - THREE.MathUtils.smoothstep(kt, SF.flapKt[0], SF.flapKt[1]));
@@ -286,8 +295,7 @@ export async function loadF16(url, cfg) {
       // flaperons: flap and aileron together (an aileron going up takes the flap back with it)
       for (const [sd, sgn] of [['L', -1], ['R', 1]]) {
         const a = THREE.MathUtils.clamp(-flaps.te + sgn * i.roll * SF.aileron, -SF.aileron - 2, SF.teFlap + 2) * DEG;
-        if (s['flap' + sd]) s['flap' + sd].rotation.x = a;
-        if (s['aileron' + sd]) s['aileron' + sd].rotation.x = a;
+        turn(s['flap' + sd], a); turn(s['aileron' + sd], a);
       }
       // gear: the doors open first, then the legs come down (the reverse going up); fully up, the shut doors as modelled
       const gk = V.active ? (V.gear ?? 1) : (acReal.gear || 0);
