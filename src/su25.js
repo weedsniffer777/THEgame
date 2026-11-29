@@ -204,12 +204,23 @@ export async function loadSu25(url, cfg) {
   }
   // the nose bay's door: the long flat panel behind the leg (shut with the gear down, as modelled); hinged along one
   // long edge, it swings down and out only while the gear moves
-  const skinGeo = subset(g, skin.tris).toNonIndexed();
+  let skinGeo = subset(g, skin.tris).toNonIndexed();
   const noseBayDoor = bits.find(c => c.tris.length > 60 && c.tris.length < 140 && Math.abs(c.center.x) < 0.05 && c.center.z > 0.9 && c.center.z < 2.1
     && c.box.max.x - c.box.min.x > 0.35 && c.box.max.y - c.box.min.y < 0.15 && c.box.max.z - c.box.min.z > 1.0 && c.box.max.y < 1.3);
   if (noseBayDoor) {
-    const b = noseBayDoor.box, dm = new THREE.Mesh(subset(g, noseBayDoor.tris), hull.material); dm.userData.noSplit = dm.userData.noBulk = true;
+    // the door's outer face is part of the skin: that rectangle (the plate's footprint, below its top) is cut out of it
+    // and swings with the plate behind it
+    const b = noseBayDoor.box, cut = [new THREE.Plane(new THREE.Vector3(1, 0, 0), -b.min.x), new THREE.Plane(new THREE.Vector3(-1, 0, 0), b.max.x),
+      new THREE.Plane(new THREE.Vector3(0, 0, 1), -b.min.z), new THREE.Plane(new THREE.Vector3(0, 0, -1), b.max.z), new THREE.Plane(new THREE.Vector3(0, -1, 0), b.max.y + 0.06)];
+    let face = skinGeo; const rest = [];
+    for (const pl of cut) { rest.push(clipGeometry(face, pl.clone().negate())); face = clipGeometry(face, pl); }
+    const dm = new THREE.Mesh(subset(g, noseBayDoor.tris), hull.material); dm.userData.noSplit = dm.userData.noBulk = true;
     gearRig.noseDoor = pivotOn(model, new THREE.Vector3(b.max.x, b.max.y, (b.min.z + b.max.z) / 2), new THREE.Vector3(0, 0, 1), dm);   // hinged on its left edge
+    if (face.attributes.position.count) {
+      skinGeo = mergeGeometries(rest.filter(x => x.attributes.position.count));
+      const fm = new THREE.Mesh(face, hull.material); fm.userData.noSplit = fm.userData.noBulk = true;
+      model.add(fm); model.updateMatrixWorld(true); gearRig.noseDoor.attach(fm);
+    }
   }
   const usedGear = new Set([...gearComps, ...canopyFrame, ...(noseBayDoor ? [noseBayDoor] : [])]);
   for (let k = bits.length - 1; k >= 0; k--) if (usedGear.has(bits[k])) bits.splice(k, 1);
