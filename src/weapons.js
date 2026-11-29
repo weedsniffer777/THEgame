@@ -402,8 +402,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const onJet = (o) => { for (let p = o.parent; p; p = p.parent) if (p === jet.model) return true; return false; };
   // rocket pods (a jet with pod stations: the Su-25): 5 rockets each, fired one at a time alternating pods while held
   const PODS = jet.podStations || [];
+  const podHome = new Map();
   const podMeshes = PODS.map(p => { const m = makePod(); m.position.copy(p).add(JCG).add(_v.set(0, -(POD.radius - 0.075), 0)); m.userData.left = POD.rockets; jet.model.add(m); attachToPart(jet.model, m);
-    m.userData.home = { parent: m.parent, pos: m.position.clone(), quat: m.quaternion.clone() };   // (where it goes back to on rearming)
+    podHome.set(m, { parent: m.parent, pos: m.position.clone(), quat: m.quaternion.clone() });   // (where it goes back to on rearming; not in userData: clones copy that as JSON)
     return m; });
   const podFalling = [];   // empty pods released, on their way down
   const railMeshes = RAILS.map(r => { const m = mproto.clone(true); m.userData.missile = true; m.position.copy(r).add(JCG); jet.model.add(m); attachToPart(jet.model, m); return m; });
@@ -1455,7 +1456,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       S.loaded.fill(true); S.firing = false; podFalling.length = 0;
       podMeshes.forEach(m => {
         m.userData.left = POD.rockets; m.userData.dropAt = 0; m.userData.tips.forEach(t => { t.visible = true; });
-        const H = m.userData.home; if (m.parent !== H.parent) { H.parent.add(m); m.position.copy(H.pos); m.quaternion.copy(H.quat); }
+        const H = podHome.get(m); if (m.parent !== H.parent) { H.parent.add(m); m.position.copy(H.pos); m.quaternion.copy(H.quat); }
         m.visible = true;
       });
     },
