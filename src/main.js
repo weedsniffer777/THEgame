@@ -190,11 +190,12 @@ function endingCamera(dt) {
     ending.cv.y += dt * 7 * (1 - THREE.MathUtils.smoothstep(t, 4, 8));   // ...and rising
     ending.cam.addScaledVector(ending.cv, dt);
   } else {
-    // failed while still flying: the camera travels with the jet (it would fly out of the shot), drifting back and up
-    if (!ending.placed) ending.rel = _el.subVectors(ending.cam, P).clone();
-    ending.focus.copy(P);
-    ending.rel.multiplyScalar(1 + dt * 0.12); ending.rel.y += dt * 9;
-    ending.cam.copy(P).add(ending.rel);
+    // failed while still flying: like the last kill's shot, the camera starts off moving with the jet, then lets go,
+    // slowing to a stop as it flies on and away
+    ending.focus.lerp(P, Math.min(1, dt * 1.2));
+    ending.cv.multiplyScalar(Math.exp(-dt * (t < 2.5 ? 0.12 : 0.9)));   // (keeps with it for a couple of seconds first)
+    ending.cv.y += dt * 4 * (1 - THREE.MathUtils.smoothstep(t, 3, 6));
+    ending.cam.addScaledVector(ending.cv, dt);
   }
   ending.yaw += dt * 0.035;
   const wide = _ew.set(Math.sin(ending.yaw) * 900, 0, Math.cos(ending.yaw) * 900).add(ending.focus);
@@ -212,8 +213,9 @@ function endingCamera(dt) {
 // it the mission is failed
 const AREA_GRACE = 20, AREA_WARN = 926;
 let areaT = AREA_GRACE, areaShown = '';
+let areaD = 1e9;   // how far inside the mission area (m; < 0 outside)
 function areaCheck(dt) {
-  const d = dead ? 1e9 : edgeDistance(mission.area, ac.pos.x, ac.pos.z);
+  const d = areaD = dead ? 1e9 : edgeDistance(mission.area, ac.pos.x, ac.pos.z);
   let want = '';
   if (d < 0) { areaT -= dt; want = `<b>${Math.max(0, Math.ceil(areaT))}</b>Outside mission area`; }
   else { areaT = AREA_GRACE; if (d < AREA_WARN) want = 'Leaving mission area'; }
@@ -227,7 +229,7 @@ function spawn() {
   else { weapons.S.allow.gun = weapons.S.allow.missile = true; ac.reset(new THREE.Vector3(s.x, s.y, s.z), s.heading, s.speed); rig.reset(ac.quat); weapons.placeDrones(); }
   ending.on = false; deathShown = false; deathBanner = false; areaT = AREA_GRACE; hideBanner(); overlay.hideEnd(); document.body.classList.remove('ending', 'ending-blur', 'dead-blur');
   prevPos.copy(ac.pos); prevQuat.copy(ac.quat);
-  dead = 0; crit = null; jet.object.visible = true; document.body.classList.remove('lost', 'dead');
+  dead = 0; crit = null; areaD = 1e9; jet.object.visible = true; document.body.classList.remove('lost', 'dead');
 }
 let dead = 0, deathShown = false, deathBanner = false;
 let shake = 0, shakeT = 0, machSide = null;   // (screen shake: how much, its clock; which side of Mach 1 the jet was)
@@ -806,7 +808,7 @@ function physics(dt) {
 // HUD
 const aimEl = document.getElementById('aim'), noseEl = document.getElementById('nose');
 const thrEl = document.getElementById('throttle'), thrFill = thrEl.firstElementChild, vig = document.getElementById('vignette'), lostEl = document.getElementById('lost');
-let areaK = 0;   // outside the mission area: the 'plane lost' look builds up over the countdown (0..1)
+let areaK = 0, areaLast = 0;   // outside the mission area: the 'plane lost' look builds up over the countdown (0..1)
 const _p = new THREE.Vector3();
 const _n = new THREE.Vector3(), fpvEl = document.getElementById('fpv');
 const seekerEl = document.getElementById('seeker'), lockEl = document.getElementById('lockc'), tgtEl = document.getElementById('tgt'), tgtEls = [], mslEls = [];
@@ -1059,17 +1061,23 @@ function hud(dt = 1 / 60) {
   const want = dead ? 0 : THREE.MathUtils.clamp((g - 6) / 3.5, 0, 1) * THREE.MathUtils.smoothstep(gTime, 3, 4);   // (dead: no G effects)
   gStrain += (want - gStrain) * (1 - Math.exp(-dt / (want > gStrain ? 1.0 : 0.6)));
   const k = gStrain;
-  vig.style.opacity = (0.95 * Math.pow(k, 1.2) + (dead ? 0 : THREE.MathUtils.clamp((-g - 2.5) / 1, 0, 0.4))).toFixed(3);
-  vig.style.setProperty('--inner', `${(35 - 22 * k).toFixed(1)}%`);
-  // outside the mission area: from nothing at the border to the full 'plane lost' look (red edges, colour drained) as
-  // the 20 s run out; back inside it clears in about a third of a second
-  const lostNow = document.body.classList.contains('lost');
-  const outK = mission?.area && !ending.on && !dead && areaT < AREA_GRACE ? 1 - areaT / AREA_GRACE : 0;
+  // leaving the mission area: the 'plane lost' look (red edges, colour drained) fades in across the warning band, is
+  // full once outside, and over the countdown's last 10 s gets stronger still with a G-style closing vignette; back
+  // inside it clears in about a third of a second
+  const inPlay = mission?.area && !ending.on && !dead;
+  const outK = !inPlay ? 0 : areaD < 0 ? 1 : areaD < AREA_WARN ? 1 - areaD / AREA_WARN : 0;
+  const lastK = inPlay && areaD < 0 ? THREE.MathUtils.clamp(1 - areaT / 10, 0, 1) : 0;   // the last 10 s outside
   areaK = outK >= areaK ? outK : Math.max(outK, areaK - dt / 0.35);
+  areaLast = lastK >= areaLast ? lastK : Math.max(lastK, areaLast - dt / 0.35);
+  const vk = Math.max(k, 0.9 * areaLast);
+  vig.style.opacity = (0.95 * Math.pow(vk, 1.2) + (dead ? 0 : THREE.MathUtils.clamp((-g - 2.5) / 1, 0, 0.4))).toFixed(3);
+  vig.style.setProperty('--inner', `${(35 - 22 * vk).toFixed(1)}%`);
+  const lostNow = document.body.classList.contains('lost');
   const oa = lostNow ? 0 : areaK;
   const lo = oa > 0.001 ? oa.toFixed(3) : '';
   if (lostEl.style.opacity !== lo) { lostEl.style.opacity = lo; lostEl.style.transition = lo ? 'none' : ''; }
-  const f = (k > 0.01 || oa > 0.001) && !lostNow ? `saturate(${((1 - 0.85 * k) * (1 - 0.75 * oa)).toFixed(3)}) brightness(${((1 - 0.18 * k) * (1 - 0.15 * oa)).toFixed(3)})` : '';
+  const ol = lostNow ? 0 : areaLast;
+  const f = (k > 0.01 || oa > 0.001) && !lostNow ? `saturate(${((1 - 0.85 * k) * (1 - 0.75 * oa) * (1 - 0.6 * ol)).toFixed(3)}) brightness(${((1 - 0.18 * k) * (1 - 0.15 * oa) * (1 - 0.2 * ol)).toFixed(3)})` : '';
   if (f !== canvas.style.filter) canvas.style.filter = f;
 }
 

@@ -258,7 +258,11 @@ export async function loadSu25(url, cfg) {
   // the whole pieces onto the parts they sit on (one mesh per part)
   {
     const R = REGIONS.su25, byPart = new Map();
-    for (const c of bits) { const n = classify(c.center, R); const k = model.getObjectByName('part:' + n) ? n : ''; if (!byPart.has(k)) byPart.set(k, []); byPart.get(k).push(subset(g, c.tris).toNonIndexed()); }
+    // (whatever hangs on a pylon (its four claws, ...) goes with that pylon: one straddling a break line would otherwise
+    // leave half of them floating)
+    const pyBoxes = pylons.map(py => [py.box.clone().expandByScalar(0.12), classify(py.center, R)]);
+    const partOf = (c) => { for (const [b, n] of pyBoxes) if (b.intersectsBox(c.box)) return n; return classify(c.center, R); };
+    for (const c of bits) { const n = partOf(c); const k = model.getObjectByName('part:' + n) ? n : ''; if (!byPart.has(k)) byPart.set(k, []); byPart.get(k).push(subset(g, c.tris).toNonIndexed()); }
     for (const [k, geos] of byPart) {
       const m = new THREE.Mesh(geos.length > 1 ? mergeGeometries(geos) : geos[0], hull.material); m.userData.noSplit = true; m.name = 'bits' + (k ? ':' + k : '');
       model.add(m); model.updateMatrixWorld(true);
