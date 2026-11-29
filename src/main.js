@@ -791,6 +791,16 @@ function physics(dt) {
   if (g.crash) crash(); else if (g.touching && jet.damage.dead) crash(g.water); else if (g.bogged) crash(true);
   // skimming: spray, a lot of it, more the faster it goes
   if (g.water && !dead) { const n = 2 + ac.vel.length() / 18; for (let k = 0; k < n; k++) if (Math.random() < dt * 40) weapons.spray(ac.pos, ac.vel); }
+  // flying low over the water (not touching it): the jet wash kicks up a fainter spray behind, more the lower and the
+  // faster, and with more power
+  else if (!dead && !g.touching) {
+    const h = ac.pos.y - terrain.heightAt(ac.pos.x, ac.pos.z);
+    if (h < 35 && terrain.isWater(ac.pos.x, ac.pos.z)) {
+      const k = (1 - h / 35) ** 1.5 * Math.min(1, ac.vel.length() / 120) * (0.45 + 0.55 * Math.min(1, ac.engine || 0));
+      const behind = _n.copy(ac.vel).setY(0).normalize().multiplyScalar(-(6 + h * 0.6)).add(ac.pos);
+      for (let n = 0; n < 3; n++) if (Math.random() < dt * 30 * k) weapons.wash(behind, ac.vel, k);
+    }
+  }
 }
 
 // HUD
@@ -1225,7 +1235,9 @@ const viewer = {
   },
 };
 function setViewer(on) {
-  viewer.on = on; viewerAnim.active = on;
+  // (the jet stays exactly as it was, frozen with everything else: its surfaces only follow the panel's sliders once
+  // one of them is moved)
+  viewer.on = on; viewerAnim.active = false;
   document.body.classList.toggle('viewing', on);
   if (!on) document.body.classList.remove('clean');
   if (on) { if (document.pointerLockElement) document.exitPointerLock(); setRunning(false, false); pauseMenu.close(); startEl.classList.remove('show'); }
@@ -1246,26 +1258,27 @@ const unmarked = {};
 paintEnemy(enemyProto, 'unmarked').then(o => { unmarked.earlyJet = o; });
 paintEnemy(bomberProto, 'unmarked').then(o => { unmarked.bomber = o; });
 const liveJet = () => jet.object; liveJet.live = true;   // (shown live: animations, afterburner, gear, doors)
-const viewerModels = {
-  'player jet': liveJet,
-  'enemy: early jet': Object.assign((paint) => paint === 'unmarked' ? unmarked.earlyJet || enemyProto : enemyProto, { paints: ['standard', 'unmarked'] }),
-  'enemy: bomber': Object.assign((paint) => paint === 'unmarked' ? unmarked.bomber || bomberProto : bomberProto, { paints: ['standard', 'unmarked'] }),
-  'missile': () => weapons.missileProto,
-};
-const models = createModelViewer(renderer, canvas, scene.environment, viewerModels, { anim: viewerAnim, jet });
-// the Su-25 (the next player jet, being rigged): ~12 MB, so only fetched when picked in the viewer; shown once it's in
-{
-  const name = 'jet: Su-25 (as modelled)';
-  let su = null, loading = null;
-  viewerModels[name] = () => {
-    if (!su && !loading) loading = loadGltfJson('models/jets/su25.gltf.json').then(g => {
-      su = g.scene; su.rotation.y = Math.PI; su.scale.setScalar(0.484);              // (nose +Z, real size)
+// the list, in order: player aircraft (the one being flown shown live; the other loaded, rigged, when picked), enemy
+// aircraft, (enemy vehicles to come), munitions
+const lazyJet = (name, load) => {
+  let o = null, loading = null;
+  return () => {
+    if (!o && !loading) loading = load().then(j => {
+      o = j.object;
       const sel = [...document.querySelectorAll('.lil-gui select')].find(s => s.value === name);
       if (sel) sel.dispatchEvent(new Event('change'));                              // (it's being viewed: show it now)
-    });
-    return su || new THREE.Group();
+    }).catch(e => console.warn('model viewer', name, e));
+    return o || new THREE.Group();
   };
-}
+};
+const viewerModels = {
+  'F-5': PLANE === 'f5' ? liveJet : lazyJet('F-5', () => loadJet('models/jets/f5.gltf.json', F5)),
+  'Su-25': PLANE === 'su25' ? liveJet : lazyJet('Su-25', () => loadSu25('models/jets/su25.gltf.json', SU25)),
+  'enemy: fighter': Object.assign((paint) => paint === 'unmarked' ? unmarked.earlyJet || enemyProto : enemyProto, { paints: ['standard', 'unmarked'] }),
+  'enemy: bomber': Object.assign((paint) => paint === 'unmarked' ? unmarked.bomber || bomberProto : bomberProto, { paints: ['standard', 'unmarked'] }),
+  'weapon: our missile': () => weapons.missileProto,
+};
+const models = createModelViewer(renderer, canvas, scene.environment, viewerModels, { anim: viewerAnim, jet });
 // every weapon of the missile set, each as its own model viewer entry
 // (dev kit only: loaded in the background, the source names are fine here)
 (async () => {

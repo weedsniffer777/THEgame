@@ -71,5 +71,5 @@ export function openViewer(anim, exit, damage) {
   for (const name of Object.keys(damage.parts)) dm.add({ go: () => damage.breakPart(name, new (damage.model.position.constructor)()) }, 'go').name(name);
   dm.add({ repair: () => damage.repair() }, 'repair').name('repair all');
   vgui.add({ exit: () => { vgui.hide(); exit(); } }, 'exit').name('exit viewer');
-  for (const c of [...a.controllers]) c.listen();
+  for (const c of [...a.controllers]) { c.listen(); c.onChange(() => { anim.active = true; }); }   // (posed by hand from the first change on)
 }

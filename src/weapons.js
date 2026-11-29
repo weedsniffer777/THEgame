@@ -837,6 +837,13 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     S.fx.push({ kind: 'smoke', spray: 1, p: at, v: vel.clone().multiplyScalar(0.3).add(new THREE.Vector3((Math.random() - 0.5) * 4, 5 + Math.random() * 5, (Math.random() - 0.5) * 4)),
       t: 0, life: 0.9 + Math.random() * 0.5, s: 1.2 + Math.random() * 0.8, seed: Math.random() });
   }
+  // flying low over the water: the jet wash ruffles it into a faint, low spray behind (k 0..1: how strongly)
+  function wash(p, vel, k) {
+    const at = new THREE.Vector3(p.x + (Math.random() - 0.5) * 6, terrain.heightAt(p.x, p.z) + 0.3, p.z + (Math.random() - 0.5) * 6);
+    const side = new THREE.Vector3(-vel.z, 0, vel.x).normalize().multiplyScalar((Math.random() - 0.5) * 10);
+    S.fx.push({ kind: 'smoke', spray: 1, fade: 0.35 + 0.35 * k, p: at, v: vel.clone().multiplyScalar(0.08).add(side).add(new THREE.Vector3(0, 2 + Math.random() * 3 * k, 0)),
+      t: 0, life: 1.1 + Math.random() * 0.6, s: 1.4 + Math.random() * 1.2, seed: Math.random() });
+  }
   function spark(p) { S.fx.push({ kind: 'spark', p: p.clone(), v: new THREE.Vector3(), t: 0, life: 0.12, s: 2.5 }); }
   // a round hitting an aircraft: bits of skin flying off, a small grey puff, a few short sparks, sometimes a quick lick of flame.
   // Everything moves on with the aircraft, so it reads as hits on it rather than flashes in the air.
@@ -1439,7 +1446,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       explode(p, v, 2.0);
       emit('groundfire', new THREE.Vector3(p.x, terrain.heightAt(p.x, p.z), p.z), new THREE.Vector3(1, 0, 0));
     },
-    splash, spray,
+    splash, spray, wash,
     // a burning wreck moving along: smoke and flame laid down by distance like any other burning thing
     burn(p, v, key) { emit('smoke', p, v, key); emit('flame', p, v, key.flameKey || (key.flameKey = {})); },
     cycleTarget() {
