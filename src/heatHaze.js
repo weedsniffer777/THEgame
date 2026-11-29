@@ -5,11 +5,11 @@ import * as THREE from 'three';
 // shimmers. Strongest at the nozzle, fading downstream; scales with engine power (much stronger in afterburner).
 // One full-screen copy per frame while the engine is producing heat.
 const VS = `
-uniform float uLen;
+uniform float uLen; uniform float uStart;
 varying vec2 vUv; varying float vL;
 void main() {
   // a quad along the exhaust axis that turns toward the camera; seen from straight behind it becomes a round patch
-  vec4 c = modelViewMatrix * vec4(0.0, 0.0, -uLen * 0.5, 1.0);
+  vec4 c = modelViewMatrix * vec4(0.0, 0.0, -uStart - uLen * 0.5, 1.0);   // (uStart: begins that far behind the nozzle)
   vec3 ax = normalize(mat3(modelViewMatrix) * vec3(0.0, 0.0, -1.0));
   float l = length(ax.xy);
   vec2 dx = l > 1e-3 ? ax.xy / l : vec2(1.0, 0.0), dy = vec2(-dx.y, dx.x);
@@ -38,7 +38,7 @@ void main() {
 export function createHeatHaze(renderer, model, nozzles) {
   const scene = new THREE.Scene();
   const size = new THREE.Vector2();
-  const uniforms = { uScene: { value: null }, uRes: { value: new THREE.Vector2() }, uTime: { value: 0 }, uK: { value: 0 }, uLen: { value: 7 } };
+  const uniforms = { uScene: { value: null }, uRes: { value: new THREE.Vector2() }, uTime: { value: 0 }, uK: { value: 0 }, uLen: { value: 7 }, uStart: { value: 0 } };
   const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, side: THREE.DoubleSide });   // (the quad is laid out in the shader with a mirrored basis: either winding)
   const geo = new THREE.PlaneGeometry(2, 1, 1, 1);
   const meshes = nozzles.map(p => {
@@ -50,14 +50,15 @@ export function createHeatHaze(renderer, model, nozzles) {
   });
   let fb = null;
   return {
-    // k: engine heat 0..1 (dry power ~0.4, full afterburner 1)
-    render(camera, k, time) {
+    // k: engine heat 0..1 (dry power ~0.4, full afterburner 1); start: m behind the nozzle where it begins (in burner,
+    // past the plume, so the two don't overlap)
+    render(camera, k, time, start = 0) {
       if (k < 0.02 || !model.visible) return;
       renderer.getDrawingBufferSize(size);
       if (!fb || fb.image.width !== size.x || fb.image.height !== size.y) { fb?.dispose(); fb = new THREE.FramebufferTexture(size.x, size.y); }
       renderer.copyFramebufferToTexture(fb);
       uniforms.uScene.value = fb; uniforms.uRes.value.copy(size); uniforms.uTime.value = time; uniforms.uK.value = k;
-      uniforms.uLen.value = 5 + 4 * k;
+      uniforms.uLen.value = 5 + 4 * k; uniforms.uStart.value = start;
       for (const m of meshes) m.matrixWorld.multiplyMatrices(model.matrixWorld, m.userData.at);
       const auto = renderer.autoClear; renderer.autoClear = false;
       renderer.render(scene, camera);

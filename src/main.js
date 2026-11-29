@@ -1212,7 +1212,8 @@ function frameBody(now) {
   renderer.render(scene, camera);
   // heat shimmer behind our own nozzles (dry power a little, afterburner a lot)
   // (a jet without an afterburner shimmers hard at full dry power: there's no burner to save the strong haze for)
-  haze.render(camera, dead ? 0 : PCFG.afterburner === 'none' ? THREE.MathUtils.clamp(ac.engine, 0, 1) * 0.85 : THREE.MathUtils.clamp(ac.engine, 0, 1) * 0.4 + THREE.MathUtils.clamp((ac.engine - 1) / 0.1, 0, 1) * 0.6, gameT);
+  { const abK = THREE.MathUtils.clamp((ac.engine - 1) / 0.1, 0, 1);   // (a jet that says how long its plume is: the haze starts past it in burner)
+    haze.render(camera, dead ? 0 : PCFG.afterburner === 'none' ? THREE.MathUtils.clamp(ac.engine, 0, 1) * 0.85 : THREE.MathUtils.clamp(ac.engine, 0, 1) * 0.4 + abK * 0.6, gameT, abK * (jet.plumeLen || 0)); }
   perf(dt);
   window.__dev?.(dt);
   requestAnimationFrame(frame);

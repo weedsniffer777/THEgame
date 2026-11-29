@@ -137,12 +137,12 @@ export async function loadF16(url, cfg) {
     s.rudder = hung(rud, new THREE.Vector3(0, 3.12, zh(3.12)), new THREE.Vector3(0, 1, -RUD_SLANT).normalize());
     for (const w of bits.slice()) if (w.tris.length < 60 && Math.abs(w.center.x) < 0.06 && w.center.y > 3.12 && w.center.y < 4.78 && w.center.z < zh(w.center.y)) { ride(bitMesh(w), s.rudder); bits.splice(bits.indexOf(w), 1); }
   }
-  // speedbrakes: the back ends of the (thin) strakes either side of the nozzle, each split along the middle into an upper
+  // speedbrakes (x from 0.66: between the nozzle shroud, at most 0.63, and the strake's inner wall at 0.69): the back ends of the (thin) strakes either side of the nozzle, each split along the middle into an upper
   // petal (its top skin) and a lower one (its bottom skin), hinged at the front (where the strake parts from the
   // fuselage): they open like a clamshell, the upper up, the lower down
   const brakes = [];
   for (const sx of [1, -1]) {
-    const box = (y0, y1) => [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -0.62), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), 1.12), keep('z', -3.1, -1), keep('z', -4.7), keep('y', y0), keep('y', y1, -1)];
+    const box = (y0, y1) => [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -0.66), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), 1.12), keep('z', -3.1, -1), keep('z', -4.7), keep('y', y0), keep('y', y1, -1)];
     const up = take(box(1.90, 2.12)), lo = take(box(1.66, 1.90));   // (the strake's mid-height, front to back: equal halves)
     brakes.push({ t: hung(up, new THREE.Vector3(sx * 0.87, 1.90, -3.1), new THREE.Vector3(1, 0, 0)), up: 1 }, { t: hung(lo, new THREE.Vector3(sx * 0.87, 1.90, -3.1), new THREE.Vector3(1, 0, 0)), up: -1 });
   }
@@ -275,9 +275,9 @@ export async function loadF16(url, cfg) {
   // stations: the four underwing pylons carry radar missiles, the wingtip rails heat seekers (fired from the end of the list)
   const pylonY = 1.44, tipY = 1.78;   // (each missile just under its launcher)
   const rails = [body(3.06, pylonY, 1.03), body(-3.06, pylonY, 1.03), body(4.02, pylonY, 0.41), body(-4.02, pylonY, 0.41), body(4.64, tipY, 0.2), body(-4.64, tipY, 0.2)];
-  return { gearRig, surfaces: s, leFlaps: extra,   // (surfaces / leFlaps: dev probes)
+  return { gearRig, surfaces: s, leFlaps: extra, brakes,   // (surfaces / leFlaps / brakes: dev probes)
     object, model, setPaint: async () => {},
-    cg: CG.clone(), nozzles: [NOZ.clone()],
+    cg: CG.clone(), nozzles: [NOZ.clone()], plumeLen: 5.5,                     // (full burner: the heat haze starts past the plume)
     rails, railKinds: ['radar', 'radar', 'radar', 'radar', 'ir', 'ir'],
     muzzles: [body(0.62, 2.22, 4.3), body(0.62, 2.22, 4.3)],                      // the rotary cannon, above the left strake (one port: both 'sides' fire from it)
     contacts: {
