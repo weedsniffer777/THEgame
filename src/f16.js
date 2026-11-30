@@ -17,6 +17,7 @@ import { pieces, subset, pivotOn, ragged } from './rig.js';
 // Model space: +Z nose, +Y up, +X left wing (wheels on y = 0).
 const CG = new THREE.Vector3(0, 2.1, -1.15);   // (ahead of the main wheels at z -1.73: it sits on its nose wheel)
 const body = (x, y, z) => new THREE.Vector3(x, y, z).sub(CG);
+const GUN = { x: 0.72, y: 2.28, z: 1.7 };   // the cannon's muzzle, above the left strake (the paint's port is drawn there too)
 REGIONS.f16 = { jag: 0.18, jagWings: true, noseZ: 4.9, tail: { z: -6.2 }, stab: { x: 0.98, y: 1.5, z: -4.7, yMax: 2.4 }, fin: { y: 2.62, z: -4.6 },
   outer: { x: 3.0, y: 2.45, z0: -4.4, z1: 1.2 }, inner: { x: 1.36, y: 2.4, z0: -4.4, z1: 1.4 } };
 // the lines the surfaces are cut along (model space, at |x| or y); the paint tool draws its panel lines from these too
@@ -316,6 +317,33 @@ export async function loadF16(url, cfg) {
     }
   }
   for (const [part, t] of extra) model.getObjectByName('part:' + part)?.attach(t.parent);
+  // the gun port: a short fairing on the skin over the left strake, its front an open ring round the muzzle's dark
+  // bore (the cannon fires from just there: muzzles below), laid on the surface found by a ray down onto the skin
+  {
+    model.updateMatrixWorld(true);
+    const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+    const hit = (z) => { rc.set(model.localToWorld(new THREE.Vector3(GUN.x, 4, z)), down); return rc.intersectObject(model, true).find(h => h.object.isMesh && h.object.visible && !h.object.material.transparent && h.face); };
+    const h = hit(GUN.z - 0.1);
+    if (h) {
+      const p = model.worldToLocal(h.point.clone()), n = h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize();
+      const f = new THREE.Vector3(0, 0, 1).addScaledVector(n, -n.z).normalize(), x = new THREE.Vector3().crossVectors(n, f);
+      const paint = new THREE.MeshStandardMaterial({ color: 0x4b4f53, roughness: 0.4, metalness: 0.3 }), bore = new THREE.MeshBasicMaterial({ color: 0x080808, side: THREE.DoubleSide });
+      const prof = [];   // (radius, along): a rounded tail rising to a short straight barrel fairing
+      for (let k = 0; k <= 10; k++) { const t = k / 10; prof.push(new THREE.Vector2(0.055 * Math.sin(t * Math.PI / 2) + 1e-3, -0.34 + 0.32 * (1 - Math.cos(t * Math.PI / 2)))); }
+      prof.push(new THREE.Vector2(0.055, 0.07));
+      const fg = new THREE.LatheGeometry(prof, 18); fg.rotateX(Math.PI / 2); fg.scale(1, 0.8, 1);
+      const G = new THREE.Group(); G.name = 'gunport';
+      G.add(new THREE.Mesh(fg, paint));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.028, 0.055, 18), paint); ring.scale.y = 0.8; ring.position.z = 0.07; G.add(ring);
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.12, 14, 1, true), bore); tube.rotation.x = Math.PI / 2; tube.scale.z = 0.8; tube.position.z = 0.01; G.add(tube);
+      const back = new THREE.Mesh(new THREE.CircleGeometry(0.028, 14), bore); back.position.z = -0.05; back.scale.y = 0.8; G.add(back);
+      G.scale.setScalar(1.3);
+      G.position.copy(p).addScaledVector(n, -0.016);
+      G.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, n, f));
+      model.add(G); model.updateMatrixWorld(true);
+      model.getObjectByName('part:' + classify(G.position, REGIONS.f16))?.attach(G);
+    }
+  }
   for (const b of brakes) model.getObjectByName('part:tail')?.attach(b.t.parent);
   // afterburner (the F-5's flames, scaled up to this nozzle), riding the tail
   const NOZ = new THREE.Vector3(0, NZ.y, NZ.z1);
@@ -341,7 +369,7 @@ export async function loadF16(url, cfg) {
     object, model, setPaint: async () => {},
     cg: CG.clone(), nozzles: [NOZ.clone()], plumeLen: 5.5,                     // (full burner: the heat haze starts past the plume)
     rails, railKinds: ['long', 'long', 'long', 'long', 'ir', 'ir'],
-    muzzles: [body(0.72, 2.28, 1.7), body(0.72, 2.28, 1.7)],                      // the rotary cannon, above the left strake (one port: both 'sides' fire from it)
+    muzzles: [body(GUN.x, GUN.y, GUN.z), body(GUN.x, GUN.y, GUN.z)],                      // the rotary cannon, above the left strake (one port: both 'sides' fire from it)
     contacts: {
       wheels: [body(1.27, 0.05, -1.73), body(-1.27, 0.05, -1.73), body(0.04, 0.05, 2.62)],
       airframe: [[body(0, 1.95, 7.3), 'nose'], [body(0, 0.85, 1.0)], [body(0, 0.75, -2.5)], [body(0, 1.6, -6.4)], [body(0, 2.0, -7.45), 'tail'], [body(0, 3.0, 3.2), 'canopy'],

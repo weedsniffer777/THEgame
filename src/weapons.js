@@ -587,6 +587,13 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     if (d.track) {                                             // a mission: flying its straight track in formation
       // (out of formation, d.track.free: flown step by step so the turn, bank and sink ease in and out)
       const p = d.track.free ? freeStep(d, dt, _v) : trackPos(d, S.simT || 0, _v);
+      // (just back in its slot: what was left of the gap, and its bank, fade out over a few seconds: never a jump)
+      const Bl = d.track.blend;
+      if (Bl && !d.track.free) {
+        Bl.t += dt; const u = Math.min(1, Bl.t / Bl.dur), k = 1 - u * u * (3 - 2 * u);
+        p.addScaledVector(Bl.off, k); d.track._bank = (d.track._bank || 0) * (1 - k) + Bl.bank * k;
+        if (u >= 1) d.track.blend = null;
+      }
       d.vel.subVectors(p, d.pos).divideScalar(Math.max(dt, 1e-3));
       d.pos.copy(p);
       if (d.pos.y < terrain.heightAt(d.pos.x, d.pos.z) + 3) { killDrone(d); d.pos.y = terrain.heightAt(d.pos.x, d.pos.z) + 1; return; }
@@ -682,24 +689,38 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // A bomber that has left the formation (peeling off, breaking from a missile): heading turned at a rate that eases
   // toward its target and back to nothing once it has turned far enough; the sink rate eases in the same way; the bank
   // follows the turn. F: { dir (horizontal), rate, rateT (rad/s, + right), ang (rad to turn), turned, sink, sinkT (m/s) }
-  // F.rejoin: steering back to its place in the formation (turn toward a point a little ahead of it, match its height,
-  // a bit faster to catch up), re-attached once there. Out of formation it also keeps clear of the ground: anything
+  // F.rejoin: flying back to its place in the formation: it steers for a point ahead of its slot (nearer the closer it
+  // gets), matches the slot's height, and speeds up or holds back by what's left to close (its speed eases, ~2 m/s
+  // per s); once near, slow to close and nearly lined up, it is handed back to the formation, the last of the gap
+  // and its bank fading out over a few seconds (track.blend). Out of formation it also keeps clear of the ground: anything
   // within ~600 m under its path ahead and it climbs away, whatever it was doing.
   const _fy = new THREE.Vector3(0, 1, 0), _ft = new THREE.Vector3(), _fa = new THREE.Vector3();
   function freeStep(d, dt, out) {
     const T = d.track, F = T.free, deg = Math.PI / 180;
-    let V = T.speed, sinkT = F.sinkT;
+    let Vt = T.speed, sinkT = F.sinkT;
+    F.V ??= T.speed;
     if (F.rejoin) {
       T.free = null; trackPos(d, S.simT || 0, _ft); T.free = F;            // (where its slot is now)
       const gap = _ft.distanceTo(d.pos);
-      if (gap < 40) { T.free = null; T.weave = F.weave; T.evading = false; return trackPos(d, S.simT || 0, out); }
-      _fa.copy(_ft).addScaledVector(T.dir, 300).sub(d.pos); _fa.y = 0;
+      _fa.copy(_ft).addScaledVector(T.dir, THREE.MathUtils.clamp(gap * 1.2, 160, 600)).sub(d.pos); _fa.y = 0;
       const want = Math.atan2(_fa.x, -_fa.z), have = Math.atan2(F.dir.x, -F.dir.z);
       let err = want - have; err = Math.atan2(Math.sin(err), Math.cos(err));    // (+ = it lies to the right)
+      const along = _fa.copy(_ft).sub(d.pos).dot(F.dir);                         // (+: the slot is still ahead)
+      const lined = Math.abs(err) < 4 * deg && Math.abs(F.rate) < 1.2 * deg;
+      if (gap < 90 && lined && Math.abs(F.V - T.speed) < 3) {
+        // handed back: the formation's own path from here, what's left of the gap faded out
+        T.free = null; T.weave = F.weave; T.evading = false;
+        trackPos(d, S.simT || 0, out);
+        T.blend = { off: d.pos.clone().addScaledVector(F.dir, F.V * dt).sub(out), bank: Math.atan(F.V * F.rate / 9.81), t: 0, dur: THREE.MathUtils.clamp(gap / 15, 2.5, 6) };
+        out.add(T.blend.off); T._bank = T.blend.bank;
+        return out;
+      }
       F.rateT = THREE.MathUtils.clamp(err * 0.8, -5 * deg, 5 * deg); F.turned = 0; F.ang = 1e9;
       sinkT = THREE.MathUtils.clamp((d.pos.y - _ft.y) * 0.08, -6, 6);
-      V *= 1 + THREE.MathUtils.clamp(gap / 2000, 0, 0.3);
+      Vt = T.speed * (1 + THREE.MathUtils.clamp(along / 1500, -0.12, 0.3));
     }
+    F.V += THREE.MathUtils.clamp(Vt - F.V, -2 * dt, 2 * dt);                     // (engine and drag: ~2 m/s per s)
+    const V = F.V;
     // the ground ahead (now, in ~6 s and ~12 s)
     const lo = Math.max(terrain.heightAt(d.pos.x, d.pos.z), terrain.heightAt(d.pos.x + F.dir.x * V * 6, d.pos.z + F.dir.z * V * 6), terrain.heightAt(d.pos.x + F.dir.x * V * 12, d.pos.z + F.dir.z * V * 12));
     const clear = d.pos.y - lo;
@@ -717,8 +738,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   function breakOff(d, rate, ang, sink) {
     const T = d.track; if (!T) return;
     if (!T.free) {
-      const h = new THREE.Vector3(d.vel.x, 0, d.vel.z); if (h.lengthSq() < 1) h.copy(T.dir);
-      T.free = { dir: h.normalize(), rate: 0, sink: Math.max(0, -d.vel.y), weave: T.weave };
+      const h = new THREE.Vector3(d.vel.x, 0, d.vel.z); if (h.lengthSq() < 1) h.copy(T.dir).multiplyScalar(T.speed);
+      T.free = { V: h.length(), dir: h.normalize(), rate: 0, sink: Math.max(0, -d.vel.y), weave: T.weave };
+      T.blend = null;
       T.weave = undefined; T.turn = null;
     }
     Object.assign(T.free, { rateT: rate, ang, turned: 0, sinkT: sink, rejoin: false });
