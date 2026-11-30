@@ -764,7 +764,8 @@ function physics(dt) {
     // critically damaged: out of control. What's gone decides how it goes: a wing (root) gone, the other one rolls it
     // over and over toward the missing side, yawing that way; the tailplane (or the whole tail) gone, nothing holds
     // the nose and it pitches and tumbles. The fuselage fails in the same time for every airframe however tough, and
-    // a few more parts (one to all of them) come away on the way.
+    // a few more parts (one to all of them) come away on the way: the most damaged first, undamaged ones only above
+    // Mach 0.75.
     const P = jet.damage.parts, gone = (n) => !!P[n]?.broken, alive = () => Object.keys(P).filter(n => !P[n].broken);
     if (!crit) {
       const T = 4 + Math.random() * 1.5, left = alive().length;
@@ -781,7 +782,14 @@ function physics(dt) {
     if (!w && !crit.tail) { roll = 0.6; yaw = 0.3; pitch = -0.2; }
     const e = 1 - Math.exp(-dt / 0.25), cl = (v) => THREE.MathUtils.clamp(v, -1, 1);
     ac.input.pitch += (cl(pitch) - ac.input.pitch) * e; ac.input.roll += (cl(roll) - ac.input.roll) * e; ac.input.yaw += (cl(yaw) - ac.input.yaw) * e;
-    while (crit.at.length && crit.at[0] <= tt) { crit.at.shift(); const l = alive(); if (l.length) jet.damage.breakPart(l[Math.floor(Math.random() * l.length)], ac.vel); }
+    // (each time one more comes away: the most damaged part left first; an undamaged one only above Mach 0.75, where
+    // the air is enough to tear it off)
+    while (crit.at.length && crit.at[0] <= tt) {
+      crit.at.shift();
+      const full = (n) => (PART_HP[n] || 5) * (jet.model.userData.toughness || 1), hurt = (n) => 1 - P[n].hp / full(n);
+      const l = alive().sort((a, b) => hurt(b) - hurt(a));
+      if (l.length && (hurt(l[0]) > 0.01 || (ac.t.mach || 0) > 0.75)) jet.damage.breakPart(l[0], ac.vel);
+    }
     jet.damage.bodyHp -= crit.hp0 * dt / crit.T;                         // (at 0 it's destroyed in the air, see above)
   } else {
     crit = null;
