@@ -1,0 +1,242 @@
+"""The F-16's paint: a neutral two-tone grey (darker on top, light below and on the sides, a darker band along the
+spine) on the model's own atlas, with every national marking, flag and serial number of the source painted out.
+
+  python3 tools/model/f16_uae.py <f16_uae.glb> <tmp>                 (the source atlas, for this only)
+  python3 tools/paint/f16_paint.py <tmp>/f16.gltf.json <tmp> <paint dir>   (-> color.jpg, normal.png, mr.jpg)
+  python3 tools/model/f16_uae.py <f16_uae.glb> public/models/jets <paint dir>
+
+Which texels are skin comes from the airframe itself: every triangle of the exterior is rasterised into its UV square
+with its position and normal, and its connected piece decides what it is (gear, nozzle and stores keep their own look).
+The panel lines, stains and small detail of the source are kept (luminance against a median that drops thin lines).
+On top of it, painted in 3D from where each texel sits: panel lines (in the colour, and as grooves in a new normal
+map) round the fuselage frames, along the spine and sides, round access panels, and round every moving surface (from
+the same lines the rig cuts along, src/f16.js F16_LINES); the air-refuelling receptacle behind the canopy with its
+boom guide stripe; the gun port, its vents and soot; panel-to-panel tone; exhaust staining.
+"""
+import base64, json, sys
+import numpy as np
+from PIL import Image
+from scipy import ndimage as ndi
+import cv2
+
+sys.path.insert(0, __file__.rsplit('/', 1)[0])
+from posmap import load, accessor, node_mats
+
+SIZE = 2048   # (the colour and normal maps are painted at twice the source's size: crisp panel lines)
+
+def pieces(I, P):
+    """connected pieces (triangles sharing a welded vertex): a label per triangle"""
+    key = np.round(P / 1e-5).astype(np.int64); _, inv = np.unique(key, axis=0, return_inverse=True); t = inv.ravel()[I]
+    par = np.arange(t.max() + 1)
+    def f(x):
+        while par[x] != x: par[x] = par[par[x]]; x = par[x]
+        return x
+    for a, b, c in t: ra = f(a); par[f(b)] = ra; par[f(c)] = ra
+    return np.array([f(v) for v in t[:, 0]])
+
+def raster(j, bufs, matname):
+    mi = [k for k, m in enumerate(j['materials']) if m.get('name') == matname][0]
+    pos = np.zeros((SIZE, SIZE, 3), np.float32); nrm = np.zeros((SIZE, SIZE, 3), np.float32)
+    kind = np.zeros((SIZE, SIZE), np.uint8)   # 0 none, 1 skin, 2 keep as is
+    mats = node_mats(j)
+    for ni, n in enumerate(j['nodes']):
+        if 'mesh' not in n or ni not in mats: continue
+        M = mats[ni]; Nm = np.linalg.inv(M[:3, :3]).T
+        for p in j['meshes'][n['mesh']]['primitives']:
+            if p['material'] != mi: continue
+            P = accessor(j, bufs, p['attributes']['POSITION']).astype(np.float64)
+            N = accessor(j, bufs, p['attributes']['NORMAL']).astype(np.float64)
+            T = accessor(j, bufs, p['attributes']['TEXCOORD_0']).astype(np.float64)
+            I = accessor(j, bufs, p['indices']).reshape(-1, 3)
+            P = P @ M[:3, :3].T + M[:3, 3]; N = N @ Nm.T; N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9
+            lab = pieces(I, P)
+            # what each piece is, by where it is: gear, nozzle and engine keep their look
+            k = {}
+            for L in np.unique(lab):
+                v = P[np.unique(I[lab == L])]; lo, hi = v.min(0), v.max(0); ax = np.abs(v[:, 0]).max()
+                gear = hi[1] < 1.15 and ax < 1.45 and -2.3 < lo[2] and hi[2] < 3.0 and len(v) > 20
+                nozzle = hi[2] < -5.6 and ax < 0.6 and lo[1] > 1.3
+                thin = (hi[0] - lo[0]) < 0.25 and (hi[2] - lo[2]) > 0.8 and not nozzle    # (pylons and rails: painted whatever their old colour)
+                k[L] = 2 if (gear or nozzle) else 3 if thin else 1   # (the stores taken off: painted like the airframe)
+            uv = T * SIZE
+            # (small pieces first: where an island is shared, the big skin's own place and normal win)
+            cnt = np.bincount(np.unique(lab, return_inverse=True)[1].ravel())[np.unique(lab, return_inverse=True)[1].ravel()]
+            for ti in np.argsort(cnt, kind='stable'):
+                tri = I[ti]
+                a, b, c = uv[tri]
+                x0, x1 = int(max(0, np.floor(min(a[0], b[0], c[0])))), int(min(SIZE - 1, np.ceil(max(a[0], b[0], c[0]))))
+                y0, y1 = int(max(0, np.floor(min(a[1], b[1], c[1])))), int(min(SIZE - 1, np.ceil(max(a[1], b[1], c[1]))))
+                if x1 < x0 or y1 < y0: continue
+                xs, ys = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+                d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+                if abs(d) < 1e-12: continue
+                w0 = ((b[1] - c[1]) * (xs - c[0]) + (c[0] - b[0]) * (ys - c[1])) / d
+                w1 = ((c[1] - a[1]) * (xs - c[0]) + (a[0] - c[0]) * (ys - c[1])) / d
+                w2 = 1 - w0 - w1
+                inside = (w0 >= -0.02) & (w1 >= -0.02) & (w2 >= -0.02)
+                if not inside.any(): continue
+                W = np.stack([w0, w1, w2], -1)[inside]
+                yy, xx = (ys[inside] - 0.5).astype(int), (xs[inside] - 0.5).astype(int)
+                pos[yy, xx] = W @ P[tri]; nrm[yy, xx] = W @ N[tri]
+                kv = kind[yy, xx]; kind[yy, xx] = np.where((kv == 0) | (k[lab[ti]] != 2), k[lab[ti]], kv)   # (skin wins where islands are shared)
+    return pos, nrm, kind
+
+def smooth(x, e0, e1): t = np.clip((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t)
+
+# the rig's lines (src/f16.js F16_LINES), read from the source so the two never disagree
+def rig_lines():
+    import re
+    src = open(__file__.rsplit('/', 3)[0] + '/src/f16.js').read()
+    body = re.search(r'F16_LINES = \{(.*?)\};', src, re.S).group(1)
+    return {k: float(v) for k, v in re.findall(r'(\w+):\s*(-?[\d.]+)', body)}
+
+if __name__ == '__main__':
+    gl, srcdir, outdir = sys.argv[1], sys.argv[2].rstrip('/') + '/', sys.argv[3].rstrip('/') + '/'
+    import os; os.makedirs(outdir, exist_ok=True)
+    j, bufs = load(gl)
+    pos2, nrm2, kind2 = raster(j, bufs, 'ExteriorShader')
+    used2 = kind2 > 0
+    idx = ndi.distance_transform_edt(~used2, return_distances=False, return_indices=True)
+    pos2 = pos2[idx[0], idx[1]]; nrm2 = nrm2[idx[0], idx[1]]; kind2f = kind2[idx[0], idx[1]]
+    # ---- the markings, found and painted out at the source's own size (1024)
+    pos, kind, cov = pos2[::2, ::2], kind2f[::2, ::2], used2[::2, ::2] | used2[1::2, 1::2]
+    col = np.asarray(Image.open(srcdir + 'f16_1.png').convert('RGB')).astype(np.float32)
+    # anything coloured (roundels, flags, coloured warning dots), with what it encloses (the white and black rings of a
+    # roundel), and the dark serial numbers on the fin
+    sat = col.max(-1) - col.min(-1); lum = col.mean(-1)
+    colored = (sat > 45) & cov
+    blob = ndi.binary_dilation(colored, iterations=4)
+    lab, n = ndi.label(blob)
+    sizes = ndi.sum(np.ones_like(lum), lab, range(1, n + 1))
+    marks = np.zeros_like(colored)
+    for i, sz in enumerate(sizes, 1):
+        if sz < 6000: marks |= ndi.binary_fill_holes(lab == i)    # (small: markings; the big coloured areas are not)
+    marks = ndi.binary_dilation(marks, iterations=11) & cov        # (a roundel's rings, out to its own radius again)
+    ax1 = np.abs(pos[..., 0])
+    fin1 = (ax1 < 0.3) & (pos[..., 1] > 3.1) & (pos[..., 2] < -2.3)
+    med = ndi.median_filter(lum, size=11)
+    digits = ndi.binary_opening(fin1 & (lum < med - 45), iterations=1)
+    marks |= ndi.binary_dilation(ndi.binary_closing(digits, iterations=4), iterations=5)
+    for x0, y0, x1, y1 in ((902, 447, 926, 493), (802, 495, 826, 543), (348, 915, 386, 945), (549, 904, 583, 934)): marks[y0:y1, x0:x1] = True   # (the source's two fin serials, the stencils on the gear doors)
+    marks &= (kind == 1) | (kind == 3)
+    clean1 = cv2.inpaint(np.clip(col, 0, 255).astype(np.uint8), (marks * 255).astype(np.uint8), 9, cv2.INPAINT_TELEA)
+    clean = cv2.resize(clean1, (SIZE, SIZE), interpolation=cv2.INTER_CUBIC).astype(np.float32)
+    # ---- detail kept from the source: its panel lines, stains (its old camo tones dropped)
+    Lm = clean.mean(-1) + 1
+    det = np.clip(Lm / ndi.median_filter(Lm, size=41), 0.55, 1.2)
+    # (the source draws most of its panel lines light: turned dark, like ours, and grooved in the normal map too)
+    srcl = np.clip((det - 1.03) / 0.12, 0, 1)
+    det = (np.minimum(det, 1.0) * (1 - 0.35 * srcl))[..., None]
+    # ---- the scheme: dark on top, light below and on the sides, a darker band along the spine
+    x, y, z = pos2[..., 0], pos2[..., 1], pos2[..., 2]; ax = np.abs(x); up = nrm2[..., 1]
+    light = np.array([166, 171, 175], np.float32)                  # (sides and underside)
+    mid = np.array([124, 131, 136], np.float32)                    # (upper surfaces: wings, tailplanes, fuselage top)
+    dark_ = np.array([96, 102, 107], np.float32)                   # (spine band)
+    k_mid = smooth(up, 0.15, 0.55)[..., None]
+    paint = light * (1 - k_mid) + mid * k_mid
+    finm = (ax < 0.3) & (y > 2.62) & (z < -4.0)
+    paint[finm] = mid
+    spine = smooth(up, 0.6, 0.85) * smooth(0.62 - ax, 0, 0.12) * smooth(z, -5.8, -5.2) * smooth(1.45 - z, 0, 0.3) * (y > 2.4)
+    paint = paint * (1 - spine[..., None]) + dark_ * spine[..., None]
+
+    # ---- 3D detail. tex: metres per texel here (lines are antialiased over one texel)
+    gx = np.linalg.norm(np.diff(pos2, axis=1, append=pos2[:, -1:]), axis=-1); gy = np.linalg.norm(np.diff(pos2, axis=0, append=pos2[-1:]), axis=-1)
+    tex = np.clip(ndi.median_filter(np.minimum(gx + (gx == 0), gy + (gy == 0)), size=5), 0.003, 0.03)
+    def line(dist, width=0.009): return np.clip(1 - (np.abs(dist) - width / 2) / tex, 0, 1)
+    L = rig_lines()
+    wing = (ax >= 1.33) & (y > 1.85) & (y < 2.3) & (z > -3.9) & (z < 1.2)
+    stab = (z < -4.75) & (ax > 1.0) & (y < 2.3) & (y > 1.6)
+    fin = (ax < 0.26) & (y > 2.62) & (z < -4.0)
+    fus = (ax < 1.33) & ~fin & ~stab
+    top = up > 0.45
+    lines = np.zeros(pos2.shape[:2], np.float32)
+    def add(a): np.maximum(lines, a, out=lines)
+    # fuselage: frames round it, a line along each side, the spine's edges, the belly's
+    for zf in (5.62, 4.92, 4.28, 3.05, 1.50, 0.12, -0.92, -1.95, -3.05, -4.10, -5.10, -5.92, -6.55):
+        add(line(z - zf) * fus * (z > -6.7))
+    side = (np.abs(nrm2[..., 0]) > 0.45) & fus
+    add(line(y - 2.38) * side * (z < 4.6) * (z > -6.3))
+    add(line(y - 1.32) * side * (z < 3.2) * (z > -5.9))
+    add(line(ax - 0.30) * fus * top * (z < 1.5) * (z > -5.9) * (y > 2.4))
+    add(line(ax - 0.36) * fus * (up < -0.5) * (z < 3.0) * (z > -5.9))
+    # access panels: rectangles (centre |x|, centre z, width, length) on top of the fuselage and strakes, both sides
+    def rect(cx, cz, w, l, mask):
+        dx = np.abs(ax - cx) - w / 2; dz = np.abs(z - cz) - l / 2
+        return line(np.maximum(dx, dz)) * mask
+    for cx, cz, w, l in ((0.62, -0.45, 0.34, 0.62), (0.62, -1.45, 0.34, 0.66), (0.62, -2.5, 0.34, 0.7), (0.98, -1.0, 0.24, 1.2),
+                         (0.98, -3.3, 0.22, 0.9), (0.55, -4.6, 0.3, 0.7), (0.15, -2.6, 0.2, 0.5), (0.85, 0.9, 0.3, 0.42)):
+        add(rect(cx, cz, w, l, fus & top))
+    for cx, cz, w, l in ((0.55, 2.2, 0.3, 0.7), (0.5, -1.0, 0.36, 0.8), (0.5, -3.4, 0.4, 1.0)):
+        add(rect(cx, cz, w, l, fus & (up < -0.5)))
+    # wing: the root, the leading-edge flaps and the flaperons (as the rig cuts them), two access panels a side
+    s1 = np.sqrt(1 + L['FLAP_SLANT'] ** 2); s2 = np.sqrt(1 + L['LEF_SWEEP'] ** 2)
+    zh = L['FLAP0'] - L['FLAP_SLANT'] * ax; zl = L['LEF0'] - L['LEF_SWEEP'] * ax
+    add(line((z - zh) / s1) * wing * (ax > L['FLAP_X0'] - 0.01) * (ax < L['FLAP_X1'] + 0.005))
+    add(line(ax - L['FLAP_X1']) * wing * (z < zh + 0.005))
+    add(line((z - zl) / s2) * wing * (ax > L['LEF_X0'] - 0.01))
+    add(line(ax - L['LEF_X0']) * wing * (z > zl - 0.005))
+    add(line(ax - 1.36) * wing * (z < zl))
+    for cx, cz, w, l in ((2.05, -1.15, 0.42, 0.34), (2.75, -2.0, 0.36, 0.3)):
+        add(rect(cx, cz, w, l, wing & top))
+    # fin: the rudder (as cut), its foot fairing, the cap
+    zr = L['RUD0'] - L['RUD_SLANT'] * y; s3 = np.sqrt(1 + L['RUD_SLANT'] ** 2)
+    add(line((z - zr) / s3) * fin * (y > L['RUD_Y0'] - 0.01) * (y < L['RUD_Y1'] + 0.01))
+    add(line(y - L['RUD_Y0']) * fin * (z < zr)); add(line(y - L['RUD_Y1']) * fin * (z < zr + 0.02))
+    add(line(y - 2.78) * fin); add(line(y - 4.86) * fin)
+    # speedbrakes: the seam across the strake ends and their inner edge
+    sb = (ax > L['BRK_X0'] - 0.02) & (ax < L['BRK_X1'] + 0.02) & (z < -5.9) & (z > -7.2) & (y > 1.85) & (y < 2.3)
+    add(line(z - L['BRK_Z']) * sb); add(line(ax - L['BRK_X0']) * sb * (z < L['BRK_Z']))
+    # stabilators: a line along the span over the pivot
+    add(line(z + 5.9) * stab * (ax > 1.1))
+    # ---- the air-refuelling receptacle on the spine behind the canopy: its door, and the white boom guide stripe
+    # ahead of it (black-edged), up to the canopy
+    rx = np.abs(x); spine_top = (up > 0.8) & (ax < 0.4) & (y > 2.4)
+    door = (rx < 0.16) & (np.abs(z - 0.80) < 0.26) & spine_top
+    door_edge = line(np.maximum(rx - 0.16, np.abs(z - 0.80) - 0.26), 0.012) * spine_top
+    stripe = smooth(0.022 - rx, -tex, tex) * (z > 1.06) * (z < 1.46) * spine_top
+    stripe_edge = smooth(0.034 - rx, -tex, tex) * (z > 1.06) * (z < 1.46) * spine_top
+    # ---- the gun: a port on the left strake, vent slots behind it, soot along the side
+    gun = np.array([0.72, 2.28, 1.7]); dg = np.linalg.norm(pos2 - gun, axis=-1)
+    port = smooth(0.055 - dg, -tex, tex) * (x > 0)
+    slots = np.zeros_like(lines)
+    for k in range(4):
+        sz0 = 1.38 - k * 0.085
+        slots = np.maximum(slots, ((np.abs(z - sz0) < 0.022) & (np.abs(x - 0.70) < 0.09) & top & (x > 0)).astype(np.float32))
+    soot = smooth(0.5 - np.hypot(np.maximum(0, 1.7 - z) * 0.45, (x - 0.72) * 2.2, y - 2.25), 0, 0.5) * (x > 0) * (z < 1.75) * fus
+    # ---- panel-to-panel tone (each panel a shade of its own), exhaust staining round the tail
+    zi = np.digitize(z, [5.62, 4.92, 4.28, 3.05, 1.50, 0.12, -0.92, -1.95, -3.05, -4.10, -5.10, -5.92]); band = np.digitize(y, [1.32, 2.38]) + 3 * (ax > 0.30)
+    h = (zi * 7919 + band * 104729 + (x > 0) * 13) % 1000 / 1000.0
+    tone = 1 + 0.035 * (h - 0.5) * fus + 0.03 * (np.floor(ax * 2.2) % 2 - 0.5) * wing
+    exhaust = 1 - 0.22 * smooth(-5.9 - z, 0, 0.8) * (ax < 1.1) * ~fin * ~stab
+    rng = np.random.default_rng(16)
+    var = ndi.gaussian_filter(rng.standard_normal((SIZE, SIZE)), 32); var = 1 + 0.04 * var / (np.abs(var).max() + 1e-6)
+    skin = ((kind2f == 1) & (clean.mean(-1) > 60)) | (kind2f == 3)
+    c = paint * det * (var * tone * exhaust)[..., None]
+    c = c * (1 - 0.42 * lines)[..., None]
+    c = c * (1 - 0.22 * soot)[..., None]
+    c[door] = c[door] * 0.78
+    c = c * (1 - 0.6 * door_edge)[..., None]
+    c = c * (1 - 0.8 * stripe_edge)[..., None]; c = c * (1 - stripe[..., None]) + np.array([226, 228, 228], np.float32) * stripe[..., None]
+    c = c * (1 - 0.85 * port)[..., None]; c = c * (1 - 0.7 * slots)[..., None]
+    res = clean.copy(); res[skin] = np.clip(c, 0, 255)[skin]
+    # padding: every texel no triangle uses takes the colour of the nearest painted skin texel (filtering and mipmaps
+    # blend across island edges and into holes in the islands: no old colour may show along them)
+    near = ndi.distance_transform_edt(~skin, return_distances=False, return_indices=True)
+    res[~used2] = res[near[0], near[1]][~used2]
+    Image.fromarray(np.clip(res, 0, 255).astype(np.uint8)).save(outdir + 'color.jpg', quality=92)
+    # ---- normal map: the panel lines, door and slots as shallow grooves (tangent space, +Y up in the image)
+    hgt = -(np.maximum.reduce([lines, door_edge, slots * 0.8, port, srcl * 0.6]) * skin)
+    hgt = ndi.gaussian_filter(hgt, 0.9)
+    dx = np.gradient(hgt, axis=1); dy = np.gradient(hgt, axis=0)
+    k = 1.1
+    nm = np.stack([-dx * k, dy * k, np.ones_like(hgt)], -1); nm /= np.linalg.norm(nm, axis=-1, keepdims=True)
+    Image.fromarray(((nm * 0.5 + 0.5) * 255).astype(np.uint8)).save(outdir + 'normal.png', optimize=True)
+    # ---- roughness (G) from the source's specular map: clean skin fairly glossy, dirt rougher, lines and soot rougher
+    spec = np.asarray(Image.open(srcdir + 'f16_2.png').convert('RGB'))[..., 1].astype(np.float32) / 255   # (the converter's roughness, from the specular map)
+    rough = cv2.resize(spec, (SIZE, SIZE), interpolation=cv2.INTER_LINEAR)
+    rough = np.clip(rough + 0.15 * lines + 0.2 * soot + 0.1 * (1 - exhaust) / 0.22, 0, 1)
+    rough[~used2] = rough[near[0], near[1]][~used2]
+    mr = np.zeros((SIZE, SIZE, 3), np.uint8); mr[..., 1] = (rough * 255).astype(np.uint8); mr[..., 2] = 40
+    Image.fromarray(mr).save(outdir + 'mr.jpg', quality=92)
+    Image.fromarray((marks * 255).astype(np.uint8)).save(outdir + 'marks.png')
+    print('wrote', outdir, 'markings', int(marks.sum()), 'texels')

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { F5, SU25, SU25_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, loadTuning } from './config.js';
+import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, loadTuning } from './config.js';
 import { loadSu25 } from './su25.js';
-// (the F-16 is out of the game: its model was withdrawn (licence), its rig code stays in f16.js for a replacement)
+import { loadF16 } from './f16.js';
 import { createHangar, reachInside, SHELTER } from './hangar.js';
 import { bakeRigid } from './bake.js';
 import { Aircraft } from './flight/aircraft.js';
@@ -92,14 +92,14 @@ document.addEventListener('pointerlockchange', () => {
   if (was && !locked && !isTouch && !overlay?.open && !overlay?.endOpen) setRunning(false);   // (the end card frees the mouse without pausing)
 });
 
-// the player's aircraft: the F-5, or (dev kit, for testing) the Su-25; the jet-specific numbers come from the jet and its config
-const PLANE = (() => { try { return localStorage.getItem('thegame.devplane') === 'su25' ? 'su25' : 'f5'; } catch { return 'f5'; } })();
-const PCFG = PLANE === 'su25' ? SU25 : F5;
-const WCFG = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : WEAPONS;
+// the player's aircraft: the F-5, or (dev kit, for testing) the Su-25 or the F-16; the jet-specific numbers come from the jet and its config
+const PLANE = (() => { try { const p = localStorage.getItem('thegame.devplane'); return p === 'su25' || p === 'f16' ? p : 'f5'; } catch { return 'f5'; } })();
+const PCFG = PLANE === 'su25' ? SU25 : PLANE === 'f16' ? F16 : F5;
+const WCFG = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : PLANE === 'f16' ? { ...WEAPONS, ...F16_WEAPONS } : WEAPONS;
 window.__loadStage = 'terrain and jet';
 // (a test jet that fails to load falls back to the F-5, and the dev kit choice is cleared, so it can't keep failing)
 const loadF5 = () => loadJet('models/jets/f5.gltf.json', F5);
-const TEST_JETS = { su25: ['Su-25', () => loadSu25('models/jets/su25.gltf.json', SU25)] };
+const TEST_JETS = { su25: ['Su-25', () => loadSu25('models/jets/su25.gltf.json', SU25)], f16: ['F-16', () => loadF16('models/jets/f16.gltf.json', F16)] };
 const loadPlayer = () => TEST_JETS[PLANE] ? TEST_JETS[PLANE][1]().catch(e => {
   console.error(e); window.__bootErr?.(TEST_JETS[PLANE][0] + ' failed to load, flying the F-5: ' + (e?.message || e)); try { localStorage.removeItem('thegame.devplane'); } catch { /* */ }
   location.reload(); return new Promise(() => {});
@@ -1388,6 +1388,7 @@ const lazyJet = (name, load) => {
 const viewerModels = {
   'F-5': PLANE === 'f5' ? liveJet : lazyJet('F-5', () => loadJet('models/jets/f5.gltf.json', F5)),
   'Su-25': PLANE === 'su25' ? liveJet : lazyJet('Su-25', TEST_JETS.su25[1]),
+  'F-16': PLANE === 'f16' ? liveJet : lazyJet('F-16', TEST_JETS.f16[1]),
   'enemy: fighter': Object.assign((paint) => paint === 'unmarked' ? unmarked.earlyJet || enemyProto : enemyProto, { paints: ['standard', 'unmarked'] }),
   'enemy: bomber': Object.assign((paint) => paint === 'unmarked' ? unmarked.bomber || bomberProto : bomberProto, { paints: ['standard', 'unmarked'] }),
   'scene: shelter': (() => { let h = null; return () => (h ||= createHangar()); })(),   // (the lobby's shelter, inside only; built when first picked)

@@ -50,7 +50,7 @@ def build(path, matname, size):
     xsum = np.zeros((size, size), np.float32)
     mats = node_mats(j)
     for ni, n in enumerate(j['nodes']):
-        if 'mesh' not in n: continue
+        if 'mesh' not in n or ni not in mats: continue
         M = mats[ni]; Nm = np.linalg.inv(M[:3, :3]).T
         for p in j['meshes'][n['mesh']]['primitives']:
             if p['material'] != mi: continue
