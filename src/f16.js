@@ -141,9 +141,25 @@ export async function loadF16(url, cfg) {
   // petal (its top skin) and a lower one (its bottom skin), hinged at the front (where the strake parts from the
   // fuselage): they open like a clamshell, the upper up, the lower down
   const brakes = [];
+  // a (non-indexed) geometry's triangles: those facing up (or, standing, above y0) and those facing down
+  const bySide = (geo, y0) => {
+    const P = geo.attributes.position.array, N = geo.attributes.normal?.array, up = [], dn = [];
+    for (let t = 0; t < P.length / 9; t++) {
+      let ny = 0;
+      if (N) ny = (N[t * 9 + 1] + N[t * 9 + 4] + N[t * 9 + 7]) / 3;
+      else { const ax = P[t * 9 + 3] - P[t * 9], ay = P[t * 9 + 4] - P[t * 9 + 1], az = P[t * 9 + 5] - P[t * 9 + 2], bx = P[t * 9 + 6] - P[t * 9], by = P[t * 9 + 7] - P[t * 9 + 1], bz = P[t * 9 + 8] - P[t * 9 + 2];
+        const cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx; ny = cy / (Math.hypot(cx, cy, cz) || 1); }
+      const cyM = (P[t * 9 + 1] + P[t * 9 + 4] + P[t * 9 + 7]) / 3;
+      (ny > 0.3 || (ny >= -0.3 && cyM >= y0) ? up : dn).push(t);
+    }
+    const pick = (list) => { const g2 = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(geo.attributes)) { const sz = a.itemSize, arr = new a.array.constructor(list.length * 3 * sz); list.forEach((t, i) => arr.set(a.array.subarray(t * 3 * sz, t * 3 * sz + 3 * sz), i * 3 * sz)); g2.setAttribute(n, new THREE.BufferAttribute(arr, sz)); } return g2; };
+    return [pick(up), pick(dn)];
+  };
   for (const sx of [1, -1]) {
     const box = (y0, y1) => [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -0.66), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), 1.12), keep('z', -3.1, -1), keep('z', -4.7), keep('y', y0), keep('y', y1, -1)];
-    const up = take(box(1.90, 2.12)), lo = take(box(1.66, 1.90));   // (the strake's mid-height, front to back: equal halves)
+    // (split by the way each face looks, not by height: the bottom skin rises toward the inner tail corner, above the
+    // strake's mid-height, and would go with the upper petal; only the edge walls are split at the mid-height, 1.90)
+    const whole = take(box(1.60, 2.12)), [up, lo] = bySide(whole, 1.90);
     brakes.push({ t: hung(up, new THREE.Vector3(sx * 0.87, 1.90, -3.1), new THREE.Vector3(1, 0, 0)), up: 1 }, { t: hung(lo, new THREE.Vector3(sx * 0.87, 1.90, -3.1), new THREE.Vector3(1, 0, 0)), up: -1 });
   }
   // ragged breaks along each damage line (rig.js)
