@@ -37,12 +37,14 @@ function material(set, size, opts = {}) {
   return m;
 }
 
-export function createHangar({ open = false } = {}) {
+// world: placed in the game world (the lobby): no stand-in outside or sun of its own, the world's sun lights it and
+// casts shadows; sunDir: the sunlight's direction of travel in the shelter's own space (light shafts and dust in it)
+export function createHangar({ open = false, world = false, sunDir = null } = {}) {
   const g = new THREE.Group(); g.name = 'shelter';
   const mats = {
     // the arch's sheets: grey paint gone grimy (the ridges come from the normal map), the steel a little shiny
-    skin: material('corrugated', 3.4, { color: 0x737871, metalness: 0.55, normalScale: new THREE.Vector2(1.6, 1.6) }),
-    rib: material('plates', 2.5, { color: 0x6f716c, metalness: 0.6 }),
+    skin: material('corrugated', 3.4, { color: 0x8a8a82, metalness: 0.12, vertexColors: true, normalScale: new THREE.Vector2(1.1, 1.1) }),
+    rib: material('plates', 2.5, { color: 0x5a5c58, metalness: 0.4 }),
     door: material('plates', 3.2, { color: 0x8c8c86, metalness: 0.55 }),
     doorBeam: material('plates', 2.0, { color: 0x5d605b, metalness: 0.6 }),
     floor: material('floor', 3.5, { color: 0x7a7b78 }),
@@ -51,25 +53,37 @@ export function createHangar({ open = false } = {}) {
   };
 
   // ---- the arch skin: inward-facing (seen from inside; from outside the near side is simply not drawn, so a viewer
-  // outside looks straight in). U along the shelter, V round the arch (the corrugations run round it).
+  // outside looks straight in). U along the shelter, V round the arch (the corrugations run round it). Laid as sheets
+  // (about 1.1 m along, 3 m round), each its own shade of weathered grey, grimier low down and with dark run-off
+  // streaks below the seams.
   {
-    const pos = [], uv = [], idx = [], nz = Math.ceil(L / 4);
     let arc = [0];
     for (let i = 1; i <= SEG; i++) arc.push(arc[i - 1] + profile(i / SEG).distanceTo(profile((i - 1) / SEG)));
-    for (let j = 0; j <= nz; j++) {
-      const z = -L / 2 + L * j / nz;
-      for (let i = 0; i <= SEG; i++) { const p = profile(i / SEG); pos.push(p.x, p.y, z); uv.push(z, arc[i]); }
-    }
-    for (let j = 0; j < nz; j++) for (let i = 0; i < SEG; i++) {
-      const a = j * (SEG + 1) + i, b = a + 1, c = a + SEG + 1, d = c + 1;
-      idx.push(a, c, b, b, c, d);
+    const total = arc[SEG], nS = Math.round(L / 1.1), nA = Math.round(total / 3.0), pos = [], uv = [], col = [];
+    const rnd = (k) => { const x = Math.sin(k * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+    const iAt = (len) => { let i = 0; while (i < SEG && arc[i + 1] < len) i++; return i; };
+    for (let a = 0; a < nA; a++) for (let j = 0; j < nS; j++) {
+      const z0 = -L / 2 + L * j / nS, z1 = -L / 2 + L * (j + 1) / nS, shade = 0.72 + 0.3 * rnd(a * 97 + j), rust = rnd(a * 13 + j * 7);
+      const l0 = total * a / nA, l1 = total * (a + 1) / nA;
+      const pts = [l0]; for (let i = 0; i <= SEG; i++) if (arc[i] > l0 && arc[i] < l1) pts.push(arc[i]); pts.push(l1);
+      const P = (len) => { const i = Math.min(iAt(len), SEG - 1), t = (len - arc[i]) / (arc[i + 1] - arc[i]); return profile(i / SEG).lerp(profile((i + 1) / SEG), t); };
+      const C = (len, z) => { const p = P(len); const low = THREE.MathUtils.smoothstep(p.y, 0, 2.2);   // (grime near the floor)
+        const edge = Math.min(len - l0, l1 - len), seam = 1 - 0.25 * Math.exp(-edge * 3);              // (dirt along the seams)
+        const k = shade * (0.55 + 0.45 * low) * seam; return [k * (1 + 0.12 * rust), k * (1 + 0.03 * rust), k * (1 - 0.08 * rust)]; };
+      for (let q = 0; q < pts.length - 1; q++) {
+        const la = pts[q], lb = pts[q + 1], pa = P(la), pb = P(lb);
+        const v = [[pa, z0, la], [pb, z0, lb], [pa, z1, la], [pb, z0, lb], [pb, z1, lb], [pa, z1, la]];
+        for (const [p, z, len] of v) { pos.push(p.x, p.y, z); uv.push(z, len); col.push(...C(len, z)); }
+      }
     }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setIndex(idx); geo.computeVertexNormals();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
     // (inward: flip if the winding came out facing out)
-    const n = new THREE.Vector3().fromBufferAttribute(geo.attributes.normal, Math.floor(SEG / 2));
-    if (n.y > 0) { const ix = geo.index.array; for (let k = 0; k < ix.length; k += 3) { const t = ix[k + 1]; ix[k + 1] = ix[k + 2]; ix[k + 2] = t; } geo.computeVertexNormals(); }
+    let ny = 0; const N = geo.attributes.normal; for (let k = 0; k < N.count; k++) if (geo.attributes.position.getY(k) > H * 0.95) ny += N.getY(k);
+    if (ny > 0) { const P2 = geo.attributes.position.array, U = geo.attributes.uv.array, Cc = geo.attributes.color.array;
+      for (let k = 0; k < P2.length / 9; k++) for (const [A, sz] of [[P2, 3], [U, 2], [Cc, 3]]) for (let c = 0; c < sz; c++) { const i1 = (k * 3 + 1) * sz + c, i2 = (k * 3 + 2) * sz + c, t = A[i1]; A[i1] = A[i2]; A[i2] = t; }
+      geo.computeVertexNormals(); }
     g.add(new THREE.Mesh(geo, mats.skin));
   }
 
@@ -87,12 +101,6 @@ export function createHangar({ open = false } = {}) {
     band(0.30, 0.36, 0.26, mats.rib, z);                // inner flange
     band(0.0, 0.06, 0.22, mats.rib, z);                 // flange against the skin
   }
-  // a purlin each side, low down, and one along the crown: the sheets' rails
-  for (const t of [0.12, 0.88, 0.5]) {
-    const p = profile(t, 0.2), d = profile(t + 0.002, 0.2).sub(profile(t - 0.002, 0.2)), beam = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, L - 0.6), mats.rib);
-    beam.position.set(p.x, p.y, 0); beam.rotation.z = Math.atan2(d.y, d.x); g.add(beam);
-  }
-
   // ---- floor: concrete slabs with real joints between them (small gaps, darker in shadow), a kerb along each wall
   {
     const S = 4, gap = 0.025, nx = Math.ceil((2 * W) / S), nzs = Math.ceil(L / S);
@@ -166,6 +174,11 @@ export function createHangar({ open = false } = {}) {
       const sky = new THREE.Mesh(new THREE.PlaneGeometry(0.4, H), new THREE.MeshBasicMaterial({ color: 0xdfe8f2 }));
       sky.position.set(0, H / 2, z + T + 0.05); sky.rotation.y = Math.PI; g.add(sky);
       const leak = new THREE.SpotLight(0xcfdcf0, 120, 16, 0.3, 0.9, 1.6); leak.position.set(0, 2.4, z - 0.1); leak.target.position.set(0, 0, z - 6); g.add(leak, leak.target);
+    } else if (world) {
+      // in the world: the real outside, seen through a veil of glare (the eye adjusted to the dim inside)
+      const veil = new THREE.Mesh(new THREE.ShapeGeometry((() => { const sh = new THREE.Shape(); for (let i = 0; i <= SEG; i++) { const p = profile(i / SEG, -0.1); i ? sh.lineTo(p.x, p.y) : sh.moveTo(p.x, p.y); } return sh; })()),
+        new THREE.MeshBasicMaterial({ color: 0xfff6e6, transparent: true, opacity: 0.42, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+      veil.position.z = z + T + 1.6; veil.userData.noShadow = true; g.add(veil);
     } else {
       // outside: the apron (the same concrete) running out into a white glare, overexposed: the eye, adjusted to the
       // dim inside, barely makes it out
@@ -186,28 +199,94 @@ export function createHangar({ open = false } = {}) {
     const rail = new THREE.Mesh(new THREE.BoxGeometry(2 * W + 4, 0.06, 0.16), mats.doorBeam); rail.position.set(0, 0.03, z - 0.35); g.add(rail);
   }
 
-  // ---- lamps: caged wall lamps down both sides (warm, a little dim), and lamps hanging over the middle
+  // ---- lamps: plain fluorescent fittings on the ribs down both sides (cool), and a couple hanging over the middle
   {
-    const bulb = new THREE.MeshStandardMaterial({ color: 0x222018, emissive: 0xffd9a0, emissiveIntensity: 3.2 });
-    const cageMat = new THREE.MeshStandardMaterial({ color: 0x2a2b2a, metalness: 0.6, roughness: 0.6, wireframe: true });
-    for (let z = -L / 2 + 3; z < L / 2 - 2; z += 2 * RIB) for (const sx of [1, -1]) {
-      const p = profile(sx > 0 ? 0.13 : 0.87, 0.4);
-      const lamp = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.12, 12), mats.dark); base.rotation.z = sx * Math.PI / 2;
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 8), bulb); b.position.x = -sx * 0.12;
-      const cage = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), cageMat); cage.position.x = -sx * 0.12;
-      lamp.add(base, b, cage); lamp.position.set(p.x, p.y, z); g.add(lamp);
+    const tube = new THREE.MeshStandardMaterial({ color: 0x202224, emissive: 0xfff2dc, emissiveIntensity: 2.4 });
+    const housing = new THREE.MeshStandardMaterial({ color: 0x3a3d3a, roughness: 0.7, metalness: 0.5 });
+    for (let z = -L / 2 + RIB / 2 + 2 * RIB; z < L / 2 - 2; z += 3 * RIB) for (const sx of [1, -1]) {
+      const p = profile(sx > 0 ? 0.16 : 0.84, 0.42), lamp = new THREE.Group();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 1.3), housing); lamp.add(box);
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.2, 8), tube); t.rotation.x = Math.PI / 2; t.position.y = -0.06; lamp.add(t);
+      lamp.position.set(p.x, p.y, z); lamp.rotation.z = sx * 0.6; g.add(lamp);
     }
+    const bulb = new THREE.MeshStandardMaterial({ color: 0x222018, emissive: 0xfff0dc, emissiveIntensity: 3 });
     for (const z of [-L / 4, L / 8]) {
       const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.6, 4), mats.dark); cable.position.set(0, H - 0.75, z); g.add(cable);
       const shade = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.32, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0x3b4038, metalness: 0.5, roughness: 0.5, side: THREE.DoubleSide }));
       shade.position.set(0, H - 1.7, z); g.add(shade);
       const b = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), bulb); b.position.set(0, H - 1.86, z); g.add(b);
-      const sp = new THREE.SpotLight(0xffe2b8, 900, 30, 1.0, 0.65, 1.6); sp.position.set(0, H - 1.9, z); sp.target.position.set(0, 0, z); g.add(sp, sp.target);
+      const sp = new THREE.SpotLight(0xffe6c4, world ? 140 : 900, 30, 1.0, 0.7, 1.6); sp.position.set(0, H - 1.9, z); sp.target.position.set(0, 0, z); g.add(sp, sp.target);
     }
-    // (the wall lamps' light, pooled: a few soft lights low down each side rather than one per lamp)
-    for (const z of [-L / 3, 0, L / 3]) for (const sx of [1, -1]) { const p = profile(sx > 0 ? 0.13 : 0.87, 1.2); const pl = new THREE.PointLight(0xffd2a0, 95, 15, 1.6); pl.position.set(p.x, p.y, z); g.add(pl); }
-    g.add(new THREE.HemisphereLight(0x8a98a8, 0x2a2622, 0.5));   // (cool, dim: the lamps' warm pools stand out)
+    // (the fittings' light, pooled: a few soft lights low down each side rather than one per fitting)
+    for (const z of [-L / 3, 0, L / 3]) for (const sx of [1, -1]) { const p = profile(sx > 0 ? 0.16 : 0.84, 1.2); const pl = new THREE.PointLight(0xffe2be, world ? 14 : 95, 14, 1.6); pl.position.set(p.x, p.y, z); g.add(pl); }
+    if (!world) g.add(new THREE.HemisphereLight(0x8a98a8, 0x2a2622, 0.5));   // (cool, dim)
   }
+
+  // ---- a few things standing about: oil drums by the back wall, a tool cabinet, wheel chocks
+  {
+    const drumMats = [0x3d4934, 0x5c2e24, 0x3d4934, 0x4a4d50].map(c => material('plates', 1.2, { color: c, metalness: 0.5 }));
+    const drum = (x, z, m, tip = 0) => { const d = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.88, 20), m); d.position.set(x, 0.44, z); if (tip) { d.rotation.z = Math.PI / 2; d.position.y = 0.29; } g.add(d);
+      for (const y of [-0.3, 0.3]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.012, 4, 20), mats.dark); r.rotation.x = Math.PI / 2; r.position.y = y; d.add(r); } };
+    drum(-6.4, -L / 2 + 1.0, drumMats[0]); drum(-5.8, -L / 2 + 0.9, drumMats[1]); drum(-6.1, -L / 2 + 1.55, drumMats[2]); drum(-4.9, -L / 2 + 1.4, drumMats[3], 1);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.0, 0.6), material('plates', 1.5, { color: 0x4b5446, metalness: 0.5 })); cab.position.set(6.2, 0.55, -L / 2 + 4); cab.rotation.y = -0.25; g.add(cab);
+    for (let k = 0; k < 4; k++) { const dr = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.02, 0.02), mats.dark); dr.position.set(0, -0.32 + k * 0.22, 0.305); cab.add(dr); }
+    for (const [x, z] of [[2.3, -4], [2.75, -4]]) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.22), drumMats[1]); c.position.set(x + 3, 0.08, z - 6); c.rotation.y = 0.3; g.add(c); }
+  }
+
+  // ---- in sunlight: shafts of light through the dusty air from the doorway, and the dust drifting in them
+  if (open && sunDir) addSunShafts(g, sunDir);
+
+  // shadows (used where the renderer has them on: the lobby): everything casts and takes them, but light and glare
+  for (const m of [mats.skin]) m.shadowSide = THREE.DoubleSide;
+  g.traverse(o => { if (o.isMesh && !o.userData.noShadow && !(o.material.emissiveIntensity > 1)) { o.castShadow = o.receiveShadow = true; } });
+  if (world) g.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.04; });   // (the sky's light doesn't reach in)
   return g;
+}
+
+// Sunlight through the doorway: the opening's outline swept along the light into the shelter, drawn as a glowing
+// volume (additive: brighter where the eye looks through more of it), streaked, fading with depth and cut off at
+// the floor; and dust motes drifting in it.
+function addSunShafts(g, d) {
+  const dir = d.clone().normalize(), N = 48, len = 36, z0 = L / 2 + 0.05;
+  const inside = (p) => p.z < L / 2 - 0.3;   // (dust only in the shelter: outside, it would read as snow)
+  const ring = []; for (let i = 0; i <= N; i++) { const p = profile(i / N, 0.15); ring.push(new THREE.Vector3(p.x, Math.max(p.y, 0.01), z0)); }
+  ring.push(ring[0].clone());   // (and along the floor back to the start)
+  const pos = [], tt = [];
+  for (let i = 0; i < ring.length - 1; i++) {
+    const a = ring[i], b = ring[i + 1], a2 = a.clone().addScaledVector(dir, len), b2 = b.clone().addScaledVector(dir, len);
+    pos.push(...a.toArray(), ...b.toArray(), ...a2.toArray(), ...b.toArray(), ...b2.toArray(), ...a2.toArray());
+    tt.push(0, 0, 1, 0, 1, 1);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('aT', new THREE.Float32BufferAttribute(tt, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uCol: { value: new THREE.Color(1.0, 0.82, 0.55) }, uDir: { value: dir }, uK: { value: 0.2 } },
+    vertexShader: `attribute float aT; varying float vT; varying vec3 vP; void main() { vT = aT; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform vec3 uCol; uniform vec3 uDir; uniform float uK; varying float vT; varying vec3 vP;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      void main() {
+        if (vP.y < 0.0 || vP.z < -${(L / 2).toFixed(1)}) discard;                // (stopped by the floor and the back wall)
+        // streaks: noise across the light, constant along it
+        vec3 a = normalize(cross(uDir, vec3(0.0, 1.0, 0.0))), b = cross(uDir, a);
+        vec2 q = vec2(dot(vP, a), dot(vP, b));
+        float s = 0.55 + 0.45 * n(q * 1.3) * n(q * 0.35 + 7.0);
+        float k = uK * s * pow(1.0 - vT, 1.6) * smoothstep(0.0, 0.03, vT);
+        gl_FragColor = vec4(uCol * k, 1.0);
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+  });
+  const shaft = new THREE.Mesh(geo, mat); shaft.userData.noShadow = true; shaft.renderOrder = 5; g.add(shaft);
+  // dust: motes scattered through the lit volume, drifting slowly (g.userData.tick(time) moves them)
+  const M = 260, dp = new Float32Array(M * 3), base = [];
+  for (let k = 0; k < M; k++) {
+    let p; do { const t = Math.random() * Math.PI, r = Math.sqrt(Math.random()) * (R - 0.4); p = new THREE.Vector3(Math.cos(t) * r, Math.sin(t) * r, z0).addScaledVector(dir, Math.random() * len); } while (p.y < 0.05 || p.z < -L / 2 + 0.5 || !inside(p));
+    base.push(p); dp.set(p.toArray(), k * 3);
+  }
+  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
+  const dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xffd9a0, size: 0.018, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  dust.userData.noShadow = true; g.add(dust);
+  g.userData.tick = (t) => {
+    for (let k = 0; k < M; k++) { const b = base[k], ph = k * 1.7; dp[k * 3] = b.x + 0.25 * Math.sin(t * 0.13 + ph); dp[k * 3 + 1] = b.y + 0.2 * Math.sin(t * 0.09 + ph * 0.7) + 0.05 * t % 1 * 0; dp[k * 3 + 2] = b.z + 0.25 * Math.cos(t * 0.11 + ph * 1.3); }
+    dg.attributes.position.needsUpdate = true;
+  };
 }

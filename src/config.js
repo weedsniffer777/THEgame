@@ -227,12 +227,12 @@ export const WEAPONS = {
   motorTime: 4,           // s
   missileDrag: 4e-5,      // speed loss per second = this x speed²
   missileMaxG: 28,
-  reloadTime: 5,          // s to reload each heat seeker, one at a time per kind (long-range missiles: longRange.reloadTime)
-  podReloadTime: 10,      // s to reload each rocket pod
+  reloadTime: 10,         // s to reload each heat seeker, one at a time (long-range missiles: longRange.reloadTime)
+  podReloadTime: 25,      // s for the rocket pods to reload, as a group (every empty pod at once)
   missileLife: 14,        // s: self-destructs after this (flies ~11 km)
   // long-range missiles: their own motor (harder: faster, so they turn wider at the same G), drag and flight time;
   // lock out to 15 nm (they fly ~33 km in their 30 s, ending at ~920 m/s)
-  longRange: { lockRange: 27780, thrust: 380, motorTime: 3.5, drag: 1.5e-5, life: 30, seekerFov: 12, lockTime: 0.9, reloadTime: 10 },   // (a narrower seeker circle, slower to lock)
+  longRange: { lockRange: 27780, thrust: 380, motorTime: 3.5, drag: 1.5e-5, life: 30, seekerFov: 12, lockTime: 0.9, reloadTime: 15 },   // (a narrower seeker circle, slower to lock)
   missileMinSpeed: 300,   // m/s: after burnout, self-destructs once slower than this (it can't catch anything)
   proximity: 12,          // m
   missileWarhead: 220,    // blast damage at the burst point (parts / airframe hit points), falling off to 0 at missileBlast

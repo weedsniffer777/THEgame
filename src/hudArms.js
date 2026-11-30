@@ -48,7 +48,7 @@ export function createArmsHud(root, slots, onSelect) {
   // stocks: { ir, long } missiles left of each kind; reload: { ir, long, rocket } progress of what's reloading (0: nothing)
   return (selected, stocks, locked, rockets = 0, reload = {}) => {
     if (rockets !== lastR) { rk.forEach((m, k) => m.classList.toggle('spent', k >= rockets)); lastR = rockets; }
-    setFill(rk, rockets, rockets + 5, reload.rocket || 0);   // (a pod's five rockets at once)
+    setFill(rk, rockets, rk.length, reload.rocket || 0);   // (the pods reload as a group: every empty rocket fills together)
     if (selected !== lastSel) { cols.forEach(r => r.classList.toggle('sel', +r.dataset.w === selected)); lastSel = selected; }
     for (const g of groups) { const n = stocks[g.kind] || 0; if (n !== g.last) { g.icons.forEach((m, k) => m.classList.toggle('spent', k >= n)); g.last = n; } setFill(g.icons, n, n + 1, reload[g.kind] || 0); }
     if (locked !== lastLock) { root.classList.toggle('locked', locked); lastLock = locked; }

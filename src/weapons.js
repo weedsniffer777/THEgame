@@ -1040,12 +1040,14 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         S.reloadK[kind] += dt / (kind === 'long' ? cfg.longRange.reloadTime || RT : RT);   // (long-range missiles take longer)
         if (S.reloadK[kind] >= 1) { S.reloadK[kind] = 0; S.loaded[k] = true; fadeIn(railMeshes[k]); }
       }
-      const pod = podMeshes.find(m => m.userData.left === 0 && !m.userData.dropAt && onJet(m));
-      if (!pod) S.reloadK.rocket = 0;
+      // (rocket pods reload as a group: while any is empty one reload runs, and every empty pod refills when it's done)
+      const empty = podMeshes.filter(m => m.userData.left === 0 && !m.userData.dropAt && onJet(m));
+      if (!empty.length) S.reloadK.rocket = 0;
       else {
         S.reloadK.rocket += dt / (cfg.podReloadTime || RT);
         if (S.reloadK.rocket >= 1) {
-          S.reloadK.rocket = 0; pod.userData.left = POD.rockets; pod.userData.tips.forEach(t => { t.visible = true; }); pod.visible = true; fadeIn(pod);
+          S.reloadK.rocket = 0;
+          for (const pod of empty) { pod.userData.left = POD.rockets; pod.userData.tips.forEach(t => { t.visible = true; }); pod.visible = true; fadeIn(pod); }
         }
       }
       for (let i = fades.length - 1; i >= 0; i--) {

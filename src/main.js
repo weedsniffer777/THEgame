@@ -112,8 +112,8 @@ const [enemyProto, bomberProto] = await Promise.all([loadEnemy('earlyJet'), load
 const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES);
 // what we fly: Mission 1 (default) or free flight (?mode=free, dev kit)
 let devMode = null; try { devMode = localStorage.getItem('thegame.devmode'); } catch { /* */ }
-const MODE = (params.get('mode') || devMode) === 'free' ? 'free' : 'mission1';   // (dev kit level selector; kept in this browser)
-const roster = MODE === 'mission1' ? [{ proto: bomberProto, count: 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
+const MODE = ['free', 'lobby'].includes(params.get('mode') || devMode) ? (params.get('mode') || devMode) : 'mission1';   // (dev kit level selector; kept in this browser)
+const roster = MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, count: 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
   [{ proto: enemyProto, count: WEAPONS.drones - 1 }, { proto: bomberProto, count: 1 }];
 window.__loadStage = 'weapons';
 const weapons = await createWeapons(scene, jet, ac, WCFG, terrain, roster);
@@ -1123,6 +1123,7 @@ function frameBody(now) {
   const frozen = (started && !running) || viewer.on || overlay.open, vdt = frozen ? 0 : dt;   // (the cinematic camera and tutorial cards freeze the moment too)
   gameT += vdt;
   if (models.on) { models.render(); requestAnimationFrame(frame); return; }   // dev model viewer: its own static scene
+  if (lobby && !viewer.on) { lobby.frame(dt); requestAnimationFrame(frame); return; }   // the lobby test: the shelter at the airfield
   if (running && !overlay.open && !dead) {
     tutorialStep(dt);
     if (mission && !missionEnded) mission.update(dt);
@@ -1241,6 +1242,48 @@ function reportError(e, where) {
 }
 addEventListener('error', (e) => reportError(e.error || e.message, 'error'));
 addEventListener('unhandledrejection', (e) => reportError(e.reason, 'promise'));
+// --- lobby (test, dev kit level): the jet parked in the shelter at the airfield, the doors open toward the sun, a camera
+// to look round with (drag to turn, wheel to zoom). The real world outside, sunlight and shadows coming in.
+let lobby = null;
+if (MODE === 'lobby') {
+  const { createHangar } = await import('./hangar.js');
+  const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js');
+  // (on the airfield's apron by its hangars, in the aerial photo; the doors toward the sun, a little off it, so the
+  // light comes in at a slant and the doorway's edge throws a shadow across the floor)
+  const at = new THREE.Vector3(7180, 0, 1805), yaw = Math.atan2(sunDir.x, sunDir.z) + 0.28;
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), V = new THREE.Vector3();
+  let gy = -1e9;                                                     // (the floor just above the highest ground under it)
+  for (let x = -10; x <= 10; x += 2.5) for (let z = -17; z <= 19; z += 2.5) { V.set(x, 0, z).applyQuaternion(q).add(at); gy = Math.max(gy, terrain.heightAt(V.x, V.z)); }
+  at.y = gy + 0.05;
+  const sunLocal = sunDir.clone().negate().applyQuaternion(q.clone().invert());   // (the light's direction of travel, in the shelter's space)
+  const h = createHangar({ open: true, world: true, sunDir: sunLocal });
+  h.position.copy(at); h.quaternion.copy(q); scene.add(h);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.color.set(0xffd49a); sun.intensity = WORLD.sunIntensity * 1.5;   // (late, warm light)
+  Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 400 }); sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04;
+  sun.position.copy(at).addScaledVector(sunDir, 200); sun.target.position.copy(at); sun.target.updateMatrixWorld();
+  for (const o of scene.children) if (o.isHemisphereLight) o.intensity *= 0.12;   // (the open sky's light mostly stays outside)
+  for (const d of weapons.drones) d.obj.visible = false;
+  // the jet: on its wheels on the floor, gear down, nose to the doors
+  ac.gear = ac.gearCmd = 1; ac.engine = ac.throttle = 0; ac.airbrake = 0;
+  jet.object.quaternion.copy(q); jet.object.position.copy(V.set(0, (jet.cg?.y ?? 1.9) + 0.02, 1).applyQuaternion(q).add(at));
+  jet.object.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material.envMapIntensity !== undefined) o.material.envMapIntensity *= 0.2; o.material.needsUpdate = true; } });   // (indoors: little sky in its reflections)
+  const look = V.set(0, 1.6, 1).applyQuaternion(q).add(at).clone();
+  camera.position.copy(new THREE.Vector3(-7, 2.2, -12).applyQuaternion(q).add(at)); camera.fov = 55; camera.updateProjectionMatrix();
+  const controls = new OrbitControls(camera, canvas); controls.target.copy(look); controls.enableDamping = true; controls.maxDistance = 30; controls.update();
+  document.body.classList.add('lobby');
+  window.__lobby = { controls, shelter: h };   // (dev tests)
+  let t = 0;
+  lobby = {
+    frame(dt) {
+      t += dt; controls.update(); h.userData.tick?.(t); renderer.info.reset();
+      jet.animate(ac, t);
+      sky.position.copy(camera.position); camera.updateMatrixWorld(); terrain.update(camera);
+      renderer.render(scene, camera); perf(dt);
+    },
+  };
+}
 function frame(now) {
   try { frameBody(now); }
   catch (e) { reportError(e, 'frame'); last = now; requestAnimationFrame(frame); }

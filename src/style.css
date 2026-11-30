@@ -409,3 +409,5 @@ body.bigmap #tut, body.paused #tut, body.dead-blur #tut, body.ending-blur #tut {
 
 /* banners stay out of the way of the pause menu */
 body.paused #banner { display: none !important; }
+/* the lobby test (dev kit level): just the picture and the dev kit */
+body.lobby #hud, body.lobby #start, body.lobby #touch, body.lobby #cloudfog, body.lobby #vignette { display: none !important; }
