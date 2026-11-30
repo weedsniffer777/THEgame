@@ -25,7 +25,8 @@ import { createRing, ringPointer } from './hudRing.js';
 import { edgeDistance, bandArea } from './mission/area.js';
 import { createOverlay } from './ui/tutorial.js';
 import { save, writeSave, clearSave } from './save.js';
-import { units, settings } from './settings.js';
+import { units, settings, onSetting } from './settings.js';
+import { jetPerf } from './flight/perf.js';
 import { createClouds } from './world/clouds.js';
 import { createWeapons, hangStores } from './weapons.js';
 import { loadEnemy } from './enemy.js';
@@ -1371,7 +1372,22 @@ if (MODE === 'lobby') {
     mapHud.drawTo(cv, size, null, { pos: { x: S.x, z: S.z }, vel: { x: Math.sin(hd), z: -Math.cos(hd) } });
     return null;
   };
+  // the jets' numbers, flown on their own flight models at the mission's height (flight/perf.js); bars against the
+  // best of the jets on offer
+  const JCFG = { f5: [F5, WEAPONS], su25: [SU25, { ...WEAPONS, ...SU25_WEAPONS }], f16: [F16, { ...WEAPONS, ...F16_WEAPONS }] };
+  const perfOf = {}; for (const p of HANGAR) { const [c, w] = JCFG[p.id]; perfOf[p.id] = { ...jetPerf(c, { alt: MISSION1.playerAlt, maxG: INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), rpm: w.gunRate * 60 }; }
+  const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.08;
+  const n0 = (v) => Math.round(v).toLocaleString('en-US');
+  const stats = (p) => { const q = perfOf[p.id], sp = units.speed, L = units.speedLabel();
+    return [
+      { label: 'MAX SPEED', k: q.vmax / best('vmax'), text: `${n0(sp(q.vmax))} ${L}` },
+      { label: 'ACCELERATION', k: q.accel / best('accel'), text: `${sp(q.accel).toFixed(1)} ${L}/S` },
+      { label: 'MANEUVERABILITY', k: q.turn / best('turn'), text: `${Math.round(q.turn)}°/S` },
+      { label: 'GUN', k: q.rpm / best('rpm'), text: `${n0(q.rpm)} RPM` },
+    ]; };
+  onSetting((k) => { if (k === 'units') ui.refresh(); });
   const ui = createLobby({
+    stats,
     planes: HANGAR, plane: HANGAR.some(p => p.id === PLANE) ? PLANE : HANGAR[0].id, drawMap, xp: save.xp || 0,
     missions: [{ id: 'mission1', name: 'MISSION 1', icon: 'mission', node: 1, foes: FULL_SLOTS.length }, { id: 'free', name: 'FREE FLIGHT', icon: 'free' }],
     onPick: showJet,

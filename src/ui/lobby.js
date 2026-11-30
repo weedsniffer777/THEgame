@@ -1,8 +1,8 @@
 // The lobby's screens, over the shelter (main.js lobby: the 3D side, the camera and the jets). Plain boxes, our
 // colours and typeface.
 //  - a bar along the top: XP on the left, a big PLAY in the middle, the settings cog on the right;
-//  - HANGAR: the jet parked in the middle (drag to look round), a box on the left with what it carries and three bars
-//    (SPEED, AGILITY, ARMOR), a card per aircraft along the bottom (a picture, no names);
+//  - HANGAR: the jet parked in the middle (drag to look round), a box on the left with what it carries and its numbers
+//    (max speed, acceleration, turn rate, gun rate: each a bar with the figure beside it), a card per aircraft along the bottom (a picture, no names);
 //  - MISSIONS (after PLAY): the camera glides behind the jet to look out of the doors; a big map on the left (the whole
 //    valley, the chosen mission's area and a numbered node where it starts), a card on the right (MISSION 1 /
 //    FREE FLIGHT, the enemies with their count, the chosen jet with HANGAR to change it, BACK). PLAY starts it.
@@ -21,9 +21,8 @@ const ICONS = {
 // the enemy on the mission card: a four-engined bomber from above
 const BOMBER = `<svg viewBox="0 0 40 30" aria-hidden="true"><path d="M20 1 C21.4 1 21.8 3 21.8 6 V11 L38.5 15.5 V17.6 L21.8 16.4 V23.6 L27 26.2 V28 L20 27 L13 28 V26.2 L18.2 23.6 V16.4 L1.5 17.6 V15.5 L18.2 11 V6 C18.2 3 18.6 1 20 1 Z M8.5 12.6 H10.7 V17 H8.5 Z M13.4 11.6 H15.6 V16.6 H13.4 Z M24.4 11.6 H26.6 V16.6 H24.4 Z M29.3 12.6 H31.5 V17 H29.3 Z" fill="currentColor"/></svg>`;
 
-const STATS = [['speed', 'SPEED'], ['agility', 'AGILITY'], ['armor', 'ARMOR']];
-
-export function createLobby({ planes, missions, plane, xp = 0, onPick, onScreen, onPlay, onSettings, drawMap }) {
+// stats(plane): the rows of the jet's box, each { label, k (0..1: the bar), text (the number with its unit) }
+export function createLobby({ planes, missions, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap }) {
   const root = document.createElement('div');
   root.id = 'lobby';
   root.innerHTML = `
@@ -34,7 +33,7 @@ export function createLobby({ planes, missions, plane, xp = 0, onPick, onScreen,
     </div>
     <div class="box stats">
       <div class="load"></div>
-      ${STATS.map(([k, t]) => `<div class="stat" data-k="${k}"><span>${t}</span><i><b></b></i></div>`).join('')}
+      <div class="rows"></div>
     </div>
     <div class="cards">${planes.map(p => `<button class="card" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false"></button>`).join('')}</div>
     <div class="box map"><div class="pic"><canvas></canvas><div class="nodes"></div></div></div>
@@ -56,7 +55,7 @@ export function createLobby({ planes, missions, plane, xp = 0, onPick, onScreen,
     const p = planes.find(q => q.id === id) || planes[0]; plane = p.id;
     $$('.card').forEach(c => c.classList.toggle('on', c.dataset.jet === p.id));
     $('.load').innerHTML = loadHtml(p.load);
-    for (const [k] of STATS) root.querySelector(`.stat[data-k="${k}"] b`).style.width = `${(p[k] * 100).toFixed(0)}%`;
+    paintStats();
     $('.card-mis .jet img').src = p.img;
     if (!quiet) onPick?.(p.id);
   }
@@ -65,6 +64,12 @@ export function createLobby({ planes, missions, plane, xp = 0, onPick, onScreen,
     const m = missions.find(q => q.id === mis);
     const node = drawMap?.($('.map canvas'), mis);
     $('.nodes').innerHTML = node && m.node ? `<span class="node" style="left:${(node[0] * 100).toFixed(2)}%;top:${(node[1] * 100).toFixed(2)}%">${m.node}</span>` : '';
+  }
+  // the jet's numbers: a bar and the figure beside it (the bars keep their old width while the new one grows in)
+  function paintStats() {
+    const rows = stats?.(planes.find(q => q.id === plane)) || [], box = $('.rows');
+    if (box.children.length !== rows.length) box.innerHTML = rows.map(() => `<div class="stat"><span></span><em></em><i><b></b></i></div>`).join('');
+    rows.forEach((r, i) => { const el = box.children[i]; el.querySelector('span').textContent = r.label; el.querySelector('em').textContent = r.text; el.querySelector('b').style.width = `${(Math.min(1, r.k) * 100).toFixed(1)}%`; });
   }
   function choose(id) {
     mis = id;
@@ -97,6 +102,7 @@ export function createLobby({ planes, missions, plane, xp = 0, onPick, onScreen,
   pick(plane, true); show('hangar');
   return {
     get screen() { return screen; },
+    refresh: paintStats,   // (the units changed)
     loading(id, on) { root.querySelector(`.card[data-jet="${id}"]`)?.classList.toggle('loading', on); },
   };
 }

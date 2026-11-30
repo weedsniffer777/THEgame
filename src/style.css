@@ -460,16 +460,17 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .cog svg { width: 30px; height: 30px; }
 #lobby .cog:hover, #lobby .cog:focus-visible { color: #fff; transform: rotate(45deg); outline: none; }
 /* hangar: the jet's box on the left, the cards along the bottom */
-#lobby .stats { left: var(--pad); top: 50%; transform: translateY(-60%); width: clamp(210px, 20vw, 270px); padding: 14px 16px 10px; }
+#lobby .stats { left: var(--pad); top: 50%; transform: translateY(-60%); width: clamp(220px, 21vw, 280px); padding: 14px 16px 6px; }
 #lobby .load { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-height: 26px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid rgba(236,246,238,0.15); }
 #lobby .load .w { display: flex; align-items: center; gap: 6px; }
 #lobby .load svg { display: block; fill: #fff; height: 9px; width: auto; }
 #lobby .load .gun svg { height: 12px; }
 #lobby .load .rocket svg { height: 6px; width: 34px; }
 #lobby .load b { font-size: 14px; color: #fff; }
-#lobby .stat { display: flex; align-items: center; gap: 12px; height: 26px; font-size: 11px; letter-spacing: 0.14em; }
-#lobby .stat span { width: 6.6em; flex: none; opacity: 0.8; }
-#lobby .stat i { flex: 1; height: 4px; background: rgba(236,246,238,0.18); }
+#lobby .stat { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 5px 10px; margin: 0 0 9px; font-size: 10.5px; letter-spacing: 0.12em; }
+#lobby .stat span { opacity: 0.75; white-space: nowrap; }
+#lobby .stat em { font-style: normal; font-size: 13px; letter-spacing: 0.04em; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#lobby .stat i { grid-column: 1 / -1; height: 4px; background: rgba(236,246,238,0.18); }
 #lobby .stat b { display: block; height: 100%; background: rgba(236,246,238,0.95); transition: width 0.35s cubic-bezier(0.2, 0.7, 0.2, 1); }
 #lobby .cards { position: absolute; left: var(--pad); right: var(--pad); bottom: 20px; display: flex; justify-content: center; gap: 12px; }
 #lobby .card { position: relative; width: clamp(130px, 15vw, 210px); aspect-ratio: 480 / 220; background: rgba(8,12,18,0.72) !important; border: 1.5px solid rgba(236,246,238,0.3) !important; overflow: hidden; transition: border-color 0.15s, background 0.15s, transform 0.12s; }
@@ -518,9 +519,11 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .play .ico { width: 17px; height: 17px; }
   #lobby .cog { width: 36px; height: 36px; }
   #lobby .cog svg { width: 24px; height: 24px; }
-  #lobby .stats { width: 180px; padding: 8px 10px 4px; transform: translateY(-62%); }
+  #lobby .stats { width: 190px; padding: 8px 10px 2px; transform: translateY(-58%); }
   #lobby .load { margin-bottom: 4px; padding-bottom: 6px; min-height: 18px; gap: 6px 10px; }
-  #lobby .stat { height: 18px; font-size: 9px; gap: 8px; }
+  #lobby .stat { margin-bottom: 4px; font-size: 8.5px; gap: 2px 8px; }
+  #lobby .stat i { height: 3px; }
+  #lobby .stat em { font-size: 11px; }
   #lobby .cards { bottom: 10px; gap: 8px; }
   #lobby .card { width: clamp(100px, 22vw, 150px); }
   #lobby .map { top: 60px; bottom: 10px; width: min(calc(100vh - 70px), calc(100vw - 2 * var(--pad) - 220px - 10px)); padding: 4px; }
