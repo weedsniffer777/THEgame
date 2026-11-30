@@ -12,6 +12,23 @@ const air = {};
 
 const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
+// High up the air is thin, and the jets behave like it (HIGH, in config: the same for every jet):
+//  - the arcade lift help (the guaranteed G at low airspeed) is a low-level thing: it fades out from 9 km to 12 km, so
+//    up there the wing's own lift is all there is, and flying slow means a high angle of attack, then a stall;
+//  - from ~26,000 ft up the engines lose power faster than the air thins (stratoLapse, from `tropo`): steady climbs
+//    die out at ~41,000 (Su-25), ~45,000 (F-5), ~51,000 ft (F-16); higher only in a zoom climb, trading speed;
+//  - the wing's best lift drops with Mach (buffet): high and fast, the margin between stall and the transonic drag
+//    rise narrows (the 'coffin corner').
+export const HIGH = { floorFrom: 9000, floorTo: 12000, tropo: 8000, stratoLapse: 2.2, buffetMach: [0.75, 1.15], buffetLoss: 0.3 };
+export function highAlt(h, mach) {
+  const sm = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+  return {
+    floor: 1 - sm(HIGH.floorFrom, HIGH.floorTo, h),                                       // share of the arcade lift help left
+    thrust: h > HIGH.tropo ? Math.exp(-(h - HIGH.tropo) / 6341.6 * (HIGH.stratoLapse - 1)) : 1,   // extra lapse high up
+    clMax: 1 - HIGH.buffetLoss * sm(HIGH.buffetMach[0], HIGH.buffetMach[1], mach),
+  };
+}
+
 export class Aircraft {
   constructor(cfg) {
     this.cfg = cfg;
@@ -46,9 +63,9 @@ export class Aircraft {
     this.t.g = 1;
   }
 
-  liftCoef(alpha) {
-    const c = this.cfg, a = Math.abs(alpha), s = c.stallAoA * DEG;
-    const pre = c.clMax * Math.tanh(c.clAlpha * a / c.clMax);
+  liftCoef(alpha, clMaxK = this._clK ?? 1) {
+    const c = this.cfg, a = Math.abs(alpha), s = c.stallAoA * DEG, cm = c.clMax * clMaxK;
+    const pre = cm * Math.tanh(c.clAlpha * a / cm);
     const post = c.postStallCl * Math.sin(2 * a);
     const k = smooth(s, s + c.stallWidth * DEG, a);
     return Math.sign(alpha) * (pre * (1 - k) + post * k);
@@ -61,6 +78,7 @@ export class Aircraft {
     const dyn = 0.5 * air.rho * V * V;
     const mach = V / air.soundSpeed;
     const ias = V * Math.sqrt(air.rho / RHO0);
+    const hi = highAlt(this.pos.y, mach); this._clK = hi.clMax;
 
     _fwd.set(0, 0, 1).applyQuaternion(this.quat);
     _up.set(0, 1, 0).applyQuaternion(this.quat);
@@ -92,7 +110,7 @@ export class Aircraft {
       // (about 4.7 G at 100 kt, 6.5 G at 145 kt, all of it from ~230 kt). The extra lift costs extra drag,
       // so slow, tight turns trade airspeed.
       const floorT = Math.min(Math.max((ias - c.gFloorStartIAS) / (c.gFloorFullIAS - c.gFloorStartIAS), 0), 1);
-      const gFloor = c.gFloorMax * Math.pow(floorT, c.gFloorCurve);
+      const gFloor = c.gFloorMax * Math.pow(floorT, c.gFloorCurve) * hi.floor;
       const clFull = this.liftCoef(c.gFloorAoA * DEG);
       const boost = Math.max(1, gFloor * c.mass * G / Math.max(dyn * c.wingArea * clFull, 1));
       const lm = this.damageFx?.liftMul ?? 1;                // missing lifting / stabilising surfaces: less G for a given AoA
@@ -110,7 +128,7 @@ export class Aircraft {
     this.engine += Math.sign(this.throttle - this.engine) * Math.min(Math.abs(this.throttle - this.engine), spool * dt * (this.throttle > 1 ? 3 : 1));
     const e = this.engine;
     let thrust = e <= 1 ? c.thrustIdle + (c.thrustMil - c.thrustIdle) * e : c.thrustMil + (c.thrustAB - c.thrustMil) * Math.min((e - 1) / 0.1, 1);
-    thrust *= Math.pow(air.rho / RHO0, c.thrustLapse) * (1 + c.ramThrust * mach);
+    thrust *= Math.pow(air.rho / RHO0, c.thrustLapse) * (1 + c.ramThrust * mach) * hi.thrust;
     _a.addScaledVector(_fwd, thrust);
     // how fast the flight path itself is turning in the pitch plane: damping only resists rotation beyond this,
     // so a steady hard turn isn't fought by the damper (real pitch damping is tiny at these speeds)

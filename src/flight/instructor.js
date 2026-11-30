@@ -21,7 +21,8 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 function stickFor(ac, g, aoaMax) {
   const f = ac.cfg, dyn = Math.max(ac.t.dyn || 0, 1), sgn = Math.sign(g) || 1;
   const cl = Math.abs(g) * f.mass * G / (dyn * f.wingArea * (ac.liftScale || 1));
-  const aoa = Math.min(f.clMax * Math.atanh(Math.min(cl / f.clMax, 0.995)) / f.clAlpha, aoaMax * DEG);
+  const cm = f.clMax * (ac._clK ?? 1);   // (less high and fast: buffet)
+  const aoa = Math.min(cm * Math.atanh(Math.min(cl / cm, 0.995)) / f.clAlpha, aoaMax * DEG);
   const lock = 1 - f.pitchLock * smooth(f.pitchLockStart, f.pitchLockEnd, ac.t.ias || 0);
   // steady state: control moment = stability moment, i.e. pitchControl * lock * stick = pitchStability * sin(aoa)
   return sgn * Math.sin(aoa) * f.pitchStability / (f.pitchControl * lock);

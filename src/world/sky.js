@@ -47,7 +47,7 @@ export function setSun() {
 
 export function createSky() {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { ...fogUniforms, uZenith: { value: SKY.zenith }, uHorizon: { value: SKY.horizon } },
+    uniforms: { ...fogUniforms, uZenith: { value: SKY.zenith }, uHorizon: { value: SKY.horizon }, uGround: { value: new THREE.Vector3(0.166, 0.17, 0.131) } },   // (uGround: the aerial photo's average, linear)
     vertexShader: /* glsl */`
       varying vec3 vDir;
       void main() {
@@ -56,19 +56,31 @@ export function createSky() {
         gl_Position = p.xyww;
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uZenith; uniform vec3 uHorizon;
+      uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGround;
       varying vec3 vDir;
       ${FOG_GLSL}
       void main() {
         vec3 rd = normalize(vDir);
-        float up = max(rd.y, 0.0);
+        // the round earth: from high up the horizon sits below eye level (by ~4.6 deg at 70,000 ft); the sky's
+        // gradient and its haze band start from there
+        const float R = 6371000.0;
+        float H = max(cameraPosition.y - 1800.0, 50.0);              // (height above the valleys' general level)
+        float dip = -sqrt(max(2.0 * H / R, 0.0));
+        float up = max((rd.y - dip) / (1.0 - dip), 0.0);
         vec3 col = mix(uHorizon, uZenith, pow(up, 0.5));
-        col = mix(col, uFogColor, exp(-max(rd.y, 0.0) * 30.0) * 0.6);     // haze band right at the horizon
-        // below the horizon (seen from high up, past where the terrain is drawn): distant ground seen through the
-        // haze, so the edge of the drawn terrain fades into land instead of into pale sky
-        if (rd.y < 0.0) {
-          float h = max(cameraPosition.y - 1800.0, 50.0), dist = min(h / max(-rd.y, 1e-3), 400000.0);
-          col = applyFog(vec3(0.16, 0.18, 0.15), cameraPosition, cameraPosition + rd * dist);
+        col = mix(col, uFogColor, exp(-up * 30.0) * 0.6);              // haze band right at the horizon
+        // below it (past where the terrain is drawn): distant land on a sphere, seen through the haze along the real
+        // path to it, so the drawn terrain's edge fades into land of its own colour, and the horizon into haze
+        float bq = (R + H) * rd.y, dq = bq * bq - (2.0 * R * H + H * H);
+        if (dq > 0.0 && bq < 0.0) {
+          float t = -bq - sqrt(dq);
+          vec3 lit = uGround * (0.45 + 1.4 * max(uSunDir.y, 0.0));    // (lit like the terrain: measured against it at the drawn edge)
+          // (the haze along a path that comes down H over t: as a straight ray at that slope)
+          vec3 rd2 = normalize(vec3(rd.x, -H / t, rd.z));
+          vec3 tr = exp(-fogDepth(cameraPosition, rd2, t) * RAYLEIGH);
+          col = lit * tr + fogTint(rd) * (1.0 - tr);
+        } else if (rd.y < dip + 0.002) {
+          col = mix(col, uFogColor, 0.6);
         }
         // the sun: drawn about 3x its real 0.53 deg (a real-size disc reads as a dot on screen, games do the same),
         // with a bright glare that stands in for camera bloom and a soft forward-scattering glow around it

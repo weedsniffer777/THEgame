@@ -1334,11 +1334,11 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     }
   }
 
-  // ---------------- contrails: above ~25,000 ft every engine leaves a white trail (twin engines close together, like
+  // ---------------- contrails: between ~25,000 and ~42,000 ft every engine leaves a white trail (twin engines close together, like
   // ours, make one): puffs of cloud laid in the air every few metres, each invisible at first and fading in a moment
   // later (so the trail forms well behind the flame and the heat haze, not on the nozzle), swelling and thinning out
   // over ~20 s. Lines: 0 = us, then each enemy's engines (only to space the puffs).
-  const CONTRAIL_ALT = 7620, CONTRAIL_FULL = 8300;
+  const CONTRAIL_ALT = 7620, CONTRAIL_FULL = 8300, CONTRAIL_TOP = 12200, CONTRAIL_OFF = 13400;   // (a band: ~25,000-40,000 ft, gone by ~44,000 ft: the air up there is too dry)
   const trailOwners = [{ key: 'player', n: 1 }];
   for (const d of drones) {
     const eng = d.props.filter(p => p.userData.prop === 1);          // one disc per engine (front of each pair)
@@ -1362,7 +1362,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     lastC[l] = p.clone();
   }
   function contrailsStep(pos, quat, playerAlive) {
-    const sm2 = (y) => THREE.MathUtils.smoothstep(y, CONTRAIL_ALT, CONTRAIL_FULL);
+    const sm2 = (y) => THREE.MathUtils.smoothstep(y, CONTRAIL_ALT, CONTRAIL_FULL) * (1 - THREE.MathUtils.smoothstep(y, CONTRAIL_TOP, CONTRAIL_OFF));
     // ours: from between the two nozzles
     const CT = jet.fx?.contrail || [0, 1.628, -6.9], CGc = jet.cg || CG;
     _ct.set(CT[0], CT[1], CT[2]).sub(CGc).applyQuaternion(quat).add(pos);
