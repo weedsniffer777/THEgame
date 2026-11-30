@@ -9,7 +9,7 @@ const ICON = {
 };
 
 // Pause menu: the game blurs behind a slanted panel that slides in from the left (HUD hidden).
-// Resume / Restart mission / Settings / Back to menu (the start screen for now), each with its icon on the left.
+// Resume / Restart mission / Settings / Back to menu (the lobby; no way back to a mission from it yet but the dev kit), each with its icon on the left.
 // In the settings the panel widens over most of the screen (a strip of the game is left on the right); the settings page itself (settingsPage.js) is shared with the main menu to come.
 export function createPauseMenu({ onResume, onRestart, onMenu }) {
   const root = document.createElement('div');

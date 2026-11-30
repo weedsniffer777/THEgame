@@ -74,7 +74,9 @@ function resume() {
   setRunning(true);
 }
 const pauseMenu = createPauseMenu({ onResume: resume, onRestart: () => { spawn(); resume(); },
-  onMenu: () => { spawn(); started = false; setRunning(false); pauseMenu.close(); } });   // (back to the start screen; the mission starts over from there)   // (spawn is hoisted: a fresh start of the level)
+  // back to the menu: the lobby (the shelter); no way out of it yet but the dev kit's level selector, so the choice is
+  // kept in this browser like that selector's
+  onMenu: () => { try { localStorage.setItem('thegame.devmode', 'lobby'); } catch { /* */ } try { const u = new URL(location.href); if (u.searchParams.has('mode')) { u.searchParams.delete('mode'); history.replaceState(null, '', u); } } catch { /* */ } location.reload(); } });   // (a ?mode= in the address would override it)
 startEl.addEventListener('click', resume);
 function togglePause() {                                                 // the pause binding (P): pause / resume
   if (viewer.on) return;
