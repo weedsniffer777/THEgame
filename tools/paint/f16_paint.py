@@ -140,7 +140,7 @@ if __name__ == '__main__':
     spine = smooth(up, 0.6, 0.85) * smooth(0.62 - ax, 0, 0.12) * smooth(z, -5.8, -5.2) * smooth(1.45 - z, 0, 0.3) * (y > 2.4)
     paint = paint * (1 - spine[..., None]) + dark_ * spine[..., None]
     # the radome (forward of the first frame): a lighter, flatter grey all round, as on the source
-    radome_c = np.array([132, 135, 137], np.float32)
+    radome_c = np.array([88, 91, 93], np.float32)   # (the old F-16's proportions: between our top grey and the light sides)
     radome = (z > 5.63) & (ax < 0.7) & (y > 1.2)
     paint[radome] = radome_c
 
