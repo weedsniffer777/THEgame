@@ -223,11 +223,11 @@ if __name__ == '__main__':
     near = ndi.distance_transform_edt(~skin, return_distances=False, return_indices=True)
     res[~used2] = res[near[0], near[1]][~used2]
     Image.fromarray(np.clip(res, 0, 255).astype(np.uint8)).save(outdir + 'color.jpg', quality=92)
-    # ---- normal map: the panel lines, door and slots as shallow grooves (tangent space, +Y up in the image)
-    hgt = -(np.maximum.reduce([allL, door_edge, slots * 0.8, port]) * skin)
+    # ---- normal map: the moving surfaces' seams and the gun's vent slots as shallow grooves (tangent space, +Y up in the image)
+    hgt = -(np.maximum.reduce([lines, slots * 0.8, port]) * skin)   # (only real seams (the moving surfaces) and the gun's vents: painted lines stay flat paint)
     hgt = ndi.gaussian_filter(hgt, 0.9)
     dx = np.gradient(hgt, axis=1); dy = np.gradient(hgt, axis=0)
-    k = 1.1
+    k = 0.7
     nm = np.stack([-dx * k, dy * k, np.ones_like(hgt)], -1); nm /= np.linalg.norm(nm, axis=-1, keepdims=True)
     Image.fromarray(((nm * 0.5 + 0.5) * 255).astype(np.uint8)).save(outdir + 'normal.png', optimize=True)
     # ---- roughness (G) from the source's specular map: clean skin fairly glossy, dirt rougher, lines and soot rougher
