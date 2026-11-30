@@ -240,6 +240,45 @@ export async function loadF16(url, cfg) {
     const shift = new THREE.Vector3(); score(best, shift);
     return { close: best * Math.PI / 180, shift };
   };
+  // a door's last fit, as a shape it takes on as it shuts (a morph target, full when shut): shut, every point of its
+  // outline is moved onto the nearest skin (closing any gap, in or out), and the inside follows smoothly (each point by
+  // the outline's moves, weighted by nearness), so it lies flush with the skin all round
+  const fitMorph = (mesh, at, dir, fit) => {
+    if (mesh.geometry.index) mesh.geometry = mesh.geometry.toNonIndexed();
+    const geo = mesh.geometry, pa = geo.attributes.position, n = pa.count;
+    const q = new THREE.Quaternion().setFromAxisAngle(dir, fit.close), qi = q.clone().invert();
+    const V = [], C = [];
+    for (let i = 0; i < n; i++) { const v = new THREE.Vector3().fromBufferAttribute(pa, i); V.push(v); C.push(v.clone().sub(at).applyQuaternion(q).add(at).add(fit.shift)); }
+    const key = (v) => `${Math.round(v.x * 500)},${Math.round(v.y * 500)},${Math.round(v.z * 500)}`, cnt = new Map();
+    for (let t = 0; t + 2 < n; t += 3) for (let e = 0; e < 3; e++) { const a = key(V[t + e]), b = key(V[t + (e + 1) % 3]), k = a < b ? a + '|' + b : b + '|' + a; cnt.set(k, (cnt.get(k) || 0) + 1); }
+    const edge = new Set();
+    for (let t = 0; t + 2 < n; t += 3) for (let e = 0; e < 3; e++) { const a = key(V[t + e]), b = key(V[t + (e + 1) % 3]); if (cnt.get(a < b ? a + '|' + b : b + '|' + a) === 1) { edge.add(t + e); edge.add(t + (e + 1) % 3); } }
+    const solid = !edge.size;   // (a closed panel, a solid door: its rim is whatever of it lands near the skin, below)
+    // the skin round it: its triangles near the shut door (not the door's own place in the skin, if it was welded in)
+    const box = new THREE.Box3().setFromPoints(C).expandByScalar(0.12), own = new Set(V.map(key)), tris = [], idx = g.index.array, gp = g.attributes.position;
+    for (const t of skin.tris) {
+      const a = new THREE.Vector3().fromBufferAttribute(gp, idx[3 * t]), b = new THREE.Vector3().fromBufferAttribute(gp, idx[3 * t + 1]), c = new THREE.Vector3().fromBufferAttribute(gp, idx[3 * t + 2]);
+      if (!box.containsPoint(a) && !box.containsPoint(b) && !box.containsPoint(c)) continue;
+      if (own.has(key(a)) && own.has(key(b)) && own.has(key(c))) continue;
+      tris.push(new THREE.Triangle(a, b, c));
+    }
+    if (!tris.length) return null;
+    const cp = new THREE.Vector3(), best = new THREE.Vector3(), moves = [];
+    const rim = solid ? [...Array(n).keys()] : [...edge], reach = solid ? 0.05 : 0.08;
+    for (const i of rim) { let m = 1e9; for (const T of tris) { T.closestPointToPoint(C[i], cp); const d = cp.distanceToSquared(C[i]); if (d < m) { m = d; best.copy(cp); } } if (m < reach * reach) moves.push([C[i], best.clone().sub(C[i])]); }
+    if (!moves.length) return null;
+    const delta = new Float32Array(n * 3), mv = new THREE.Vector3(), w = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      mv.set(0, 0, 0); let ws = 0;
+      for (const [p, d] of moves) { const k = 1 / (p.distanceToSquared(C[i]) + 1e-5); mv.addScaledVector(d, k); ws += k; }
+      mv.divideScalar(ws);
+      // (back into the door's own, open-pose space: what it must be so that, turned shut, it lands there)
+      w.copy(C[i]).add(mv).sub(fit.shift).sub(at).applyQuaternion(qi).add(at).sub(V[i]);
+      delta[3 * i] = w.x; delta[3 * i + 1] = w.y; delta[3 * i + 2] = w.z;
+    }
+    geo.morphAttributes.position = [new THREE.BufferAttribute(delta, 3)]; geo.morphTargetsRelative = true; mesh.updateMorphTargets();
+    return Math.max(...moves.map(([, d]) => d.length()));
+  };
   // the surface a door shuts into, as a plane facing out (model space): where the bay's opening is. The legs are
   // clipped by it (gearRig.clips): whatever of them has swung up past it is inside the bay, unseen
   const closedPlane = (verts, at, dir, fit) => {
@@ -300,6 +339,7 @@ export async function loadF16(url, cfg) {
   const noseFit = flushAngle(noseVerts, NOSE_HINGE.at, NOSE_HINGE.dir);
   const bayPlanes = { N: closedPlane(noseVerts, NOSE_HINGE.at, NOSE_HINGE.dir, noseFit) };
   const noseDoor = hung(noseGeo, NOSE_HINGE.at, NOSE_HINGE.dir);
+  const noseGap = fitMorph(noseDoor.children[0], NOSE_HINGE.at, NOSE_HINGE.dir, noseFit);
   noseDoor.children[0].userData.noBulk = true;
   // ragged breaks along each damage line (rig.js)
   {
@@ -320,13 +360,13 @@ export async function loadF16(url, cfg) {
   // the intake; each main door swings shut on its top edge
   // (a door's shift, in its hinge's own frame: what it moves by as it shuts)
   const doorOf = (turn, fit) => ({ turn, close: fit.close, home: turn.position.clone(), shift: fit.shift.clone().applyQuaternion(turn.parent.quaternion.clone().invert()) });
-  const gearRig = { legs: [], doors: [doorOf(noseDoor, noseFit)], bay: [], clips: [] };
+  const gearRig = { legs: [], doors: [{ ...doorOf(noseDoor, noseFit), morph: noseGap != null ? noseDoor.children[0] : null, gap: noseGap }], bay: [], clips: [] };
   {
     const gearBits = bits.filter(c => c.box.max.y < 1.95 && Math.abs(c.center.x) < 1.45 && c.center.z > -2.3 && c.center.z < 3.2 && c.tris.length < 2000
       && !(size(c).x > 1.05) && !(Math.abs(c.center.x) < 0.1 && c.center.z < 0.5));   // (not the intake lip or the centreline pylon)
     const gMesh = (list, material = mat) => { const m = new THREE.Mesh(merge(list.map(c => subset(g, c.tris).toNonIndexed())), material); m.userData.noSplit = m.userData.noBulk = true; return m; };
     const groups = [['L', (c) => c.center.x > 0.15 && c.center.z < 0.2 && c.center.z > -2.3], ['R', (c) => c.center.x < -0.15 && c.center.z < 0.2 && c.center.z > -2.3],
-      ['N', (c) => Math.abs(c.center.x) < 0.2 && c.center.z > 0.6 && c.center.z < 3.1 && c.box.max.y < 1.7]];
+      ['N', (c) => Math.abs(c.center.x) < 0.2 && c.center.z > 0.6 && c.center.z < 3.1 && c.box.max.y < 1.7 && !(size(c).x < 0.03 && size(c).y > 0.3 && c.center.z > 2.6)]];   // (not the thin bar in the intake's mouth)
     for (const [nm, test] of groups) {
       const mine = gearBits.filter(test); if (!mine.length) continue;
       const main = nm !== 'N', sx = nm === 'L' ? 1 : nm === 'R' ? -1 : 0;
@@ -347,7 +387,8 @@ export async function loadF16(url, cfg) {
           { const sm = mergeVertices(dm.geometry.clone().deleteAttribute('normal'), 1e-4); sm.computeVertexNormals(); const ng = sm.toNonIndexed(); if (ng.attributes.position.count === dm.geometry.attributes.position.count) dm.geometry.setAttribute('normal', ng.attributes.normal); }
           const dt = pivotOn(model, hl.at, hl.dir, dm);
           const fit = flushAngle(dv, hl.at, hl.dir, normsOf(g, panel[0].tris));
-          gearRig.doors.push(doorOf(dt, fit)); bayPlanes[nm] = closedPlane(dv, hl.at, hl.dir, fit);
+          const gap = fitMorph(dm, hl.at, hl.dir, fit);
+          gearRig.doors.push({ ...doorOf(dt, fit), morph: gap != null ? dm : null, gap }); bayPlanes[nm] = closedPlane(dv, hl.at, hl.dir, fit);
         }
       }
       // (the bay's own fittings at its front end stay put)
@@ -522,7 +563,7 @@ export async function loadF16(url, cfg) {
         if (l.early) l.early.visible = legK > 0.75;
         if (l.twist) l.twist.rotation.x = (1 - THREE.MathUtils.smoothstep(legK, 0.25, 0.9)) * l.twistMax * DEG;
       }
-      for (const d of gearRig.doors) { d.turn.rotation.x = d.close * (1 - doorK); d.turn.position.copy(d.home).addScaledVector(d.shift, 1 - doorK); }
+      for (const d of gearRig.doors) { d.turn.rotation.x = d.close * (1 - doorK); d.turn.position.copy(d.home).addScaledVector(d.shift, 1 - doorK); if (d.morph) d.morph.morphTargetInfluences[0] = 1 - doorK; }
       for (const m of gearRig.bay) m.visible = gk > 0.005;
       for (const b of brakes) b.t.rotation.x = b.up * (ac.airbrake || 0) * 60 * DEG;
       canopy.rotation.x = (V.active ? V.canopy || 0 : acReal.canopy || 0) * 35 * DEG;

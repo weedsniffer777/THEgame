@@ -590,7 +590,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       // (just back in its slot: what was left of the gap, and its bank, fade out over a few seconds: never a jump)
       const Bl = d.track.blend;
       if (Bl && !d.track.free) {
-        Bl.t += dt; const u = Math.min(1, Bl.t / Bl.dur), k = 1 - u * u * (3 - 2 * u);
+        Bl.t += dt; const u = Math.min(1, Bl.t / Bl.dur), k = 1 - u * u * u * (u * (u * 6 - 15) + 10);   // (smootherstep: no jolt at either end)
         p.addScaledVector(Bl.off, k); d.track._bank = (d.track._bank || 0) * (1 - k) + Bl.bank * k;
         if (u >= 1) d.track.blend = null;
       }
@@ -711,7 +711,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         // handed back: the formation's own path from here, what's left of the gap faded out
         T.free = null; T.weave = F.weave; T.evading = false;
         trackPos(d, S.simT || 0, out);
-        T.blend = { off: d.pos.clone().addScaledVector(F.dir, F.V * dt).sub(out), bank: Math.atan(F.V * F.rate / 9.81), t: 0, dur: THREE.MathUtils.clamp(gap / 15, 2.5, 6) };
+        T.blend = { off: d.pos.clone().addScaledVector(F.dir, F.V * dt).sub(out), bank: Math.atan(F.V * F.rate / 9.81), t: 0, dur: THREE.MathUtils.clamp(gap / 6, 4, 12) };   // (long enough to stay well under 1 G)
         out.add(T.blend.off); T._bank = T.blend.bank;
         return out;
       }
@@ -1335,7 +1335,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   }
 
   // ---------------- contrails: above ~25,000 ft every engine leaves a white trail (twin engines close together, like
-  // ours, make one); long-lived ribbons that spread as they age. Lines: 0 = us, then each enemy's engines.
+  // ours, make one): puffs of cloud laid in the air every few metres, each invisible at first and fading in a moment
+  // later (so the trail forms well behind the flame and the heat haze, not on the nozzle), swelling and thinning out
+  // over ~20 s. Lines: 0 = us, then each enemy's engines (only to space the puffs).
   const CONTRAIL_ALT = 7620, CONTRAIL_FULL = 8300;
   const trailOwners = [{ key: 'player', n: 1 }];
   for (const d of drones) {
@@ -1344,17 +1346,19 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   }
   const lineOf = new Map(); let nLines = 0;
   for (const o of trailOwners) { lineOf.set(o.key, nLines); nLines += o.n; }
-  const contrails = new Vortices(nLines, 110);
-  contrails.mesh.renderOrder = 1;
-  scene.add(contrails.mesh);
   const _ct = new THREE.Vector3(), _cf = new THREE.Vector3();
-  const lastC = [];
+  const lastC = [], cfx = [];   // (cfx: the contrail puffs, kept apart from S.fx so they don't count as busy smoke)
   function contrailPoint(l, p, k) {
-    const L = contrails.lines[l], last = lastC[l];
-    if (k <= 0.01) { contrails.cut(l); lastC[l] = null; return; }
-    if (last && last.distanceToSquared(p) < 28 * 28) return;      // a point every ~28 m
-    if (last && last.distanceToSquared(p) > 800 * 800) contrails.cut(l);   // jumped (respawn): new line
-    contrails.add(l, p, S.simT || 0, 0.75 * k);
+    const last = lastC[l];
+    if (k <= 0.01) { lastC[l] = null; return; }
+    if (last && last.distanceToSquared(p) < 6 * 6) return;        // a puff every ~6 m
+    // (the puffs between this one and the last, so a fast jet's trail stays unbroken)
+    const n = last && last.distanceToSquared(p) < 120 * 120 ? Math.min(8, Math.floor(last.distanceTo(p) / 6)) : 1;
+    for (let i = 1; i <= n; i++) {
+      const q = last && n > 1 ? last.clone().lerp(p, i / n) : p.clone();
+      cfx.push({ kind: 'contrail', p: q, v: new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.15, (Math.random() - 0.5) * 0.4), t: -(n - i) * 0.004,
+        life: 18 + Math.random() * 6, s: 2.4 + Math.random() * 0.8, seed: Math.random(), op: 0.55 * k });
+    }
     lastC[l] = p.clone();
   }
   function contrailsStep(pos, quat, playerAlive) {
@@ -1376,7 +1380,6 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   function render(camera, dt, now, alpha, drawPos, drawQuat, renderer) {
     glow.begin(); smoke.begin();
     vortices.update(S.simT || 0, camera.position);
-    contrails.update(S.simT || 0, camera.position, 14, 0.7, 0.35);
     // propellers (contra-rotating, 4 blades): each rendered frame they step a fixed share of the gap between blades,
     // 1/8: small enough that the eye sees continuous motion (bigger steps read as stutter or a backwards crawl).
     // Going down, the engines wind down and they turn slower.
@@ -1509,6 +1512,15 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       } else glow.push(e.p, null, 1.0, 0.85, 0.55, 3.0 * (1 - k), e.s, 0.5);
     }
     S.fx = S.fx.filter(e => e.t < e.life);
+    // contrails: cloud that forms a moment after it's laid (well behind the flame and the haze), swells, thins out
+    for (const e of cfx) {
+      e.t += dt; if (e.t < 0 || e.t >= e.life) continue;
+      e.p.addScaledVector(e.v, dt);
+      const k = e.t / e.life, g = 0.9 + 0.06 * e.seed;
+      const env = THREE.MathUtils.smoothstep(e.t, 0.1, 0.45) * (1 - THREE.MathUtils.smoothstep(k, 0.45, 1));
+      smoke.push(e.p, null, g * 0.98, g, g * 1.02, e.op * env, e.s * (1 + 1.6 * (1 - Math.exp(-e.t * 1.5)) + 4 * (1 - Math.exp(-e.t * 0.12))), e.seed);   // (swells quickly at first, then slowly spreads)
+    }
+    for (let i = cfx.length - 1; i >= 0; i--) if (cfx[i].t >= cfx[i].life) cfx.splice(i, 1);
     const simNow = S.simT || 0;
     trails.update(simNow, cam);
     // the old end of each missile trail turns into billowing cloud: lumpy, self-shaded puffs along the path
