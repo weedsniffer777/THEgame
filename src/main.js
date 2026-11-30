@@ -1210,7 +1210,8 @@ function frameBody(now) {
     if (!rig.zooming) trackLock = null;
     else if (!trackLock) trackLock = trackTarget();
     if (trackLock && (!trackLock.alive || trackLock.falling)) { rig.zooming = false; trackLock = null; }
-    const want = running && !dead ? (forced || (rig.zooming || tut.camT > 0 ? (tut.camT > 0 ? tut.camD : trackLock) : null)) : null;
+    // (the tutorial's forced view only zooms in: it doesn't turn to follow the enemy)
+    const want = running && !dead ? (rig.zooming || tut.camT > 0 ? (tut.camT > 0 ? tut.camD : trackLock) : null) : null;
     if (want) rig.trackPt = want.obj.position;
     rig.trackK += ((want ? 1 : 0) - rig.trackK) * Math.min(1, dt * 4);
   }
