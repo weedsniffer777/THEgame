@@ -334,6 +334,8 @@ body.tut-nozoom .t-zoom { visibility: hidden !important; }   /* (the tutorial fo
 .t-fire.none { opacity: 0.45; }   /* (each control shows when the tutorial teaches it) */
 body.tut-noarms #arms, body.tut-noarms #seeker, body.tut-noarms #lockc, body.tut-noarms #gunsol, body.tut-noarms .t-fire { visibility: hidden !important; }
 body.tut-nomap #minimap { visibility: hidden; }
+body.tut-nothr .t-throttle { visibility: hidden !important; }   /* (touch: until the throttle's step) */
+body[data-tut-w="1"] #arms .col:not([data-w="1"]), body[data-tut-w="2"] #arms .col:not([data-w="2"]) { visibility: hidden !important; }   /* (touch: only the weapon being taught) */
 /* the ring round the reticle: pointers toward what is outside it */
 #ring { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; pointer-events: none; }
 #ring .circ { position: absolute; left: -106px; top: -106px; overflow: visible; }

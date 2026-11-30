@@ -284,6 +284,8 @@ function tutForced() {
   return d && d.alive && !d.falling && !d.hidden ? d : null;
 }
 function tutUnlock() { for (const k in tutAllow) tutAllow[k] = true; }
+// touch: only this weapon's column of the panel shows (null: all of them)
+function tutArms(k) { if (k && isTouchDev) document.body.dataset.tutW = k; else delete document.body.dataset.tutW; }
 function tutActive() { return mission && !save.tutorialDone; }
 // tutorial: at least one bomber in every 1-3 bomber kills blows up (the usual chance applies in between), but never
 // one that would catch the player in its blast (checked when decided and again when it goes off)
@@ -304,6 +306,8 @@ function tutReset() {
   overlay.hold(0, null); overlay.clear();
   const on = !!tutActive(), W = weapons.S;
   document.body.classList.toggle('tut-noarms', on); document.body.classList.toggle('tut-nomap', on); document.body.classList.toggle('tut-nobrake', on); document.body.classList.toggle('tut-nozoom', on);
+  // (touch: the throttle stays hidden until its step, and of the weapons only the one being taught shows: tutArms)
+  document.body.classList.toggle('tut-nothr', on && isTouchDev); tutArms(null);
   if (!on) { tut.step = 'off'; W.allow.gun = W.allow.missile = true; tutUnlock(); if (!W.selected) weapons.select(1); return; }
   mission.noBreak = true;
   for (const k in tutAllow) tutAllow[k] = false;   // (each is unlocked by the step that teaches it; gear: after the tutorial)
@@ -403,7 +407,7 @@ function tutorialStep(dt) {
       break;
     case 'throttle': {   // speed up and slow down, both (touch: either)
       if (first) {
-        tutAllow.throttle = true;
+        tutAllow.throttle = true; document.body.classList.remove('tut-nothr');
         if (T) { overlay.say('Slide to speed up and slow down'); overlay.spot([{ sel: '.t-throttle', pad: 8 }], TDIM); overlay.point([{ sel: '.t-throttle', pad: 8, from: thrFrom }]); overlay.chevrons(thrChevs()); }
         else { showKeys(() => overlay.keys([{ group: 'Speed up', keys: [cap('throttleUp')] }, { br: true }, { group: 'Slow down', keys: [cap('throttleDown')] }])); overlay.spot([{ sel: '#thrScale', pad: 8 }], 0.3); }
         tut.thr = ac.throttle;
@@ -431,7 +435,7 @@ function tutorialStep(dt) {
       break;
     // ---- guns, on the first one (it jinks): select, aim (weapons still safe), then shoot ----
     case 'select1':
-      if (first) { tutAllow.w1 = true; document.body.classList.remove('tut-noarms'); overlay.say('Select cannon to destroy the enemy');
+      if (first) { tutAllow.w1 = true; document.body.classList.remove('tut-noarms'); tutArms(1); overlay.say('Select cannon to destroy the enemy');
         const col = { sel: '#arms .col[data-w="1"]', pad: 6 };
         const foe = foeSpot(tut.gt || A);
         if (T) { overlay.spot([foe, col], TDIM); overlay.point([{ ...col, from: fromFor(col.sel) }]); } else { showKeys(() => overlay.keys([capOf('Digit1')])); overlay.spot([foe, col], 0.35); }
@@ -467,7 +471,7 @@ function tutorialStep(dt) {
         // put it well beyond gun range (but inside missile range) ahead of the player, wherever they are now
         mission.place(B, 4300, -300);
         B.hidden = false;
-        tutAllow.w2 = true;
+        tutAllow.w2 = true; tutArms(2);
         overlay.say('Use missiles to destroy farther enemies!');
         const col = { sel: '#arms .col[data-w="2"]', pad: 6 };
         if (T) { overlay.spot([foeSpot(B), col], 0.5); overlay.point([{ ...col, from: fromFor(col.sel) }]); }
@@ -497,7 +501,9 @@ function tutorialStep(dt) {
       }
       if (down(B)) { tutUnlock(); tutGo('final', 0.4); break; }
       // launched: at once every weapon is put away (and none can be picked) until this one is down or the missile missed
-      if (W.stock < tut.stock && W.selected) { weapons.setFiring(false); weapons.select(0); W.allow.missile = W.allow.gun = false; tutAllow.w1 = tutAllow.w2 = tutAllow.w3 = false; }
+      if (W.stock < tut.stock && W.selected) { weapons.setFiring(false); weapons.select(0); W.allow.missile = W.allow.gun = false; tutAllow.w1 = tutAllow.w2 = tutAllow.w3 = false;
+        if (T) { overlay.spot([foeSpot(B), ...missileSpots()], 0.4); overlay.point([]); }   // (touch: the fire button's done: only the enemy and the missile stay lit)
+      }
       capsStep(dt, () => W.stock < tut.stock ? 1 : 0, () => { tut.step = 'chase'; tut.t = 0; overlay.say(''); overlay.keys([]); });
       if (tut.doneT <= 0 && (tut.lost = W.locked ? 0 : tut.lost + dt) > 1) tutGo('lock', 0);   // lost the lock: find it again
       break;
@@ -514,7 +520,7 @@ function tutorialStep(dt) {
       if (first) {
         for (const d of weapons.drones) { d.hidden = false; d.noLock = false; }
         W.allow.gun = W.allow.missile = true; tutUnlock();
-        document.body.classList.remove('tut-noarms', 'tut-nomap', 'tut-nobrake', 'tut-nozoom'); if (!W.selected) weapons.select(1);
+        document.body.classList.remove('tut-noarms', 'tut-nomap', 'tut-nobrake', 'tut-nozoom', 'tut-nothr'); tutArms(null); if (!W.selected) weapons.select(1);
         mission.toLoop();
         weapons.setFiring(false);
         overlay.say('Destroy the remaining enemies!');
