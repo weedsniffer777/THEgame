@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, loadTuning } from './config.js';
+import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, loadTuning } from './config.js';
 import { loadSu25 } from './su25.js';
 import { loadF16 } from './f16.js';
 import { createHangar, reachInside, SHELTER } from './hangar.js';
@@ -19,14 +19,15 @@ import { loadGltfJson } from './gltf.js';
 import { applyLayout } from './ui/touchLayout.js';
 import { held, press, release, releaseAll, actionsOf, isBound, codeOfMouse, capOf, primary, bindings, onBindings } from './controls.js';
 import { paintEnemy } from './enemy.js';
-import { createMission1 } from './mission/mission1.js';
+import { createMission1, MISSION1, FULL_SLOTS } from './mission/mission1.js';
+import { createLobby } from './ui/lobby.js';
 import { createRing, ringPointer } from './hudRing.js';
-import { edgeDistance } from './mission/area.js';
+import { edgeDistance, bandArea } from './mission/area.js';
 import { createOverlay } from './ui/tutorial.js';
 import { save, writeSave, clearSave } from './save.js';
 import { units, settings } from './settings.js';
 import { createClouds } from './world/clouds.js';
-import { createWeapons } from './weapons.js';
+import { createWeapons, hangStores } from './weapons.js';
 import { loadEnemy } from './enemy.js';
 import { createModelViewer } from './modelViewer.js';
 import { createArmsHud } from './hudArms.js';
@@ -1300,38 +1301,108 @@ if (MODE === 'lobby') {
   sun.position.copy(at).addScaledVector(sunDir, 200); sun.target.position.copy(at); sun.target.updateMatrixWorld();
   for (const o of scene.children) if (o.isHemisphereLight) o.intensity *= 0.12;   // (the open sky's light mostly stays outside)
   for (const d of weapons.drones) d.obj.visible = false;
-  // the jet: on its wheels on the floor, gear down, nose to the doors
+  // the jets: each on its wheels on the floor, gear down, nose to the doors; the one flown last is there from the start
+  // (with the game's stores), the others loaded when their card is picked (their stores hung as the game would)
   ac.gear = ac.gearCmd = 1; ac.engine = ac.throttle = 0; ac.airbrake = 0;
-  jet.object.quaternion.copy(q); jet.object.position.copy(V.set(0, (jet.cg?.y ?? 1.9) + 0.02, 1).applyQuaternion(q).add(at));
-  jet.object.traverse(o => { if (o.isMesh) { h.userData.shaft?.apply(o.material); o.castShadow = o.receiveShadow = true; if (o.material.envMapIntensity !== undefined) o.material.envMapIntensity *= 0.2; o.material.needsUpdate = true; } });   // (indoors: little sky in its reflections)
+  const done = new WeakSet(), fits = new Map();
+  const park = (j) => {
+    j.object.quaternion.copy(q); j.object.position.copy(V.set(0, (j.cg?.y ?? 1.9) + 0.02, 1).applyQuaternion(q).add(at));
+    j.object.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true;
+      if (done.has(o.material)) return; done.add(o.material);
+      h.userData.shaft?.apply(o.material); if (o.material.envMapIntensity !== undefined) o.material.envMapIntensity *= 0.2; o.material.needsUpdate = true; });   // (indoors: little sky in its reflections)
+    // its outline for the camera: the skin (the mesh with the most triangles), padded
+    j.object.updateMatrixWorld(true);
+    let skin = null, n = 0; j.object.traverse(o => { if (o.isMesh && o.visible) { const c = (o.geometry.index || o.geometry.attributes.position).count; if (c > n) { n = c; skin = o; } } });
+    const inv = new THREE.Matrix4().copy(j.object.matrixWorld).invert();
+    fits.set(j, { inv, box: new THREE.Box3().setFromObject(skin, true).applyMatrix4(inv).expandByScalar(0.5) });
+  };
+  park(jet);
+  const jets = { [PLANE]: jet }, loads = {};
+  const LOADERS = { f5: loadF5, su25: TEST_JETS.su25[1], f16: TEST_JETS.f16[1] };
+  let shown = jet, want = PLANE;
+  const showJet = (id) => {
+    want = id;
+    try { localStorage.setItem('thegame.devplane', id); } catch { /* */ }   // (what PLAY flies, and what the lobby shows next time)
+    if (jets[id]) { shown.object.visible = false; shown = jets[id]; shown.object.visible = true; return; }
+    if (loads[id]) return;
+    ui.loading(id, true);
+    loads[id] = LOADERS[id]().then(async j => { await hangStores(j); scene.add(j.object); park(j); j.object.visible = false; jets[id] = j; ui.loading(id, false); if (want === id) showJet(id); })
+      .catch(e => { console.warn('lobby', id, e); ui.loading(id, false); delete loads[id]; });
+  };
   const look = V.set(0, 1.6, 1).applyQuaternion(q).add(at).clone();
-  camera.position.copy(new THREE.Vector3(-7, 2.2, -12).applyQuaternion(q).add(at)); camera.fov = 55;
+  const W = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(q).add(at);   // (a point in the shelter's own space)
+  camera.position.copy(W(-7, 2.2, -12)); camera.fov = 55;
   camera.updateProjectionMatrix();
   const controls = new OrbitControls(camera, canvas); controls.target.copy(look); controls.enableDamping = true; controls.maxDistance = 40; controls.update();
   controls.minDistance = 0;   // (how close it may come is worked out each frame along the view line, below)
-  // (never inside the jet: the camera keeps outside its padded outline along the line to the target)
-  jet.object.updateMatrixWorld(true);
-  const jetBox = new THREE.Box3(); jet.object.traverse(o => { if (o.isMesh && o.visible && !o.userData.missile) jetBox.expandByObject(o); });
-  const jetInv = new THREE.Matrix4().copy(jet.object.matrixWorld).invert(), localBox = jetBox.clone().applyMatrix4(jetInv).expandByScalar(0.5);
+  controls.enablePan = false;
   const _ray = new THREE.Ray(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
   // the camera's distance from the target, limited along its own line of sight: short of the walls and floor, beyond
   // the jet (if both can't be had, the walls win); its direction is the player's, so nothing snaps or bounces
   const limitCamera = () => {
+    const F = fits.get(shown);
     _d.subVectors(camera.position, controls.target); const dist = _d.length(); if (dist < 1e-4) return; _d.divideScalar(dist);
     const maxD = reachInside(h, controls.target, _d);
-    _ray.set(controls.target.clone().applyMatrix4(jetInv), _d.clone().transformDirection(jetInv));
+    _ray.set(controls.target.clone().applyMatrix4(F.inv), _d.clone().transformDirection(F.inv));
     let minD = 2.5;
-    if (localBox.containsPoint(_ray.origin)) { const far = _ray.origin.clone().addScaledVector(_ray.direction, 200); const back = new THREE.Ray(far, _ray.direction.clone().negate()); if (back.intersectBox(localBox, _e)) minD = Math.max(minD, 200 - far.distanceTo(_e)); }
+    if (F.box.containsPoint(_ray.origin)) { const far = _ray.origin.clone().addScaledVector(_ray.direction, 200); const back = new THREE.Ray(far, _ray.direction.clone().negate()); if (back.intersectBox(F.box, _e)) minD = Math.max(minD, 200 - far.distanceTo(_e)); }
     const want = THREE.MathUtils.clamp(dist, Math.min(minD, maxD), maxD);
     if (Math.abs(want - dist) > 1e-4) camera.position.copy(controls.target).addScaledVector(_d, want);
   };
+  // the screens: in the hangar the camera is the player's (drag round the jet), framed in the space right of the panel;
+  // the missions screen glides it behind the jet, looking out through the open doors, and back again on BACK
+  const MIS_POSE = { p: W(3.4, 3.1, -17.5), t: W(-0.6, 3.6, 24) };
+  let hangarPose = null, tw = null;
+  const glide = (to) => { tw = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: to.p.clone(), t1: to.t.clone() }; controls.enabled = false; };
+  // the briefing map: the mission's area, where the player starts and the enemies; gives back where the mission's node
+  // goes (where it starts, as fractions of the map)
+  const extent = terrain.w * terrain.s, frac = (x, z) => [(x - terrain.ox) / extent, (z - terrain.oz) / extent];
+  const drawMap = (cv, id) => {
+    const size = Math.round(Math.min(cv.parentElement.parentElement.clientWidth, cv.parentElement.parentElement.clientHeight)) - 12 || 240;
+    if (id === 'mission1') {
+      const M = MISSION1, hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
+      const lead = [M.start.x + f[0] * M.formationBack, M.start.z + f[1] * M.formationBack];
+      const foes = FULL_SLOTS.map(([x, , z]) => ({ alive: true, pos: { x: lead[0] + r[0] * x - f[0] * z, z: lead[1] + r[1] * x - f[1] * z }, vel: { x: f[0], z: f[1] } }));
+      const A = M.area;
+      mapHud.drawTo(cv, size, bandArea([M.start.x, M.start.z], M.heading, A.from, A.to, A.half, A.lim), { pos: { x: M.start.x, z: M.start.z }, vel: { x: f[0], z: f[1] } }, foes);
+      return frac(M.start.x, M.start.z);
+    }
+    const S = WORLD.spawn, hd = S.heading * Math.PI / 180;
+    mapHud.drawTo(cv, size, null, { pos: { x: S.x, z: S.z }, vel: { x: Math.sin(hd), z: -Math.cos(hd) } });
+    return null;
+  };
+  const ui = createLobby({
+    planes: HANGAR, plane: HANGAR.some(p => p.id === PLANE) ? PLANE : HANGAR[0].id, drawMap, xp: save.xp || 0,
+    missions: [{ id: 'mission1', name: 'MISSION 1', icon: 'mission', node: 1, foes: FULL_SLOTS.length }, { id: 'free', name: 'FREE FLIGHT', icon: 'free' }],
+    onPick: showJet,
+    onScreen: (sc) => {
+      document.body.classList.toggle('lobby-mis', sc === 'missions');
+      if (sc === 'missions') { hangarPose = { p: camera.position.clone(), t: controls.target.clone() }; glide(MIS_POSE); }
+      else if (hangarPose) glide(hangarPose);
+    },
+    onSettings: () => pauseMenu.openSettings(),
+    // PLAY: the chosen jet and mission are kept like the dev kit's choices, and the game reloads into them
+    onPlay: (planeId, mis) => {
+      try { localStorage.setItem('thegame.devplane', planeId); localStorage.setItem('thegame.devmode', mis); } catch { /* */ }
+      try { const u = new URL(location.href); if (u.searchParams.has('mode')) { u.searchParams.delete('mode'); history.replaceState(null, '', u); } } catch { /* */ }
+      setTimeout(() => location.reload(), 380);   // (after the screen fades out)
+    },
+  });
+  if (!HANGAR.some(p => p.id === PLANE)) showJet(HANGAR[0].id);   // (a jet picked in the dev kit that isn't on the cards)
+  addEventListener('keydown', (e) => { if (e.code === 'Escape' && pauseMenu.isOpen) pauseMenu.close(); });
   document.body.classList.add('lobby');
-  window.__lobby = { controls, shelter: h };   // (dev tests)
+  window.__lobby = { controls, shelter: h, ui, jets: () => jets, shown: () => shown };   // (dev tests)
   let t = 0;
   lobby = {
     frame(dt) {
-      t += dt; controls.update(); limitCamera(); h.userData.tick?.(t); renderer.info.reset();   // (the camera stays in the shelter)
-      jet.animate(ac, t);
+      t += dt;
+      if (tw) {
+        tw.t = Math.min(1, tw.t + dt / 1.3); const k = tw.t * tw.t * (3 - 2 * tw.t);
+        camera.position.lerpVectors(tw.p0, tw.p1, k); controls.target.lerpVectors(tw.t0, tw.t1, k); camera.lookAt(controls.target);
+        if (tw.t >= 1) { tw = null; if (ui.screen === 'hangar') { controls.enabled = true; controls.update(); } }
+      } else if (ui.screen === 'hangar') { controls.update(); limitCamera(); }
+      h.userData.tick?.(t); renderer.info.reset();   // (the camera stays in the shelter)
+      shown.animate(ac, t);
       sky.position.copy(camera.position); camera.updateMatrixWorld(); terrain.update(camera);
       renderer.render(scene, camera); perf(dt);
     },
@@ -1359,6 +1430,7 @@ function setViewer(on) {
   // one of them is moved)
   viewer.on = on; viewerAnim.active = false;
   document.body.classList.toggle('viewing', on);
+  if (lobby) document.body.classList.toggle('lobby', !on);
   if (!on) document.body.classList.remove('clean');
   if (on) { if (document.pointerLockElement) document.exitPointerLock(); setRunning(false, false); pauseMenu.close(); startEl.classList.remove('show'); }
   else if (started) pauseMenu.open(); else startEl.classList.add('show');

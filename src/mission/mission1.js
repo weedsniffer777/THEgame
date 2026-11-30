@@ -31,7 +31,7 @@ const _r = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _m = new THREE
 // a hit bomber's peel-off: chance per hit taken, turn rate (deg/s), how far it turns (deg), how fast it sinks (m/s)
 const PEEL = { chance: 0.07, rate: [2.5, 4], ang: [15, 40], sink: [1.5, 4] };   // (a brief lurch off course, ~5-15 s, then back)
 // the whole formation of ten (no stragglers), for the mission after the tutorial
-const FULL_SLOTS = [...BOMBER_SLOTS, [490, -90, 640], [270, -90, 640]];
+export const FULL_SLOTS = [...BOMBER_SLOTS, [490, -90, 640], [270, -90, 640]];
 // two stragglers behind the main group, close together (the first one meets the player first): the second ~0.85 nm
 // behind the main group's tail and off to the right, the first ~0.9 nm behind the second
 const STRAGGLER_SLOTS = [[60, -120, 3700], [700, 40, 2200]];

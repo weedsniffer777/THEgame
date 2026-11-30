@@ -137,5 +137,7 @@ export function createMap(root, terrain) {
   };
   update.setBig = setBig;
   update.setArea = (poly) => { area = poly; };   // the mission area (world [x, z] points), or null
+  // a still map of the whole region on any canvas (the lobby's briefing): an area (or none), the player's start, enemies
+  update.drawTo = (cv, size, poly, start, foes = []) => { const a = area; area = poly; draw(cv, size, 1e9, start, foes); area = a; };
   return update;
 }

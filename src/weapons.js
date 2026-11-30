@@ -378,8 +378,21 @@ class Trails {
 
 // ---------------------------------------------------------------- the weapons
 import { makePod, makeRocket, POD } from './rocketPod.js';
+// the missile set (loaded once, shared by the game and the lobby)
+let missileSet = null;
+const loadMissileSet = () => (missileSet ||= loadGltfJson('models/weapons/missiles.gltf.json'));
+// a jet's stores for show (the lobby): its missiles on their stations and its rocket pods, as the game hangs them
+export async function hangStores(jet) {
+  const gltf = await loadMissileSet();
+  const pick = (re) => { let src = null; gltf.scene.traverse(o => { if (!src && re.test(o.name)) src = o; }); if (!src) return null;
+    src.updateMatrixWorld(true); const c = new THREE.Box3().setFromObject(src).getCenter(new THREE.Vector3());
+    const m = new THREE.Group(), holder = new THREE.Group(); holder.add(src.clone(true)); holder.children[0].position.sub(c); holder.rotation.y = Math.PI / 2; m.add(holder); return m; };
+  const ir = jet.missileProto || pick(/Sidewinder/i), long = pick(/Amraam/i) || ir, JCG = jet.cg || CG;
+  (jet.rails || RAILS_F5).forEach((r, k) => { const m = (jet.railKinds?.[k] === 'long' ? long : ir).clone(true); m.position.copy(r).add(JCG); jet.model.add(m); });
+  for (const p of jet.podStations || []) { const m = makePod(); m.position.copy(p).add(JCG).add(new THREE.Vector3(0, -(POD.radius - 0.075), 0)); jet.model.add(m); }
+}
 export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = null) {
-  const gltf = await loadGltfJson('models/weapons/missiles.gltf.json');
+  const gltf = await loadMissileSet();
   // a missile of the set as a model: centred on its origin, nose +Z (the source's noses point -X)
   const missileModel = (re) => {
     let src = null;

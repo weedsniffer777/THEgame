@@ -271,6 +271,26 @@ body.touch #pause .sbar { width: 9px; }
   #pause .bind { min-height: 40px; font-size: 12px; }
   #pause .layout { width: min(100%, 360px); }
 }
+/* phones (short and narrow): everything in the settings fits without scrolling; the menu items on one line */
+@media (max-height: 500px) and (pointer: coarse), (max-height: 420px) {
+  #pause .page.main .item { font-size: 18px; padding: 9px 0 9px 12px; white-space: nowrap; gap: 12px; }
+  #pause .item .ico, #pause .item .ico svg { width: 23px; height: 23px; }
+  #pause .page.settings.on { height: calc(100vh - 16px); }
+  #pause .tabs { flex-wrap: nowrap; gap: 16px; margin-bottom: 6px; }
+  #pause .tabs button { font-size: 13px; letter-spacing: 0.1em; padding: 7px 1px 6px; white-space: nowrap; }
+  #pause .tabbody { padding-left: 4px; }
+  #pause .row { min-height: 38px; font-size: 12px; letter-spacing: 0.08em; }
+  #pause .row.slide > span:first-child { white-space: normal; max-width: 9em; line-height: 1.25; }
+  #pause .rng { gap: 10px; }
+  #pause .rng .val { min-width: 40px; font-size: 13px; }
+  #pause .sub { margin: 4px 0 6px; font-size: 11px; }
+  #pause .sub:not(:first-child) { margin-top: 8px; }
+  #pause button.small { padding: 6px 10px; font-size: 11px; }
+  #pause .seg button { font-size: 11px; padding: 8px 8px; }
+  #pause .layout { width: min(100%, 250px); }
+  #pause .layout span { font-size: 13px; }
+  #pause .back { font-size: 14px; margin-top: 4px; padding-top: 8px; padding-bottom: 8px; }
+}
 
 /* touch layout editor: a picture of the game behind the real controls, each draggable */
 #layed { position: fixed; inset: 0; z-index: 51; overflow: hidden; background: #0a0e14; }
@@ -415,5 +435,124 @@ body.bigmap #tut, body.paused #tut, body.dead-blur #tut, body.ending-blur #tut {
 
 /* banners stay out of the way of the pause menu */
 body.paused #banner { display: none !important; }
-/* the lobby test (dev kit level): just the picture and the dev kit */
+/* the lobby: the shelter, with its own screens over it (ui/lobby.js); none of the flight's HUD */
 body.lobby #hud, body.lobby #start, body.lobby #touch, body.lobby #cloudfog, body.lobby #vignette { display: none !important; }
+#lobby { position: fixed; inset: 0; z-index: 6; pointer-events: none; color: rgba(236,246,238,0.9); font-family: 'B612 Mono', ui-monospace, monospace; --pad: max(24px, env(safe-area-inset-left)); }
+#lobby > *, #lobby .top > * { pointer-events: auto; }
+body.paused #lobby { display: none; }
+body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) */
+#lobby button { font-family: inherit; font-weight: 700; color: rgba(236,246,238,0.85); background: none; border: none; cursor: pointer; padding: 0; }
+#lobby .ico { display: grid; place-items: center; flex: none; }
+#lobby .ico svg { width: 100%; height: 100%; display: block; }
+#lobby .box { position: absolute; box-sizing: border-box; background: rgba(8,12,18,0.78); border: 1.5px solid rgba(236,246,238,0.35); }
+/* the top bar: XP, PLAY, settings */
+#lobby .top { position: absolute; left: 0; right: 0; top: 0; height: 84px; display: flex; align-items: center; justify-content: center; padding: 0 var(--pad); pointer-events: none;
+  background: linear-gradient(rgba(8,12,18,0.7), rgba(8,12,18,0)); }
+#lobby .xp { position: absolute; left: var(--pad); display: flex; align-items: baseline; gap: 8px; }
+#lobby .xp b { font-size: 22px; color: #fff; font-variant-numeric: tabular-nums; }
+#lobby .xp span { font-size: 13px; letter-spacing: 0.16em; color: #8dffb0; }
+#lobby .play { display: flex; align-items: center; justify-content: center; gap: 14px; width: clamp(200px, 22vw, 280px); height: 56px; background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important;
+  font-size: 26px; letter-spacing: 0.22em; padding-left: 0.22em !important; box-shadow: 0 4px 20px rgba(0,0,0,0.35); transition: background 0.12s, transform 0.12s; }
+#lobby .play .ico { width: 22px; height: 22px; }
+#lobby .play:hover, #lobby .play:focus-visible { background: #fff !important; transform: translateY(-2px); outline: none; }
+#lobby .play:active { transform: scale(0.97); }
+#lobby .cog { position: absolute; right: var(--pad); width: 44px; height: 44px; display: grid; place-items: center; transition: transform 0.25s, color 0.12s; }
+#lobby .cog svg { width: 30px; height: 30px; }
+#lobby .cog:hover, #lobby .cog:focus-visible { color: #fff; transform: rotate(45deg); outline: none; }
+/* hangar: the jet's box on the left, the cards along the bottom */
+#lobby .stats { left: var(--pad); top: 50%; transform: translateY(-60%); width: clamp(210px, 20vw, 270px); padding: 14px 16px 10px; }
+#lobby .load { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-height: 26px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid rgba(236,246,238,0.15); }
+#lobby .load .w { display: flex; align-items: center; gap: 6px; }
+#lobby .load svg { display: block; fill: #fff; height: 9px; width: auto; }
+#lobby .load .gun svg { height: 12px; }
+#lobby .load .rocket svg { height: 6px; width: 34px; }
+#lobby .load b { font-size: 14px; color: #fff; }
+#lobby .stat { display: flex; align-items: center; gap: 12px; height: 26px; font-size: 11px; letter-spacing: 0.14em; }
+#lobby .stat span { width: 6.6em; flex: none; opacity: 0.8; }
+#lobby .stat i { flex: 1; height: 4px; background: rgba(236,246,238,0.18); }
+#lobby .stat b { display: block; height: 100%; background: rgba(236,246,238,0.95); transition: width 0.35s cubic-bezier(0.2, 0.7, 0.2, 1); }
+#lobby .cards { position: absolute; left: var(--pad); right: var(--pad); bottom: 20px; display: flex; justify-content: center; gap: 12px; }
+#lobby .card { position: relative; width: clamp(130px, 15vw, 210px); aspect-ratio: 480 / 220; background: rgba(8,12,18,0.72) !important; border: 1.5px solid rgba(236,246,238,0.3) !important; overflow: hidden; transition: border-color 0.15s, background 0.15s, transform 0.12s; }
+#lobby .card img { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; opacity: 0.6; transition: opacity 0.15s, transform 0.2s; }
+#lobby .card:hover { border-color: rgba(236,246,238,0.7) !important; transform: translateY(-3px); }
+#lobby .card:hover img { opacity: 0.9; }
+#lobby .card.on { border-color: #fff !important; background: rgba(40,48,58,0.85) !important; box-shadow: 0 0 0 1px #fff inset; }
+#lobby .card.on img { opacity: 1; transform: scale(1.05); }
+#lobby .card.loading::after { content: ''; position: absolute; left: 0; bottom: 0; height: 2px; width: 30%; background: #fff; animation: cardload 0.9s ease-in-out infinite; }
+@keyframes cardload { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+/* missions: the map on the left, the mission's card on the right */
+#lobby .map, #lobby .card-mis { display: none; }
+#lobby[data-screen="missions"] .map, #lobby[data-screen="missions"] .card-mis { display: grid; animation: lobin 0.3s ease-out; }
+#lobby[data-screen="missions"] .stats, #lobby[data-screen="missions"] .cards { display: none; }
+@keyframes lobin { from { opacity: 0; transform: translateY(10px); } }
+#lobby .map { left: var(--pad); top: 96px; bottom: 20px; width: min(calc(100vh - 116px), calc(100vw - 2 * var(--pad) - clamp(240px, 26vw, 330px) - 16px)); place-items: center; padding: 6px; }
+#lobby .map .pic { position: relative; }
+#lobby .map canvas { display: block; }
+#lobby .node { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; display: grid; place-items: center; border-radius: 50%; background: #ecf6ee; color: #0a0e14; font-size: 14px; font-weight: 700; box-shadow: 0 0 0 3px rgba(8,12,18,0.6), 0 0 14px rgba(255,255,255,0.5); }
+#lobby .card-mis { right: var(--pad); top: 96px; bottom: 20px; width: clamp(240px, 26vw, 330px); padding: 14px; flex-direction: column; gap: 14px; }
+#lobby[data-screen="missions"] .card-mis { display: flex; }
+#lobby .modes { display: flex; flex-direction: column; gap: 6px; }
+#lobby .mode { display: flex; align-items: center; gap: 12px; padding: 12px; font-size: 16px; letter-spacing: 0.14em; text-align: left; border: 1.5px solid rgba(236,246,238,0.25) !important; transition: border-color 0.12s, background 0.12s; }
+#lobby .mode .ico { width: 22px; height: 22px; }
+#lobby .mode:hover { border-color: rgba(236,246,238,0.6) !important; color: #fff; }
+#lobby .mode.on { background: rgba(236,246,238,0.92) !important; color: #0a0e14 !important; border-color: transparent !important; }
+#lobby .foes { display: flex; gap: 14px; min-height: 34px; align-items: center; padding: 0 4px; }
+#lobby .foes span { display: flex; align-items: center; gap: 10px; color: #ff5a4a; }
+#lobby .foes svg { width: 38px; height: 29px; display: block; }
+#lobby .foes b { font-size: 20px; color: #fff; }
+#lobby .card-mis .jet { margin-top: auto; display: flex; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid rgba(236,246,238,0.15); }
+#lobby .card-mis .jet img { flex: 1; min-width: 0; height: 64px; object-fit: contain; }
+#lobby button.small { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; letter-spacing: 0.14em; padding: 10px 14px; border: 1.5px solid rgba(236,246,238,0.55) !important; transition: border-color 0.12s, color 0.12s; }
+#lobby button.small:hover { color: #fff; border-color: #fff !important; }
+#lobby .back .ico { width: 18px; height: 18px; }
+/* (while choosing a mission the shelter softens behind the boxes) */
+body.lobby-mis #game { filter: blur(3px) brightness(0.8); transition: filter 0.6s; }
+body.lobby #game { transition: filter 0.6s; }
+/* phones: smaller */
+@media (max-height: 500px) {
+  #lobby { --pad: max(14px, env(safe-area-inset-left)); }
+  #lobby .top { height: 56px; }
+  #lobby .xp b { font-size: 17px; }
+  #lobby .xp span { font-size: 11px; }
+  #lobby .play { height: 40px; font-size: 19px; width: clamp(160px, 26vw, 220px); }
+  #lobby .play .ico { width: 17px; height: 17px; }
+  #lobby .cog { width: 36px; height: 36px; }
+  #lobby .cog svg { width: 24px; height: 24px; }
+  #lobby .stats { width: 180px; padding: 8px 10px 4px; transform: translateY(-62%); }
+  #lobby .load { margin-bottom: 4px; padding-bottom: 6px; min-height: 18px; gap: 6px 10px; }
+  #lobby .stat { height: 18px; font-size: 9px; gap: 8px; }
+  #lobby .cards { bottom: 10px; gap: 8px; }
+  #lobby .card { width: clamp(100px, 22vw, 150px); }
+  #lobby .map { top: 60px; bottom: 10px; width: min(calc(100vh - 70px), calc(100vw - 2 * var(--pad) - 220px - 10px)); padding: 4px; }
+  #lobby .card-mis { top: 60px; bottom: 10px; width: 220px; padding: 8px; gap: 8px; }
+  #lobby .mode { padding: 8px; font-size: 12px; gap: 8px; }
+  #lobby .mode .ico { width: 17px; height: 17px; }
+  #lobby .foes svg { width: 30px; height: 23px; }
+  #lobby .foes b { font-size: 16px; }
+  #lobby .card-mis .jet { padding-top: 6px; }
+  #lobby .card-mis .jet img { height: 40px; }
+  #lobby button.small { font-size: 11px; padding: 7px 10px; }
+}
+/* the settings, opened from the lobby: a plain box in the middle (not the pause menu's slanted panel) */
+body.lobby #pause .panel { left: 50%; top: 50%; bottom: auto; width: min(960px, calc(100vw - 32px)); height: min(680px, calc(100vh - 32px)); transform: translate(-50%, -50%); padding: 18px 26px;
+  border: 1.5px solid rgba(236,246,238,0.35); background: rgba(8,12,18,0.9); animation: lobin 0.25s ease-out; transition: none; }
+body.lobby #pause .page { transform: none; }
+body.lobby #pause .page.settings.on { width: 100%; height: 100%; max-height: none; }
+@media (max-height: 500px) { body.lobby #pause .panel { padding: 10px 16px; height: calc(100vh - 16px); } }
+/* PLAY pressed: the picture fades out before the game loads */
+#lobby::after { content: ''; position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.35s; }
+#lobby.go::after { opacity: 1; pointer-events: auto; }
+/* phones: tighter */
+@media (max-height: 500px) {
+  #lobby .side { width: calc(150px + clamp(170px, 30vw, 300px)); padding: 0 18px 0 166px; }
+  #lobby .cards { gap: 6px; margin-bottom: 6px; }
+  #lobby .item { font-size: 15px; padding: 8px 0 8px 10px; gap: 12px; }
+  #lobby .item .ico, #lobby .item .ico svg { width: 21px; height: 21px; }
+  #lobby .info { bottom: 84px; width: clamp(180px, 30vw, 240px); padding: 8px 12px 6px; }
+  #lobby .load { margin-bottom: 4px; min-height: 20px; }
+  #lobby .stat { height: 18px; font-size: 9px; }
+  #lobby .play { height: 54px; bottom: 18px; width: clamp(180px, 30vw, 240px); }
+  #lobby .play span { font-size: 21px; }
+  #lobby .brief { width: min(52vh, 32vw); top: 14px; transform: none; }
+  #lobby .foes { margin-top: 6px; }
+}

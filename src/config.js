@@ -277,3 +277,11 @@ export function resetGroup(group) {
   Object.assign(TUNABLE[group], JSON.parse(JSON.stringify(DEFAULTS[group])));
   saveTuning();
 }
+
+// The lobby's aircraft cards, in order: the picture (public/ui/jets/, rendered by probe_thumb.html), what it carries,
+// and the three bars under it (0..1, by eye from the flight numbers: top speed and acceleration, turn and roll, toughness)
+export const HANGAR = [
+  { id: 'f5', img: 'ui/jets/f5.png', load: { gun: 1, ir: 6 }, speed: 0.55, agility: 0.75, armor: 0.4 },
+  { id: 'su25', img: 'ui/jets/su25.png', load: { gun: 1, ir: 4, rocket: 20 }, speed: 0.35, agility: 0.45, armor: 1 },
+  { id: 'f16', img: 'ui/jets/f16.png', load: { gun: 1, ir: 2, long: 4 }, speed: 0.9, agility: 0.95, armor: 0.5 },
+];
