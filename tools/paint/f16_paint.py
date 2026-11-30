@@ -124,9 +124,14 @@ if __name__ == '__main__':
     # ---- detail kept from the source: its panel lines, stains (its old camo tones dropped)
     Lm = clean.mean(-1) + 1
     det = np.clip(Lm / ndi.median_filter(Lm, size=41), 0.55, 1.2)
-    # (the source draws most of its panel lines light: turned dark, like ours, and grooved in the normal map too)
-    srcl = np.clip((det - 1.03) / 0.12, 0, 1)
-    det = (np.minimum(det, 1.0) * (1 - 0.35 * srcl))[..., None]
+    # the source's own panel lines (thin, light or dark: the layout drawn to fit the model's shapes) are THE panel lines:
+    # found as thin features (top-hats), they darken the paint, groove the normal map and roughen the finish, so the
+    # three always agree; the rest of the source's detail (stains, soft tone) is kept
+    ker = np.ones((7, 7), np.uint8)
+    tophat = np.maximum(cv2.morphologyEx(Lm.astype(np.float32), cv2.MORPH_TOPHAT, ker), cv2.morphologyEx(Lm.astype(np.float32), cv2.MORPH_BLACKHAT, ker))
+    srcl = np.clip((tophat - 5) / 10, 0, 1)
+    det = np.minimum(det, 1.0) * (1 - srcl) + srcl                 # (the lines themselves neutral here: darkened below)
+    det = det[..., None]
     # ---- the scheme: dark on top, light below and on the sides, a darker band along the spine
     x, y, z = pos2[..., 0], pos2[..., 1], pos2[..., 2]; ax = np.abs(x); up = nrm2[..., 1]
     # (dark, neutral greys with a metallic sheen (mr below): well apart from the F-5's pale grey)
@@ -156,23 +161,11 @@ if __name__ == '__main__':
     top = up > 0.45
     lines = np.zeros(pos2.shape[:2], np.float32)
     def add(a): np.maximum(lines, a, out=lines)
-    # fuselage: frames round it, a line along each side, the spine's edges, the belly's
-    for zf in (5.62, 4.92, 4.28, 3.05, 1.50, 0.12, -0.92, -1.95, -3.05, -4.10, -5.10, -5.92, -6.55):
-        add(line(z - zf) * fus * (z > -6.7))
-    side = (np.abs(nrm2[..., 0]) > 0.45) & fus
-    add(line(y - 2.38) * side * (z < 4.6) * (z > -6.3))
-    add(line(y - 1.32) * side * (z < 3.2) * (z > -5.9))
-    add(line(ax - 0.30) * fus * top * (z < 1.5) * (z > -5.9) * (y > 2.4))
-    add(line(ax - 0.36) * fus * (up < -0.5) * (z < 3.0) * (z > -5.9))
-    # access panels: rectangles (centre |x|, centre z, width, length) on top of the fuselage and strakes, both sides
+    # (no invented panel layout: the source's own lines are the panel lines; ours are only the cuts the rig makes, where
+    # the moving surfaces really separate)
     def rect(cx, cz, w, l, mask):
         dx = np.abs(ax - cx) - w / 2; dz = np.abs(z - cz) - l / 2
         return line(np.maximum(dx, dz)) * mask
-    for cx, cz, w, l in ((0.62, -0.45, 0.34, 0.62), (0.62, -1.45, 0.34, 0.66), (0.62, -2.5, 0.34, 0.7), (0.98, -1.0, 0.24, 1.2),
-                         (0.98, -3.3, 0.22, 0.9), (0.55, -4.6, 0.3, 0.7), (0.15, -2.6, 0.2, 0.5), (0.85, 0.9, 0.3, 0.42)):
-        add(rect(cx, cz, w, l, fus & top))
-    for cx, cz, w, l in ((0.55, 2.2, 0.3, 0.7), (0.5, -1.0, 0.36, 0.8), (0.5, -3.4, 0.4, 1.0)):
-        add(rect(cx, cz, w, l, fus & (up < -0.5)))
     # wing: the root, the leading-edge flaps and the flaperons (as the rig cuts them), two access panels a side
     s1 = np.sqrt(1 + L['FLAP_SLANT'] ** 2); s2 = np.sqrt(1 + L['LEF_SWEEP'] ** 2)
     zh = L['FLAP0'] - L['FLAP_SLANT'] * ax; zl = L['LEF0'] - L['LEF_SWEEP'] * ax
@@ -181,25 +174,18 @@ if __name__ == '__main__':
     add(line((z - zl) / s2) * wing * (ax > L['LEF_X0'] - 0.01))
     add(line(ax - L['LEF_X0']) * wing * (z > zl - 0.005))
     add(line(ax - 1.36) * wing * (z < zl))
-    for cx, cz, w, l in ((2.05, -1.15, 0.42, 0.34), (2.75, -2.0, 0.36, 0.3)):
-        add(rect(cx, cz, w, l, wing & top))
     # fin: the rudder (as cut), its foot fairing, the cap
     zr = L['RUD0'] - L['RUD_SLANT'] * y; s3 = np.sqrt(1 + L['RUD_SLANT'] ** 2)
     add(line((z - zr) / s3) * fin * (y > L['RUD_Y0'] - 0.01) * (y < L['RUD_Y1'] + 0.01))
     add(line(y - L['RUD_Y0']) * fin * (z < zr)); add(line(y - L['RUD_Y1']) * fin * (z < zr + 0.02))
-    add(line(y - 2.78) * fin); add(line(y - 4.86) * fin)
     # speedbrakes: the seam across the strake ends and their inner edge
     sb = (ax > L['BRK_X0'] - 0.02) & (ax < L['BRK_X1'] + 0.02) & (z < -5.9) & (z > -7.2) & (y > 1.85) & (y < 2.3)
     add(line(z - L['BRK_Z']) * sb); add(line(ax - L['BRK_X0']) * sb * (z < L['BRK_Z']))
-    # stabilators: a line along the span over the pivot
-    add(line(z + 5.9) * stab * (ax > 1.1))
-    # ---- the air-refuelling receptacle on the spine behind the canopy: its door, and the white boom guide stripe
-    # ahead of it (black-edged), up to the canopy
+    # ---- the air-refuelling receptacle: the source's own (its door outline and boom guide marking, further back on the
+    # spine than a real one's: kept where the model has it), only shaded here: the door a touch darker (RECEPT, found
+    # from the source's lines in debug renders); nothing invented of ours
     rx = np.abs(x); spine_top = (up > 0.8) & (ax < 0.4) & (y > 2.4)
-    door = (rx < 0.16) & (np.abs(z - 0.80) < 0.26) & spine_top
-    door_edge = line(np.maximum(rx - 0.16, np.abs(z - 0.80) - 0.26), 0.012) * spine_top
-    stripe = smooth(0.022 - rx, -tex, tex) * (z > 1.06) * (z < 1.46) * spine_top
-    stripe_edge = smooth(0.034 - rx, -tex, tex) * (z > 1.06) * (z < 1.46) * spine_top
+    door = np.zeros(lines.shape, bool); door_edge = np.zeros_like(lines); stripe = np.zeros_like(lines); stripe_edge = np.zeros_like(lines)
     # ---- the gun: a port on the left strake, vent slots behind it, soot along the side
     gun = np.array([0.72, 2.28, 1.7]); dg = np.linalg.norm(pos2 - gun, axis=-1)
     port = smooth(0.055 - dg, -tex, tex) * (x > 0)
@@ -219,7 +205,9 @@ if __name__ == '__main__':
     mr_paint = skin.copy()   # (the painted skin's metalness; gear, nozzle and dark bits keep the source's)
     mr_paint &= ~radome      # (the radome isn't metal)
     c = paint * det * (var * tone * exhaust)[..., None]
-    c = c * (1 - 0.42 * lines)[..., None]
+    inner = ndi.binary_erosion(used2, iterations=4)               # (not along the islands' edges: seams, not panel lines)
+    allL = np.maximum(lines, srcl * ((kind2f == 1) | (kind2f == 3)) * inner)
+    c = c * (1 - 0.42 * allL)[..., None]
     c = c * (1 - 0.22 * soot)[..., None]
     c[door] = c[door] * 0.78
     c = c * (1 - 0.6 * door_edge)[..., None]
@@ -227,7 +215,7 @@ if __name__ == '__main__':
     c = c * (1 - 0.85 * port)[..., None]; c = c * (1 - 0.7 * slots)[..., None]
     res = clean.copy(); res[skin] = np.clip(c, 0, 255)[skin]
     if os.environ.get('F16_DEBUG'):   # (where each set of lines lands: the source's red, ours green, the receptacle blue)
-        dbg = np.full_like(res, 150.0); dbg[..., 0] += 105 * srcl; dbg[..., 1] += 105 * lines - 100 * srcl; dbg[..., 2] += 105 * np.maximum(door_edge, stripe) - 100 * srcl
+        dbg = np.full_like(res, 150.0); srcl = srcl * ndi.binary_erosion(used2, iterations=4); dbg[..., 0] += 105 * srcl; dbg[..., 1] += 105 * lines - 100 * srcl; dbg[..., 2] += 105 * np.maximum(door_edge, stripe) - 100 * srcl
         dbg[..., 0] -= 100 * lines
         Image.fromarray(np.clip(dbg, 0, 255).astype(np.uint8)).save(outdir + 'debug.jpg', quality=92)
     # padding: every texel no triangle uses takes the colour of the nearest painted skin texel (filtering and mipmaps
@@ -236,7 +224,7 @@ if __name__ == '__main__':
     res[~used2] = res[near[0], near[1]][~used2]
     Image.fromarray(np.clip(res, 0, 255).astype(np.uint8)).save(outdir + 'color.jpg', quality=92)
     # ---- normal map: the panel lines, door and slots as shallow grooves (tangent space, +Y up in the image)
-    hgt = -(np.maximum.reduce([lines, door_edge, slots * 0.8, port, srcl * 0.6]) * skin)
+    hgt = -(np.maximum.reduce([allL, door_edge, slots * 0.8, port]) * skin)
     hgt = ndi.gaussian_filter(hgt, 0.9)
     dx = np.gradient(hgt, axis=1); dy = np.gradient(hgt, axis=0)
     k = 1.1
@@ -246,7 +234,7 @@ if __name__ == '__main__':
     spec = np.asarray(Image.open(srcdir + 'f16_2.png').convert('RGB'))[..., 1].astype(np.float32) / 255   # (the converter's roughness, from the specular map)
     rough = cv2.resize(spec, (SIZE, SIZE), interpolation=cv2.INTER_LINEAR)
     rough = 0.2 + 0.35 * np.clip((rough - 0.30) / 0.45, 0, 1)        # (glossy paint: ~0.2 clean, rougher where dirty)
-    rough = np.clip(rough + 0.12 * lines + 0.2 * soot + 0.1 * (1 - exhaust) / 0.22, 0, 1)
+    rough = np.clip(rough + 0.12 * allL + 0.2 * soot + 0.1 * (1 - exhaust) / 0.22, 0, 1)
     rough[~used2] = rough[near[0], near[1]][~used2]
     mr = np.zeros((SIZE, SIZE, 3), np.uint8); mr[..., 1] = (rough * 255).astype(np.uint8); mr[..., 2] = np.where(mr_paint, 77, 20)   # (metalness 0.3 on the paint)
     Image.fromarray(mr).save(outdir + 'mr.jpg', quality=92)
