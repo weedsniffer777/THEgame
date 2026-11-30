@@ -241,6 +241,8 @@ export function createHangar({ open = false, world = false, sunDir = null } = {}
   for (const m of [mats.skin]) m.shadowSide = THREE.DoubleSide;
   g.traverse(o => { if (o.isMesh && !o.userData.noShadow && !(o.material.emissiveIntensity > 1)) { o.castShadow = o.receiveShadow = true; } });
   if (world) g.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.04; });   // (the sky's light doesn't reach in)
+  // (nothing in it moves: merged into one mesh per material, a few draw calls instead of over a hundred)
+  mergeStatic(g);
   // in sunlight: the sunlit air through the doorway, and the dust drifting in it
   if (open && sunDir) addSunShafts(g, sunDir);
   return g;
@@ -321,3 +323,36 @@ export function reachInside(g, from, dir, margin = 0.7) {
   return lo;
 }
 export const SHELTER = { R, L };
+
+// Everything under `root` that is drawn the same way (same material, same set of vertex attributes) baked into one
+// mesh, in root's own space: the same picture in far fewer draw calls. Only plain lit / unlit materials (shader
+// effects stay as they are); what's hidden stays out; the originals are removed (or, keep: hidden).
+// Returns the merged meshes.
+export function mergeStatic(root, { keep = false, test = null } = {}) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), M = new THREE.Matrix4();
+  const groups = new Map(), shown = (o) => { for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return false; return true; };
+  root.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || !shown(o)) return;
+    const m = o.material;
+    if (!(m.isMeshStandardMaterial || m.isMeshBasicMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) return;
+    if (test && !test(o)) return;
+    const g = o.geometry; if (!g.attributes.position || g.morphAttributes?.position) return;
+    const key = m.uuid + '|' + Object.keys(g.attributes).sort().join(',') + '|' + o.castShadow + o.receiveShadow + '|' + o.renderOrder;
+    if (!groups.has(key)) groups.set(key, { m, list: [], cast: o.castShadow, recv: o.receiveShadow, order: o.renderOrder });
+    groups.get(key).list.push(o);
+  });
+  const out = [];
+  for (const { m, list, cast, recv, order } of groups.values()) {
+    if (list.length < 2) continue;
+    const geos = list.map(o => { M.multiplyMatrices(inv, o.matrixWorld); const gg = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()); gg.applyMatrix4(M);
+      if (M.determinant() < 0) { const P = gg.attributes.position; for (const at of Object.values(gg.attributes)) for (let k = 0; k < P.count; k += 3) for (let c = 0; c < at.itemSize; c++) { const a = at.getComponent(k + 1, c); at.setComponent(k + 1, c, at.getComponent(k + 2, c)); at.setComponent(k + 2, c, a); } }   // (mirrored: winding flipped back)
+      for (const n of Object.keys(gg.attributes)) if (!['position', 'normal', 'uv', 'uv1', 'color', 'tangent'].includes(n)) gg.deleteAttribute(n);
+      return gg; });
+    const merged = mergeGeometries(geos); if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, m); mesh.castShadow = cast; mesh.receiveShadow = recv; mesh.renderOrder = order; mesh.name = 'merged';
+    root.add(mesh); out.push(mesh);
+    for (const o of list) { if (keep) o.visible = false; else o.removeFromParent(); }
+  }
+  return out;
+}

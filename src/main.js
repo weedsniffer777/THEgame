@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, loadTuning } from './config.js';
 import { loadSu25 } from './su25.js';
 import { loadF16 } from './f16.js';
-import { createHangar, reachInside, SHELTER } from './hangar.js';
+import { createHangar, reachInside, SHELTER, mergeStatic } from './hangar.js';
 import { Aircraft } from './flight/aircraft.js';
 import { instruct } from './flight/instructor.js';
 import { CameraRig } from './camera.js';
@@ -1272,6 +1272,11 @@ if (MODE === 'lobby') {
   ac.gear = ac.gearCmd = 1; ac.engine = ac.throttle = 0; ac.airbrake = 0;
   jet.object.quaternion.copy(q); jet.object.position.copy(V.set(0, (jet.cg?.y ?? 1.9) + 0.02, 1).applyQuaternion(q).add(at));
   jet.object.traverse(o => { if (o.isMesh) { h.userData.shaft?.apply(o.material); o.castShadow = o.receiveShadow = true; if (o.material.envMapIntensity !== undefined) o.material.envMapIntensity *= 0.2; o.material.needsUpdate = true; } });   // (indoors: little sky in its reflections)
+  // (parked, it doesn't move: settled into its pose (flaps out with the gear down), then baked into one mesh per
+  // material; the animated original stays hidden underneath. Same picture, a few draw calls instead of ~90.)
+  for (let k = 0; k < 150; k++) jet.animate(ac, 0);
+  const jetBaked = mergeStatic(jet.object, { keep: true });
+  let jetStatic = jetBaked.length > 0;
   const look = V.set(0, 1.6, 1).applyQuaternion(q).add(at).clone();
   camera.position.copy(new THREE.Vector3(-7, 2.2, -12).applyQuaternion(q).add(at)); camera.fov = 55;
   camera.updateProjectionMatrix();
@@ -1299,7 +1304,7 @@ if (MODE === 'lobby') {
   lobby = {
     frame(dt) {
       t += dt; controls.update(); limitCamera(); h.userData.tick?.(t); renderer.info.reset();   // (the camera stays in the shelter)
-      jet.animate(ac, t);
+      if (!jetStatic) jet.animate(ac, t);
       sky.position.copy(camera.position); camera.updateMatrixWorld(); terrain.update(camera);
       renderer.render(scene, camera); perf(dt);
     },
