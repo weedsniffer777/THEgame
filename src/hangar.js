@@ -179,6 +179,10 @@ export function createHangar({ open = false, world = false, sunDir = null } = {}
       const veil = new THREE.Mesh(new THREE.ShapeGeometry((() => { const sh = new THREE.Shape(); for (let i = 0; i <= SEG; i++) { const p = profile(i / SEG, -0.1); i ? sh.lineTo(p.x, p.y) : sh.moveTo(p.x, p.y); } return sh; })()),
         new THREE.MeshBasicMaterial({ color: 0xfff6e6, transparent: true, opacity: 0.42, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
       veil.position.z = z + T + 1.6; veil.userData.noShadow = true; g.add(veil);
+      // the daylight spilling in: a soft panel of light filling the doorway, facing in (the walls, ribs and floor near
+      // the door take it; it falls away deeper in)
+      RectAreaLightUniformsLib.init();
+      const spill = new THREE.RectAreaLight(0xfff0dc, 9, 2 * R * 0.95, R * 0.95); spill.position.set(0, R * 0.48, z + 0.3); spill.lookAt(0, R * 0.4, 0); g.add(spill);
     } else {
       // outside: the apron (the same concrete) running out into a white glare, overexposed: the eye, adjusted to the
       // dim inside, barely makes it out
@@ -233,60 +237,88 @@ export function createHangar({ open = false, world = false, sunDir = null } = {}
     for (const [x, z] of [[2.3, -4], [2.75, -4]]) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.22), drumMats[1]); c.position.set(x + 3, 0.08, z - 6); c.rotation.y = 0.3; g.add(c); }
   }
 
-  // ---- in sunlight: shafts of light through the dusty air from the doorway, and the dust drifting in them
-  if (open && sunDir) addSunShafts(g, sunDir);
 
   // shadows (used where the renderer has them on: the lobby): everything casts and takes them, but light and glare
   for (const m of [mats.skin]) m.shadowSide = THREE.DoubleSide;
   g.traverse(o => { if (o.isMesh && !o.userData.noShadow && !(o.material.emissiveIntensity > 1)) { o.castShadow = o.receiveShadow = true; } });
   if (world) g.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.04; });   // (the sky's light doesn't reach in)
+  // in sunlight: the sunlit air through the doorway, and the dust drifting in it
+  if (open && sunDir) addSunShafts(g, sunDir);
   return g;
 }
 
-// Sunlight through the doorway: the opening's outline swept along the light into the shelter, drawn as a glowing
-// volume (additive: brighter where the eye looks through more of it), streaked, fading with depth and cut off at
-// the floor; and dust motes drifting in it.
-function addSunShafts(g, d) {
-  const dir = d.clone().normalize(), N = 48, len = 36, z0 = L / 2 + 0.05;
-  const inside = (p) => p.z < L / 2 - 0.3;   // (dust only in the shelter: outside, it would read as snow)
-  const ring = []; for (let i = 0; i <= N; i++) { const p = profile(i / N, 0.15); ring.push(new THREE.Vector3(p.x, Math.max(p.y, 0.01), z0)); }
-  ring.push(ring[0].clone());   // (and along the floor back to the start)
-  const pos = [], tt = [];
-  for (let i = 0; i < ring.length - 1; i++) {
-    const a = ring[i], b = ring[i + 1], a2 = a.clone().addScaledVector(dir, len), b2 = b.clone().addScaledVector(dir, len);
-    pos.push(...a.toArray(), ...b.toArray(), ...a2.toArray(), ...b.toArray(), ...b2.toArray(), ...a2.toArray());
-    tt.push(0, 0, 1, 0, 1, 1);
+// Sunlight through the doorway, as a volume: every surface seen inside (the shelter's, the jet's, the glare in the
+// doorway) adds the sunlit air between the camera and itself, marched in its own fragment shader. A point is in the
+// light when, traced back toward the sun, it passes through the opening (so the doorway's edge cuts the shafts off
+// sharply); streaks come from noise across the light, constant along it. One continuous haze (thicker where the eye
+// looks through more of it, blocked by whatever stands in front), nothing to fly through. Dust drifts in it.
+const SHAFT_VS = 'varying vec3 vShaftW;\n';
+const SHAFT_FS = `varying vec3 vShaftW;
+uniform mat4 uShInv; uniform vec3 uShDir; uniform vec3 uShCol; uniform float uShR, uShZ, uShK;
+float shH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float shN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(shH(i), shH(i + vec2(1, 0)), f.x), mix(shH(i + vec2(0, 1)), shH(i + vec2(1, 1)), f.x), f.y); }
+vec3 shaftLight() {
+  vec3 a = (uShInv * vec4(cameraPosition, 1.0)).xyz, b = (uShInv * vec4(vShaftW, 1.0)).xyz;
+  vec3 st = (b - a) / 20.0;
+  vec3 p = a + st * fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);   // (jittered: no banding)
+  float acc = 0.0;
+  for (int i = 0; i < 20; i++) {
+    if (p.z < uShZ && p.y > 0.0) {
+      float t = (uShZ - p.z) / uShDir.z; vec2 q = p.xy + uShDir.xy * t;     // (traced back to the doorway)
+      if (q.y > 0.0 && length(q) < uShR) { float n = shN(q * 1.6) * shN(q * 0.4 + 7.0); acc += (0.15 + 2.2 * n * n) * exp(-t * 0.11); }   // (contrasty streaks: rays, not fog)
+    }
+    p += st;
   }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('aT', new THREE.Float32BufferAttribute(tt, 1));
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { uCol: { value: new THREE.Color(1.0, 0.82, 0.55) }, uDir: { value: dir }, uK: { value: 0.2 } },
-    vertexShader: `attribute float aT; varying float vT; varying vec3 vP; void main() { vT = aT; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform vec3 uCol; uniform vec3 uDir; uniform float uK; varying float vT; varying vec3 vP;
-      float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-      void main() {
-        if (vP.y < 0.0 || vP.z < -${(L / 2).toFixed(1)}) discard;                // (stopped by the floor and the back wall)
-        // streaks: noise across the light, constant along it
-        vec3 a = normalize(cross(uDir, vec3(0.0, 1.0, 0.0))), b = cross(uDir, a);
-        vec2 q = vec2(dot(vP, a), dot(vP, b));
-        float s = 0.55 + 0.45 * n(q * 1.3) * n(q * 0.35 + 7.0);
-        float k = uK * s * pow(1.0 - vT, 1.6) * smoothstep(0.0, 0.03, vT);
-        gl_FragColor = vec4(uCol * k, 1.0);
-      }`,
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
-  });
-  const shaft = new THREE.Mesh(geo, mat); shaft.userData.noShadow = true; shaft.renderOrder = 5; g.add(shaft);
-  // dust: motes scattered through the lit volume, drifting slowly (g.userData.tick(time) moves them)
+  return uShCol * (1.0 - exp(-acc * length(st) * uShK));
+}
+`;
+function makeShafts(g, sunDir) {
+  const u = { uShInv: { value: new THREE.Matrix4() }, uShDir: { value: sunDir.clone().normalize().negate() }, uShCol: { value: new THREE.Color(1.0, 0.8, 0.52).multiplyScalar(0.55) },
+    uShR: { value: R - 0.05 }, uShZ: { value: L / 2 + 0.3 }, uShK: { value: 0.075 } };
+  const done = new WeakSet();
+  const apply = (m) => {
+    if (!m || done.has(m) || !(m.isMeshStandardMaterial || m.isMeshBasicMaterial)) return;
+    done.add(m);
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => {
+      prev?.call(m, sh, r);
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = SHAFT_VS + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vShaftW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = SHAFT_FS + sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += shaftLight();\n#include <opaque_fragment>');
+    };
+    m.customProgramCacheKey = () => 'shaft';
+    m.needsUpdate = true;
+  };
+  g.traverse(o => { if (o.isMesh && !o.userData.noShaft) apply(o.material); });
+  // where the shelter stands: call once it's placed (the volume is worked out in its own space)
+  const place = () => { g.updateMatrixWorld(true); u.uShInv.value.copy(g.matrixWorld).invert(); };
+  place();
+  g.userData.shaft = { apply, place };
+}
+function addSunShafts(g, d) {
+  const dir = d.clone().normalize(), len = 36, z0 = L / 2 + 0.05;
+  makeShafts(g, dir);
+  // dust: motes scattered through the lit air inside, drifting slowly (g.userData.tick(time) moves them)
   const M = 260, dp = new Float32Array(M * 3), base = [];
   for (let k = 0; k < M; k++) {
-    let p; do { const t = Math.random() * Math.PI, r = Math.sqrt(Math.random()) * (R - 0.4); p = new THREE.Vector3(Math.cos(t) * r, Math.sin(t) * r, z0).addScaledVector(dir, Math.random() * len); } while (p.y < 0.05 || p.z < -L / 2 + 0.5 || !inside(p));
+    let p; do { const t = Math.random() * Math.PI, r = Math.sqrt(Math.random()) * (R - 0.4); p = new THREE.Vector3(Math.cos(t) * r, Math.sin(t) * r, z0).addScaledVector(dir, Math.random() * len); } while (p.y < 0.05 || p.z < -L / 2 + 0.5 || p.z > L / 2 - 0.3);
     base.push(p); dp.set(p.toArray(), k * 3);
   }
   const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
   const dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xffd9a0, size: 0.018, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   dust.userData.noShadow = true; g.add(dust);
   g.userData.tick = (t) => {
-    for (let k = 0; k < M; k++) { const b = base[k], ph = k * 1.7; dp[k * 3] = b.x + 0.25 * Math.sin(t * 0.13 + ph); dp[k * 3 + 1] = b.y + 0.2 * Math.sin(t * 0.09 + ph * 0.7) + 0.05 * t % 1 * 0; dp[k * 3 + 2] = b.z + 0.25 * Math.cos(t * 0.11 + ph * 1.3); }
+    for (let k = 0; k < M; k++) { const b = base[k], ph = k * 1.7; dp[k * 3] = b.x + 0.25 * Math.sin(t * 0.13 + ph); dp[k * 3 + 1] = b.y + 0.2 * Math.sin(t * 0.09 + ph * 0.7); dp[k * 3 + 2] = b.z + 0.25 * Math.cos(t * 0.11 + ph * 1.3); }
     dg.attributes.position.needsUpdate = true;
   };
+}
+
+// keeps a camera position (world space) inside the shelter: within the arch, above the floor, short of the back wall
+// and an invisible wall just inside the doorway
+export function clampInside(g, pos, margin = 0.7) {
+  const p = g.worldToLocal(pos.clone());
+  p.y = Math.max(p.y, 0.35); p.z = THREE.MathUtils.clamp(p.z, -L / 2 + margin, L / 2 - margin);
+  const r = Math.hypot(p.x, p.y), rMax = R - margin;
+  if (r > rMax) { p.x *= rMax / r; p.y *= rMax / r; p.y = Math.max(p.y, 0.35); }
+  return pos.copy(g.localToWorld(p));
 }

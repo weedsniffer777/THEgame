@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, loadTuning } from './config.js';
 import { loadSu25 } from './su25.js';
 import { loadF16 } from './f16.js';
-import { createHangar } from './hangar.js';
+import { createHangar, clampInside } from './hangar.js';
 import { Aircraft } from './flight/aircraft.js';
 import { instruct } from './flight/instructor.js';
 import { CameraRig } from './camera.js';
@@ -1258,7 +1258,7 @@ if (MODE === 'lobby') {
   at.y = gy + 0.05;
   const sunLocal = sunDir.clone().negate().applyQuaternion(q.clone().invert());   // (the light's direction of travel, in the shelter's space)
   const h = createHangar({ open: true, world: true, sunDir: sunLocal });
-  h.position.copy(at); h.quaternion.copy(q); scene.add(h);
+  h.position.copy(at); h.quaternion.copy(q); scene.add(h); h.userData.shaft?.place();
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.color.set(0xffd49a); sun.intensity = WORLD.sunIntensity * 1.5;   // (late, warm light)
   Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 400 }); sun.shadow.camera.updateProjectionMatrix();
@@ -1269,16 +1269,25 @@ if (MODE === 'lobby') {
   // the jet: on its wheels on the floor, gear down, nose to the doors
   ac.gear = ac.gearCmd = 1; ac.engine = ac.throttle = 0; ac.airbrake = 0;
   jet.object.quaternion.copy(q); jet.object.position.copy(V.set(0, (jet.cg?.y ?? 1.9) + 0.02, 1).applyQuaternion(q).add(at));
-  jet.object.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material.envMapIntensity !== undefined) o.material.envMapIntensity *= 0.2; o.material.needsUpdate = true; } });   // (indoors: little sky in its reflections)
+  jet.object.traverse(o => { if (o.isMesh) { h.userData.shaft?.apply(o.material); o.castShadow = o.receiveShadow = true; if (o.material.envMapIntensity !== undefined) o.material.envMapIntensity *= 0.2; o.material.needsUpdate = true; } });   // (indoors: little sky in its reflections)
   const look = V.set(0, 1.6, 1).applyQuaternion(q).add(at).clone();
-  camera.position.copy(new THREE.Vector3(-7, 2.2, -12).applyQuaternion(q).add(at)); camera.fov = 55; camera.updateProjectionMatrix();
-  const controls = new OrbitControls(camera, canvas); controls.target.copy(look); controls.enableDamping = true; controls.maxDistance = 30; controls.update();
+  camera.position.copy(new THREE.Vector3(-7, 2.2, -12).applyQuaternion(q).add(at)); camera.fov = 55;
+  camera.near = 0.05; camera.far = 40000; camera.updateProjectionMatrix();   // (close up nothing is cut away by the near plane)
+  const controls = new OrbitControls(camera, canvas); controls.target.copy(look); controls.enableDamping = true; controls.maxDistance = 30; controls.minDistance = 7.5; controls.update();
+  // (and never inside the jet: kept outside its outline, a little padded)
+  jet.object.updateMatrixWorld(true);
+  const jetBox = new THREE.Box3(); jet.object.traverse(o => { if (o.isMesh && o.visible && !o.userData.missile) jetBox.expandByObject(o); });
+  const jetInv = new THREE.Matrix4().copy(jet.object.matrixWorld).invert(), localBox = jetBox.clone().applyMatrix4(jetInv).expandByScalar(0.6);
+  const keepOut = (p) => { const l = p.clone().applyMatrix4(jetInv); if (!localBox.containsPoint(l)) return;
+    const d = [l.x - localBox.min.x, localBox.max.x - l.x, l.y - localBox.min.y, localBox.max.y - l.y, l.z - localBox.min.z, localBox.max.z - l.z], k = d.indexOf(Math.min(...d));
+    if (k === 0) l.x = localBox.min.x; else if (k === 1) l.x = localBox.max.x; else if (k === 2) l.y = localBox.min.y; else if (k === 3) l.y = localBox.max.y; else if (k === 4) l.z = localBox.min.z; else l.z = localBox.max.z;
+    p.copy(l.applyMatrix4(jet.object.matrixWorld)); };
   document.body.classList.add('lobby');
   window.__lobby = { controls, shelter: h };   // (dev tests)
   let t = 0;
   lobby = {
     frame(dt) {
-      t += dt; controls.update(); h.userData.tick?.(t); renderer.info.reset();
+      t += dt; controls.update(); keepOut(camera.position); clampInside(h, camera.position); h.userData.tick?.(t); renderer.info.reset();   // (the camera stays in the shelter)
       jet.animate(ac, t);
       sky.position.copy(camera.position); camera.updateMatrixWorld(); terrain.update(camera);
       renderer.render(scene, camera); perf(dt);
