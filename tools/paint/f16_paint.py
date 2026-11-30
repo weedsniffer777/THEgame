@@ -129,9 +129,10 @@ if __name__ == '__main__':
     det = (np.minimum(det, 1.0) * (1 - 0.35 * srcl))[..., None]
     # ---- the scheme: dark on top, light below and on the sides, a darker band along the spine
     x, y, z = pos2[..., 0], pos2[..., 1], pos2[..., 2]; ax = np.abs(x); up = nrm2[..., 1]
-    light = np.array([166, 171, 175], np.float32)                  # (sides and underside)
-    mid = np.array([124, 131, 136], np.float32)                    # (upper surfaces: wings, tailplanes, fuselage top)
-    dark_ = np.array([96, 102, 107], np.float32)                   # (spine band)
+    # (dark, neutral greys with a metallic sheen (mr below): well apart from the F-5's pale grey)
+    light = np.array([110, 113, 116], np.float32)                  # (sides and underside)
+    mid = np.array([75, 78, 81], np.float32)                       # (upper surfaces: wings, tailplanes, fuselage top)
+    dark_ = np.array([60, 63, 66], np.float32)                     # (spine band)
     k_mid = smooth(up, 0.15, 0.55)[..., None]
     paint = light * (1 - k_mid) + mid * k_mid
     finm = (ax < 0.3) & (y > 2.62) & (z < -4.0)
@@ -211,6 +212,7 @@ if __name__ == '__main__':
     rng = np.random.default_rng(16)
     var = ndi.gaussian_filter(rng.standard_normal((SIZE, SIZE)), 32); var = 1 + 0.04 * var / (np.abs(var).max() + 1e-6)
     skin = ((kind2f == 1) & (clean.mean(-1) > 60)) | (kind2f == 3)
+    mr_paint = skin.copy()   # (the painted skin's metalness; gear, nozzle and dark bits keep the source's)
     c = paint * det * (var * tone * exhaust)[..., None]
     c = c * (1 - 0.42 * lines)[..., None]
     c = c * (1 - 0.22 * soot)[..., None]
@@ -234,9 +236,10 @@ if __name__ == '__main__':
     # ---- roughness (G) from the source's specular map: clean skin fairly glossy, dirt rougher, lines and soot rougher
     spec = np.asarray(Image.open(srcdir + 'f16_2.png').convert('RGB'))[..., 1].astype(np.float32) / 255   # (the converter's roughness, from the specular map)
     rough = cv2.resize(spec, (SIZE, SIZE), interpolation=cv2.INTER_LINEAR)
-    rough = np.clip(rough + 0.15 * lines + 0.2 * soot + 0.1 * (1 - exhaust) / 0.22, 0, 1)
+    rough = 0.2 + 0.35 * np.clip((rough - 0.30) / 0.45, 0, 1)        # (glossy paint: ~0.2 clean, rougher where dirty)
+    rough = np.clip(rough + 0.12 * lines + 0.2 * soot + 0.1 * (1 - exhaust) / 0.22, 0, 1)
     rough[~used2] = rough[near[0], near[1]][~used2]
-    mr = np.zeros((SIZE, SIZE, 3), np.uint8); mr[..., 1] = (rough * 255).astype(np.uint8); mr[..., 2] = 40
+    mr = np.zeros((SIZE, SIZE, 3), np.uint8); mr[..., 1] = (rough * 255).astype(np.uint8); mr[..., 2] = np.where(mr_paint, 77, 20)   # (metalness 0.3 on the paint)
     Image.fromarray(mr).save(outdir + 'mr.jpg', quality=92)
     Image.fromarray((marks * 255).astype(np.uint8)).save(outdir + 'marks.png')
     print('wrote', outdir, 'markings', int(marks.sum()), 'texels')

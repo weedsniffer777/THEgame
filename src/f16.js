@@ -97,7 +97,7 @@ export async function loadF16(url, cfg) {
   // except the pylons and rails it hangs from
   const stores = new THREE.Group(); stores.name = 'stores';
   {
-    const bodies = bits.filter(c => { const d = size(c); return (d.z > 2.4 && d.x >= 0.08 && d.x < 0.3 && Math.abs(c.center.x) > 2) || (d.z > 3 && d.x >= 0.45 && d.x < 1.0 && c.box.max.y < 1.8); });
+    const bodies = bits.filter(c => { const d = size(c); return c.tris.length >= 200 && ((d.z > 2.4 && d.x >= 0.08 && d.x < 0.3 && Math.abs(c.center.x) > 2) || (d.z > 3 && d.x >= 0.45 && d.x < 1.0 && c.box.max.y < 1.8)); });   // (solid: not the rails, long and thin too)
     const gone = new Set(bodies);
     for (const b of bodies) {
       const tank = size(b).x >= 0.45, zone = b.box.clone();
@@ -397,7 +397,7 @@ export async function loadF16(url, cfg) {
       const ab = THREE.MathUtils.clamp(((ac.engine ?? 0) - 1) / 0.1, 0, 1), mil = THREE.MathUtils.clamp(ac.engine ?? 0, 0, 1);
       for (const f of flames) f.update(mil, ab, time);
       // the nozzle: wide open at idle and in burner, closed well down at full dry power (moving over about a second)
-      const want = (0.03 - 0.25 * mil) + 0.33 * ab;   // (dry full power: closed to ~-22 %; full burner ~+11 %)
+      const want = -0.17 - 0.06 * mil + 0.17 * ab;   // (as modelled the exit is at its widest: idle ~-17 %, dry full power ~-23 %, full burner ~-6 %)
       nozK += THREE.MathUtils.clamp(want - nozK, -0.012, 0.012);
       petalsTo(nozK);
       for (const f of flames) { const sc = 2.1 * (1 + 0.85 * nozK); f.group.scale.x = f.group.scale.y = sc; }
