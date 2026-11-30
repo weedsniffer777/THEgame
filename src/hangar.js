@@ -287,7 +287,8 @@ function makeShafts(g, sunDir) {
       sh.vertexShader = SHAFT_VS + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vShaftW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = SHAFT_FS + sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += shaftLight();\n#include <opaque_fragment>');
     };
-    m.customProgramCacheKey = () => 'shaft';
+    const prevKey = m.customProgramCacheKey?.bind(m);
+    m.customProgramCacheKey = () => 'shaft' + (prevKey ? prevKey() : '');   // (a material with its own shader changes keeps them apart)
     m.needsUpdate = true;
   };
   g.traverse(o => { if (o.isMesh && !o.userData.noShaft) apply(o.material); });
