@@ -17,7 +17,6 @@ All licensed under [Creative Commons Attribution 4.0](http://creativecommons.org
 | "MiG 29" | Usman Zia | https://skfb.ly/6XBBu | main enemy fighter |
 | "VPAF Sukhoi Su-57" | Dave Love SketchFab | https://skfb.ly/pLKWt | ace / boss enemy, possible unlock |
 | "[PBR] Sukhoi Su-25" | Immersive3D | https://skfb.ly/oQMHt | second player jet (being rigged; no markings or pilot in the source) |
-| "F-16 NL FF version NATO Standard" | CloudHubOmniTeam | https://sketchfab.com/3d-models/f-16-nl-ff-version-nato-standard-74d2801ec8724ff9a893634094635d42 | third player jet (in game: roundels, tail code, serial and service emblem painted out of the texture, `tools/f16/unmark.py`) |
 | "Northrop F-5" | dimal965 | https://skfb.ly/o6FzX | starter player jet (in game: roundels, wing dots and tail/nose numbers painted out of the texture; split into parts) |
 
 ## Fonts
