@@ -110,7 +110,7 @@ export const SU25 = {
   boostDrag: 0.25,
   afterburner: 'none',
 };
-// its weapons over the shared WEAPONS: the twin 30 mm (slower, heavier rounds, a little more spread), 2 missiles (and 6 rocket pods)
+// its weapons over the shared WEAPONS: the twin 30 mm (slower, heavier rounds, a little more spread), 2 missiles on the outer semi-rails (and 6 rocket pods)
 export const SU25_WEAPONS = { muzzleVelocity: 870, gunSpread: 0.0016, gunRate: 50, gunDamage: 2.8, roundLife: 3.6, missiles: 2,
   tracer: { core: [1.0, 0.52, 0.42], halo: [1.0, 0.06, 0.03] } };   // (redder tracers)
 

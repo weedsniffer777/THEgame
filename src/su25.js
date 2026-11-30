@@ -77,13 +77,19 @@ export async function loadSu25(url, cfg) {
       if (mine) ride(c, mine[1]);
     }
   }
-  // the pylons (thin vertical blades under the wing): the outermost a side carries a missile, the next three rocket pods
+  // the stations, ten in all (1 outermost on the left wing ... 10 on the right): 1 / 10 the short semi-rails out at ~5.1 m,
+  // each with a launch rail adapter under it carrying a missile; 2-4 / 7-9 the outer three deep pylons a side, rocket
+  // pods; 5 / 6 the innermost, drop tanks (only there to fill them: they don't drop, and aren't part of the loadout)
+  // the pylons (thin vertical blades under the wing)
   const pylons = bits.filter(c => c.tris.length >= 50 && c.tris.length <= 70 && c.box.max.x - c.box.min.x < 0.12 && Math.abs(c.center.x) > 1.9 && c.box.max.y - c.box.min.y > 0.25 && c.box.max.y - c.box.min.y < 0.45)   // (deep blades: not the short rail out at ~5.1 m)
     .sort((a, b) => Math.abs(b.center.x) - Math.abs(a.center.x));
   const station = (c) => new THREE.Vector3(c.center.x, c.box.min.y - 0.075, c.center.z);     // hung just under the pylon
   const bySide = (sx) => pylons.filter(c => Math.sign(c.center.x) === sx);
-  const railPts = [0].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean).map(station);
-  const podPts = [1, 2, 3].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean).map(station);
+  const semis = bits.filter(c => c.tris.length >= 45 && c.tris.length <= 75 && Math.abs(c.center.x) > 4.8 && Math.abs(c.center.x) < 5.5 && c.box.max.y - c.box.min.y < 0.2 && c.box.max.z - c.box.min.z > 1.0);
+  const ADAPTER = { h: 0.11, len: 1.5 };   // the launch rail adapter under each semi-rail: its depth and length (m)
+  const railPts = semis.map(c => new THREE.Vector3(c.center.x, c.box.min.y - ADAPTER.h - 0.07, c.center.z + 0.05));
+  const tankPts = [3].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean);
+  const podPts = [0, 1, 2].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean).map(station);
   // ---- canopy: its frame pieces and the glass aft of the windscreen, hinged along the right-hand sill (the pilot's
   // right, -X): it tilts over to the right, the way in being from the left
   // (the moving canopy is placed from its glass, which is always there: the glass aft of the windscreen, and whatever
@@ -245,6 +251,29 @@ export async function loadSu25(url, cfg) {
       if (k) model.getObjectByName('part:' + k).attach(m);
     }
   }
+  // the stores that belong to the jet itself: a launch rail adapter under each semi-rail (a slim beam, its ends
+  // slanted, a rail along its foot for the missile's hooks) and a drop tank under each innermost pylon (an ogive at both
+  // ends, a band at each third); plain grey, riding the wing part they hang on
+  {
+    const grey = new THREE.MeshStandardMaterial({ color: 0x6d7378, roughness: 0.55, metalness: 0.35 });
+    const hang = (m) => { model.add(m); model.updateMatrixWorld(true); const n = classify(m.position, REGIONS.su25); model.getObjectByName('part:' + n)?.attach(m); };
+    for (const c of semis) {
+      const L = ADAPTER.len, H = ADAPTER.h, sh = new THREE.Shape();   // the side profile (z along, y up), nose forward
+      sh.moveTo(-L / 2, 0); sh.lineTo(L / 2 - 0.22, 0); sh.lineTo(L / 2, -H * 0.45); sh.lineTo(L / 2 - 0.05, -H); sh.lineTo(-L / 2 + 0.12, -H); sh.lineTo(-L / 2, -H * 0.4); sh.closePath();
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.07, bevelEnabled: false }); geo.translate(0, 0, -0.035); geo.rotateY(-Math.PI / 2);   // (profile x -> z, extrusion -> x)
+      const beam = new THREE.Mesh(geo, grey); beam.position.set(c.center.x, c.box.min.y + 0.005, c.center.z + 0.05); beam.name = 'adapter';
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, L - 0.3), grey); rail.position.set(0, -H - 0.012, -0.05); beam.add(rail);
+      hang(beam);
+    }
+    const prof = []; const TL = 3.3, TR = 0.27;
+    for (let k = 0; k <= 24; k++) { const t = k / 24, z = -TL / 2 + TL * t; const e = Math.min(t / 0.32, (1 - t) / 0.22, 1); prof.push(new THREE.Vector2(TR * Math.sqrt(Math.max(0, 1 - (1 - e) ** 2)) + 0.002, z)); }
+    const tankGeo = new THREE.LatheGeometry(prof, 20); tankGeo.rotateX(Math.PI / 2); tankGeo.rotateY(Math.PI);   // (lathe's y -> the tank's length, along z)
+    for (const py of tankPts) {
+      const t = new THREE.Mesh(tankGeo, grey); t.position.set(py.center.x, py.box.min.y - TR + 0.02, py.center.z - 0.15); t.name = 'droptank';
+      for (const zb of [-0.45, 0.6]) { const band = new THREE.Mesh(new THREE.TorusGeometry(TR + 0.004, 0.008, 4, 24), grey); band.position.z = zb; t.add(band); }
+      hang(t);
+    }
+  }
   // what splitAirframe doesn't hang by itself: the outer flaps and the airbrakes ride their wing parts
   // the outer flaps straddle the outer wing's break line: cut there, the outer end rides the outer wing (on the same
   // hinge), so a lost outer wing doesn't leave a stub of flap hanging past the break
@@ -267,11 +296,11 @@ export async function loadSu25(url, cfg) {
   const stabFullDown = Math.sin(SFc.stabFullNegAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
   let flapDeg = 0;
   const nozzles = [new THREE.Vector3(0.8, 1.3, -4.5), new THREE.Vector3(-0.8, 1.3, -4.5)];
-  return { gearRig,
+  return { gearRig, _bits: bits,   // (_bits: dev probes)
     object, model, setPaint: async () => {},
     cg: CG.clone(), nozzles,
-    rails: railPts.map(p => p.clone().sub(CG)),                                  // the outermost pylon a side (measured from the pylons)
-    podStations: podPts.map(p => p.clone().sub(CG)),                             // the next three in: rocket pods
+    rails: railPts.map(p => p.clone().sub(CG)),                                  // stations 1 / 10: under the adapters on the semi-rails
+    podStations: podPts.map(p => p.clone().sub(CG)),                             // 2-4 / 7-9: the outer three deep pylons a side, rocket pods
     muzzles: [body(0.35, 1.45, 4.3), body(0.25, 1.45, 4.3)],                     // the twin 30 mm, low on the left of the nose
     contacts: {
       wheels: [body(1.26, 0.05, -1.14), body(-1.26, 0.05, -1.14), body(0, 0.05, 2.3)],
