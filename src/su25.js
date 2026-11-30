@@ -77,13 +77,13 @@ export async function loadSu25(url, cfg) {
       if (mine) ride(c, mine[1]);
     }
   }
-  // the pylons (thin vertical blades under the wing): the two outermost a side carry missiles, the next two rocket pods
+  // the pylons (thin vertical blades under the wing): the outermost a side carries a missile, the next three rocket pods
   const pylons = bits.filter(c => c.tris.length >= 50 && c.tris.length <= 70 && c.box.max.x - c.box.min.x < 0.12 && Math.abs(c.center.x) > 1.9 && c.box.max.y - c.box.min.y > 0.25 && c.box.max.y - c.box.min.y < 0.45)   // (deep blades: not the short rail out at ~5.1 m)
     .sort((a, b) => Math.abs(b.center.x) - Math.abs(a.center.x));
   const station = (c) => new THREE.Vector3(c.center.x, c.box.min.y - 0.075, c.center.z);     // hung just under the pylon
   const bySide = (sx) => pylons.filter(c => Math.sign(c.center.x) === sx);
-  const railPts = [0, 1].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean).map(station);
-  const podPts = [2, 3].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean).map(station);
+  const railPts = [0].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean).map(station);
+  const podPts = [1, 2, 3].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean).map(station);
   // ---- canopy: its frame pieces and the glass aft of the windscreen, hinged along the right-hand sill (the pilot's
   // right, -X): it tilts over to the right, the way in being from the left
   // (the moving canopy is placed from its glass, which is always there: the glass aft of the windscreen, and whatever
@@ -270,8 +270,8 @@ export async function loadSu25(url, cfg) {
   return { gearRig,
     object, model, setPaint: async () => {},
     cg: CG.clone(), nozzles,
-    rails: railPts.map(p => p.clone().sub(CG)),                                  // the two outermost pylons a side (measured from the pylons)
-    podStations: podPts.map(p => p.clone().sub(CG)),                             // the next two in: rocket pods
+    rails: railPts.map(p => p.clone().sub(CG)),                                  // the outermost pylon a side (measured from the pylons)
+    podStations: podPts.map(p => p.clone().sub(CG)),                             // the next three in: rocket pods
     muzzles: [body(0.35, 1.45, 4.3), body(0.25, 1.45, 4.3)],                     // the twin 30 mm, low on the left of the nose
     contacts: {
       wheels: [body(1.26, 0.05, -1.14), body(-1.26, 0.05, -1.14), body(0, 0.05, 2.3)],

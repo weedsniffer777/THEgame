@@ -110,8 +110,8 @@ export const SU25 = {
   boostDrag: 0.25,
   afterburner: 'none',
 };
-// its weapons over the shared WEAPONS: the twin 30 mm (slower, heavier rounds, a little more spread), 4 missiles
-export const SU25_WEAPONS = { muzzleVelocity: 870, gunSpread: 0.0016, gunRate: 50, gunDamage: 2.8, roundLife: 3.6, missiles: 4,
+// its weapons over the shared WEAPONS: the twin 30 mm (slower, heavier rounds, a little more spread), 2 missiles (and 6 rocket pods)
+export const SU25_WEAPONS = { muzzleVelocity: 870, gunSpread: 0.0016, gunRate: 50, gunDamage: 2.8, roundLife: 3.6, missiles: 2,
   tracer: { core: [1.0, 0.52, 0.42], halo: [1.0, 0.06, 0.03] } };   // (redder tracers)
 
 // The F-16 (third player jet, dev kit only for now): lighter on its wings, a lot more thrust (burner), quicker roll,
@@ -218,7 +218,7 @@ export const WEAPONS = {
   gunDamage: 1.6,         // damage per cannon round hitting an enemy (1 = one hit point)
   gunRange: 2000,         // m: gun solution and aim assist only within this
   roundLife: 2.9,         // s: rounds (muzzle speed + our own) reach about 2 nm (3.7 km); the gun solution still shows from gunRange
-  missiles: 6,            // one per station: 2 wingtips + 4 pylons, no reload
+  missiles: 4,            // one per station: 2 wingtips + the 2 outer pylons (the F-5; other jets set their own)
   seekerFov: 24,          // deg, full width of the seeker circle
   lockTime: 0.25,         // s on target to lock (heat seekers: quick)
   lockCentre: 4,          // deg: a target this close to the reticle is taken first, even one a missile is already after
@@ -278,10 +278,10 @@ export function resetGroup(group) {
   saveTuning();
 }
 
-// The lobby's aircraft cards, in order: the picture (public/ui/jets/, rendered by probe_thumb.html), what it carries,
-// and the three bars under it (0..1, by eye from the flight numbers: top speed and acceleration, turn and roll, toughness)
+// The lobby's aircraft cards, in order: the picture (public/ui/jets/, rendered by probe_thumb.html) and what it carries
+// (its numbers come from its flight model: flight/perf.js)
 export const HANGAR = [
-  { id: 'f5', img: 'ui/jets/f5.png', load: { gun: 1, ir: 6 }, speed: 0.55, agility: 0.75, armor: 0.4 },
-  { id: 'su25', img: 'ui/jets/su25.png', load: { gun: 1, ir: 4, rocket: 20 }, speed: 0.35, agility: 0.45, armor: 1 },
-  { id: 'f16', img: 'ui/jets/f16.png', load: { gun: 1, ir: 2, long: 4 }, speed: 0.9, agility: 0.95, armor: 0.5 },
+  { id: 'f5', img: 'ui/jets/f5.png', load: { gun: 1, ir: 4 } },
+  { id: 'su25', img: 'ui/jets/su25.png', load: { gun: 1, ir: 2, rocket: 30 } },
+  { id: 'f16', img: 'ui/jets/f16.png', load: { gun: 1, ir: 2, long: 4 } },
 ];

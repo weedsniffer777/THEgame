@@ -31,7 +31,8 @@ export function createArmsHud(root, slots, onSelect) {
   root.innerHTML = slots.map((s, i) => {
     const k = i + 1;
     if (s.type === 'gun') return col(k, `<span class="gun">${GUN}</span>`);
-    if (s.type === 'rocket') return col(k, `<span class="rkt">${[0, 1].map(r => `<span>${Array.from({ length: Math.ceil(s.count / 2) }, () => `<i>${ROCKET}${fill(ROCKET)}</i>`).join('')}</span>`).join('')}</span>`);
+    // (rockets in stacked rows of at most ten: two rows, three past twenty)
+    if (s.type === 'rocket') { const rows = s.count > 20 ? 3 : 2; return col(k, `<span class="rkt r${rows}">${Array.from({ length: rows }, () => `<span>${Array.from({ length: Math.ceil(s.count / rows) }, () => `<i>${ROCKET}${fill(ROCKET)}</i>`).join('')}</span>`).join('')}</span>`); }
     return col(k, `<span class="msl ${s.type}" data-kind="${s.type}">${Array.from({ length: s.count }, () => `<i>${s.type === 'long' ? MISSILE_LONG : MISSILE}${fill(s.type === 'long' ? MISSILE_LONG : MISSILE)}</i>`).join('')}</span>`);
   }).join('');
   const cols = [...root.querySelectorAll('.col')];

@@ -77,6 +77,10 @@ body.viewing #game { cursor: grab; }
 #arms .rkt i { position: relative; width: 5px; height: 30px; }
 #arms .rkt i svg { position: absolute; left: 50%; top: 50%; width: 29px; height: 5px; transform: translate(-50%, -50%) rotate(-90deg); }
 #arms .rkt i.spent svg path { fill-opacity: 0.22; }
+#arms .rkt.r3 { gap: 3px; }
+#arms .rkt.r3 > span { height: 19px; }
+#arms .rkt.r3 i { height: 19px; }
+#arms .rkt.r3 i svg { width: 19px; height: 4px; }
 #arms.locked .col.sel .msl i:not(.spent) svg path { fill: #ff5a4a; }
 /* enemy diamonds; the selected one is bigger and brighter */
 /* gun lead pip: where to put the reticle to hit the selected enemy */
@@ -127,7 +131,8 @@ body.touch #thrScale { display: none; }
 body.touch #arms { right: auto; left: max(250px, calc(env(safe-area-inset-left) + 232px)); }
 #rotate { position: fixed; inset: 0; z-index: 30; display: none; place-items: center; background: #1b2635; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid; } }
-body.touch #xray { right: max(104px, calc(env(safe-area-inset-right) + 86px)); }
+body.touch #xray { right: max(94px, calc(env(safe-area-inset-right) + 76px)); }
+body.touch #arms { gap: 6px; }
 body.touch #gauges { left: 84px; }
 body.clean #devkit, body.clean #devmenu, body.clean .lil-gui, body.clean #hud, body.clean #dev { display: none !important; }
 #leadline { position: absolute; left: 0; top: 0; height: 1.6px; margin-top: -0.8px; background: #ff5541; transform-origin: 0 50%; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); }

@@ -23,9 +23,9 @@ vec3 encode(vec3 c) {
 const CG = new THREE.Vector3(0, 1.9, -0.6);                     // model origin offset used by jet.js
 const toBody = (x, y, z) => new THREE.Vector3(x, y, z).sub(CG);
 const MUZZLES_F5 = [toBody(0.229, 1.936, 5.871), toBody(-0.229, 1.936, 5.871)];   // measured gun ports on the upper nose
-// six stations, measured from the mesh; fired from the end of the list (wingtips first, then outer, then inner pylons)
+// four stations, measured from the mesh; fired from the end of the list (wingtips first, then the outer pylons; the
+// inner pylons (2.265 / -2.425, 1.07, -0.8) are left empty: the starter jet carries four)
 const RAILS_F5 = [
-  toBody(2.265, 1.07, -0.8), toBody(-2.425, 1.07, -0.8),     // inner pylons (bottom at y 1.144, z -1.57..-0.03)
   toBody(3.255, 1.07, -1.15), toBody(-3.415, 1.07, -1.15),   // outer pylons (z -1.92..-0.37)
   toBody(4.12, 1.31, -1.1), toBody(-4.12, 1.31, -1.1),       // wingtip rails
 ];
