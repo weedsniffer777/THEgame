@@ -393,11 +393,11 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     return m;
   };
   const proto = missileModel(/Sidewinder/i);                 // the IR missile
-  const radarProto = missileModel(/Amraam/i) || proto;        // the radar missile (a jet's pylons, where it says so)
+  const longProto = missileModel(/Amraam/i) || proto;        // the long-range missile (a jet's pylons, where it says so)
   // the jet's own stations, gun ports and missile, where it has them (the MiG-21); else the F-5's
   const RAILS = jet.rails || RAILS_F5, MUZZLES = jet.muzzles || MUZZLES_F5, JCG = jet.cg || CG, mproto = jet.missileProto || proto;
-  // what each station carries: the jet's missile, or per station ('ir' / 'radar': jet.railKinds)
-  const protoAt = (k) => jet.railKinds?.[k] === 'radar' ? radarProto : mproto;
+  // what each station carries: the jet's missile, or per station ('ir' / 'long': jet.railKinds)
+  const protoAt = (k) => jet.railKinds?.[k] === 'long' ? longProto : mproto;
 
   const glow = new Sprites(2500, true), smoke = new Sprites(5000, false), trails = new Trails(), tracers = new Tracers(600, cfg.tracer), vortices = new Vortices();
   scene.add(glow.mesh, smoke.mesh, trails.mesh, tracers.mesh, vortices.mesh);
@@ -409,19 +409,28 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // rocket pods (a jet with pod stations: the Su-25): 5 rockets each, fired one at a time alternating pods while held
   const PODS = jet.podStations || [];
   const podHome = new Map();
-  const podMeshes = PODS.map(p => { const m = makePod(); m.position.copy(p).add(JCG).add(_v.set(0, -(POD.radius - 0.075), 0)); m.userData.left = POD.rockets; jet.model.add(m); attachToPart(jet.model, m);
+  const ownMats = (o) => { o.traverse(c => { if (c.isMesh) c.material = c.material.clone(); }); return o; };   // (each fades in on its own when reloaded)
+  const podMeshes = PODS.map(p => { const m = ownMats(makePod()); m.position.copy(p).add(JCG).add(_v.set(0, -(POD.radius - 0.075), 0)); m.userData.left = POD.rockets; jet.model.add(m); attachToPart(jet.model, m);
     podHome.set(m, { parent: m.parent, pos: m.position.clone(), quat: m.quaternion.clone() });   // (where it goes back to on rearming; not in userData: clones copy that as JSON)
     return m; });
   const podFalling = [];   // empty pods released, on their way down
-  const railMeshes = RAILS.map((r, k) => { const m = protoAt(k).clone(true); m.userData.missile = true; m.position.copy(r).add(JCG); jet.model.add(m); attachToPart(jet.model, m); return m; });
+  // a reloaded missile or pod appearing on its station
+  const fades = [];
+  const fadeIn = (o) => {
+    const mats = []; o.traverse(c => { if (c.isMesh && !mats.includes(c.material)) mats.push(c.material); });
+    for (const m of mats) { if (m.userData.op0 === undefined) { m.userData.op0 = m.opacity; m.userData.tr0 = m.transparent; } m.transparent = true; m.opacity = 0; }
+    for (let i = fades.length - 1; i >= 0; i--) if (fades[i].o === o) fades.splice(i, 1);
+    fades.push({ o, mats, t: 0 });
+  };
+  const railMeshes = RAILS.map((r, k) => { const m = ownMats(protoAt(k).clone(true)); m.userData.missile = true; m.position.copy(r).add(JCG); jet.model.add(m); attachToPart(jet.model, m); return m; });
 
   // the weapon panel's slots, in key order: the gun, then each kind of missile the stations carry (heat seekers, then
-  // radar missiles), then rockets if there are pods; S.selected is the slot's number (1..), S.sel its kind
-  const KIND = RAILS.map((_, k) => jet.railKinds?.[k] === 'radar' ? 'radar' : 'ir');
-  const SLOTS = ['gun', ...['ir', 'radar'].filter(t => KIND.includes(t)), ...(PODS.length ? ['rocket'] : [])];
-  const isMsl = (t) => t === 'ir' || t === 'radar';
+  // long-range missiles), then rockets if there are pods; S.selected is the slot's number (1..), S.sel its kind
+  const KIND = RAILS.map((_, k) => jet.railKinds?.[k] === 'long' ? 'long' : 'ir');
+  const SLOTS = ['gun', ...['ir', 'long'].filter(t => KIND.includes(t)), ...(PODS.length ? ['rocket'] : [])];
+  const isMsl = (t) => t === 'ir' || t === 'long';
   const S = {
-    selected: 1, sel: 'gun', slots: SLOTS, stocks: { ir: KIND.filter(t => t === 'ir').length, radar: KIND.filter(t => t === 'radar').length }, firing: false,
+    selected: 1, sel: 'gun', slots: SLOTS, reloadK: { ir: 0, long: 0, rocket: 0 }, stocks: { ir: KIND.filter(t => t === 'ir').length, long: KIND.filter(t => t === 'long').length }, firing: false,
     rounds: [], missiles: [], fx: [], kills: [], shots: 0, hits: 0, allow: { gun: true, missile: true },
     rockets: PODS.length * POD.rockets, rocketMax: PODS.length * POD.rockets, rocketsInFlight: [], rocketSmoke: [], podBlasts: [], rocketAcc: 1, podNext: 0, rocketPip: null,
     stock: cfg.missiles, reload: 0, gunAcc: 0, gunSide: 0, flash: [0, 0],
@@ -940,7 +949,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // seeker and lock
     if (!isMsl(S.sel)) S.seeker = null;
     if (isMsl(S.sel) && S.stocks[S.sel] > 0) {
-      const range = cfg.lockRange * (S.sel === 'radar' ? cfg.radarRange || 1.6 : 1);   // (radar missiles lock from further out)
+      const range = S.sel === 'long' ? cfg.longRange.lockRange : cfg.lockRange;   // (long-range missiles lock from much further out)
       const half = cfg.seekerFov / 2;
       // pick: anything right by the reticle first (nearest it); then aircraft no missile of ours is after yet; only then
       // ones already being chased (so after a launch the seeker moves on to the next aircraft)
@@ -968,8 +977,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     for (const m of podMeshes) if (m.userData.dropAt && S.simT >= m.userData.dropAt) {
       m.userData.dropAt = 0;
       if (!onJet(m)) continue;
-      scene.attach(m);
-      podFalling.push({ m, v: ac.vel.clone().add(_v.set(0, -3, 0).applyQuaternion(ac.quat)), w: new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 1, (Math.random() - 0.5) * 2.5) });
+      // (a copy falls; the pod itself stays on its station, hidden and empty, until it's reloaded)
+      const d = makePod(); d.userData.tips.forEach(t => { t.visible = false; });
+      m.updateMatrixWorld(); m.matrixWorld.decompose(d.position, d.quaternion, d.scale); scene.add(d); m.visible = false;
+      podFalling.push({ m: d, v: ac.vel.clone().add(_v.set(0, -3, 0).applyQuaternion(ac.quat)), w: new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 1, (Math.random() - 0.5) * 2.5) });
     }
     for (let k = podFalling.length - 1; k >= 0; k--) {
       const f = podFalling[k];
@@ -979,7 +990,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       const gy = terrain.heightAt(f.m.position.x, f.m.position.z);
       if (f.m.position.y < gy + 0.3 || f.m.position.distanceTo(ac.pos) > 9000) {
         if (f.m.position.y < gy + 0.3) { if (terrain.isWater(f.m.position.x, f.m.position.z)) splash(f.m.position, f.v, 0.6); else explode(f.m.position, f.v.clone().multiplyScalar(0.05), 0.25); }
-        f.m.visible = false; podFalling.splice(k, 1);
+        scene.remove(f.m); podFalling.splice(k, 1);
       }
     }
     S.rockets = podMeshes.reduce((n, m) => n + m.userData.left, 0);
@@ -1017,17 +1028,42 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // reload
     // a station whose wing section broke off is gone (its missile went down with the piece)
     railMeshes.forEach((m, k) => { S.lost[k] = !onJet(m); m.visible = S.loaded[k]; });
+    // reloading: each missile group and the pods, one at a time, cfg.reloadTime each (a station that broke off with its
+    // wing section is gone for good); what's reloaded fades in on its station
+    {
+      const RT = cfg.reloadTime || 5;
+      for (const kind of ['ir', 'long']) {
+        const k = S.loaded.findIndex((l, i) => !l && !S.lost[i] && KIND[i] === kind);
+        if (k < 0) { S.reloadK[kind] = 0; continue; }
+        S.reloadK[kind] += dt / RT;
+        if (S.reloadK[kind] >= 1) { S.reloadK[kind] = 0; S.loaded[k] = true; fadeIn(railMeshes[k]); }
+      }
+      const pod = podMeshes.find(m => m.userData.left === 0 && !m.userData.dropAt && onJet(m));
+      if (!pod) S.reloadK.rocket = 0;
+      else {
+        S.reloadK.rocket += dt / RT;
+        if (S.reloadK.rocket >= 1) {
+          S.reloadK.rocket = 0; pod.userData.left = POD.rockets; pod.userData.tips.forEach(t => { t.visible = true; }); pod.visible = true; fadeIn(pod);
+        }
+      }
+      for (let i = fades.length - 1; i >= 0; i--) {
+        const f = fades[i]; f.t += dt / 0.4;
+        const op = Math.min(1, f.t);
+        for (const m of f.mats) { m.opacity = op * m.userData.op0; if (f.t >= 1) { m.transparent = m.userData.tr0; } }
+        if (f.t >= 1) fades.splice(i, 1);
+      }
+    }
     S.stock = S.loaded.filter((l, k) => l && !S.lost[k]).length;
     S.stocks.ir = S.loaded.filter((l, k) => l && !S.lost[k] && KIND[k] === 'ir').length;
-    S.stocks.radar = S.loaded.filter((l, k) => l && !S.lost[k] && KIND[k] === 'radar').length;
+    S.stocks.long = S.loaded.filter((l, k) => l && !S.lost[k] && KIND[k] === 'long').length;
 
     // missiles in flight
     for (const m of S.missiles) {
       m.t += dt;
       m.prev.copy(m.p);
       const speed = m.v.length();
-      if (m.t > IGNITE && m.t < IGNITE + (m.motor ?? cfg.motorTime)) m.v.addScaledVector(m.dir, cfg.missileThrust * dt);
-      if (m.t > IGNITE) { m.v.y -= G * dt * 0.3; m.v.multiplyScalar(1 - cfg.missileDrag * speed * dt); }
+      if (m.t > IGNITE && m.t < IGNITE + (m.motor ?? cfg.motorTime)) m.v.addScaledVector(m.dir, (m.thrust ?? cfg.missileThrust) * dt);
+      if (m.t > IGNITE) { m.v.y -= G * dt * 0.3; m.v.multiplyScalar(1 - (m.drag ?? cfg.missileDrag) * speed * dt); }
       // out of energy after burnout: it can't catch anything any more, so it self-destructs
       if (m.t > IGNITE + (m.motor ?? cfg.motorTime) && speed < cfg.missileMinSpeed) m.t = Math.max(m.t, m.life ?? cfg.missileLife);
       if (m.target && m.target.alive && m.t > 0.3) {
@@ -1156,8 +1192,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     const obj = protoAt(k).clone(true); scene.add(obj);
     const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(ac.quat);
     S.missiles.push({ obj, p, prev: p.clone(), v: ac.vel.clone().add(_v.set(0, -4, 0).applyQuaternion(ac.quat)), dir, t: 0, target: S.locked ? S.seeker : null, trail: trails.start(), owner: 'player',
-      // (a radar missile: a longer motor burn and flight, for its longer reach)
-      kind: KIND[k], motor: cfg.motorTime * (KIND[k] === 'radar' ? 1.4 : 1), life: cfg.missileLife * (KIND[k] === 'radar' ? 1.5 : 1) });
+      // (a long-range missile: its own motor (harder: it turns wider at the same G), drag and flight time, for its reach)
+      kind: KIND[k], ...(KIND[k] === 'long' ? { motor: cfg.longRange.motorTime, thrust: cfg.longRange.thrust, drag: cfg.longRange.drag, life: cfg.longRange.life } : {}) });
     S.lock = 0;
   }
 
@@ -1470,7 +1506,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     resetStats() { S.kills.length = 0; S.shots = 0; S.hits = 0; },
     rocketBurst: (p, v, air = false) => rocketBurst(p, v, air),   // (dev: test a rocket burst)
     rearm() {
-      S.loaded.fill(true); S.firing = false; podFalling.length = 0;
+      S.loaded.fill(true); S.firing = false; podFalling.forEach(f => scene.remove(f.m)); podFalling.length = 0;
+      S.reloadK.ir = S.reloadK.long = S.reloadK.rocket = 0;
+      for (const f of fades) for (const m of f.mats) { m.opacity = m.userData.op0; m.transparent = m.userData.tr0; }
+      fades.length = 0;
       podMeshes.forEach(m => {
         m.userData.left = POD.rockets; m.userData.dropAt = 0; m.userData.tips.forEach(t => { t.visible = true; });
         const H = podHome.get(m); if (m.parent !== H.parent) { H.parent.add(m); m.position.copy(H.pos); m.quaternion.copy(H.quat); }

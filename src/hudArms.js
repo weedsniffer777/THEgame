@@ -1,5 +1,5 @@
 // Weapon panel (bottom right, beside the X-ray): one column per weapon, its key number on top, the weapon pointing up.
-// Guns: the cannon, infinite ammo. Missiles: each kind (heat seekers, radar missiles) a column of its own, one standing
+// Guns: the cannon, infinite ammo. Missiles: each kind (heat seekers, long-range missiles) a column of its own, one standing
 // silhouette per missile in a row; spent ones go hollow.
 // Rockets (a jet with pods): small rocket silhouettes in two stacked rows; spent ones go hollow.
 
@@ -21,17 +21,18 @@ export const GUN = `<svg viewBox="0 0 124 22" width="112" height="20" aria-hidde
 // a slim unguided rocket, side view, nose to the right
 export const ROCKET = `<svg viewBox="0 0 60 10" aria-hidden="true"><path d="M0 2.5 L6 3.6 H48 Q55 4 60 5 Q55 6 48 6.4 H6 L0 7.5 Z"/></svg>`;
 
-// the radar missile, the same way: longer and slimmer, mid-body wings and tail fins, nose to the right
-export const MISSILE_RADAR = `<svg viewBox="0 0 200 26" width="77" height="10.0" aria-hidden="true"><path d="M0 1h5v1h-5zM1 2h7v1h-7zM1 3h9v1h-9zM92 3h2v1h-2zM1 4h12v1h-12zM92 4h4v1h-4zM2 5h13v1h-13zM92 5h7v1h-7zM2 6h15v1h-15zM92 6h9v1h-9zM3 7h17v1h-17zM92 7h11v1h-11zM3 8h186v1h-186zM3 9h188v1h-188zM3 10h191v1h-191zM3 11h194v1h-194zM3 12h197v1h-197zM3 13h197v1h-197zM3 14h194v1h-194zM3 15h191v1h-191zM3 16h188v1h-188zM3 17h186v1h-186zM3 18h17v1h-17zM92 18h11v1h-11zM2 19h15v1h-15zM92 19h9v1h-9zM2 20h13v1h-13zM92 20h7v1h-7zM1 21h12v1h-12zM92 21h4v1h-4zM1 22h9v1h-9zM92 22h2v1h-2zM1 23h7v1h-7zM0 24h5v1h-5z"/></svg>`;
+// the long-range missile, the same way: longer and slimmer, mid-body wings and tail fins, nose to the right
+export const MISSILE_LONG = `<svg viewBox="0 0 200 26" width="77" height="10.0" aria-hidden="true"><path d="M0 1h5v1h-5zM1 2h7v1h-7zM1 3h9v1h-9zM92 3h2v1h-2zM1 4h12v1h-12zM92 4h4v1h-4zM2 5h13v1h-13zM92 5h7v1h-7zM2 6h15v1h-15zM92 6h9v1h-9zM3 7h17v1h-17zM92 7h11v1h-11zM3 8h186v1h-186zM3 9h188v1h-188zM3 10h191v1h-191zM3 11h194v1h-194zM3 12h197v1h-197zM3 13h197v1h-197zM3 14h194v1h-194zM3 15h191v1h-191zM3 16h188v1h-188zM3 17h186v1h-186zM3 18h17v1h-17zM92 18h11v1h-11zM2 19h15v1h-15zM92 19h9v1h-9zM2 20h13v1h-13zM92 20h7v1h-7zM1 21h12v1h-12zM92 21h4v1h-4zM1 22h9v1h-9zM92 22h2v1h-2zM1 23h7v1h-7zM0 24h5v1h-5z"/></svg>`;
 
-// slots: [{ type: 'gun' | 'ir' | 'radar' | 'rocket', count }] in key order (each kind of weapon its own column)
+// slots: [{ type: 'gun' | 'ir' | 'long' | 'rocket', count }] in key order (each kind of weapon its own column)
 export function createArmsHud(root, slots, onSelect) {
+  const fill = (svg) => svg.replace('<svg ', '<svg class="fill" ');   // (the reload: a white copy, clipped to its progress)
   const col = (k, html) => `<div class="col" data-w="${k}"><b class="key">${k}</b>${html}</div>`;
   root.innerHTML = slots.map((s, i) => {
     const k = i + 1;
     if (s.type === 'gun') return col(k, `<span class="gun">${GUN}</span>`);
-    if (s.type === 'rocket') return col(k, `<span class="rkt">${[0, 1].map(r => `<span>${Array.from({ length: Math.ceil(s.count / 2) }, () => `<i>${ROCKET}</i>`).join('')}</span>`).join('')}</span>`);
-    return col(k, `<span class="msl ${s.type}" data-kind="${s.type}">${Array.from({ length: s.count }, () => `<i>${s.type === 'radar' ? MISSILE_RADAR : MISSILE}</i>`).join('')}</span>`);
+    if (s.type === 'rocket') return col(k, `<span class="rkt">${[0, 1].map(r => `<span>${Array.from({ length: Math.ceil(s.count / 2) }, () => `<i>${ROCKET}${fill(ROCKET)}</i>`).join('')}</span>`).join('')}</span>`);
+    return col(k, `<span class="msl ${s.type}" data-kind="${s.type}">${Array.from({ length: s.count }, () => `<i>${s.type === 'long' ? MISSILE_LONG : MISSILE}${fill(s.type === 'long' ? MISSILE_LONG : MISSILE)}</i>`).join('')}</span>`);
   }).join('');
   const cols = [...root.querySelectorAll('.col')];
   cols.forEach(r => r.addEventListener('pointerdown', (e) => { e.preventDefault(); onSelect?.(+r.dataset.w); }));   // (touch screens: tap a weapon to select it)
@@ -39,11 +40,17 @@ export function createArmsHud(root, slots, onSelect) {
   // rockets go top row first (left to right), then the bottom row
   const rk = [...root.querySelectorAll('.rkt i')];
   let lastSel = -1, lastLock = null, lastR = -1;
-  // stocks: { ir, radar } missiles left of each kind
-  return (selected, stocks, locked, rockets = 0) => {
+  // the icons being reloaded fill up with white from the tail: --r is the progress (0..1)
+  const setFill = (icons, from, to, k) => icons.forEach((m, i) => {
+    const r = i >= from && i < to && k > 0 ? Math.round(k * 50) / 50 : 0;
+    if (m._r !== r) { m._r = r; m.style.setProperty('--r', r); m.classList.toggle('rl', r > 0); }
+  });
+  // stocks: { ir, long } missiles left of each kind; reload: { ir, long, rocket } progress of what's reloading (0: nothing)
+  return (selected, stocks, locked, rockets = 0, reload = {}) => {
     if (rockets !== lastR) { rk.forEach((m, k) => m.classList.toggle('spent', k >= rockets)); lastR = rockets; }
+    setFill(rk, rockets, rockets + 5, reload.rocket || 0);   // (a pod's five rockets at once)
     if (selected !== lastSel) { cols.forEach(r => r.classList.toggle('sel', +r.dataset.w === selected)); lastSel = selected; }
-    for (const g of groups) { const n = stocks[g.kind] || 0; if (n !== g.last) { g.icons.forEach((m, k) => m.classList.toggle('spent', k >= n)); g.last = n; } }
+    for (const g of groups) { const n = stocks[g.kind] || 0; if (n !== g.last) { g.icons.forEach((m, k) => m.classList.toggle('spent', k >= n)); g.last = n; } setFill(g.icons, n, n + 1, reload[g.kind] || 0); }
     if (locked !== lastLock) { root.classList.toggle('locked', locked); lastLock = locked; }
   };
 }

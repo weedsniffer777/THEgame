@@ -64,9 +64,14 @@ body.viewing #game { cursor: grab; }
 #arms .msl i svg { position: absolute; left: 50%; top: 50%; width: 62px; height: 10.5px; transform: translate(-50%, -50%) rotate(-90deg); }
 #arms .msl i svg path { fill: #fff; }
 #arms .msl i.spent svg path { fill-opacity: 0.22; }
-#arms .msl.radar { height: 77px; }
-#arms .msl.radar i { width: 9px; height: 77px; }
-#arms .msl.radar i svg { width: 77px; height: 10px; }
+/* reloading: a white copy of the silhouette over the hollow one, clipped to the progress (the svg's left end, the tail, is
+   the bottom once stood up) */
+#arms i svg.fill { display: none; clip-path: inset(0 calc(100% - var(--r, 0) * 100%) 0 0); }
+#arms i.rl svg.fill { display: block; }
+#arms .col i.rl svg.fill path { fill: #fff; fill-opacity: 1; }
+#arms .msl.long { height: 77px; }
+#arms .msl.long i { width: 9px; height: 77px; }
+#arms .msl.long i svg { width: 77px; height: 10px; }
 #arms .rkt { display: flex; flex-direction: column; gap: 4px; height: 64px; }
 #arms .rkt > span { display: flex; gap: 1px; height: 30px; }
 #arms .rkt i { position: relative; width: 5px; height: 30px; }
@@ -140,11 +145,8 @@ body.clean #perf { display: none; }
 /* missiles in flight: a hollow diamond (thick edge, see-through tinted middle) on each, blue = ours, red = the enemy's */
 #hud .mmark { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; --mc: #ffffff; }
 #hud .mmark.foe { --mc: #ff6a5a; }
-/* a solid, bright diamond on each missile with a soft glow of its own colour (like the map) */
-#hud .mmark u { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; background: var(--mc); transform: rotate(45deg); box-shadow: 0 0 4.5px var(--mc), 0 0 1.5px var(--mc); }
-/* long-range (radar) missiles: a chevron, pointing down, just under the diamond */
-#hud .mmark i { display: none; position: absolute; left: -3.5px; top: 4px; width: 5px; height: 5px; border-right: 2px solid var(--mc); border-bottom: 2px solid var(--mc); transform: rotate(45deg); filter: drop-shadow(0 0 2px var(--mc)); }
-#hud .mmark.lr i { display: block; }
+/* MSL on each missile, in its own colour with a soft glow (like the map) */
+#hud .mmark u { position: absolute; left: -20px; top: -6px; width: 40px; text-align: center; text-decoration: none; font: 700 10px/12px ui-monospace, monospace; letter-spacing: 0.5px; color: var(--mc); text-shadow: 0 0 3px var(--mc), 0 1px 2px rgba(0,0,0,0.8); }
 #hud .mmark b { position: absolute; left: -30px; top: -20px; width: 60px; text-align: center; font: 700 10px/1 ui-monospace, monospace; color: #fff; opacity: 0.9; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
 #hud .mmark b small { font-size: 8px; margin-left: 2px; opacity: 0.85; }
 

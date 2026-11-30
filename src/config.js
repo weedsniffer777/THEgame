@@ -135,7 +135,7 @@ export const F16 = {
 };
 // (the stabilators' real travel, +-25 deg, shown in full from 15 deg of angle of attack: they move visibly in a hard turn)
 F16.surfaces = { ...F16.surfaces, aileron: 20, rudder: 30, stabUp: 25, stabDown: 25, stabFullAoA: 15, stabFullNegAoA: 10, stabRoll: 8, leFlap: 25, teFlap: 20 };
-// its weapons over the shared WEAPONS: the rotary 20 mm (fast, light rounds), 6 missiles (4 radar on the pylons, 2 heat
+// its weapons over the shared WEAPONS: the rotary 20 mm (fast, light rounds), 6 missiles (4 long-range on the pylons, 2 heat
 // seekers on the wingtips)
 export const F16_WEAPONS = { gunRate: 100, gunDamage: 0.9, gunSpread: 0.0011, missiles: 6, tracerEvery: 2, tracerWidthPx: 3.0 };   // (the F-5's 20 mm tracers, every other round: as dense as the F-5's stream)
 
@@ -222,12 +222,16 @@ export const WEAPONS = {
   seekerFov: 24,          // deg, full width of the seeker circle
   lockTime: 0.8,          // s on target to lock
   lockCentre: 4,          // deg: a target this close to the reticle is taken first, even one a missile is already after
-  lockRange: 5556,        // m (3 nm)
+  lockRange: 9260,        // m (5 nm): heat seekers
   missileThrust: 230,     // m/s² while the motor burns
   motorTime: 4,           // s
   missileDrag: 4e-5,      // speed loss per second = this x speed²
   missileMaxG: 28,
-  missileLife: 11,        // s: self-destructs after this (a fleeing target at 6 km is caught in about 9.7 s)
+  reloadTime: 5,          // s to reload each missile (or rocket pod), one at a time per kind
+  missileLife: 14,        // s: self-destructs after this (flies ~11 km)
+  // long-range missiles: their own motor (harder: faster, so they turn wider at the same G), drag and flight time;
+  // lock out to 15 nm (they fly ~33 km in their 30 s, ending at ~920 m/s)
+  longRange: { lockRange: 27780, thrust: 380, motorTime: 3.5, drag: 1.5e-5, life: 30 },
   missileMinSpeed: 300,   // m/s: after burnout, self-destructs once slower than this (it can't catch anything)
   proximity: 12,          // m
   missileWarhead: 220,    // blast damage at the burst point (parts / airframe hit points), falling off to 0 at missileBlast

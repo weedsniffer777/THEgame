@@ -503,14 +503,16 @@ function tutorialStep(dt) {
   }
 }
 // selecting a weapon: not until the tutorial has taught it, and never an empty one (that says so instead)
-const isMsl = (t) => t === 'ir' || t === 'radar';
-let outT = 0, outWhat = 'missiles';   // how long the "out of missiles / rockets" notice still shows
+const isMsl = (t) => t === 'ir' || t === 'long';
+let outT = 0, outWhat = 'ir';
+// what the warning says, by weapon kind
+const OUT_OF = { ir: 'Out of missiles!', long: 'Out of long-range missiles!', rocket: 'Out of rockets!', bomb: 'Out of bombs!', agm: 'Out of air-to-ground missiles!' };   // how long the "out of missiles / rockets" notice still shows
 function pickWeapon(k) {
   if (!tutAllow['w' + k]) return;
-  const kind = weapons.S.slots[k - 1];                  // (the slot's weapon: 'gun', 'ir', 'radar' or 'rocket')
+  const kind = weapons.S.slots[k - 1];                  // (the slot's weapon: 'gun', 'ir', 'long' or 'rocket')
   if (!kind) return;
-  if ((kind === 'ir' || kind === 'radar') && !weapons.S.stocks[kind]) { outT = 2.5; outWhat = 'missiles'; return; }
-  if (kind === 'rocket' && weapons.S.rockets === 0) { outT = 2.5; outWhat = 'rockets'; return; }
+  if ((kind === 'ir' || kind === 'long') && !weapons.S.stocks[kind]) { outT = 2.5; outWhat = kind; return; }
+  if (kind === 'rocket' && weapons.S.rockets === 0) { outT = 2.5; outWhat = kind; return; }
   weapons.select(k);
 }
 // landing gear up / down: not before the tutorial is done, and never up while sitting on it
@@ -846,13 +848,13 @@ function notes(dt) {
   gearWarnT = Math.max(0, gearWarnT - dt);
   // the selected weapon ran dry: back to guns, and say so
   // (the trigger is let go: still holding fire doesn't start the guns, it takes a fresh press)
-  if (isMsl(weapons.S.sel) && !weapons.S.stocks[weapons.S.sel] && running && !dead) { weapons.setFiring(false); weapons.select(1); outT = 2.5; outWhat = 'missiles'; }
-  if (weapons.S.sel === 'rocket' && weapons.S.rockets === 0 && running && !dead) { weapons.setFiring(false); weapons.select(1); outT = 2.5; outWhat = 'rockets'; }
+  if (isMsl(weapons.S.sel) && !weapons.S.stocks[weapons.S.sel] && running && !dead) { weapons.setFiring(false); outWhat = weapons.S.sel; weapons.select(1); outT = 2.5; }
+  if (weapons.S.sel === 'rocket' && weapons.S.rockets === 0 && running && !dead) { weapons.setFiring(false); weapons.select(1); outT = 2.5; outWhat = 'rocket'; }
   outT = Math.max(0, outT - dt);
   // warnings: high in the centre, light red, one per row; status: a little below the centre, white, one per row
   const warn = [];
   if (gearWarnT > 0) warn.push('Slow down to extend landing gear!');
-  if (outT > 0) warn.push(outWhat === 'rockets' ? 'Out of rockets!' : 'Out of missiles!');
+  if (outT > 0) warn.push(OUT_OF[outWhat] || OUT_OF.ir);
   const show = running && !dead, row = (t) => `<div>${t}</div>`;
   const w = show ? warn.map(row).join('') : '';
   if (w !== lastWarns) { warnsEl.innerHTML = w; lastWarns = w; }
@@ -968,18 +970,17 @@ function hud(dt = 1 / 60) {
     }
     ringHud(screenOf(_n.copy(camera.position).addScaledVector(rig.fwd, D)), items, camera);
   }
-  // missiles in flight: a bright solid diamond on each (ours white, or green with the green HUD; the enemy's red), a
-  // chevron under it on long-range (radar) missiles, the enemy's with their distance above
+  // missiles in flight: MSL on each (ours white, or green with the green HUD; the enemy's red), the enemy's with their
+  // distance above
   // (nm, then ft inside 1.5 nm; km, then m inside 2 km)
   {
     const ms = weapons.S.missiles;
     for (let k = 0; k < Math.max(ms.length, mslEls.length); k++) {
       let el = mslEls[k];
-      if (!el) { el = mslEls[k] = document.createElement('div'); el.className = 'mmark'; el.innerHTML = '<b></b><u></u><i></i>'; el._b = el.firstChild; el._txt = ''; tgtEl.parentNode.appendChild(el); }
+      if (!el) { el = mslEls[k] = document.createElement('div'); el.className = 'mmark'; el.innerHTML = '<b></b><u>MSL</u>'; el._b = el.firstChild; el._txt = ''; tgtEl.parentNode.appendChild(el); }
       const m = ms[k];
       if (!m || !running) { el.style.display = 'none'; continue; }
       if (el._own !== m.owner) { el.classList.toggle('foe', m.owner !== 'player'); el._own = m.owner; }
-      if (el._lr !== (m.kind === 'radar')) { el._lr = m.kind === 'radar'; el.classList.toggle('lr', el._lr); }   // (long-range missiles: a chevron under the diamond)
       // ours: none while the motor burns (the smoke trail shows where it is), fading in as the trail ends; the enemy's:
       // a moment after launch, fading in over half a second
       const burnout = 0.12 + (m.motor ?? WEAPONS.motorTime);
@@ -1046,7 +1047,7 @@ function hud(dt = 1 / 60) {
   rpipEl.style.display = rp ? '' : 'none';
   if (rp) rpipEl.style.transform = `translate(${rp[0]}px, ${rp[1]}px)`;
   xray();
-  armsHud(W.selected, W.stocks, msl && W.locked, W.rockets);
+  armsHud(W.selected, W.stocks, msl && W.locked, W.rockets, W.reloadK);
   if (touchUi) {                                         // the gear button: only when slow or low (or already down)
     const agl = ac.pos.y - terrain.heightAt(ac.pos.x, ac.pos.z);
     touchUi.setGear(running && !dead && tutAllow.gear && (ac.t.ias * 1.944 < 250 || agl < 300 || ac.gearCmd > 0), ac.gearCmd > 0);

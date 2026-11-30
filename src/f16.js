@@ -14,13 +14,14 @@ import { pieces, subset, pivotOn, ragged } from './rig.js';
 // The source is at ~1/1.74 scale with its nose toward +X: scaled and turned here.
 // Model space: +Z nose, +Y up, +X left wing (wheels on y = 0).
 const S = 1.74;
-const CG = new THREE.Vector3(0, 2.1, 0.4);
+const CG = new THREE.Vector3(0, 2.1, 1.3);   // (ahead of the main wheels at z 0.74: it sits on its nose wheel, ~14 % of the weight)
 const body = (x, y, z) => new THREE.Vector3(x, y, z).sub(CG);
 REGIONS.f16 = { jag: 0.18, jagWings: true, noseZ: 7.6, tail: { z: -3.2 }, stab: { x: 1.05, y: 1.2, z: -2.0, yMax: 2.6 }, fin: { y: 2.65, z: -1.8 },
   outer: { x: 2.9, y: 2.5, z0: -1.6, z1: 2.4 }, inner: { x: 1.15, y: 2.4, z0: -1.6, z1: 3.3 } };
 // lines measured off the skin (model space, at |x| or y): the wing's leading edge z = LE0 - LE_SWEEP * |x|, the
 // leading-edge flaps' hinge z = LEF0 - LEF_SWEEP * |x|, the flaperons' hinge z = FLAP0 - FLAP_SLANT * |x|, the
 // rudder's hinge z = RUD0 - RUD_SLANT * y
+const BRK_Z = -3.47;   // the speedbrakes' seam across the strake ends (top and bottom skin): their hinge line
 const LE0 = 4.10, LE_SWEEP = 0.85, LEF0 = 3.20, LEF_SWEEP = 0.73, FLAP0 = 0.0063, FLAP_SLANT = 0.145, RUD0 = -0.89, RUD_SLANT = 0.747;
 
 // a plane keeping v[axis] * sign >= at * sign
@@ -138,8 +139,8 @@ export async function loadF16(url, cfg) {
     for (const w of bits.slice()) if (w.tris.length < 60 && Math.abs(w.center.x) < 0.06 && w.center.y > 3.12 && w.center.y < 4.78 && w.center.z < zh(w.center.y)) { ride(bitMesh(w), s.rudder); bits.splice(bits.indexOf(w), 1); }
   }
   // speedbrakes (x from 0.66: between the nozzle shroud, at most 0.63, and the strake's inner wall at 0.69): the back ends of the (thin) strakes either side of the nozzle, each split along the middle into an upper
-  // petal (its top skin) and a lower one (its bottom skin), hinged at the front (where the strake parts from the
-  // fuselage): they open like a clamshell, the upper up, the lower down
+  // petal (its top skin) and a lower one (its bottom skin), hinged at the seam across them (BRK_Z, outlined on
+  // the skin): they open like a clamshell, the upper up, the lower down
   const brakes = [];
   // a (non-indexed) geometry's triangles: those facing up (or, standing, above y0) and those facing down
   const bySide = (geo, y0) => {
@@ -156,11 +157,11 @@ export async function loadF16(url, cfg) {
     return [pick(up), pick(dn)];
   };
   for (const sx of [1, -1]) {
-    const box = (y0, y1) => [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -0.66), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), 1.12), keep('z', -3.1, -1), keep('z', -4.7), keep('y', y0), keep('y', y1, -1)];
+    const box = (y0, y1) => [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -0.66), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), 1.12), keep('z', BRK_Z, -1), keep('z', -4.7), keep('y', y0), keep('y', y1, -1)];
     // (split by the way each face looks, not by height: the bottom skin rises toward the inner tail corner, above the
     // strake's mid-height, and would go with the upper petal; only the edge walls are split at the mid-height, 1.90)
     const whole = take(box(1.60, 2.12)), [up, lo] = bySide(whole, 1.90);
-    brakes.push({ t: hung(up, new THREE.Vector3(sx * 0.87, 1.90, -3.1), new THREE.Vector3(1, 0, 0)), up: 1 }, { t: hung(lo, new THREE.Vector3(sx * 0.87, 1.90, -3.1), new THREE.Vector3(1, 0, 0)), up: -1 });
+    brakes.push({ t: hung(up, new THREE.Vector3(sx * 0.87, 1.90, BRK_Z), new THREE.Vector3(1, 0, 0)), up: 1 }, { t: hung(lo, new THREE.Vector3(sx * 0.87, 1.90, BRK_Z), new THREE.Vector3(1, 0, 0)), up: -1 });
   }
   // ragged breaks along each damage line (rig.js)
   {
@@ -288,13 +289,13 @@ export async function loadF16(url, cfg) {
   const stabFullUp = Math.sin(SFc.stabFullAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
   const stabFullDown = Math.sin(SFc.stabFullNegAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
   const flaps = { le: 0, te: 0 };
-  // stations: the four underwing pylons carry radar missiles, the wingtip rails heat seekers (fired from the end of the list)
+  // stations: the four underwing pylons carry long-range missiles, the wingtip rails heat seekers (fired from the end of the list)
   const pylonY = 1.44, tipY = 1.78;   // (each missile just under its launcher)
   const rails = [body(3.06, pylonY, 1.03), body(-3.06, pylonY, 1.03), body(4.02, pylonY, 0.41), body(-4.02, pylonY, 0.41), body(4.64, tipY, 0.2), body(-4.64, tipY, 0.2)];
   return { gearRig, surfaces: s, leFlaps: extra, brakes,   // (surfaces / leFlaps / brakes: dev probes)
     object, model, setPaint: async () => {},
     cg: CG.clone(), nozzles: [NOZ.clone()], plumeLen: 5.5,                     // (full burner: the heat haze starts past the plume)
-    rails, railKinds: ['radar', 'radar', 'radar', 'radar', 'ir', 'ir'],
+    rails, railKinds: ['long', 'long', 'long', 'long', 'ir', 'ir'],
     muzzles: [body(0.62, 2.22, 4.3), body(0.62, 2.22, 4.3)],                      // the rotary cannon, above the left strake (one port: both 'sides' fire from it)
     contacts: {
       wheels: [body(1.11, 0.05, 0.74), body(-1.11, 0.05, 0.74), body(0, 0.05, 4.82)],
@@ -351,8 +352,8 @@ export async function loadF16(url, cfg) {
       canopy.rotation.x = (V.active ? V.canopy || 0 : acReal.canopy || 0) * 35 * DEG;
       const ab = THREE.MathUtils.clamp(((ac.engine ?? 0) - 1) / 0.1, 0, 1), mil = THREE.MathUtils.clamp(ac.engine ?? 0, 0, 1);
       for (const f of flames) f.update(mil, ab, time);
-      // the nozzle: wide open at idle and in burner, closed down a little at full dry power (moving over about a second)
-      const want = (0.03 - 0.15 * mil) + 0.23 * ab;
+      // the nozzle: wide open at idle and in burner, closed well down at full dry power (moving over about a second)
+      const want = (0.03 - 0.25 * mil) + 0.33 * ab;   // (dry full power: closed to ~-22 %; full burner ~+11 %)
       nozK += THREE.MathUtils.clamp(want - nozK, -0.012, 0.012);
       petalsTo(nozK);
       for (const f of flames) { const sc = 2.1 * (1 + 0.85 * nozK); f.group.scale.x = f.group.scale.y = sc; }
