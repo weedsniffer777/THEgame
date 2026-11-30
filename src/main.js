@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, loadTuning } from './config.js';
 import { loadSu25 } from './su25.js';
 import { loadF16 } from './f16.js';
-import { createHangar, clampInside } from './hangar.js';
+import { createHangar, reachInside, SHELTER } from './hangar.js';
 import { Aircraft } from './flight/aircraft.js';
 import { instruct } from './flight/instructor.js';
 import { CameraRig } from './camera.js';
@@ -39,14 +39,16 @@ const STEP = 1 / 120;
 const params = new URLSearchParams(location.search);
 
 const canvas = document.getElementById('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// (reversed depth: the depth buffer keeps its precision far out with the near plane only centimetres away, so nothing
+// close to the camera is cut away and the distant terrain doesn't flicker; where the browser can't, a 0.5 m near plane)
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', reversedDepthBuffer: true });
 renderer.localClippingEnabled = true;
 renderer.info.autoReset = false;   // (several passes per frame: the perf counter sums them)   // (the gear legs are clipped at the underside of the wing while they swing)
 renderer.setPixelRatio(Math.min(devicePixelRatio, WORLD.pixelRatio));
 renderer.toneMapping = THREE.NeutralToneMapping;   // keeps hues and saturation, so the picked sky colours stay true
 renderer.toneMappingExposure = 1.25;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 2, 160000);
+const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, renderer.capabilities.reversedDepthBuffer ? 0.05 : 0.5, 160000);
 
 const sky = createSky();
 scene.add(sky);
@@ -1254,14 +1256,14 @@ if (MODE === 'lobby') {
   const at = new THREE.Vector3(7180, 0, 1805), yaw = Math.atan2(sunDir.x, sunDir.z) + 0.28;
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), V = new THREE.Vector3();
   let gy = -1e9;                                                     // (the floor just above the highest ground under it)
-  for (let x = -10; x <= 10; x += 2.5) for (let z = -17; z <= 19; z += 2.5) { V.set(x, 0, z).applyQuaternion(q).add(at); gy = Math.max(gy, terrain.heightAt(V.x, V.z)); }
+  for (let x = -SHELTER.R - 1; x <= SHELTER.R + 1; x += 2.5) for (let z = -SHELTER.L / 2 - 1; z <= SHELTER.L / 2 + 3; z += 2.5) { V.set(x, 0, z).applyQuaternion(q).add(at); gy = Math.max(gy, terrain.heightAt(V.x, V.z)); }
   at.y = gy + 0.05;
   const sunLocal = sunDir.clone().negate().applyQuaternion(q.clone().invert());   // (the light's direction of travel, in the shelter's space)
   const h = createHangar({ open: true, world: true, sunDir: sunLocal });
   h.position.copy(at); h.quaternion.copy(q); scene.add(h); h.userData.shaft?.place();
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.color.set(0xffd49a); sun.intensity = WORLD.sunIntensity * 1.5;   // (late, warm light)
-  Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 400 }); sun.shadow.camera.updateProjectionMatrix();
+  Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 400 }); sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04;
   sun.position.copy(at).addScaledVector(sunDir, 200); sun.target.position.copy(at); sun.target.updateMatrixWorld();
   for (const o of scene.children) if (o.isHemisphereLight) o.intensity *= 0.12;   // (the open sky's light mostly stays outside)
@@ -1272,22 +1274,31 @@ if (MODE === 'lobby') {
   jet.object.traverse(o => { if (o.isMesh) { h.userData.shaft?.apply(o.material); o.castShadow = o.receiveShadow = true; if (o.material.envMapIntensity !== undefined) o.material.envMapIntensity *= 0.2; o.material.needsUpdate = true; } });   // (indoors: little sky in its reflections)
   const look = V.set(0, 1.6, 1).applyQuaternion(q).add(at).clone();
   camera.position.copy(new THREE.Vector3(-7, 2.2, -12).applyQuaternion(q).add(at)); camera.fov = 55;
-  camera.near = 0.05; camera.far = 40000; camera.updateProjectionMatrix();   // (close up nothing is cut away by the near plane)
-  const controls = new OrbitControls(camera, canvas); controls.target.copy(look); controls.enableDamping = true; controls.maxDistance = 30; controls.minDistance = 7.5; controls.update();
-  // (and never inside the jet: kept outside its outline, a little padded)
+  camera.updateProjectionMatrix();
+  const controls = new OrbitControls(camera, canvas); controls.target.copy(look); controls.enableDamping = true; controls.maxDistance = 40; controls.update();
+  controls.minDistance = 0;   // (how close it may come is worked out each frame along the view line, below)
+  // (never inside the jet: the camera keeps outside its padded outline along the line to the target)
   jet.object.updateMatrixWorld(true);
   const jetBox = new THREE.Box3(); jet.object.traverse(o => { if (o.isMesh && o.visible && !o.userData.missile) jetBox.expandByObject(o); });
-  const jetInv = new THREE.Matrix4().copy(jet.object.matrixWorld).invert(), localBox = jetBox.clone().applyMatrix4(jetInv).expandByScalar(0.6);
-  const keepOut = (p) => { const l = p.clone().applyMatrix4(jetInv); if (!localBox.containsPoint(l)) return;
-    const d = [l.x - localBox.min.x, localBox.max.x - l.x, l.y - localBox.min.y, localBox.max.y - l.y, l.z - localBox.min.z, localBox.max.z - l.z], k = d.indexOf(Math.min(...d));
-    if (k === 0) l.x = localBox.min.x; else if (k === 1) l.x = localBox.max.x; else if (k === 2) l.y = localBox.min.y; else if (k === 3) l.y = localBox.max.y; else if (k === 4) l.z = localBox.min.z; else l.z = localBox.max.z;
-    p.copy(l.applyMatrix4(jet.object.matrixWorld)); };
+  const jetInv = new THREE.Matrix4().copy(jet.object.matrixWorld).invert(), localBox = jetBox.clone().applyMatrix4(jetInv).expandByScalar(0.5);
+  const _ray = new THREE.Ray(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
+  // the camera's distance from the target, limited along its own line of sight: short of the walls and floor, beyond
+  // the jet (if both can't be had, the walls win); its direction is the player's, so nothing snaps or bounces
+  const limitCamera = () => {
+    _d.subVectors(camera.position, controls.target); const dist = _d.length(); if (dist < 1e-4) return; _d.divideScalar(dist);
+    const maxD = reachInside(h, controls.target, _d);
+    _ray.set(controls.target.clone().applyMatrix4(jetInv), _d.clone().transformDirection(jetInv));
+    let minD = 2.5;
+    if (localBox.containsPoint(_ray.origin)) { const far = _ray.origin.clone().addScaledVector(_ray.direction, 200); const back = new THREE.Ray(far, _ray.direction.clone().negate()); if (back.intersectBox(localBox, _e)) minD = Math.max(minD, 200 - far.distanceTo(_e)); }
+    const want = THREE.MathUtils.clamp(dist, Math.min(minD, maxD), maxD);
+    if (Math.abs(want - dist) > 1e-4) camera.position.copy(controls.target).addScaledVector(_d, want);
+  };
   document.body.classList.add('lobby');
   window.__lobby = { controls, shelter: h };   // (dev tests)
   let t = 0;
   lobby = {
     frame(dt) {
-      t += dt; controls.update(); keepOut(camera.position); clampInside(h, camera.position); h.userData.tick?.(t); renderer.info.reset();   // (the camera stays in the shelter)
+      t += dt; controls.update(); limitCamera(); h.userData.tick?.(t); renderer.info.reset();   // (the camera stays in the shelter)
       jet.animate(ac, t);
       sky.position.copy(camera.position); camera.updateMatrixWorld(); terrain.update(camera);
       renderer.render(scene, camera); perf(dt);

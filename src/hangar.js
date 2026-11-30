@@ -8,7 +8,7 @@ import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLigh
 // in, the outside washed out so it can barely be seen). Lit by caged lamps on the walls and a few hanging lamps.
 // Textures: CC0 photo materials (ambientCG, see CREDITS.md) in public/textures/hangar/.
 // Model space: +Z toward the doors, +Y up, floor at y = 0, centred on x = 0.
-const R = 9, W = R, H = R, L = 32;               // radius (half-width at the floor, height), length (a fighter with room round it)
+const R = 13, W = R, H = R, L = 44;              // radius (half-width at the floor, height), length (a fighter with plenty of room round it)
 const RIB = 2.6;                                 // spacing of the arch ribs
 const SEG = 72;                                  // segments round the arch
 
@@ -159,7 +159,7 @@ export function createHangar({ open = false, world = false, sunDir = null } = {}
         const w = halfAt(y + 0.15) - 0.15; if (w < 0.6) continue;
         const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, 0.28), mats.doorBeam); b.position.set(sx * (gapX + w / 2 + 0.05), y, z - 0.14); leaf.add(b);
       }
-      for (const x of [0.35, 3.2, 6.2]) {
+      for (const x of [0.35, 3.2, 6.2, 9.2]) {
         let top = 0; for (let y = 0; y < H; y += 0.05) if (halfAt(y) > x + 0.2) top = y;
         if (top < 1) continue;
         const u = new THREE.Mesh(new THREE.BoxGeometry(0.26, top - 0.2, 0.22), mats.doorBeam); u.position.set(sx * (gapX + x), (top - 0.2) / 2 + 0.1, z - 0.11); leaf.add(u);
@@ -226,7 +226,7 @@ export function createHangar({ open = false, world = false, sunDir = null } = {}
     if (!world) g.add(new THREE.HemisphereLight(0x8a98a8, 0x2a2622, 0.5));   // (cool, dim)
   }
 
-  // ---- a few things standing about: oil drums by the back wall, a tool cabinet, wheel chocks
+  // ---- a few things standing about: oil drums by the back wall, a tool cabinet
   {
     const drumMats = [0x3d4934, 0x5c2e24, 0x3d4934, 0x4a4d50].map(c => material('plates', 1.2, { color: c, metalness: 0.5 }));
     const drum = (x, z, m, tip = 0) => { const d = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.88, 20), m); d.position.set(x, 0.44, z); if (tip) { d.rotation.z = Math.PI / 2; d.position.y = 0.29; } g.add(d);
@@ -234,7 +234,6 @@ export function createHangar({ open = false, world = false, sunDir = null } = {}
     drum(-6.4, -L / 2 + 1.0, drumMats[0]); drum(-5.8, -L / 2 + 0.9, drumMats[1]); drum(-6.1, -L / 2 + 1.55, drumMats[2]); drum(-4.9, -L / 2 + 1.4, drumMats[3], 1);
     const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.0, 0.6), material('plates', 1.5, { color: 0x4b5446, metalness: 0.5 })); cab.position.set(6.2, 0.55, -L / 2 + 4); cab.rotation.y = -0.25; g.add(cab);
     for (let k = 0; k < 4; k++) { const dr = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.02, 0.02), mats.dark); dr.position.set(0, -0.32 + k * 0.22, 0.305); cab.add(dr); }
-    for (const [x, z] of [[2.3, -4], [2.75, -4]]) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.22), drumMats[1]); c.position.set(x + 3, 0.08, z - 6); c.rotation.y = 0.3; g.add(c); }
   }
 
 
@@ -313,12 +312,12 @@ function addSunShafts(g, d) {
   };
 }
 
-// keeps a camera position (world space) inside the shelter: within the arch, above the floor, short of the back wall
-// and an invisible wall just inside the doorway
-export function clampInside(g, pos, margin = 0.7) {
-  const p = g.worldToLocal(pos.clone());
-  p.y = Math.max(p.y, 0.35); p.z = THREE.MathUtils.clamp(p.z, -L / 2 + margin, L / 2 - margin);
-  const r = Math.hypot(p.x, p.y), rMax = R - margin;
-  if (r > rMax) { p.x *= rMax / r; p.y *= rMax / r; p.y = Math.max(p.y, 0.35); }
-  return pos.copy(g.localToWorld(p));
+// how far from `from` (world space, inside) along `dir` (unit, world) a camera can go and stay inside the shelter
+// (within the arch, above the floor, short of the back wall and of an invisible wall just inside the doorway)
+export function reachInside(g, from, dir, margin = 0.7) {
+  const inside = (t) => { const p = g.worldToLocal(from.clone().addScaledVector(dir, t)); return p.y > 0.3 && p.z > -L / 2 + margin && p.z < L / 2 - margin && Math.hypot(p.x, p.y) < R - margin; };
+  let lo = 0, hi = 2 * L; if (inside(hi)) return hi;
+  for (let k = 0; k < 24; k++) { const m = (lo + hi) / 2; inside(m) ? lo = m : hi = m; }
+  return lo;
 }
+export const SHELTER = { R, L };
