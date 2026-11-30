@@ -30,7 +30,7 @@ export function openLayoutEditor() {
   applyLayout();
   ed = document.createElement('div');
   ed.id = 'layed';
-  ed.style.backgroundImage = `url(${LAYOUT_PICTURE})`;
+  ed.style.setProperty('--pic', `url("${new URL(LAYOUT_PICTURE, document.baseURI).href}")`);   // (absolute: a relative url in a custom property resolves against the stylesheet)   // (drawn darkened and softened behind the controls: style.css #layed::before)
   ed.innerHTML = `<div class="bar"><button data-act="reset">RESET</button><button data-act="done">DONE</button></div>`;
   document.body.appendChild(ed);
   document.body.classList.add('layout-edit');
