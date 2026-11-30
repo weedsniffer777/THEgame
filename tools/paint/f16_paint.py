@@ -38,7 +38,7 @@ def raster(j, bufs, matname):
     mi = [k for k, m in enumerate(j['materials']) if m.get('name') == matname][0]
     pos = np.zeros((SIZE, SIZE, 3), np.float32); nrm = np.zeros((SIZE, SIZE, 3), np.float32)
     kind = np.zeros((SIZE, SIZE), np.uint8)   # 0 none, 1 skin, 2 keep as is
-    groove = np.zeros((SIZE, SIZE), np.float32); mark = np.zeros((SIZE, SIZE), bool); markpts = []   # the mesh's own panel-line steps; the receptacle's marking
+    groove = np.zeros((SIZE, SIZE), np.float32); mark = np.zeros((SIZE, SIZE), bool); markpts = []; doors = np.zeros((SIZE, SIZE), bool)   # the mesh's own panel-line steps; the receptacle's marking
     mats = node_mats(j)
     for ni, n in enumerate(j['nodes']):
         if 'mesh' not in n or ni not in mats: continue
@@ -53,13 +53,15 @@ def raster(j, bufs, matname):
             lab = pieces(I, P)
             gtri, mtri, mpts = grooves(P, N, I); markpts.append(mpts)
             # what each piece is, by where it is: gear, nozzle and engine keep their look
-            k = {}
+            k = {}; isdoor = {}
             for L in np.unique(lab):
                 v = P[np.unique(I[lab == L])]; lo, hi = v.min(0), v.max(0); ax = np.abs(v[:, 0]).max()
-                gear = hi[1] < 1.15 and ax < 1.45 and -2.3 < lo[2] and hi[2] < 3.0 and len(v) > 20
+                door = 1.3 < (hi[2] - lo[2]) < 2.2 and (hi[1] - lo[1]) > 0.4 and (hi[0] - lo[0]) < 0.6 and abs(lo[0] + hi[0]) / 2 > 0.6   # (a main gear door, hanging open (as the rig finds it): skin, painted)
+                gear = hi[1] < 1.15 and ax < 1.45 and -2.3 < lo[2] and hi[2] < 3.0 and len(v) > 20 and not door
                 nozzle = hi[2] < -5.6 and ax < 0.6 and lo[1] > 1.3
                 thin = (hi[0] - lo[0]) < 0.25 and (hi[2] - lo[2]) > 0.8 and not nozzle    # (pylons and rails: painted whatever their old colour)
-                k[L] = 2 if (gear or nozzle) else 3 if thin else 1   # (the stores taken off: painted like the airframe)
+                isdoor[L] = door
+                k[L] = 2 if (gear or nozzle) else 3 if (thin or door) else 1   # (the stores taken off: painted like the airframe)
             uv = T * SIZE
             # (small pieces first: where an island is shared, the big skin's own place and normal win)
             cnt = np.bincount(np.unique(lab, return_inverse=True)[1].ravel())[np.unique(lab, return_inverse=True)[1].ravel()]
@@ -82,8 +84,9 @@ def raster(j, bufs, matname):
                 pos[yy, xx] = W @ P[tri]; nrm[yy, xx] = W @ N[tri]
                 if gtri[ti]: groove[yy, xx] = 1
                 if mtri[ti]: mark[yy, xx] = True
+                if isdoor[lab[ti]]: doors[yy, xx] = True
                 kv = kind[yy, xx]; kind[yy, xx] = np.where((kv == 0) | (k[lab[ti]] != 2), k[lab[ti]], kv)   # (skin wins where islands are shared)
-    return pos, nrm, kind, groove, mark, np.concatenate(markpts) if markpts else np.zeros((0, 3))
+    return pos, nrm, kind, groove, mark, np.concatenate(markpts) if markpts else np.zeros((0, 3)), doors
 
 # The mesh's panels are plates set a little down (~2-4 cm) from the frame between them: what reads as a panel line is
 # the step at a plate's edge. A vertex is down on a plate when vertices close by stand well above it along its normal;
@@ -124,7 +127,7 @@ if __name__ == '__main__':
     gl, srcdir, outdir = sys.argv[1], sys.argv[2].rstrip('/') + '/', sys.argv[3].rstrip('/') + '/'
     import os; os.makedirs(outdir, exist_ok=True)
     j, bufs = load(gl)
-    pos2, nrm2, kind2, groove2, mark2, markpts = raster(j, bufs, 'ExteriorShader')
+    pos2, nrm2, kind2, groove2, mark2, markpts, doors2 = raster(j, bufs, 'ExteriorShader')
     used2 = kind2 > 0
     idx = ndi.distance_transform_edt(~used2, return_distances=False, return_indices=True)
     pos2 = pos2[idx[0], idx[1]]; nrm2 = nrm2[idx[0], idx[1]]; kind2f = kind2[idx[0], idx[1]]
@@ -174,6 +177,7 @@ if __name__ == '__main__':
     paint[finm] = mid
     spine = smooth(up, 0.6, 0.85) * smooth(0.62 - ax, 0, 0.12) * smooth(z, -5.8, -5.2) * smooth(1.45 - z, 0, 0.3) * (y > 2.4)
     paint = paint * (1 - spine[..., None]) + dark_ * spine[..., None]
+    paint[doors2] = light            # (the main gear doors are modelled hanging open: shut, both their faces are underside)
     # the radome (forward of the first frame): a lighter, flatter grey all round, as on the source
     radome_c = np.array([88, 91, 93], np.float32)   # (the old F-16's proportions: between our top grey and the light sides)
     radome = (z > 5.63) & (ax < 0.7) & (y > 1.2)
