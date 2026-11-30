@@ -220,18 +220,19 @@ export const WEAPONS = {
   roundLife: 2.9,         // s: rounds (muzzle speed + our own) reach about 2 nm (3.7 km); the gun solution still shows from gunRange
   missiles: 6,            // one per station: 2 wingtips + 4 pylons, no reload
   seekerFov: 24,          // deg, full width of the seeker circle
-  lockTime: 0.8,          // s on target to lock
+  lockTime: 0.25,         // s on target to lock (heat seekers: quick)
   lockCentre: 4,          // deg: a target this close to the reticle is taken first, even one a missile is already after
   lockRange: 9260,        // m (5 nm): heat seekers
   missileThrust: 230,     // m/s² while the motor burns
   motorTime: 4,           // s
   missileDrag: 4e-5,      // speed loss per second = this x speed²
   missileMaxG: 28,
-  reloadTime: 5,          // s to reload each missile (or rocket pod), one at a time per kind
+  reloadTime: 5,          // s to reload each heat seeker, one at a time per kind (long-range missiles: longRange.reloadTime)
+  podReloadTime: 10,      // s to reload each rocket pod
   missileLife: 14,        // s: self-destructs after this (flies ~11 km)
   // long-range missiles: their own motor (harder: faster, so they turn wider at the same G), drag and flight time;
   // lock out to 15 nm (they fly ~33 km in their 30 s, ending at ~920 m/s)
-  longRange: { lockRange: 27780, thrust: 380, motorTime: 3.5, drag: 1.5e-5, life: 30 },
+  longRange: { lockRange: 27780, thrust: 380, motorTime: 3.5, drag: 1.5e-5, life: 30, seekerFov: 12, lockTime: 0.9, reloadTime: 10 },   // (a narrower seeker circle, slower to lock)
   missileMinSpeed: 300,   // m/s: after burnout, self-destructs once slower than this (it can't catch anything)
   proximity: 12,          // m
   missileWarhead: 220,    // blast damage at the burst point (parts / airframe hit points), falling off to 0 at missileBlast

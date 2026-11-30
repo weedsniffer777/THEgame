@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, loadTuning } from './config.js';
 import { loadSu25 } from './su25.js';
 import { loadF16 } from './f16.js';
+import { createHangar } from './hangar.js';
 import { Aircraft } from './flight/aircraft.js';
 import { instruct } from './flight/instructor.js';
 import { CameraRig } from './camera.js';
@@ -922,12 +923,12 @@ function hud(dt = 1 / 60) {
   if (msl) {
     const nosePt = _n.set(0, 0, 1).applyQuaternion(drawQuat).multiplyScalar(D).add(drawPos);
     place(seekerEl, nosePt);
-    const r = Math.tan(WEAPONS.seekerFov / 2 * Math.PI / 180) / Math.tan(camera.fov / 2 * Math.PI / 180) * innerHeight / 2;
+    const r = Math.tan(W.seekerFov / 2 * Math.PI / 180) / Math.tan(camera.fov / 2 * Math.PI / 180) * innerHeight / 2;
     seekerEl.style.width = seekerEl.style.height = `${2 * r}px`; seekerEl.style.margin = `${-r}px 0 0 ${-r}px`;
     const tracking = W.seeker && !W.locked;
     // the lock circle slides from the middle of the seeker onto the target as the lock builds (S.lock / lockTime)
     const ns = screenOf(nosePt), ts = W.seeker ? screenOf(W.seeker.obj.position) : null;
-    const k = W.seeker ? THREE.MathUtils.smoothstep(Math.min(W.lock / WEAPONS.lockTime, 1), 0, 1) : 0;
+    const k = W.seeker ? THREE.MathUtils.smoothstep(Math.min(W.lock / W.lockTime, 1), 0, 1) : 0;
     const at = ns && ts ? [ns[0] + (ts[0] - ns[0]) * k, ns[1] + (ts[1] - ns[1]) * k] : ns;
     if (at) { lockEl.style.display = ''; lockEl.style.transform = `translate(${at[0]}px, ${at[1]}px)`; } else lockEl.style.display = 'none';
 
@@ -1300,6 +1301,8 @@ const viewerModels = {
   'F-16': PLANE === 'f16' ? liveJet : lazyJet('F-16', TEST_JETS.f16[1]),
   'enemy: fighter': Object.assign((paint) => paint === 'unmarked' ? unmarked.earlyJet || enemyProto : enemyProto, { paints: ['standard', 'unmarked'] }),
   'enemy: bomber': Object.assign((paint) => paint === 'unmarked' ? unmarked.bomber || bomberProto : bomberProto, { paints: ['standard', 'unmarked'] }),
+  'scene: shelter': (() => { let h = null; return () => (h ||= createHangar()); })(),   // (the lobby's shelter, inside only; built when first picked)
+  'scene: shelter (open)': (() => { let h = null; return () => (h ||= createHangar({ open: true })); })(),
   'weapon: our missile': () => weapons.missileProto,
 };
 const models = createModelViewer(renderer, canvas, scene.environment, viewerModels, { anim: viewerAnim, jet });

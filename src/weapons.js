@@ -430,7 +430,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const SLOTS = ['gun', ...['ir', 'long'].filter(t => KIND.includes(t)), ...(PODS.length ? ['rocket'] : [])];
   const isMsl = (t) => t === 'ir' || t === 'long';
   const S = {
-    selected: 1, sel: 'gun', slots: SLOTS, reloadK: { ir: 0, long: 0, rocket: 0 }, stocks: { ir: KIND.filter(t => t === 'ir').length, long: KIND.filter(t => t === 'long').length }, firing: false,
+    selected: 1, sel: 'gun', slots: SLOTS, seekerFov: cfg.seekerFov, lockTime: cfg.lockTime, reloadK: { ir: 0, long: 0, rocket: 0 }, stocks: { ir: KIND.filter(t => t === 'ir').length, long: KIND.filter(t => t === 'long').length }, firing: false,
     rounds: [], missiles: [], fx: [], kills: [], shots: 0, hits: 0, allow: { gun: true, missile: true },
     rockets: PODS.length * POD.rockets, rocketMax: PODS.length * POD.rockets, rocketsInFlight: [], rocketSmoke: [], podBlasts: [], rocketAcc: 1, podNext: 0, rocketPip: null,
     stock: cfg.missiles, reload: 0, gunAcc: 0, gunSide: 0, flash: [0, 0],
@@ -947,10 +947,12 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       S.lead = L; S.leadTime = tf;
     }
     // seeker and lock
+    // (the seeker of the selected kind: the long-range missile's is narrower and slower to lock)
+    S.seekerFov = S.sel === 'long' ? cfg.longRange.seekerFov : cfg.seekerFov; S.lockTime = S.sel === 'long' ? cfg.longRange.lockTime : cfg.lockTime;
     if (!isMsl(S.sel)) S.seeker = null;
     if (isMsl(S.sel) && S.stocks[S.sel] > 0) {
       const range = S.sel === 'long' ? cfg.longRange.lockRange : cfg.lockRange;   // (long-range missiles lock from much further out)
-      const half = cfg.seekerFov / 2;
+      const half = S.seekerFov / 2;
       // pick: anything right by the reticle first (nearest it); then aircraft no missile of ours is after yet; only then
       // ones already being chased (so after a launch the seeker moves on to the next aircraft)
       const chased = (d) => S.missiles.some(m => m.owner === 'player' && m.target === d);
@@ -965,10 +967,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         if (score < bestAng) { best = d; bestAng = score; }
       }
       if (best && best !== S.seeker) S.lock = 0;
-      if (best) { S.seeker = best; S.lock = Math.min(S.lock + dt, cfg.lockTime); }
+      if (best) { S.seeker = best; S.lock = Math.min(S.lock + dt, S.lockTime); }
       else { S.lock = Math.max(0, S.lock - dt * 3); if (S.lock <= 0) S.seeker = null; }
     } else S.lock = 0;
-    S.locked = S.lock >= cfg.lockTime;
+    S.locked = S.lock >= S.lockTime;
 
     // rockets: one every ~0.1 s while held (alternating pods), unguided: a short motor burn, then gravity; they burst on
     // the ground or passing close to an aircraft, with blast damage around
@@ -1035,13 +1037,13 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       for (const kind of ['ir', 'long']) {
         const k = S.loaded.findIndex((l, i) => !l && !S.lost[i] && KIND[i] === kind);
         if (k < 0) { S.reloadK[kind] = 0; continue; }
-        S.reloadK[kind] += dt / RT;
+        S.reloadK[kind] += dt / (kind === 'long' ? cfg.longRange.reloadTime || RT : RT);   // (long-range missiles take longer)
         if (S.reloadK[kind] >= 1) { S.reloadK[kind] = 0; S.loaded[k] = true; fadeIn(railMeshes[k]); }
       }
       const pod = podMeshes.find(m => m.userData.left === 0 && !m.userData.dropAt && onJet(m));
       if (!pod) S.reloadK.rocket = 0;
       else {
-        S.reloadK.rocket += dt / RT;
+        S.reloadK.rocket += dt / (cfg.podReloadTime || RT);
         if (S.reloadK.rocket >= 1) {
           S.reloadK.rocket = 0; pod.userData.left = POD.rockets; pod.userData.tips.forEach(t => { t.visible = true; }); pod.visible = true; fadeIn(pod);
         }
