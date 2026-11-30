@@ -108,7 +108,9 @@ body.touch #thrScale { display: none; }
 .t-throttle .grip { position: absolute; left: 6px; width: 25px; height: 18px; margin-bottom: -9px; background: #9aa0a6; box-shadow: 0 1px 3px rgba(0,0,0,0.6); pointer-events: none; }
 .t-throttle.ab .grip { background: #ffa640; }
 .t-fire, .t-btn { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,0.7); background: rgba(0,0,0,0.3); display: grid; place-items: center; padding: 0; color: #fff; }
-.t-fire { right: max(24px, env(safe-area-inset-right)); bottom: 40px; width: 84px; height: 84px; }
+/* left-hand cluster, one row along the bottom under the speed tape: the throttle at the edge, fire just right of it where the
+   thumb rests, the airbrake (the gear above it), then the weapon panel. Zoom alone on the right, in the corner, by the aiming thumb */
+.t-fire { left: max(96px, calc(env(safe-area-inset-left) + 78px)); bottom: 22px; width: 80px; height: 80px; }
 .t-btn[hidden] { display: none; }
 .t-btn { width: 54px; height: 54px; font: 700 11px/1 system-ui, sans-serif; letter-spacing: 0.04em; }
 .t-btn svg { width: 55%; height: 55%; stroke: #fff; fill: none; }
@@ -117,15 +119,15 @@ body.touch #thrScale { display: none; }
 .t-fire svg.wpn.rkt { width: 70%; }
 .t-fire.on, .t-btn.on { background: rgba(255,255,255,0.3); }
 .t-fire.locked { border-color: #ff5541; }
-.t-brake { left: max(92px, calc(env(safe-area-inset-left) + 74px)); bottom: 28px; }
-.t-gear { left: max(92px, calc(env(safe-area-inset-left) + 74px)); bottom: 94px; }   /* (just above the airbrake, clear of the speed box) */
+.t-brake { left: max(186px, calc(env(safe-area-inset-left) + 168px)); bottom: 36px; width: 52px; height: 52px; }
+.t-gear { left: max(186px, calc(env(safe-area-inset-left) + 168px)); bottom: 98px; width: 52px; height: 52px; }   /* (just above the airbrake) */
 .t-gear.down { border-color: #6eff96; color: #b8ffcc; }
 .t-pause { width: 44px; height: 44px; top: max(16px, env(safe-area-inset-top)); left: calc(max(16px, env(safe-area-inset-left)) + min(210px, 27vh) + 26px); }   /* (just right of the minimap) */
-.t-zoom { right: max(39px, calc(env(safe-area-inset-right) + 15px)); bottom: 140px; }
-body.touch #arms { right: max(258px, calc(env(safe-area-inset-right) + 240px)); }
+.t-zoom { right: max(24px, env(safe-area-inset-right)); bottom: 40px; width: 62px; height: 62px; }
+body.touch #arms { right: auto; left: max(250px, calc(env(safe-area-inset-left) + 232px)); }
 #rotate { position: fixed; inset: 0; z-index: 30; display: none; place-items: center; background: #1b2635; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid; } }
-body.touch #xray { right: max(128px, calc(env(safe-area-inset-right) + 110px)); }
+body.touch #xray { right: max(104px, calc(env(safe-area-inset-right) + 86px)); }
 body.touch #gauges { left: 84px; }
 body.clean #devkit, body.clean #devmenu, body.clean .lil-gui, body.clean #hud, body.clean #dev { display: none !important; }
 #leadline { position: absolute; left: 0; top: 0; height: 1.6px; margin-top: -0.8px; background: #ff5541; transform-origin: 0 50%; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); }
@@ -399,7 +401,7 @@ body.ending-blur #game, body.dead-blur #game { filter: blur(6px) saturate(0.85) 
    white text in the middle */
 #banner { position: fixed; left: -40px; right: -40px; top: 38%; height: 64px; display: none; align-items: center; justify-content: center; z-index: 44; pointer-events: none;
   font: 700 34px/1 'Rajdhani', system-ui, sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: #fff;
-  text-shadow: 0 0 3px rgba(255,255,255,0.28), 0 0 9px rgba(255,255,255,0.1); }
+  text-shadow: 0 1px 2px rgba(0,0,0,0.12); }   /* (no glow on the words: only the band glows) */
 #banner.on { display: flex; animation: bannerin 0.26s steps(1, end); }
 /* a solid band right across, pale and glowing: red for failure and warnings, green for success */
 #banner.warn, #banner.fail { background: rgba(255,72,58,0.62); box-shadow: 0 0 24px 6px rgba(255,120,105,0.48), 0 0 56px 10px rgba(255,90,75,0.22), inset 0 0 18px rgba(255,220,215,0.38); }

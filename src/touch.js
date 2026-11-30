@@ -1,10 +1,12 @@
 import { MISSILE, MISSILE_LONG, ROCKET } from './hudArms.js';
-// Touch controls (phones, tablets). Flight controls on the left, weapons on the right; icons, plus GEAR and BRAKE.
-//  - drag anywhere else to move the aim, like the mouse;
-//  - left: a throttle (a thin black bar with a sliding block and the power % over it; stays where you leave it; notches for the detents, the
-//    afterburner past full dry power), the airbrake button beside it (hold), the landing-gear button above it (only shown when slow or low);
-//  - right: fire (by the thumb; it shows the selected weapon), target zoom just above it (hold); tapping a weapon in
-//    the weapon panel selects it.
+// Touch controls (phones, tablets). The buttons are under the left thumb; the right thumb aims (and zooms). Icons, plus GEAR and BRAKE.
+//  - drag anywhere else to move the aim, like the mouse; tap and then touch again and hold to zoom in on an enemy (as the
+//    zoom button does) while still aiming with that finger;
+//  - left, one row along the bottom: a throttle at the edge (a thin black bar with a sliding block and the power % over it;
+//    stays where you leave it; notches for the detents, the afterburner past full dry power), fire just right of it where the
+//    thumb rests (it shows the selected weapon), the airbrake (hold) with the landing gear above it (only shown when slow or
+//    low), then the weapon panel (tap a weapon to select it);
+//  - right: only the zoom button (hold), in the corner by the aiming thumb.
 export const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
 let MIL = 0.84;   // where the full-dry-power gate sits on the lever's travel (above it: afterburner)
@@ -32,11 +34,15 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
     <button class="t-btn t-pause" aria-label="Pause">${PAUSE}</button>`;
   const thr = root.querySelector('.t-throttle'), grip = thr.querySelector('.grip'), pctEl = thr.querySelector('.pct');
   const looks = new Map();   // pointerId -> last x, y
+  let tap = null, zoomId = null;   // the last quick tap on the aim side (time, x, y), the aim touch holding the zoom
 
   // aim: any touch that isn't on a control
   addEventListener('pointerdown', e => {
     if (e.pointerType !== 'touch' || e.target.closest('.t-throttle, .t-fire, .t-btn, #arms, #devkit, #devmenu, .lil-gui, #tut, #mend, #pause, #layed')) return;
-    looks.set(e.pointerId, [e.clientX, e.clientY]);
+    looks.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY, e.timeStamp]);
+    // a second touch straight after a tap, near it: zoom for as long as it's held
+    if (zoomId == null && tap && e.timeStamp - tap[0] < 320 && Math.hypot(e.clientX - tap[1], e.clientY - tap[2]) < 70) { zoomId = e.pointerId; onZoom?.(true); }
+    tap = null;
   });
   addEventListener('pointermove', e => {
     const l = looks.get(e.pointerId);
@@ -44,7 +50,13 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
     onLook((e.clientX - l[0]) * sensitivity, (e.clientY - l[1]) * sensitivity);
     l[0] = e.clientX; l[1] = e.clientY;
   });
-  const end = e => looks.delete(e.pointerId);
+  const end = e => {
+    const l = looks.get(e.pointerId);
+    if (!l) return;
+    looks.delete(e.pointerId);
+    if (e.pointerId === zoomId) { zoomId = null; onZoom?.(false); return; }
+    if (e.type === 'pointerup' && e.timeStamp - l[4] < 220 && Math.hypot(e.clientX - l[2], e.clientY - l[3]) < 14) tap = [e.timeStamp, e.clientX, e.clientY];
+  };
   addEventListener('pointerup', end); addEventListener('pointercancel', end);
   addEventListener('contextmenu', e => e.preventDefault());   // (no long-press menu)
 
