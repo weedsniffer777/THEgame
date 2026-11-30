@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, loadTuning } from './config.js';
 import { loadSu25 } from './su25.js';
 import { loadF16 } from './f16.js';
-import { createHangar, reachInside, SHELTER, mergeStatic } from './hangar.js';
+import { createHangar, reachInside, SHELTER } from './hangar.js';
+import { bakeRigid } from './bake.js';
 import { Aircraft } from './flight/aircraft.js';
 import { instruct } from './flight/instructor.js';
 import { CameraRig } from './camera.js';
@@ -113,6 +114,8 @@ const cloudEl = document.getElementById('cloudfog');
 const ac = new Aircraft(PCFG);
 window.__loadStage = 'enemies';
 const [enemyProto, bomberProto] = await Promise.all([loadEnemy('earlyJet'), loadEnemy('bomber')]);
+// (fewer draw calls: their rigid pieces baked together before they're cloned; propellers and bay doors turn as pivots)
+for (const p of [enemyProto, bomberProto]) bakeRigid(p);
 const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES);
 // what we fly: Mission 1 (default) or free flight (?mode=free, dev kit)
 let devMode = null; try { devMode = localStorage.getItem('thegame.devmode'); } catch { /* */ }
@@ -121,6 +124,23 @@ const roster = MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, coun
   [{ proto: enemyProto, count: WEAPONS.drones - 1 }, { proto: bomberProto, count: 1 }];
 window.__loadStage = 'weapons';
 const weapons = await createWeapons(scene, jet, ac, WCFG, terrain, roster);
+// (fewer draw calls: the player's jet, missiles and all, has its rigid pieces baked together; the probe puts it through
+// its animations first so whatever moves, switches or changes shape is left alone)
+{
+  const V = viewerAnim, saved = { ...V }, states = [];
+  for (const gear of [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1]) states.push({ gear });
+  for (const k of ['pitch', 'roll', 'yaw']) for (const v of [-1, 1]) states.push({ [k]: v });
+  for (const engine of [0, 0.5, 0.95, 1.05, 1.1]) states.push({ engine });
+  states.push({ airbrake: 1 }, { canopy: 1 }, { flaps: 1 }, { mach: 2 }, { aoa: 20 });
+  // (left alone: a rocket pod's rocket tips (each hidden as it fires), number decals, damage plates)
+  const skip = (o) => { for (let p = o; p; p = p.parent) if (p.userData.tips?.includes(o) || p.userData.decal || p.userData.cap) return true; return false; };
+  bakeRigid(jet.model, { skip, probe: (check) => {
+    for (const st of states) { Object.assign(V, { active: true, cycle: false, pitch: 0, roll: 0, yaw: 0, airbrake: 0, engine: 1, aoa: 0, gear: 1, canopy: 0, mach: 0, flaps: 0 }, st); for (let k = 0; k < 4; k++) jet.animate(ac, k * 0.1); check(); }
+    for (const k of Object.keys(V)) delete V[k];
+    Object.assign(V, saved);
+    for (let k = 0; k < 120; k++) jet.animate(ac, 0);
+  } });
+}
 const rig = new CameraRig(camera, CAMERA);
 const overlay = createOverlay();
 const mission = MODE === 'mission1' ? createMission1({ weapons, ac, rig, terrain }) : null;
@@ -1272,11 +1292,6 @@ if (MODE === 'lobby') {
   ac.gear = ac.gearCmd = 1; ac.engine = ac.throttle = 0; ac.airbrake = 0;
   jet.object.quaternion.copy(q); jet.object.position.copy(V.set(0, (jet.cg?.y ?? 1.9) + 0.02, 1).applyQuaternion(q).add(at));
   jet.object.traverse(o => { if (o.isMesh) { h.userData.shaft?.apply(o.material); o.castShadow = o.receiveShadow = true; if (o.material.envMapIntensity !== undefined) o.material.envMapIntensity *= 0.2; o.material.needsUpdate = true; } });   // (indoors: little sky in its reflections)
-  // (parked, it doesn't move: settled into its pose (flaps out with the gear down), then baked into one mesh per
-  // material; the animated original stays hidden underneath. Same picture, a few draw calls instead of ~90.)
-  for (let k = 0; k < 150; k++) jet.animate(ac, 0);
-  const jetBaked = mergeStatic(jet.object, { keep: true });
-  let jetStatic = jetBaked.length > 0;
   const look = V.set(0, 1.6, 1).applyQuaternion(q).add(at).clone();
   camera.position.copy(new THREE.Vector3(-7, 2.2, -12).applyQuaternion(q).add(at)); camera.fov = 55;
   camera.updateProjectionMatrix();
@@ -1304,7 +1319,7 @@ if (MODE === 'lobby') {
   lobby = {
     frame(dt) {
       t += dt; controls.update(); limitCamera(); h.userData.tick?.(t); renderer.info.reset();   // (the camera stays in the shelter)
-      if (!jetStatic) jet.animate(ac, t);
+      jet.animate(ac, t);
       sky.position.copy(camera.position); camera.updateMatrixWorld(); terrain.update(camera);
       renderer.render(scene, camera); perf(dt);
     },

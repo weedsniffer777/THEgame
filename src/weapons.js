@@ -409,7 +409,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // rocket pods (a jet with pod stations: the Su-25): 5 rockets each, fired one at a time alternating pods while held
   const PODS = jet.podStations || [];
   const podHome = new Map();
-  const ownMats = (o) => { o.traverse(c => { if (c.isMesh) c.material = c.material.clone(); }); return o; };   // (each fades in on its own when reloaded)
+  // (each fades in on its own when reloaded: its own copy of each material, still shared within it, so its pieces can be baked together)
+  const ownMats = (o) => { const m = new Map(); o.traverse(c => { if (c.isMesh) { if (!m.has(c.material)) m.set(c.material, c.material.clone()); c.material = m.get(c.material); } }); return o; };
   const podMeshes = PODS.map(p => { const m = ownMats(makePod()); m.position.copy(p).add(JCG).add(_v.set(0, -(POD.radius - 0.075), 0)); m.userData.left = POD.rockets; jet.model.add(m); attachToPart(jet.model, m);
     podHome.set(m, { parent: m.parent, pos: m.position.clone(), quat: m.quaternion.clone() });   // (where it goes back to on rearming; not in userData: clones copy that as JSON)
     return m; });
