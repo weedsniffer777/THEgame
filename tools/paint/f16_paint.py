@@ -38,6 +38,7 @@ def raster(j, bufs, matname):
     mi = [k for k, m in enumerate(j['materials']) if m.get('name') == matname][0]
     pos = np.zeros((SIZE, SIZE, 3), np.float32); nrm = np.zeros((SIZE, SIZE, 3), np.float32)
     kind = np.zeros((SIZE, SIZE), np.uint8)   # 0 none, 1 skin, 2 keep as is
+    groove = np.zeros((SIZE, SIZE), np.float32); mark = np.zeros((SIZE, SIZE), bool); markpts = []   # the mesh's own panel-line steps; the receptacle's marking
     mats = node_mats(j)
     for ni, n in enumerate(j['nodes']):
         if 'mesh' not in n or ni not in mats: continue
@@ -50,6 +51,7 @@ def raster(j, bufs, matname):
             I = accessor(j, bufs, p['indices']).reshape(-1, 3)
             P = P @ M[:3, :3].T + M[:3, 3]; N = N @ Nm.T; N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9
             lab = pieces(I, P)
+            gtri, mtri, mpts = grooves(P, N, I); markpts.append(mpts)
             # what each piece is, by where it is: gear, nozzle and engine keep their look
             k = {}
             for L in np.unique(lab):
@@ -78,8 +80,36 @@ def raster(j, bufs, matname):
                 W = np.stack([w0, w1, w2], -1)[inside]
                 yy, xx = (ys[inside] - 0.5).astype(int), (xs[inside] - 0.5).astype(int)
                 pos[yy, xx] = W @ P[tri]; nrm[yy, xx] = W @ N[tri]
+                if gtri[ti]: groove[yy, xx] = 1
+                if mtri[ti]: mark[yy, xx] = True
                 kv = kind[yy, xx]; kind[yy, xx] = np.where((kv == 0) | (k[lab[ti]] != 2), k[lab[ti]], kv)   # (skin wins where islands are shared)
-    return pos, nrm, kind
+    return pos, nrm, kind, groove, mark, np.concatenate(markpts) if markpts else np.zeros((0, 3))
+
+# The mesh's panels are plates set a little down (~2-4 cm) from the frame between them: what reads as a panel line is
+# the step at a plate's edge. A vertex is down on a plate when vertices close by stand well above it along its normal;
+# a step triangle has some corners down and some up (and is small). Those steps are the panel lines, painted exactly
+# there. The receptacle's guide marking (the T and the oval behind it on the spine) is cut the same way, but on the
+# real jet it's paint: the game flattens it (f16.js, MARK) and white lines are painted where its steps were.
+MARK = dict(x=0.24, z0=-1.37, z1=-0.235, y=2.4)
+def grooves(P, N, I):
+    from scipy.spatial import cKDTree
+    tree = cKDTree(P); depth = np.zeros(len(P))
+    for i, nb in enumerate(tree.query_ball_point(P, 0.06)):
+        if len(nb) > 1: depth[i] = max(0.0, float(((P[nb] - P[i]) @ N[i]).max()))
+    floor = depth > 0.015
+    C = P[I].mean(1)
+    nf = floor[I].sum(1)
+    # (a floor triangle has all three corners down there; a wall two of them and short; anything bigger touching one
+    # floor corner is skin)
+    e = np.stack([np.linalg.norm(P[I[:, 1]] - P[I[:, 0]], axis=1), np.linalg.norm(P[I[:, 2]] - P[I[:, 1]], axis=1), np.linalg.norm(P[I[:, 0]] - P[I[:, 2]], axis=1)], 1)
+    g = (nf > 0) & (nf < 3) & (e.min(1) < 0.06)    # (the steps: some corners down on the plate, some up on the frame)
+    inmark = (np.abs(C[:, 0]) < MARK['x']) & (C[:, 2] > MARK['z0']) & (C[:, 2] < MARK['z1']) & (C[:, 1] > MARK['y'])
+    # (the marking's steps, sampled densely: where its white lines go once it is flat)
+    Fn = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); Fn /= np.linalg.norm(Fn, axis=1, keepdims=True) + 1e-12
+    st = I[(np.abs(Fn[:, 1]) < 0.6) & inmark];
+    w = np.random.default_rng(3).dirichlet((1, 1, 1), size=(len(st), 24))
+    pts = np.einsum('tsk,tkd->tsd', w, P[st]).reshape(-1, 3) if len(st) else np.zeros((0, 3))
+    return g & ~inmark, inmark, pts
 
 def smooth(x, e0, e1): t = np.clip((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t)
 
@@ -94,7 +124,7 @@ if __name__ == '__main__':
     gl, srcdir, outdir = sys.argv[1], sys.argv[2].rstrip('/') + '/', sys.argv[3].rstrip('/') + '/'
     import os; os.makedirs(outdir, exist_ok=True)
     j, bufs = load(gl)
-    pos2, nrm2, kind2 = raster(j, bufs, 'ExteriorShader')
+    pos2, nrm2, kind2, groove2, mark2, markpts = raster(j, bufs, 'ExteriorShader')
     used2 = kind2 > 0
     idx = ndi.distance_transform_edt(~used2, return_distances=False, return_indices=True)
     pos2 = pos2[idx[0], idx[1]]; nrm2 = nrm2[idx[0], idx[1]]; kind2f = kind2[idx[0], idx[1]]
@@ -206,13 +236,25 @@ if __name__ == '__main__':
     mr_paint &= ~radome      # (the radome isn't metal)
     c = paint * det * (var * tone * exhaust)[..., None]
     inner = ndi.binary_erosion(used2, iterations=4)               # (not along the islands' edges: seams, not panel lines)
-    allL = np.maximum(lines, srcl * ((kind2f == 1) | (kind2f == 3)) * inner)
+    # the panel lines: the mesh's own grooves (exactly where they are cut), and the cuts of the moving surfaces; the
+    # source's painted lines (drawn beside the grooves, not in them) are gone (srcl: made neutral above)
+    allL = np.maximum(lines, groove2 * skin)
     c = c * (1 - 0.42 * allL)[..., None]
     c = c * (1 - 0.22 * soot)[..., None]
     c[door] = c[door] * 0.78
     c = c * (1 - 0.6 * door_edge)[..., None]
     c = c * (1 - 0.8 * stripe_edge)[..., None]; c = c * (1 - stripe[..., None]) + np.array([226, 228, 228], np.float32) * stripe[..., None]
     c = c * (1 - 0.85 * port)[..., None]; c = c * (1 - 0.7 * slots)[..., None]
+    # the receptacle's guide marking: white lines where its steps were (the game lays it flat)
+    inbox = (ax < 0.24) & (z > -1.37) & (z < -0.235) & (y > 2.4) & (up > 0.5)
+    from scipy.spatial import cKDTree
+    mk = np.zeros(lines.shape, np.float32)
+    if len(markpts):
+        ib = np.where(inbox & used2)
+        dd, _ = cKDTree(markpts[:, [0, 2]]).query(np.stack([x[ib], z[ib]], 1), distance_upper_bound=0.05)
+        mk[ib] = np.clip((0.011 - dd) / 0.004 + 0.5, 0, 1)
+    mk = ndi.gaussian_filter(mk, 0.4)
+    c = c * (1 - mk[..., None]) + np.array([214, 217, 218], np.float32) * mk[..., None]
     res = clean.copy(); res[skin] = np.clip(c, 0, 255)[skin]
     if os.environ.get('F16_DEBUG'):   # (where each set of lines lands: the source's red, ours green, the receptacle blue)
         dbg = np.full_like(res, 150.0); srcl = srcl * ndi.binary_erosion(used2, iterations=4); dbg[..., 0] += 105 * srcl; dbg[..., 1] += 105 * lines - 100 * srcl; dbg[..., 2] += 105 * np.maximum(door_edge, stripe) - 100 * srcl
@@ -233,6 +275,7 @@ if __name__ == '__main__':
     # ---- roughness (G) from the source's specular map: clean skin fairly glossy, dirt rougher, lines and soot rougher
     spec = np.asarray(Image.open(srcdir + 'f16_2.png').convert('RGB'))[..., 1].astype(np.float32) / 255   # (the converter's roughness, from the specular map)
     rough = cv2.resize(spec, (SIZE, SIZE), interpolation=cv2.INTER_LINEAR)
+    rough = rough * (1 - srcl) + ndi.median_filter(rough, size=9) * srcl     # (the source's line marks out of the finish too)
     rough = 0.2 + 0.35 * np.clip((rough - 0.30) / 0.45, 0, 1)        # (glossy paint: ~0.2 clean, rougher where dirty)
     rough = np.clip(rough + 0.12 * allL + 0.2 * soot + 0.1 * (1 - exhaust) / 0.22, 0, 1)
     rough[~used2] = rough[near[0], near[1]][~used2]

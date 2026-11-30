@@ -17,7 +17,45 @@ import { pieces, subset, pivotOn, ragged } from './rig.js';
 // Model space: +Z nose, +Y up, +X left wing (wheels on y = 0).
 const CG = new THREE.Vector3(0, 2.1, -1.15);   // (ahead of the main wheels at z -1.73: it sits on its nose wheel)
 const body = (x, y, z) => new THREE.Vector3(x, y, z).sub(CG);
-const GUN = { x: 0.72, y: 2.28, z: 1.7 };   // the cannon's muzzle, above the left strake (the paint's port is drawn there too)
+const GUN = { x: 0.72, y: 2.28, z: 1.7 };
+// The receptacle's guide marking (the T and the oval behind it on the spine) is cut into the source mesh like a panel
+// line; on the real jet it's paint. Every vertex there lying below the spine's surface (a smooth fit through the ones
+// that aren't: groove floors are ~2-4 cm down) is lifted onto it, with the surface's normal: flat, and painted white
+// by tools/paint/f16_paint.py (the same box: MARK there).
+const MARK = { x: 0.24, z0: -1.37, z1: -0.235, y: 2.4 };
+function flattenMarking(geo) {
+  const P = geo.attributes.position, N = geo.attributes.normal, idx = [];
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (Math.abs(x) < MARK.x && z > MARK.z0 && z < MARK.z1 && y > MARK.y) idx.push(i); }
+  if (idx.length < 10) return;
+  // y = c0 + c1 x + c2 z + c3 x^2 + c4 z^2 + c5 xz, refitted on the points at or above it
+  const row = (i) => { const x = P.getX(i), z = P.getZ(i); return [1, x, z, x * x, z * z, x * z]; };
+  let keep = idx, c = null;
+  for (let it = 0; it < 8; it++) {
+    const A = Array.from({ length: 6 }, () => new Float64Array(6)), bv = new Float64Array(6);
+    for (const i of keep) { const r = row(i), y = P.getY(i); for (let a = 0; a < 6; a++) { bv[a] += r[a] * y; for (let b = 0; b < 6; b++) A[a][b] += r[a] * r[b]; } }
+    c = solve6(A, bv); if (!c) return;
+    keep = idx.filter(i => P.getY(i) - row(i).reduce((s, v, k) => s + v * c[k], 0) > -0.002);
+  }
+  const n = new THREE.Vector3();
+  for (const i of idx) {
+    const x = P.getX(i), z = P.getZ(i), f = row(i).reduce((s, v, k) => s + v * c[k], 0);
+    if (P.getY(i) - f > -0.008) continue;
+    P.setY(i, f);
+    n.set(-(c[1] + 2 * c[3] * x + c[5] * z), 1, -(c[2] + 2 * c[4] * z + c[5] * x)).normalize(); N?.setXYZ(i, n.x, n.y, n.z);
+  }
+  P.needsUpdate = true; if (N) N.needsUpdate = true; geo.computeBoundingBox(); geo.computeBoundingSphere();
+}
+function solve6(A, b) {   // (Gaussian elimination with partial pivoting)
+  const n = 6, M = A.map((r, i) => [...r, b[i]]);
+  for (let k = 0; k < n; k++) {
+    let p = k; for (let i = k + 1; i < n; i++) if (Math.abs(M[i][k]) > Math.abs(M[p][k])) p = i;
+    if (Math.abs(M[p][k]) < 1e-12) return null; [M[k], M[p]] = [M[p], M[k]];
+    for (let i = k + 1; i < n; i++) { const f = M[i][k] / M[k][k]; for (let j = k; j <= n; j++) M[i][j] -= f * M[k][j]; }
+  }
+  const x = new Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) { let s = M[i][n]; for (let j = i + 1; j < n; j++) s -= M[i][j] * x[j]; x[i] = s / M[i][i]; }
+  return x;
+}   // the cannon's muzzle, above the left strake (the paint's port is drawn there too)
 REGIONS.f16 = { jag: 0.18, jagWings: true, noseZ: 4.9, tail: { z: -6.2 }, stab: { x: 0.98, y: 1.5, z: -4.7, yMax: 2.4 }, fin: { y: 2.62, z: -4.6 },
   outer: { x: 3.0, y: 2.45, z0: -4.4, z1: 1.2 }, inner: { x: 1.36, y: 2.4, z0: -4.4, z1: 1.4 } };
 // the lines the surfaces are cut along (model space, at |x| or y); the paint tool draws its panel lines from these too
@@ -84,6 +122,7 @@ export async function loadF16(url, cfg) {
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x14110a, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.3, envMapIntensity: 2.2, depthWrite: false });
   for (const n of ['Screen_GlassShader_0', 'Exterior_GlassShader_0']) if (M[n]) M[n].material = glassMat;
 
+  flattenMarking(hull.geometry);
   const g = hull.geometry, comps = pieces(g).sort((a, b) => b.tris.length - a.tris.length);
   const skin = comps[0], s = {}, extra = [];
   let bits = comps.slice(1);
