@@ -1246,7 +1246,6 @@ addEventListener('unhandledrejection', (e) => reportError(e.reason, 'promise'));
 // to look round with (drag to turn, wheel to zoom). The real world outside, sunlight and shadows coming in.
 let lobby = null;
 if (MODE === 'lobby') {
-  const { createHangar } = await import('./hangar.js');
   const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js');
   // (on the airfield's apron by its hangars, in the aerial photo; the doors toward the sun, a little off it, so the
   // light comes in at a slant and the doorway's edge throws a shadow across the floor)
