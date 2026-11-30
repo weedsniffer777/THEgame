@@ -25,9 +25,10 @@ export function createXray(root, damage, maxHp, renderer, model) {
     if (o.material.type === 'ShaderMaterial' || o.geometry.isInstancedBufferGeometry) { o.visible = false; return; }
     let part = 'body';
     for (let p = o; p; p = p.parent) if (p.userData.part) { part = p.userData.part; break; }
-    let isMissile = false;
-    for (let p = o; p && p !== copy; p = p.parent) if (p.userData.missile) isMissile = true;
-    if (isMissile) { o.visible = false; return; }
+    // (only the airframe: no stores (missiles, rocket pods), nothing hidden (gear stowed, damage plates))
+    let skip = false;
+    for (let p = o; p && p !== copy; p = p.parent) if (p.userData.missile || p.userData.tips || !p.visible) skip = true;
+    if (skip) { o.visible = false; return; }
     meshes.push([o, names.indexOf(part)]);
   });
   const scene = new THREE.Scene();
@@ -57,7 +58,8 @@ export function createXray(root, damage, maxHp, renderer, model) {
   renderer.setRenderTarget(prevTarget); renderer.setClearColor(prevClear, prevAlpha);
   rt.dispose();
 
-  // per pixel: which part (or -1), and a wireframe-like line strength: outlines, part seams and shape creases
+  // per pixel: which part (or -1), and a wireframe-like line strength: the outline and shape creases (the seams
+  // between damage parts aren't drawn: a part's own edge only shows, red, once it has come off)
   const part = new Int8Array(W * H), nz = new Float32Array(W * H), line = new Float32Array(W * H), outline = new Uint8Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const src = (y * W + x) * 4, dst = (H - 1 - y) * W + x;   // render targets read bottom-up
@@ -67,12 +69,13 @@ export function createXray(root, damage, maxHp, renderer, model) {
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
     const i = y * W + x;
     if (part[i] < 0) continue;
-    let edge = 0, crease = 0;
+    let edge = 0, sil = 0, crease = 0;
     for (const j of [i - 1, i + 1, i - W, i + W]) {
-      if (part[j] !== part[i]) edge = 1;                       // outline or seam between parts
+      if (part[j] !== part[i]) edge = 1;                       // the part's own edge (outline or seam)
+      if (part[j] < 0) sil = 1;                                // the outline against nothing
       crease = Math.max(crease, Math.abs(nz[j] - nz[i]));      // a fold in the surface
     }
-    line[i] = Math.max(edge, Math.min(1, crease * 9));
+    line[i] = Math.max(sil, Math.min(1, crease * 9));
     outline[i] = edge;
   }
 

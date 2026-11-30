@@ -347,7 +347,7 @@ export class Damage {
         }
         if (d.obj.position.y < ground) {
           d.landed = true; d.obj.position.y = ground + 0.2;             // the piece stays where it fell, burning
-          d.obj.traverse(o => { if (o.isMesh && o.material.color) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.25); } });
+          d.obj.traverse(o => { if (o.isMesh && o.material.color) { if (!this.mats.has(o)) this.mats.set(o, o.material); o.material = o.material.clone(); o.material.color.multiplyScalar(0.25); } });   // (the original noted as it chars: meshes baked after load are restored too)
           if (/wing/.test(d.name)) this.emit('impact', d.obj.position, d.v);
           if (d.burns) this.emit('groundfire', d.obj.position, null);
         }

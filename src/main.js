@@ -409,10 +409,10 @@ function tutorialStep(dt) {
         tut.thr = ac.throttle;
       }
       const d = ac.throttle - tut.thr; tut.thr = ac.throttle;
-      // once one of the two is done, the other completes at the first touch (no second full hold)
+      // filling either one is enough: the other fills by itself
       const other = (k) => (tut.fs?.[1 - k] || 0) >= 1;
       groupsStep(dt, T ? [() => Math.abs(d) / 0.25]   // (touch: sliding it either way is enough)
-        : [(dt) => held('throttleUp') ? (other(0) ? 1 : dt / 0.5) : 0, (dt) => held('throttleDown') ? (other(1) ? 1 : dt / 0.5) : 0], () => tutGo('brake', 0.3));
+        : [(dt) => other(0) ? 1 : held('throttleUp') ? dt / 0.5 : 0, (dt) => other(1) ? 1 : held('throttleDown') ? dt / 0.5 : 0], () => tutGo('brake', 0.3));
       break;
     }
     case 'brake':
@@ -543,7 +543,7 @@ function pickWeapon(k) {
 // landing gear up / down: not before the tutorial is done, and never up while sitting on it
 function toggleGear() {
   if (!tutAllow.gear) return;
-  if (ac.gearCmd && ac.onGround) return;
+  if (ac.onGround) return;   // (on the ground: not up while sitting on it, nor down while lying on the belly)
   ac.gearCmd = ac.gearCmd ? 0 : 1;
 }
 let trackLock = null;   // the aircraft right click is tracking
@@ -862,12 +862,15 @@ function distText(m) {
   const st = metric ? 10 : 50;
   return `${Math.round(units.alt(m) / st) * st}<small>${units.altLabel()}</small>`;
 }
-function screenOf(p) { _p.copy(p).project(camera); return _p.z < 1 ? [(_p.x * 0.5 + 0.5) * innerWidth, (-_p.y * 0.5 + 0.5) * innerHeight] : null; }
+// (in front of the camera, tested in its own space: with the reversed depth buffer the projected z no longer says,
+// and points behind it would show mirrored in front)
+const _vs = new THREE.Vector3(), ahead = (p) => _vs.copy(p).applyMatrix4(camera.matrixWorldInverse).z < -camera.near;
+function screenOf(p) { if (!ahead(p)) return null; _p.copy(p).project(camera); return [(_p.x * 0.5 + 0.5) * innerWidth, (-_p.y * 0.5 + 0.5) * innerHeight]; }
 const xray = createXray(document.getElementById('xray'), jet.damage, { ...PART_HP, body: BODY_HP }, renderer, jet.model);
 const iasEl = document.getElementById('ias'), gEl = document.getElementById('gload');
 function place(el, worldPoint) {
+  const vis = ahead(worldPoint);
   _p.copy(worldPoint).project(camera);
-  const vis = _p.z < 1;
   el.style.display = vis ? '' : 'none';
   if (vis) el.style.transform = `translate(${(_p.x * 0.5 + 0.5) * innerWidth}px, ${(-_p.y * 0.5 + 0.5) * innerHeight}px)`;
 }
@@ -1227,6 +1230,8 @@ function frameBody(now) {
     const fov = CAMERA.fov;
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov += (fov - camera.fov) * e; camera.updateProjectionMatrix(); }
   } else rig.update(dt, drawPos, THREE.MathUtils.clamp(ac.t.speed / 450, 0, 1), ac.t.ias);
+  // never into the ground (most noticeable sat on the runway, looking about): the camera is lifted clear of the terrain
+  if (!viewer.on) { const gy = terrain.heightAt(camera.position.x, camera.position.z) + 1.2; if (camera.position.y < gy) camera.position.y = gy; }
   // screen shake: explosions near the camera (any shot: flying, the death camera, the ending) and accelerating through
   // the sound barrier; a small, quick wobble of the view that dies away
   if (!dead && !ending.on && ac.t.mach > 0) { const sup = ac.t.mach >= 1; if (sup !== machSide) { if (machSide === false && sup) shake = Math.min(1, shake + 0.45); machSide = sup; } }   // (speeding up through it only)
