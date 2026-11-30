@@ -13,7 +13,7 @@ map) round the fuselage frames, along the spine and sides, round access panels, 
 the same lines the rig cuts along, src/f16.js F16_LINES); the air-refuelling receptacle behind the canopy with its
 boom guide stripe; the gun port, its vents and soot; panel-to-panel tone; exhaust staining.
 """
-import base64, json, sys
+import base64, json, os, sys
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
@@ -226,6 +226,10 @@ if __name__ == '__main__':
     c = c * (1 - 0.8 * stripe_edge)[..., None]; c = c * (1 - stripe[..., None]) + np.array([226, 228, 228], np.float32) * stripe[..., None]
     c = c * (1 - 0.85 * port)[..., None]; c = c * (1 - 0.7 * slots)[..., None]
     res = clean.copy(); res[skin] = np.clip(c, 0, 255)[skin]
+    if os.environ.get('F16_DEBUG'):   # (where each set of lines lands: the source's red, ours green, the receptacle blue)
+        dbg = np.full_like(res, 150.0); dbg[..., 0] += 105 * srcl; dbg[..., 1] += 105 * lines - 100 * srcl; dbg[..., 2] += 105 * np.maximum(door_edge, stripe) - 100 * srcl
+        dbg[..., 0] -= 100 * lines
+        Image.fromarray(np.clip(dbg, 0, 255).astype(np.uint8)).save(outdir + 'debug.jpg', quality=92)
     # padding: every texel no triangle uses takes the colour of the nearest painted skin texel (filtering and mipmaps
     # blend across island edges and into holes in the islands: no old colour may show along them)
     near = ndi.distance_transform_edt(~skin, return_distances=False, return_indices=True)
