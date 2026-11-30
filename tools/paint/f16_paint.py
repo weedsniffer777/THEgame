@@ -139,6 +139,10 @@ if __name__ == '__main__':
     paint[finm] = mid
     spine = smooth(up, 0.6, 0.85) * smooth(0.62 - ax, 0, 0.12) * smooth(z, -5.8, -5.2) * smooth(1.45 - z, 0, 0.3) * (y > 2.4)
     paint = paint * (1 - spine[..., None]) + dark_ * spine[..., None]
+    # the radome (forward of the first frame): a lighter, flatter grey all round, as on the source
+    radome_c = np.array([132, 135, 137], np.float32)
+    radome = (z > 5.63) & (ax < 0.7) & (y > 1.2)
+    paint[radome] = radome_c
 
     # ---- 3D detail. tex: metres per texel here (lines are antialiased over one texel)
     gx = np.linalg.norm(np.diff(pos2, axis=1, append=pos2[:, -1:]), axis=-1); gy = np.linalg.norm(np.diff(pos2, axis=0, append=pos2[-1:]), axis=-1)
@@ -213,6 +217,7 @@ if __name__ == '__main__':
     var = ndi.gaussian_filter(rng.standard_normal((SIZE, SIZE)), 32); var = 1 + 0.04 * var / (np.abs(var).max() + 1e-6)
     skin = ((kind2f == 1) & (clean.mean(-1) > 60)) | (kind2f == 3)
     mr_paint = skin.copy()   # (the painted skin's metalness; gear, nozzle and dark bits keep the source's)
+    mr_paint &= ~radome      # (the radome isn't metal)
     c = paint * det * (var * tone * exhaust)[..., None]
     c = c * (1 - 0.42 * lines)[..., None]
     c = c * (1 - 0.22 * soot)[..., None]
