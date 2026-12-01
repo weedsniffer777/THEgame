@@ -500,7 +500,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .detail { right: var(--pad); top: 96px; bottom: 20px; width: clamp(300px, 30vw, 400px); padding: 14px; gap: 12px; }
 #lobby .detail .head { display: flex; align-items: center; gap: 12px; font-size: 20px; letter-spacing: 0.16em; color: #fff; padding-bottom: 10px; border-bottom: 1px solid rgba(236,246,238,0.15); }
 #lobby .detail .head .ico { width: 24px; height: 24px; }
-#lobby .nodes-row { display: flex; gap: 10px; }
+#lobby .nodes-row { display: flex; gap: 10px; margin-left: auto; }
 #lobby .nodes-row:empty { display: none; }
 #lobby .nd { width: 34px; height: 34px; border-radius: 50%; font-size: 15px; border: 1.5px solid rgba(236,246,238,0.55) !important; transition: background 0.12s; }
 #lobby .nd.on { background: #ecf6ee !important; color: #0a0e14 !important; border-color: transparent !important; }
@@ -548,15 +548,14 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .mode .ico { width: 20px; height: 20px; }
   #lobby .mode.on::after { right: -16px; }
   #lobby .mode.locked { height: 38px; }
-  #lobby .detail { top: 60px; bottom: 10px; width: 250px; padding: 8px; gap: 6px; }
+  #lobby .detail { top: 60px; bottom: 10px; width: 270px; padding: 8px; gap: 6px; }
   #lobby .detail .head { font-size: 13px; gap: 8px; padding-bottom: 6px; }
   #lobby .detail .head .ico { width: 17px; height: 17px; }
   #lobby .nd { width: 26px; height: 26px; font-size: 12px; }
   #lobby .foes { min-height: 24px; }
   #lobby .foes svg { width: 30px; height: 23px; }
   #lobby .foes b { font-size: 16px; }
-  #lobby .detail .jet { padding-top: 6px; }
-  #lobby .detail .jet img { height: 36px; }
+  #lobby .detail .jet { display: none; }   /* (the HANGAR tab is right above) */
   #lobby button.small { font-size: 11px; padding: 7px 10px; }
   #lobby .start { height: 40px; font-size: 17px; gap: 10px; }
   #lobby .start .ico { width: 15px; height: 15px; }

@@ -44,8 +44,7 @@ export function createLobby({ planes, modes, locked = 0, plane, xp = 0, stats, o
     <div class="cards">${planes.map(p => `<button class="card" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false"></button>`).join('')}</div>
     <div class="box modes">${modes.map(m => `<button class="mode" data-mode="${m.id}"><i class="ico">${ICONS[m.icon]}</i><span>${m.name}</span></button>`).join('')}${('<div class="mode locked"><i class="ico">' + ICONS.lock + '</i></div>').repeat(locked)}</div>
     <div class="box detail">
-      <div class="head"><i class="ico"></i><span></span></div>
-      <div class="nodes-row"></div>
+      <div class="head"><i class="ico"></i><span></span><div class="nodes-row"></div></div>
       <div class="map"><div class="pic"><canvas></canvas><div class="nodes"></div></div></div>
       <div class="foes"></div>
       <div class="jet"><img alt="" draggable="false"><button class="small" data-tab="hangar">HANGAR</button></div>
