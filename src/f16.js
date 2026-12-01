@@ -59,11 +59,11 @@ function solve6(A, b) {   // (Gaussian elimination with partial pivoting)
 REGIONS.f16 = { jag: 0.18, jagWings: true, noseZ: 4.9, tail: { z: -6.2 }, stab: { x: 0.98, y: 1.5, z: -4.7, yMax: 2.4 }, fin: { y: 2.62, z: -4.6 },
   outer: { x: 3.0, y: 2.45, z0: -4.4, z1: 1.2 }, inner: { x: 1.36, y: 2.4, z0: -4.4, z1: 1.4 } };
 // the lines the surfaces are cut along (model space, at |x| or y); the paint tool draws its panel lines from these too
-// wing: leading edge z = LE0 - LE_SWEEP * |x| (straight, root to tip), trailing edge z = TE (unswept)
-// leading-edge flaps: hinge z = LEF0 - LEF_SWEEP * |x| (0.70 m of chord at the root, 0.35 m at the tip)
+// wing: leading edge z = LE0 - LE_SWEEP * |x| (straight, root to tip; measured off the mesh), trailing edge z = TE (unswept)
+// leading-edge flaps: hinge z = LEF0 - LEF_SWEEP * |x|, on the source's own flap line (0.86 m of chord at the root, 0.29 m at the tip)
 // flaperons: hinge z = FLAP0 - FLAP_SLANT * |x|, from the root out to FLAP_X1 (0.80 m of chord at the root, 0.45 at the end)
 // rudder: hinge z = RUD0 - RUD_SLANT * y, between RUD_Y0 and RUD_Y1
-export const F16_LINES = { LE0: 2.162, LE_SWEEP: 1.005, TE: -3.78, LEF0: 1.310, LEF_SWEEP: 0.898, LEF_X0: 1.42, LEF_X1: 4.69,
+export const F16_LINES = { LE0: 1.566, LE_SWEEP: 0.871, TE: -3.78, LEF0: 0.461, LEF_SWEEP: 0.696, LEF_X0: 1.41, LEF_X1: 4.69,
   FLAP0: -2.764, FLAP_SLANT: 0.154, FLAP_X0: 1.40, FLAP_X1: 3.67, RUD0: -3.982, RUD_SLANT: 0.678, RUD_Y0: 3.05, RUD_Y1: 4.82,
   BRK_Z: -6.06, BRK_X0: 0.62, BRK_X1: 1.08 };
 const L = F16_LINES;
