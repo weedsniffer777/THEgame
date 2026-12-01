@@ -41,7 +41,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     </div>
     <div class="box stats">
       <div class="load"></div>
-      <svg class="penta" viewBox="-130 -104 260 212" aria-hidden="true"></svg>
+      <div class="pwrap"><div class="pfill"></div><svg class="penta" viewBox="-130 -104 260 212" aria-hidden="true"></svg></div>
       <div class="rows"></div>
     </div>
     <div class="cards">${planes.map(p => `<button class="card" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false"></button>`).join('')}</div>
@@ -81,13 +81,23 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   const R = 70, corner = (i, r) => { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; return [Math.cos(a) * r, Math.sin(a) * r]; };
   const ring = (r) => [0, 1, 2, 3, 4].map(i => corner(i, r).map(v => v.toFixed(1)).join(',')).join(' ');
   let shape = null, shapeTo = null, shapeAnim = 0;
+  // the fill: each axis's wedge takes the colour its own value reaches on a scale from the middle out (muted; red, a
+  // good share of red and orange, then yellow, green, blue, navy at the outer ring), blended smoothly round from one
+  // axis to the next (a conic gradient behind the outline, cut to the shape)
+  const SCALE = [[0, [217, 122, 122]], [0.34, [217, 136, 112]], [0.52, [217, 164, 118]], [0.66, [214, 207, 134]], [0.8, [134, 196, 151]], [0.91, [126, 164, 214]], [1, [74, 90, 156]]];
+  const colourAt = (k) => {
+    for (let i = 1; i < SCALE.length; i++) if (k <= SCALE[i][0]) {
+      const [a, A] = SCALE[i - 1], [b, B] = SCALE[i], t = (k - a) / (b - a || 1);
+      return `rgb(${A.map((v, j) => Math.round(v + (B[j] - v) * t)).join(',')})`;
+    }
+    return `rgb(${SCALE[SCALE.length - 1][1].join(',')})`;
+  };
+  const VB = [-130, -104, 260, 212];   // (the svg's viewBox: where the fill's percentages are taken from)
+  const pct = ([x, y]) => `${((x - VB[0]) / VB[2] * 100).toFixed(2)}% ${((y - VB[1]) / VB[3] * 100).toFixed(2)}%`;
   function paintStats() {
     const S = stats?.(planes.find(q => q.id === plane)) || { axes: [], rows: [] }, svg = $('.penta');
     if (!svg.firstChild && S.axes.length === 5) {
-      // (the shape's fill by distance from the middle: a muted red there, through the rainbow, to navy blue at the outer ring)
-      svg.innerHTML = `<defs><radialGradient id="pentaFill" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${R}">`
-        + [['0', '#d97a7a'], ['0.2', '#d9a476'], ['0.4', '#d6cf86'], ['0.6', '#86c497'], ['0.8', '#7ea4d6'], ['1', '#4a5a9c']].map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')
-        + `</radialGradient></defs>`
+      svg.innerHTML = ''
         + [1 / 3, 2 / 3, 1].map(f => `<polygon class="grid" points="${ring(R * f)}"/>`).join('')
         + [0, 1, 2, 3, 4].map(i => `<line class="grid" x1="0" y1="0" x2="${corner(i, R)[0].toFixed(1)}" y2="${corner(i, R)[1].toFixed(1)}"/>`).join('')
         + `<polygon class="shape"/>` + [0, 1, 2, 3, 4].map(() => `<circle class="dot" r="2.6"/>`).join('')
@@ -106,6 +116,9 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     const pts = shape.map((k, i) => corner(i, R * k));
     $('.penta .shape')?.setAttribute('points', pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' '));
     $$('.penta .dot').forEach((c, i) => { c.setAttribute('cx', pts[i][0].toFixed(1)); c.setAttribute('cy', pts[i][1].toFixed(1)); });
+    const f = $('.pfill'), cols = shape.map(colourAt);
+    f.style.clipPath = `polygon(${pts.map(pct).join(', ')})`;
+    f.style.background = `conic-gradient(from 0deg at ${pct([0, 0])}, ${cols.map((c, i) => `${c} ${i * 72}deg`).join(', ')}, ${cols[0]} 360deg)`;
     shapeAnim = moving ? requestAnimationFrame(drawShape) : 0;
   }
   // a mode picked: its button filled in, its missions as tiles (if it has them), the details of its first mission (or
