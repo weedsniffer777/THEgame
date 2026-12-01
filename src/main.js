@@ -23,6 +23,7 @@ import { createMission1, MISSION1, FULL_SLOTS } from './mission/mission1.js';
 import { createLobby } from './ui/lobby.js';
 import { createRing, ringPointer } from './hudRing.js';
 import { edgeDistance, bandArea } from './mission/area.js';
+import { confirmBox } from './ui/confirm.js';
 import { createOverlay } from './ui/tutorial.js';
 import { save, writeSave, clearSave } from './save.js';
 import { units, settings, onSetting } from './settings.js';
@@ -81,7 +82,14 @@ function resume() {
 const pauseMenu = createPauseMenu({ onResume: resume, onRestart: () => { spawn(); resume(); },
   // back to the menu: the lobby (the shelter); no way out of it yet but the dev kit's level selector, so the choice is
   // kept in this browser like that selector's
-  onMenu: () => { try { localStorage.setItem('thegame.devmode', 'lobby'); } catch { /* */ } try { const u = new URL(location.href); if (u.searchParams.has('mode')) { u.searchParams.delete('mode'); history.replaceState(null, '', u); } } catch { /* */ } location.reload(); } });   // (a ?mode= in the address would override it)
+  onMenu: () => askMenu(() => { try { localStorage.setItem('thegame.devmode', 'lobby'); } catch { /* */ } try { const u = new URL(location.href); if (u.searchParams.has('mode')) { u.searchParams.delete('mode'); history.replaceState(null, '', u); } } catch { /* */ } location.reload(); }) });   // (a ?mode= in the address would override it)
+// BACK TO MENU in a mission asks first (free flight has nothing to lose, nor has a mission that's over)
+function askMenu(go) {
+  if (!mission || missionEnded) { go(); return; }
+  const t = !!tutActive();
+  confirmBox({ title: t ? 'Quit tutorial?' : 'Exit early?', text: t ? 'You can replay it from the menu.' : 'Mission progress will be lost!',
+    buttons: [{ label: t ? 'QUIT' : 'EXIT', main: true, act: go }, { label: 'CANCEL' }] });
+}
 startEl.addEventListener('click', resume);
 function togglePause() {                                                 // the pause binding (P): pause / resume
   if (viewer.on) return;
@@ -123,6 +131,7 @@ const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES);
 let devMode = null; try { devMode = localStorage.getItem('thegame.devmode'); } catch { /* */ }
 const MODE = ['free', 'lobby'].includes(params.get('mode') || devMode) ? (params.get('mode') || devMode) : 'mission1';   // (dev kit level selector; kept in this browser)
 const TUT_MODE = (params.get('mode') || devMode) === 'tutorial';   // (the lobby's TUTORIAL: Mission 1 with the lessons, done before or not)
+const NO_TUT = (params.get('mode') || devMode) === 'mission1';   // (Mission 1 picked in the lobby: no lessons; the very first run has them)
 const roster = MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, count: 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
   [{ proto: enemyProto, count: WEAPONS.drones - 1 }, { proto: bomberProto, count: 1 }];
 window.__loadStage = 'weapons';
@@ -313,7 +322,7 @@ function tutUnlock() { for (const k in tutAllow) tutAllow[k] = true; }
 // touch: only this weapon's column of the panel shows (null: all of them)
 function tutArms(k) { if (k && isTouchDev) document.body.dataset.tutW = k; else delete document.body.dataset.tutW; }
 let tutFinished = false;   // (this run's tutorial got to its last step)
-function tutActive() { return mission && !tutFinished && (TUT_MODE || !save.tutorialDone); }
+function tutActive() { return mission && !tutFinished && (TUT_MODE || (!NO_TUT && !save.tutorialDone)); }
 // tutorial: at least one bomber in every 1-3 bomber kills blows up (the usual chance applies in between), but never
 // one that would catch the player in its blast (checked when decided and again when it goes off)
 let tutBlow = 1 + Math.floor(Math.random() * 3);
@@ -1388,22 +1397,23 @@ if (MODE === 'lobby') {
   const MIS_POSE = { p: W(3.4, 3.1, -17.5), t: W(-0.6, 3.6, 24) };
   let hangarPose = null, tw = null;
   const glide = (to) => { tw = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: to.p.clone(), t1: to.t.clone() }; controls.enabled = false; };
-  // the briefing map: the mission's area, where the player starts and the enemies; gives back where the mission's node
-  // goes (where it starts, as fractions of the map)
-  const extent = terrain.w * terrain.s, frac = (x, z) => [(x - terrain.ox) / extent, (z - terrain.oz) / extent];
-  const drawMap = (cv, id) => {
-    const size = Math.round(Math.min(cv.parentElement.parentElement.clientWidth, cv.parentElement.parentElement.clientHeight)) - 12 || 240;
-    if (id === 'mission1') {
+  // the briefing map (the lobby's PLAY): Mission 1 (and the tutorial, its first run) turned so the valley runs up the
+  // map and cropped to its area: the formation where it starts, its route up the valley to where it would leave the
+  // area, our way in (the last 4 km) to where we start; free flight: the whole valley, where we start
+  const drawMap = (cv, id, w, h) => {
+    if (id === 'mission1' || id === 'tutorial') {
       const M = MISSION1, hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
-      const lead = [M.start.x + f[0] * M.formationBack, M.start.z + f[1] * M.formationBack];
-      const foes = FULL_SLOTS.map(([x, , z]) => ({ alive: true, pos: { x: lead[0] + r[0] * x - f[0] * z, z: lead[1] + r[1] * x - f[1] * z }, vel: { x: f[0], z: f[1] } }));
-      const A = M.area;
-      mapHud.drawTo(cv, size, bandArea([M.start.x, M.start.z], M.heading, A.from, A.to, A.half, A.lim), { pos: { x: M.start.x, z: M.start.z }, vel: { x: f[0], z: f[1] } }, foes);
-      return frac(M.start.x, M.start.z);
+      const back = id === 'tutorial' ? M.startBack : M.formationBack, lead = [M.start.x + f[0] * back, M.start.z + f[1] * back];
+      const foes = FULL_SLOTS.map(([x, , z]) => [lead[0] + r[0] * x - f[0] * z, lead[1] + r[1] * x - f[1] * z]);
+      const A = M.area, area = bandArea([M.start.x, M.start.z], M.heading, A.from, A.to, A.half, A.lim);
+      let s = 0; while (s < A.to && edgeDistance(area, lead[0] + f[0] * (s + 200), lead[1] + f[1] * (s + 200)) > 0) s += 200;   // (to the area's edge)
+      mapHud.drawBriefing(cv, w, h, { area, heading: M.heading, start: [M.start.x, M.start.z],
+        pathIn: [[M.start.x - f[0] * 4000, M.start.z - f[1] * 4000], [M.start.x, M.start.z]],
+        routes: [[lead, [lead[0] + f[0] * s, lead[1] + f[1] * s]]], foes });
+      return;
     }
     const S = WORLD.spawn, hd = S.heading * Math.PI / 180;
-    mapHud.drawTo(cv, size, null, { pos: { x: S.x, z: S.z }, vel: { x: Math.sin(hd), z: -Math.cos(hd) } });
-    return null;
+    mapHud.drawTo(cv, Math.max(60, Math.min(w, h) - 4), null, { pos: { x: S.x, z: S.z }, vel: { x: Math.sin(hd), z: -Math.cos(hd) } });
   };
   // the jets' numbers, flown on their own flight models at the mission's height (flight/perf.js); bars against the
   // best of the jets on offer
@@ -1419,11 +1429,17 @@ if (MODE === 'lobby') {
       { label: 'GUN', k: q.rpm / best('rpm'), text: `${n0(q.rpm)} RPM` },
     ]; };
   onSetting((k) => { if (k === 'units') ui.refresh(); });
+  const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
   const ui = createLobby({
     stats,
     planes: HANGAR, plane: HANGAR.some(p => p.id === PLANE) ? PLANE : HANGAR[0].id, drawMap, xp: save.xp || 0,
-    modes: [{ id: 'missions', name: 'MISSIONS', icon: 'mission', missions: [{ id: 'mission1', node: 1, foes: FULL_SLOTS.length }] },
-      { id: 'free', name: 'FREE FLIGHT', icon: 'free', missions: [{ id: 'free' }] }],
+    // (what each mission recommends is set by hand: Mission 1 wants air-to-air jets, not the ground-attack one)
+    modes: [
+      { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
+        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they exit the area', foes: [BOMBERS], suits: ['f5', 'f16'] },
+        { num: 2, locked: true }, { num: 3, locked: true }] },
+      { id: 'free', name: 'FREE FLIGHT', missions: [{ id: 'free', title: 'FREE FLIGHT' }] },
+      { id: 'tutorial', name: 'TUTORIAL', missions: [{ id: 'tutorial', title: 'TUTORIAL', brief: 'Learn to fly and fight', foes: [BOMBERS], suits: ['f5', 'f16'] }] }],
     onPick: showJet,
     onScreen: (sc) => {
       document.body.classList.toggle('lobby-mis', sc === 'missions');

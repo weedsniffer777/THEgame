@@ -139,5 +139,50 @@ export function createMap(root, terrain) {
   update.setArea = (poly) => { area = poly; };   // the mission area (world [x, z] points), or null
   // a still map of the whole region on any canvas (the lobby's briefing): an area (or none), the player's start, enemies
   update.drawTo = (cv, size, poly, start, foes = []) => { const a = area; area = poly; draw(cv, size, 1e9, start, foes); area = a; };
+  // a mission's briefing map (the lobby): the map turned so the mission's heading points up and cropped to its area, as
+  // big as fits maxW x maxH (css px); on it the area's red edge (outside it hatched), the enemies' routes as red lines
+  // with an arrowhead at their end, the player's way in as a dashed white line to a white arrow where they start, the
+  // enemies as red darts. Points are world [x, z].
+  update.drawBriefing = (cv, maxW, maxH, { area: poly, heading, start, pathIn = [], routes = [], foes = [] }) => {
+    const dpr = Math.min(devicePixelRatio || 1, 2), a = -heading * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const R = ([x, z]) => { const dx = x - start[0], dz = z - start[1]; return [dx * ca - dz * sa, dx * sa + dz * ca]; };   // (metres, turned)
+    const rp = poly.concat(pathIn).map(R), pad = 600;   // (the area and the way in)
+    const x0 = Math.min(...rp.map(p => p[0])) - pad, x1 = Math.max(...rp.map(p => p[0])) + pad;
+    const y0 = Math.min(...rp.map(p => p[1])) - pad, y1 = Math.max(...rp.map(p => p[1])) + pad;
+    const k = Math.min(maxW / (x1 - x0), maxH / (y1 - y0)), W = Math.max(1, Math.round((x1 - x0) * k)), H = Math.max(1, Math.round((y1 - y0) * k));
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.width = `${W}px`; cv.style.height = `${H}px`;
+    const g = cv.getContext('2d'), sc = k * dpr, Q = (p) => { const [u, v] = R(p); return [(u - x0) * sc, (v - y0) * sc]; };
+    g.fillStyle = '#2b2e32'; g.fillRect(0, 0, W * dpr, H * dpr);
+    g.save(); g.translate(-x0 * sc, -y0 * sc); g.scale(sc, sc); g.rotate(a); g.translate(-start[0], -start[1]);   // (world metres)
+    g.translate(terrain.ox, terrain.oz); g.scale(extent / MAP, extent / MAP); g.imageSmoothingEnabled = true; g.drawImage(src, 0, 0);
+    g.restore();
+    const path = (pts) => { g.beginPath(); pts.forEach((p, i) => { const [u, v] = Q(p); if (i) g.lineTo(u, v); else g.moveTo(u, v); }); };
+    // outside the area: darker, hatched; its edge in red
+    g.save(); g.beginPath(); g.rect(0, 0, W * dpr, H * dpr); poly.forEach((p, i) => { const [u, v] = Q(p); if (i) g.lineTo(u, v); else g.moveTo(u, v); }); g.closePath(); g.clip('evenodd');
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, 0, W * dpr, H * dpr);
+    g.strokeStyle = 'rgba(255,72,56,0.22)'; g.lineWidth = dpr; g.beginPath();
+    for (let o = -H * dpr; o < W * dpr; o += 7 * dpr) { g.moveTo(o, 0); g.lineTo(o + H * dpr, H * dpr); } g.stroke(); g.restore();
+    path(poly); g.closePath(); g.strokeStyle = 'rgba(255,72,56,0.9)'; g.lineWidth = 1.6 * dpr; g.lineJoin = 'miter'; g.stroke();
+    const head = (from, to, col) => {   // an arrowhead at `to`
+      const [u0, v0] = Q(from), [u, v] = Q(to), h = Math.atan2(v - v0, u - u0), L = 9 * dpr;
+      g.beginPath(); g.moveTo(u, v); g.lineTo(u - L * Math.cos(h - 0.45), v - L * Math.sin(h - 0.45)); g.lineTo(u - L * Math.cos(h + 0.45), v - L * Math.sin(h + 0.45)); g.closePath();
+      g.fillStyle = col; g.fill();
+    };
+    // the enemies' routes
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const r of routes) {
+      path(r); g.shadowColor = 'rgba(255,70,55,0.8)'; g.shadowBlur = 6 * dpr; g.strokeStyle = '#ff4b3e'; g.lineWidth = 2 * dpr; g.stroke();
+      g.shadowBlur = 0; head(r[r.length - 2], r[r.length - 1], '#ff4b3e');
+    }
+    // the way in: dashed white, up to where the player starts
+    if (pathIn.length > 1) { path(pathIn); g.setLineDash([6 * dpr, 6 * dpr]); g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1.6 * dpr; g.stroke(); g.setLineDash([]); }
+    const dart = (p, col, glow, L) => {
+      const [u, v] = Q(p); g.save(); g.translate(u, v);
+      g.beginPath(); g.moveTo(0, -L); g.lineTo(L * 0.62, L * 0.7); g.lineTo(0, L * 0.35); g.lineTo(-L * 0.62, L * 0.7); g.closePath();
+      g.shadowColor = glow; g.shadowBlur = 7 * dpr; g.fillStyle = glow; g.fill(); g.shadowBlur = 0; g.fillStyle = col; g.fill(); g.restore();
+    };
+    for (const f of foes) dart(f, '#ff4b3e', 'rgba(255,70,55,0.9)', 5 * dpr);
+    dart(start, '#ffffff', 'rgba(255,255,255,0.75)', 8 * dpr);
+  };
   return update;
 }

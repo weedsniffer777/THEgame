@@ -517,22 +517,34 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .mode:hover { border-color: rgba(236,246,238,0.6) !important; color: #fff; }
 #lobby .mode.on { background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important; border-color: transparent !important; }
 #lobby .mode.on::after { content: ''; position: absolute; right: -11px; top: 50%; transform: translateY(-50%); border: 9px solid transparent; border-left-color: rgba(236,246,238,0.94); border-right-width: 0; }
-#lobby .detail { right: var(--pad); top: 96px; bottom: 20px; width: clamp(300px, 30vw, 400px); padding: 14px; gap: 12px; }
-#lobby .detail .head { display: flex; align-items: center; gap: 12px; font-size: 20px; letter-spacing: 0.16em; color: #fff; padding-bottom: 10px; border-bottom: 1px solid rgba(236,246,238,0.15); }
-#lobby .detail .head .ico { width: 24px; height: 24px; }
-#lobby .nodes-row { display: flex; gap: 10px; margin-left: auto; }
-#lobby .nodes-row:empty { display: none; }
-#lobby .nd { width: 34px; height: 34px; border-radius: 50%; font-size: 15px; border: 1.5px solid rgba(236,246,238,0.55) !important; transition: background 0.12s; }
-#lobby .nd.on { background: #ecf6ee !important; color: #0a0e14 !important; border-color: transparent !important; }
+#lobby .detail { right: var(--pad); top: 96px; bottom: 20px; width: clamp(320px, 30vw, 420px); padding: 14px; gap: 12px; }
+/* the missions as numbered tiles (the one picked filled in; the ones to come dim, with a lock) */
+#lobby .tiles { display: flex; gap: 8px; flex: none; }
+#lobby .tiles:empty { display: none; }
+#lobby .tile { width: 58px; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; box-sizing: border-box; border: 1.5px solid rgba(236,246,238,0.4) !important; transition: border-color 0.12s, background 0.12s; }
+#lobby .tile b { font-size: 19px; line-height: 1; }
+#lobby .tile img { width: 30px; height: auto; display: block; }
+#lobby .tile .ico { width: 13px; height: 13px; }
+#lobby button.tile:hover { border-color: #fff !important; }
+#lobby .tile.on { background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important; border-color: transparent !important; }
+#lobby .tile.locked { opacity: 0.35; border-style: dashed !important; font-weight: 700; }
+#lobby .detail .head { flex: none; padding-bottom: 10px; border-bottom: 1px solid rgba(236,246,238,0.15); }
+#lobby .detail h2 { margin: 0; font-size: 20px; letter-spacing: 0.16em; color: #fff; }
+#lobby .detail .head p { margin: 5px 0 0; font-size: 12px; line-height: 1.4; opacity: 0.75; }
+#lobby .detail .head p:empty { display: none; }
 #lobby .map { flex: 1; min-height: 0; overflow: hidden; display: grid; place-items: center; }
-#lobby .map .pic { position: relative; }
 #lobby .map canvas { display: block; }
-#lobby .node { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; display: grid; place-items: center; border-radius: 50%; background: #ecf6ee; color: #0a0e14; font-size: 14px; font-weight: 700; box-shadow: 0 0 0 3px rgba(8,12,18,0.6), 0 0 14px rgba(255,255,255,0.5); }
-#lobby .foes { display: flex; gap: 14px; min-height: 34px; align-items: center; padding: 0 4px; }
-#lobby .foes:empty { display: none; }
-#lobby .foes span { display: flex; align-items: center; gap: 10px; color: #ff5a4a; }
-#lobby .foes svg { width: 38px; height: 29px; display: block; }
-#lobby .foes b { font-size: 20px; color: #fff; }
+/* its enemies and the aircraft recommended, side by side */
+#lobby .info { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#lobby .info:has(.foes:empty):has(.suits:empty) { display: none; }
+#lobby .info .lbl { display: block; font-size: 10px; letter-spacing: 0.14em; opacity: 0.6; margin-bottom: 7px; }
+#lobby .foe { display: flex; align-items: center; gap: 8px; }
+#lobby .foe img { width: 38px; height: auto; display: block; }
+#lobby .foe span { font-size: 13px; color: #fff; }
+#lobby .foe b { font-size: 15px; color: #fff; }
+#lobby .suits .mini { display: flex; flex-wrap: wrap; gap: 6px; }
+#lobby .suits .mini span { width: 64px; aspect-ratio: 480 / 220; background: rgba(8,12,18,0.72); border: 1px solid rgba(236,246,238,0.3); display: block; }
+#lobby .suits .mini img { width: 100%; height: 100%; object-fit: contain; display: block; }
 #lobby .detail .jet { display: flex; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid rgba(236,246,238,0.15); }
 #lobby .detail .jet img { flex: 1; min-width: 0; height: 56px; object-fit: contain; }
 #lobby button.small { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; letter-spacing: 0.14em; padding: 10px 14px; border: 1.5px solid rgba(236,246,238,0.55) !important; transition: border-color 0.12s, color 0.12s; }
@@ -542,6 +554,26 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .start .ico { width: 20px; height: 20px; }
 #lobby .start:hover, #lobby .start:focus-visible { background: #fff !important; outline: none; }
 #lobby .start:active { transform: scale(0.98); }
+#lobby .start.warn { box-shadow: inset 0 0 0 3px rgba(255,72,56,0.8); }
+#lobby .start.warn .ico { color: #e8402f; width: 24px; height: 24px; }
+/* a question in a box (ui/confirm.js): over everything, a red square with a red X in its corner */
+.confirm { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: rgba(0,0,0,0.45); font-family: 'B612 Mono', ui-monospace, monospace; animation: lobin 0.2s ease-out; }
+.confirm .cbox { position: relative; box-sizing: border-box; width: min(460px, calc(100vw - 32px)); padding: 22px 24px 20px; background: rgba(8,12,18,0.95); border: 1.5px solid rgba(236,246,238,0.35); color: rgba(236,246,238,0.9); }
+.confirm .cx { position: absolute; top: -1.5px; right: -1.5px; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; cursor: pointer; background: rgba(255,72,56,0.16); border: 1.5px solid rgba(255,72,56,0.9); color: #ff4b3e; transition: background 0.12s; }
+.confirm .cx:hover { background: rgba(255,72,56,0.32); }
+.confirm .cx svg { width: 18px; height: 18px; display: block; }
+.confirm h3 { margin: 0 46px 10px 0; display: flex; align-items: center; gap: 10px; font-size: 18px; letter-spacing: 0.03em; color: #fff; }
+.confirm h3 i { width: 24px; height: 24px; flex: none; color: #ff4b3e; }
+.confirm h3 svg, .confirm .cbtn svg { width: 100%; height: 100%; display: block; }
+.confirm p { margin: 0 0 18px; font-size: 13px; line-height: 1.5; opacity: 0.85; }
+.confirm .cbtns { display: flex; gap: 10px; }
+.confirm .cbtn { flex: 1; height: 46px; display: flex; align-items: center; justify-content: center; gap: 10px; font-family: inherit; font-weight: 700; font-size: 15px; letter-spacing: 0.16em; cursor: pointer;
+  color: rgba(236,246,238,0.9); background: none; border: 1.5px solid rgba(236,246,238,0.55); transition: border-color 0.12s, background 0.12s, color 0.12s; }
+.confirm .cbtn:hover { border-color: #fff; color: #fff; }
+.confirm .cbtn.main { background: rgba(236,246,238,0.94); color: #0a0e14; border-color: transparent; }
+.confirm .cbtn.main:hover { background: #fff; }
+.confirm .cbtn i { width: 16px; height: 16px; }
+@media (max-height: 500px) { .confirm .cbox { padding: 16px 18px 14px; } .confirm h3 { font-size: 15px; } .confirm p { margin-bottom: 12px; font-size: 12px; } .confirm .cbtn { height: 38px; font-size: 13px; } }
 /* (while choosing a mission the shelter softens behind the boxes) */
 body.lobby-mis #game { filter: blur(3px) brightness(0.8); transition: filter 0.6s; }
 body.lobby #game { transition: filter 0.6s; }
@@ -564,13 +596,18 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .card { width: clamp(100px, 22vw, 150px); }
   #lobby .modes { top: 60px; width: 160px; gap: 6px; }
   #lobby .mode { padding: 10px 12px !important; font-size: 12px; }
-  #lobby .detail { top: 60px; bottom: 10px; width: 270px; padding: 8px; gap: 6px; }
-  #lobby .detail .head { font-size: 13px; gap: 8px; padding-bottom: 6px; }
-  #lobby .detail .head .ico { width: 17px; height: 17px; }
-  #lobby .nd { width: 26px; height: 26px; font-size: 12px; }
-  #lobby .foes { min-height: 24px; }
-  #lobby .foes svg { width: 30px; height: 23px; }
-  #lobby .foes b { font-size: 16px; }
+  #lobby .detail { top: 60px; bottom: 10px; width: 300px; padding: 8px; gap: 6px; }
+  #lobby .tile { width: 40px; height: 40px; gap: 1px; }
+  #lobby .tile b { font-size: 14px; }
+  #lobby .tile img { width: 20px; }
+  #lobby .detail .head { padding-bottom: 5px; }
+  #lobby .detail h2 { font-size: 14px; }
+  #lobby .detail .head p { font-size: 10px; margin-top: 2px; }
+  #lobby .info .lbl { font-size: 8.5px; margin-bottom: 3px; }
+  #lobby .foe img { width: 28px; }
+  #lobby .foe span { font-size: 11px; }
+  #lobby .foe b { font-size: 12px; }
+  #lobby .suits .mini span { width: 48px; }
   #lobby .detail .jet { display: none; }   /* (the HANGAR tab is right above) */
   #lobby button.small { font-size: 11px; padding: 7px 10px; }
   #lobby .start { height: 40px; font-size: 17px; gap: 10px; }
@@ -593,11 +630,9 @@ body.lobby #pause .page.settings.on { width: 100%; height: 100%; max-height: non
   #lobby .cards { gap: 6px; margin-bottom: 6px; }
   #lobby .item { font-size: 15px; padding: 8px 0 8px 10px; gap: 12px; }
   #lobby .item .ico, #lobby .item .ico svg { width: 21px; height: 21px; }
-  #lobby .info { bottom: 84px; width: clamp(180px, 30vw, 240px); padding: 8px 12px 6px; }
   #lobby .load { margin-bottom: 4px; min-height: 20px; }
   #lobby .stat { height: 18px; font-size: 9px; }
   #lobby .play { height: 54px; bottom: 18px; width: clamp(180px, 30vw, 240px); }
   #lobby .play span { font-size: 21px; }
   #lobby .brief { width: min(52vh, 32vw); top: 14px; transform: none; }
-  #lobby .foes { margin-top: 6px; }
 }
