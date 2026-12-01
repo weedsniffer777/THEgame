@@ -1393,7 +1393,8 @@ if (MODE === 'lobby') {
   const ui = createLobby({
     stats,
     planes: HANGAR, plane: HANGAR.some(p => p.id === PLANE) ? PLANE : HANGAR[0].id, drawMap, xp: save.xp || 0,
-    missions: [{ id: 'mission1', name: 'MISSION 1', icon: 'mission', node: 1, foes: FULL_SLOTS.length }, { id: 'free', name: 'FREE FLIGHT', icon: 'free' }],
+    modes: [{ id: 'missions', name: 'MISSIONS', icon: 'mission', missions: [{ id: 'mission1', node: 1, foes: FULL_SLOTS.length }] },
+      { id: 'free', name: 'FREE FLIGHT', icon: 'free', missions: [{ id: 'free' }] }], locked: 2,
     onPick: showJet,
     onScreen: (sc) => {
       document.body.classList.toggle('lobby-mis', sc === 'missions');
