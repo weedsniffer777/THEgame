@@ -1340,18 +1340,22 @@ if (MODE === 'lobby') {
   const _ray = new THREE.Ray(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
   // the camera's distance from the target, limited along its own line of sight: short of the walls and floor, beyond
   // the jet (if both can't be had, the walls win); its direction is the player's, so nothing snaps or bounces
-  const limitCamera = () => {
-    const F = fits.get(shown);
-    _d.subVectors(camera.position, controls.target); const dist = _d.length(); if (dist < 1e-4) return; _d.divideScalar(dist);
-    const maxD = reachInside(h, controls.target, _d);
-    _ray.set(controls.target.clone().applyMatrix4(F.inv), _d.clone().transformDirection(F.inv));
+  // (the distance allowed along direction d from target, for a wanted distance)
+  const allowed = (target, d, dist) => {
+    const F = fits.get(shown), maxD = reachInside(h, target, d);
+    _ray.set(target.clone().applyMatrix4(F.inv), d.clone().transformDirection(F.inv));
     let minD = 2.5;
     if (F.box.containsPoint(_ray.origin)) { const far = _ray.origin.clone().addScaledVector(_ray.direction, 200); const back = new THREE.Ray(far, _ray.direction.clone().negate()); if (back.intersectBox(F.box, _e)) minD = Math.max(minD, 200 - far.distanceTo(_e)); }
-    const want = THREE.MathUtils.clamp(dist, Math.min(minD, maxD), maxD);
+    return THREE.MathUtils.clamp(dist, Math.min(minD, maxD), maxD);
+  };
+  const limitCamera = () => {
+    _d.subVectors(camera.position, controls.target); const dist = _d.length(); if (dist < 1e-4) return; _d.divideScalar(dist);
+    const want = allowed(controls.target, _d, dist);
     if (Math.abs(want - dist) > 1e-4) camera.position.copy(controls.target).addScaledVector(_d, want);
   };
   // the screens: in the hangar the camera is the player's (drag round the jet), framed in the space right of the panel;
-  // the missions screen glides it behind the jet, looking out through the open doors, and back again on BACK
+  // the missions screen glides it behind the jet, looking out through the open doors; back in the hangar it eases
+  // from there onto the orbit (the same side of the jet, the nearest allowed distance)
   const MIS_POSE = { p: W(3.4, 3.1, -17.5), t: W(-0.6, 3.6, 24) };
   let hangarPose = null, tw = null;
   const glide = (to) => { tw = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: to.p.clone(), t1: to.t.clone() }; controls.enabled = false; };
@@ -1394,7 +1398,10 @@ if (MODE === 'lobby') {
     onScreen: (sc) => {
       document.body.classList.toggle('lobby-mis', sc === 'missions');
       if (sc === 'missions') { hangarPose = { p: camera.position.clone(), t: controls.target.clone() }; glide(MIS_POSE); }
-      else if (hangarPose) glide(hangarPose);
+      // back in the hangar: from where it is now, onto the orbit (looking at the jet, at the allowed distance), not
+      // round to where it was before
+      else if (hangarPose) { const t = hangarPose.t, d = camera.position.clone().sub(t), n = d.length(); d.divideScalar(n);
+        glide({ p: t.clone().addScaledVector(d, allowed(t, d, Math.min(n, hangarPose.p.distanceTo(t)))), t }); }
     },
     onSettings: () => pauseMenu.openSettings(),
     // PLAY: the chosen jet and mission are kept like the dev kit's choices, and the game reloads into them
