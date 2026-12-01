@@ -394,8 +394,8 @@ function tutSpot(d, text, then) {
 const missileSpots = () => [0, 1, 2].map(k => ({ at: () => { const m = weapons.S.missiles.filter(m => m.owner === 'player')[k]; const c = m && screenOf(m.p); return c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight ? [c[0], c[1], 26] : null; } }));
 // touch: no keycaps; the spotlight goes darker and an arrow points at the control to use
 const TDIM = 0.6;
-// (the aiming side, right of the buttons; a finger drags across it one way, then the other)
-const steerBox = () => [innerWidth * 0.5, innerHeight * 0.2, innerWidth * 0.44, innerHeight * 0.56];
+// (a box in the middle of the screen; a finger drags across it one way, then the other)
+const steerBox = () => [innerWidth * 0.28, innerHeight * 0.3, innerWidth * 0.44, innerHeight * 0.46];
 const steerAt = () => { const b = steerBox(); return [b[0] + b[2] / 2, b[1] + b[3] / 2]; };
 const thrRect = () => document.querySelector('.t-throttle')?.getBoundingClientRect();
 // (beside the lever, above and below the arrow pointing at it: up to speed up, down to slow down)
