@@ -3,7 +3,8 @@
 //  - a bar along the top: XP on the left, two tabs in the middle (HANGAR / PLAY, the open one underlined), the settings
 //    cog on the right;
 //  - HANGAR: the jet parked in the middle (drag to look round), a box on the left with what it carries and its numbers
-//    (max speed, acceleration, turn rate: each a bar with the figure beside it), a card per aircraft along the bottom (a picture, no names);
+//    (a pentagon: SPEED, AGILITY, ARMOR, WEAPONS, GUN, each against the best on offer; under it the real figures:
+//    max speed, acceleration, turn rate), a card per aircraft along the bottom (a picture, no names);
 //  - PLAY: the camera glides behind the jet to look out of the doors; a column of buttons on the left, one per game mode
 //    (MISSIONS, FREE FLIGHT, TUTORIAL; room below for more), each on its own, the picked one filled in and pointing at
 //    the box on the right: a strip of numbered mission tiles along its top (MISSIONS: each with its main enemy's red
@@ -26,7 +27,7 @@ const ICONS = {
 };
 const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5 V7.5 A4.5 4.5 0 0 1 16.5 7.5 V10.5" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="4.5" y="10.5" width="15" height="11" rx="1.5" fill="currentColor"/></svg>`;
 
-// stats(plane): the rows of the jet's box, each { label, k (0..1: the bar), text (the number with its unit) }
+// stats(plane): { axes: [5 x { label, k (0..1) }] (the pentagon, clockwise from the top), rows: [{ label, text }] (the figures) }
 // modes: [{ id, name, tiles (show its missions as numbered tiles), missions: [{ id, num, title, brief (one line), locked,
 //   foes: [{ img (red silhouette), name, n }], suits: [plane ids recommended] }] }]
 export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap }) {
@@ -40,6 +41,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     </div>
     <div class="box stats">
       <div class="load"></div>
+      <svg class="penta" viewBox="-130 -104 260 212" aria-hidden="true"></svg>
       <div class="rows"></div>
     </div>
     <div class="cards">${planes.map(p => `<button class="card" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false"></button>`).join('')}</div>
@@ -75,11 +77,32 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   // START: a red warning on it while the chosen jet isn't one of those recommended
   const wrongJet = () => { const m = misOf(mis); return !!m?.suits && !m.suits.includes(plane); };
   function paintWarn() { const w = wrongJet(); $('.start').classList.toggle('warn', w); $('.start .ico').innerHTML = w ? WARN : ICONS.play; }
-  // the jet's numbers: a bar and the figure beside it (the bars keep their old width while the new one grows in)
+  // the jet's numbers: the pentagon (its shape eases from the last jet's to this one's) and the figures under it
+  const R = 70, corner = (i, r) => { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; return [Math.cos(a) * r, Math.sin(a) * r]; };
+  const ring = (r) => [0, 1, 2, 3, 4].map(i => corner(i, r).map(v => v.toFixed(1)).join(',')).join(' ');
+  let shape = null, shapeTo = null, shapeAnim = 0;
   function paintStats() {
-    const rows = stats?.(planes.find(q => q.id === plane)) || [], box = $('.rows');
-    if (box.children.length !== rows.length) box.innerHTML = rows.map(() => `<div class="stat"><span></span><em></em><i><b></b></i></div>`).join('');
-    rows.forEach((r, i) => { const el = box.children[i]; el.querySelector('span').textContent = r.label; el.querySelector('em').textContent = r.text; el.querySelector('b').style.width = `${(Math.min(1, r.k) * 100).toFixed(1)}%`; });
+    const S = stats?.(planes.find(q => q.id === plane)) || { axes: [], rows: [] }, svg = $('.penta');
+    if (!svg.firstChild && S.axes.length === 5) {
+      svg.innerHTML = [1 / 3, 2 / 3, 1].map(f => `<polygon class="grid" points="${ring(R * f)}"/>`).join('')
+        + [0, 1, 2, 3, 4].map(i => `<line class="grid" x1="0" y1="0" x2="${corner(i, R)[0].toFixed(1)}" y2="${corner(i, R)[1].toFixed(1)}"/>`).join('')
+        + `<polygon class="shape"/>` + [0, 1, 2, 3, 4].map(() => `<circle class="dot" r="2.6"/>`).join('')
+        + S.axes.map((a, i) => { const [x, y] = corner(i, R + 15); return `<text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="${Math.abs(x) < 4 ? 'middle' : x > 0 ? 'start' : 'end'}">${a.label}</text>`; }).join('');
+    }
+    shapeTo = S.axes.map(a => Math.max(0.1, Math.min(1, a.k)));
+    if (!shape) shape = shapeTo.slice();
+    if (!shapeAnim) shapeAnim = requestAnimationFrame(drawShape);
+    const box = $('.rows');
+    if (box.children.length !== S.rows.length) box.innerHTML = S.rows.map(() => `<div class="stat"><span></span><em></em></div>`).join('');
+    S.rows.forEach((r, i) => { const el = box.children[i]; el.querySelector('span').textContent = r.label; el.querySelector('em').textContent = r.text; });
+  }
+  function drawShape() {
+    let moving = false;
+    shape = shape.map((v, i) => { const d = shapeTo[i] - v; if (Math.abs(d) > 0.002) moving = true; return v + d * 0.18; });
+    const pts = shape.map((k, i) => corner(i, R * k));
+    $('.penta .shape')?.setAttribute('points', pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' '));
+    $$('.penta .dot').forEach((c, i) => { c.setAttribute('cx', pts[i][0].toFixed(1)); c.setAttribute('cy', pts[i][1].toFixed(1)); });
+    shapeAnim = moving ? requestAnimationFrame(drawShape) : 0;
   }
   // a mode picked: its button filled in, its missions as tiles (if it has them), the details of its first mission (or
   // the one last picked in it)

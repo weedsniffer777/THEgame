@@ -1439,18 +1439,33 @@ if (MODE === 'lobby') {
     const S = WORLD.spawn, hd = S.heading * Math.PI / 180;
     mapHud.drawTo(cv, Math.max(60, Math.min(w, h) - 4), null, { pos: { x: S.x, z: S.z }, vel: { x: Math.sin(hd), z: -Math.cos(hd) } });
   };
-  // the jets' numbers, flown on their own flight models at the mission's height (flight/perf.js); bars against the
-  // best of the jets on offer
-  const JCFG = { f5: [F5, WEAPONS], su25: [SU25, { ...WEAPONS, ...SU25_WEAPONS }], f16: [F16, { ...WEAPONS, ...F16_WEAPONS }] };
-  const perfOf = {}; for (const p of HANGAR) { const [c, w] = JCFG[p.id]; perfOf[p.id] = { ...jetPerf(c, { alt: MISSION1.playerAlt, maxG: INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), rpm: w.gunRate * 60 }; }
-  const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.08;
+  // the jets' numbers, flown on their own flight models at the mission's height (flight/perf.js), and the pentagon's five
+  // axes, each against the best of the jets on offer: SPEED (top speed, with a little of the acceleration), AGILITY
+  // (turn rate), ARMOR (toughness), WEAPONS (what hangs under it: long-range missiles count 1.6, rockets 0.12 each),
+  // GUN (damage per second)
+  const JCFG = { f5: [F5, WEAPONS, 1], su25: [SU25, { ...WEAPONS, ...SU25_WEAPONS }, 2.2], f16: [F16, { ...WEAPONS, ...F16_WEAPONS }, 1] };
+  const perfOf = {};
+  for (const p of HANGAR) {
+    const [c, w, tough] = JCFG[p.id], L = p.load;
+    perfOf[p.id] = { ...jetPerf(c, { alt: MISSION1.playerAlt, maxG: INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
+      arms: (L.ir || 0) + 1.6 * (L.long || 0) + 0.12 * (L.rocket || 0), gun: w.gunRate * w.gunDamage };
+  }
+  const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;
   const n0 = (v) => Math.round(v).toLocaleString('en-US');
   const stats = (p) => { const q = perfOf[p.id], sp = units.speed, L = units.speedLabel();
-    return [
-      { label: 'MAX SPEED', k: q.vmax / best('vmax'), text: `${n0(sp(q.vmax))} ${L}` },
-      { label: 'ACCELERATION', k: q.accel / best('accel'), text: `${sp(q.accel).toFixed(1)} ${L}/S` },
-      { label: 'MANEUVERABILITY', k: q.turn / best('turn'), text: `${Math.round(q.turn)}°/S` },
-    ]; };
+    return {
+      axes: [
+        { label: 'SPEED', k: 0.7 * q.vmax / best('vmax') + 0.3 * q.accel / best('accel') },
+        { label: 'AGILITY', k: q.turn / best('turn') },
+        { label: 'ARMOR', k: q.tough / best('tough') },
+        { label: 'WEAPONS', k: q.arms / best('arms') },
+        { label: 'GUN', k: q.gun / best('gun') },
+      ],
+      rows: [
+        { label: 'MAX SPEED', text: `${n0(sp(q.vmax))} ${L}` },
+        { label: 'ACCELERATION', text: `${sp(q.accel).toFixed(1)} ${L}/S` },
+        { label: 'MANEUVERABILITY', text: `${Math.round(q.turn)}°/S` },
+      ] }; };
   onSetting((k) => { if (k === 'units') ui.refresh(); });
   const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
   const ui = createLobby({

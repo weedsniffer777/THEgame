@@ -483,11 +483,15 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .load .gun svg { height: 12px; }
 #lobby .load .rocket svg { height: 6px; width: 34px; }
 #lobby .load b { font-size: 14px; color: #fff; }
-#lobby .stat { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 5px 10px; margin: 0 0 9px; font-size: 10.5px; letter-spacing: 0.12em; }
+#lobby .stat { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 5px 10px; margin: 0 0 6px; font-size: 10px; letter-spacing: 0.12em; }
 #lobby .stat span { opacity: 0.75; white-space: nowrap; }
 #lobby .stat em { font-style: normal; font-size: 13px; letter-spacing: 0.04em; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#lobby .stat i { grid-column: 1 / -1; height: 4px; background: rgba(236,246,238,0.18); }
-#lobby .stat b { display: block; height: 100%; background: rgba(236,246,238,0.95); transition: width 0.35s cubic-bezier(0.2, 0.7, 0.2, 1); }
+/* the pentagon: faint rings and spokes, the jet's shape filled pale, the axis names round it */
+#lobby .penta { display: block; width: 100%; height: auto; margin: 2px 0 8px; overflow: visible; }
+#lobby .penta .grid { fill: none; stroke: rgba(236,246,238,0.18); stroke-width: 1; }
+#lobby .penta .shape { fill: rgba(236,246,238,0.24); stroke: #fff; stroke-width: 1.8; stroke-linejoin: round; }
+#lobby .penta .dot { fill: #fff; }
+#lobby .penta text { fill: rgba(236,246,238,0.85); font-size: 10.5px; letter-spacing: 0.12em; font-weight: 700; }
 #lobby .cards { position: absolute; left: var(--pad); right: var(--pad); bottom: 20px; display: flex; justify-content: center; gap: 12px; }
 #lobby .card { position: relative; width: clamp(130px, 15vw, 210px); aspect-ratio: 480 / 220; background: rgba(8,12,18,0.72) !important; border: 1.5px solid rgba(236,246,238,0.3) !important; overflow: hidden; transition: border-color 0.15s, background 0.15s, transform 0.12s; }
 #lobby .card img { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; opacity: 0.6; transition: opacity 0.15s, transform 0.2s; }
@@ -579,7 +583,7 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .stats { width: 190px; padding: 8px 10px 2px; transform: translateY(-58%); }
   #lobby .load { margin-bottom: 4px; padding-bottom: 6px; min-height: 18px; gap: 6px 10px; }
   #lobby .stat { margin-bottom: 4px; font-size: 8.5px; gap: 2px 8px; }
-  #lobby .stat i { height: 3px; }
+  #lobby .penta { margin: 0 0 2px; }
   #lobby .stat em { font-size: 11px; }
   #lobby .cards { bottom: 10px; gap: 8px; }
   #lobby .card { width: clamp(100px, 22vw, 150px); }
