@@ -1453,17 +1453,16 @@ if (MODE === 'lobby') {
   const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;
   const n0 = (v) => Math.round(v).toLocaleString('en-US');
   const stats = (p) => { const q = perfOf[p.id], sp = units.speed, L = units.speedLabel();
-    const rate = (k) => `${Math.round(Math.min(1, k) * 100)}`;   // (the armament axes: a rating out of 100)
     const aa = 0.3 * q.gun / best('gun') + 0.7 * q.aam / best('aam'), ag = 0.3 * q.gun / best('gun') + 0.7 * (q.agm ? q.agm / best('agm') : 0);
     return {
       axes: [
         // (air-to-ground and air-to-air: the gun is the baseline of both, so neither is ever empty: 30 % the gun's
         // damage per second, 70 % the rockets / missiles carried for that job, each against the best jet on offer)
         { label: 'SPEED', k: 0.7 * q.vmax / best('vmax') + 0.3 * q.accel / best('accel'), sub: [`${n0(sp(q.vmax))} ${L}`, `${sp(q.accel).toFixed(1)} ${L}/S`] },
-        { label: 'AIR-TO\nGROUND', k: ag, sub: [rate(ag)] },
-        { label: 'ARMOR', k: q.tough / best('tough'), sub: [`×${q.tough}`] },
+        { label: 'AIR-TO\nGROUND', k: ag },
+        { label: 'ARMOR', k: q.tough / best('tough') },
         { label: 'AGILITY', k: q.turn / best('turn'), sub: [`${Math.round(q.turn)}°/S`] },
-        { label: 'AIR-TO\nAIR', k: aa, sub: [rate(aa)] },
+        { label: 'AIR-TO\nAIR', k: aa },
       ] }; };
   onSetting((k) => { if (k === 'units') ui.refresh(); });
   const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
