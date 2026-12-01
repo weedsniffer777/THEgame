@@ -3,7 +3,7 @@
 //  - a bar along the top: XP on the left, two tabs in the middle (HANGAR / PLAY, the open one underlined), the settings
 //    cog on the right;
 //  - HANGAR: the jet parked in the middle (drag to look round), a box on the left with what it carries and its numbers
-//    (a pentagon: SPEED, AGILITY, ARMOR, VS GROUND, VS AIR, each against the best on offer; under it the real figures:
+//    (a pentagon, clockwise from the top: SPEED, AIR-TO-GROUND, ARMOR, AGILITY, AIR-TO-AIR, each against the best on offer; under it the real figures:
 //    max speed, acceleration, turn rate), a card per aircraft along the bottom (a picture, no names);
 //  - PLAY: the camera glides behind the jet to look out of the doors; a column of buttons on the left, one per game mode
 //    (MISSIONS, FREE FLIGHT, TUTORIAL; room below for more), each on its own, the picked one filled in and pointing at
@@ -41,7 +41,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     </div>
     <div class="box stats">
       <div class="load"></div>
-      <svg class="penta" viewBox="-130 -104 260 212" aria-hidden="true"></svg>
+      <svg class="penta" viewBox="-138 -104 276 212" aria-hidden="true"></svg>
       <div class="rows"></div>
     </div>
     <div class="cards">${planes.map(p => `<button class="card" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false"></button>`).join('')}</div>
@@ -91,7 +91,9 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
         + [1 / 3, 2 / 3, 1].map(f => `<polygon class="grid" points="${ring(R * f)}"/>`).join('')
         + [0, 1, 2, 3, 4].map(i => `<line class="grid" x1="0" y1="0" x2="${corner(i, R)[0].toFixed(1)}" y2="${corner(i, R)[1].toFixed(1)}"/>`).join('')
         + `<polygon class="shape"/>` + [0, 1, 2, 3, 4].map(() => `<circle class="dot" r="2.6"/>`).join('')
-        + S.axes.map((a, i) => { const [x, y] = corner(i, R + 15); return `<text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="${Math.abs(x) < 4 ? 'middle' : x > 0 ? 'start' : 'end'}">${a.label}</text>`; }).join('');
+        // (a label of two words goes on two lines: AIR-TO / AIR)
+        + S.axes.map((a, i) => { const [x, y] = corner(i, R + 13), L = a.label.split('\n'), y0 = y + 3.5 - (L.length - 1) * 5.5;
+          return `<text x="${x.toFixed(1)}" y="${y0.toFixed(1)}" text-anchor="${Math.abs(x) < 4 ? 'middle' : x > 0 ? 'start' : 'end'}">${L.map((l, k) => `<tspan x="${x.toFixed(1)}" dy="${k ? 11 : 0}">${l}</tspan>`).join('')}</text>`; }).join('');
     }
     shapeTo = S.axes.map(a => Math.max(0.1, Math.min(1, a.k)));
     if (!shape) shape = shapeTo.slice();

@@ -1441,7 +1441,7 @@ if (MODE === 'lobby') {
   };
   // the jets' numbers, flown on their own flight models at the mission's height (flight/perf.js), and the pentagon's five
   // axes, each against the best of the jets on offer: SPEED (top speed, with a little of the acceleration), AGILITY
-  // (turn rate), ARMOR (toughness), VS GROUND and VS AIR (armament: the gun's damage per second as a baseline, plus
+  // (turn rate), ARMOR (toughness), AIR-TO-GROUND and AIR-TO-AIR (armament: the gun's damage per second as a baseline, plus
   // rockets for the one, missiles for the other: long-range ones counting 1.5)
   const JCFG = { f5: [F5, WEAPONS, 1], su25: [SU25, { ...WEAPONS, ...SU25_WEAPONS }, 2.2], f16: [F16, { ...WEAPONS, ...F16_WEAPONS }, 1.4] };   // (toughness: as su25.js / f16.js set it)
   const perfOf = {};
@@ -1455,13 +1455,13 @@ if (MODE === 'lobby') {
   const stats = (p) => { const q = perfOf[p.id], sp = units.speed, L = units.speedLabel();
     return {
       axes: [
+        // (air-to-ground and air-to-air: the gun is the baseline of both, so neither is ever empty: 30 % the gun's
+        // damage per second, 70 % the rockets / missiles carried for that job, each against the best jet on offer)
         { label: 'SPEED', k: 0.7 * q.vmax / best('vmax') + 0.3 * q.accel / best('accel') },
-        { label: 'AGILITY', k: q.turn / best('turn') },
+        { label: 'AIR-TO\nGROUND', k: 0.3 * q.gun / best('gun') + 0.7 * (q.agm ? q.agm / best('agm') : 0) },
         { label: 'ARMOR', k: q.tough / best('tough') },
-        // (the gun is the baseline of both, so neither is ever empty: 30 % the gun's damage per second, 70 % the
-        // missiles / rockets carried for that job, each against the best jet on offer)
-        { label: 'VS GROUND', k: 0.3 * q.gun / best('gun') + 0.7 * (q.agm ? q.agm / best('agm') : 0) },
-        { label: 'VS AIR', k: 0.3 * q.gun / best('gun') + 0.7 * q.aam / best('aam') },
+        { label: 'AGILITY', k: q.turn / best('turn') },
+        { label: 'AIR-TO\nAIR', k: 0.3 * q.gun / best('gun') + 0.7 * q.aam / best('aam') },
       ],
       rows: [
         { label: 'MAX SPEED', text: `${n0(sp(q.vmax))} ${L}` },
