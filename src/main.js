@@ -122,6 +122,7 @@ const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES);
 // what we fly: Mission 1 (default) or free flight (?mode=free, dev kit)
 let devMode = null; try { devMode = localStorage.getItem('thegame.devmode'); } catch { /* */ }
 const MODE = ['free', 'lobby'].includes(params.get('mode') || devMode) ? (params.get('mode') || devMode) : 'mission1';   // (dev kit level selector; kept in this browser)
+const TUT_MODE = (params.get('mode') || devMode) === 'tutorial';   // (the lobby's TUTORIAL: Mission 1 with the lessons, done before or not)
 const roster = MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, count: 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
   [{ proto: enemyProto, count: WEAPONS.drones - 1 }, { proto: bomberProto, count: 1 }];
 window.__loadStage = 'weapons';
@@ -257,9 +258,32 @@ function spawn() {
   weapons.rearm(); jet.damage.repair();
   if (mission) { mission.start(weapons.S.simT || 0, !!tutActive()); tutReset(); missionEnded = false; overlay.hideEnd(); }   // (a restart replays the whole mission)
   else { weapons.S.allow.gun = weapons.S.allow.missile = true; ac.reset(new THREE.Vector3(s.x, s.y, s.z), s.heading, s.speed); rig.reset(ac.quat); weapons.placeDrones(); }
-  ending.on = false; deathShown = false; deathBanner = false; areaT = AREA_GRACE; hideBanner(); overlay.hideEnd(); document.body.classList.remove('ending', 'ending-blur', 'dead-blur');
+  revive();
+}
+// back in the air (a restart, or the tutorial's revive): the death and ending state cleared
+function revive() {
+  ending.on = false; deathShown = false; deathBanner = false; areaT = AREA_GRACE; hideBanner(); overlay.hideEnd(); document.body.classList.remove('ending', 'ending-blur', 'dead-blur', 'tut-fade');
   prevPos.copy(ac.pos); prevQuat.copy(ac.quat);
-  dead = 0; crit = null; areaD = 1e9; jet.object.visible = true; document.body.classList.remove('lost', 'dead');
+  dead = 0; crit = null; areaD = 1e9; jet.object.visible = true; document.body.classList.remove('lost', 'dead'); tut.revive = false;
+}
+// killed during the tutorial's lessons (before 'Destroy the remaining enemies'): no mission failed; after a moment of the
+// wreck the screen fades and the player is back at the lesson they were on, whole and rearmed: a weapons lesson puts
+// them behind its bomber (guns ~1.5 km, missiles ~4 km), the flying lessons where the mission starts; whatever was shot
+// down stays down
+function tutRevive() {
+  const W = weapons.S, B = mission.stragglers[1], st = tut.step;
+  const guns = TUT_GUNS.includes(st), msl = TUT_MSL.includes(st), d = guns ? tut.gt : msl ? B : null;
+  weapons.setFiring(false); weapons.rearm(); jet.damage.repair();
+  if (d && d.alive && !d.falling) {
+    const h = _wv.set(d.vel.x, 0, d.vel.z); if (h.lengthSq() < 1) h.set(0, 0, -1); h.normalize();
+    const pos = d.pos.clone().addScaledVector(h, guns ? -1500 : -4000);
+    pos.y = Math.max(d.pos.y, terrain.heightAt(pos.x, pos.z) + 400);
+    ac.reset(pos, Math.atan2(h.x, -h.z) * 180 / Math.PI, Math.max(d.vel.length(), 150));
+  } else { const M = MISSION1; ac.reset(new THREE.Vector3(M.start.x, M.playerAlt, M.start.z), M.heading, M.playerSpeed); }
+  rig.reset(ac.quat);
+  revive();
+  weapons.select(0); W.allow.gun = W.allow.missile = false;
+  tutGo(guns ? 'select1' : msl ? 'spotB' : st, 0.8);
 }
 let dead = 0, deathShown = false, deathBanner = false;
 let shake = 0, shakeT = 0, machSide = null;   // (screen shake: how much, its clock; which side of Mach 1 the jet was)
@@ -288,7 +312,8 @@ function tutForced() {
 function tutUnlock() { for (const k in tutAllow) tutAllow[k] = true; }
 // touch: only this weapon's column of the panel shows (null: all of them)
 function tutArms(k) { if (k && isTouchDev) document.body.dataset.tutW = k; else delete document.body.dataset.tutW; }
-function tutActive() { return mission && !save.tutorialDone; }
+let tutFinished = false;   // (this run's tutorial got to its last step)
+function tutActive() { return mission && !tutFinished && (TUT_MODE || !save.tutorialDone); }
 // tutorial: at least one bomber in every 1-3 bomber kills blows up (the usual chance applies in between), but never
 // one that would catch the player in its blast (checked when decided and again when it goes off)
 let tutBlow = 1 + Math.floor(Math.random() * 3);
@@ -360,8 +385,9 @@ function tutSpot(d, text, then) {
 const missileSpots = () => [0, 1, 2].map(k => ({ at: () => { const m = weapons.S.missiles.filter(m => m.owner === 'player')[k]; const c = m && screenOf(m.p); return c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight ? [c[0], c[1], 26] : null; } }));
 // touch: no keycaps; the spotlight goes darker and an arrow points at the control to use
 const TDIM = 0.6;
-const steerBox = () => [innerWidth * 0.28, innerHeight * 0.34, innerWidth * 0.44, innerHeight * 0.44];
-const steerChevs = () => [0, 180].map(ang => ({ ang, at: () => { const b = steerBox(); return [b[0] + b[2] / 2 + (ang ? -30 : 30), b[1] + b[3] / 2]; }, len: () => steerBox()[2] / 2 - 56 }));
+// (the aiming side, right of the buttons; a finger drags across it one way, then the other)
+const steerBox = () => [innerWidth * 0.5, innerHeight * 0.2, innerWidth * 0.44, innerHeight * 0.56];
+const steerAt = () => { const b = steerBox(); return [b[0] + b[2] / 2, b[1] + b[3] / 2]; };
 const thrRect = () => document.querySelector('.t-throttle')?.getBoundingClientRect();
 // (beside the lever, above and below the arrow pointing at it: up to speed up, down to slow down)
 const thrChevs = () => [[270, 0], [90, 0]].map(([ang, g]) => ({ ang, g, at: () => { const r = thrRect(); return r && [tutSide(r) > 0 ? r.right + 39 : r.left - 39, r.top + r.height / 2 + (ang === 90 ? 34 : -34)]; }, len: () => (thrRect()?.height || 200) / 2 - 50 }));
@@ -396,7 +422,7 @@ function tutorialStep(dt) {
     case 'steer': {
       if (first) {
         tut.fwd.copy(rig.fwd);
-        if (T) { overlay.say('Drag to steer'); overlay.spot([{ at: steerBox }], TDIM); overlay.chevrons(steerChevs()); }
+        if (T) { overlay.say('Drag to steer'); overlay.spot([{ at: steerBox }], TDIM); overlay.finger(steerAt); }
         else { overlay.say('Move the mouse to steer'); overlay.keys([{ icon: 'mouse' }]); overlay.spot([aimSpot], 0.3); }
       }
       const turn = rig.fwd.angleTo(tut.fwd); tut.fwd.copy(rig.fwd);
@@ -412,23 +438,23 @@ function tutorialStep(dt) {
         tutAllow.throttle = true; document.body.classList.remove('tut-nothr');
         if (T) { overlay.say('Slide to speed up and slow down'); overlay.spot([{ sel: '.t-throttle', pad: 8 }], TDIM); overlay.point([{ sel: '.t-throttle', pad: 8, from: thrFrom }]); overlay.chevrons(thrChevs()); }
         else { showKeys(() => overlay.keys([{ group: 'Speed up', keys: [cap('throttleUp')] }, { br: true }, { group: 'Slow down', keys: [cap('throttleDown')] }])); overlay.spot([{ sel: '#thrScale', pad: 8 }], 0.3); }
-        tut.thr = ac.throttle;
+        tut.thr = ac.throttle; tut.thrTouch = false;
       }
       const d = ac.throttle - tut.thr; tut.thr = ac.throttle;
       // filling either one is enough: the other fills by itself
       const other = (k) => (tut.fs?.[1 - k] || 0) >= 1;
-      groupsStep(dt, T ? [() => Math.abs(d) / 0.25]   // (touch: sliding it either way is enough)
+      groupsStep(dt, T ? [() => tut.thrTouch ? 1 : 0]   // (touch: one touch of the lever is enough)
         : [(dt) => other(0) ? 1 : held('throttleUp') ? dt / 0.5 : 0, (dt) => other(1) ? 1 : held('throttleDown') ? dt / 0.5 : 0], () => tutGo('brake', 0.3));
       break;
     }
     case 'brake':
-      if (first) { tutAllow.brake = true; document.body.classList.remove('tut-nobrake'); overlay.say('Slow down faster with airbrakes');
+      if (first) { tutAllow.brake = true; tut.brakeTouch = false; document.body.classList.remove('tut-nobrake'); overlay.say('Slow down faster with airbrakes');
         if (T) { overlay.spot([{ sel: '.t-brake', round: true, pad: 6 }], TDIM); overlay.point([{ sel: '.t-brake', round: true, pad: 6, from: fromFor('.t-brake') }]); }
         else showKeys(() => overlay.keys([cap('airbrake')]));
       }
       // then straight on to the first enemy (no tracking lesson: right click / the zoom button and the map are left
       // for the player to find, or for on-screen cues later)
-      capsStep(dt, (dt) => ac.airbrakeCmd > 0 ? dt / 0.6 : 0, () => {
+      capsStep(dt, (dt) => T ? (tut.brakeTouch ? 1 : 0) : ac.airbrakeCmd > 0 ? dt / 0.6 : 0, () => {   // (touch: one tap)
         // the first straggler is put where this player is now: ~2.6 km ahead and a little to the right, flying their way
         mission.place(A, 2600, 250, A.track?.weave);
         A.hidden = false; document.body.classList.remove('tut-nomap'); weapons.setFiring(false);
@@ -471,7 +497,7 @@ function tutorialStep(dt) {
         W.allow.gun = W.allow.missile = false; weapons.setFiring(false); weapons.select(0);
         tutAllow.w1 = false;                                 // (missiles only now: no switching back to guns)
         // put it well beyond gun range (but inside missile range) ahead of the player, wherever they are now
-        mission.place(B, 4300, -300);
+        if (B.hidden) mission.place(B, 4300, -300);
         B.hidden = false;
         tutAllow.w2 = true; tutArms(2);
         overlay.say('Use missiles to destroy farther enemies!');
@@ -529,7 +555,7 @@ function tutorialStep(dt) {
         // no spotlight while any of them is in view; if none is, the map and the ring's pointer to the nearest
         const inView = weapons.drones.some(d => { if (!d.alive || d.falling) return false; const c = screenOf(d.obj.position); return c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight; });
         overlay.spot(inView ? [] : [{ sel: '#minimap', pad: 4 }, { at: () => { const q = ringPointer(); return q && [q[0], q[1], 36]; } }], 0.3);
-        save.tutorialDone = true; writeSave();
+        tutFinished = true; save.tutorialDone = true; writeSave();
         tut.showT = 3; tut.after = () => { tut.step = 'off'; };
       }
       break;
@@ -644,7 +670,7 @@ function crash(ditched = false, airborne = false) {   // ditched: worn out after
   weapons.setFiring(false); document.body.classList.add('dead');   // dead: no shooting, no HUD
   deathCam.far = airborne ? 190 : 85;                                   // broken up: pull right back over the spreading debris
   wreck.airborne = airborne;                                          // (the fuselage still has to hit the ground)
-  dead = 1e-6;
+  dead = 1e-6; tut.revive = !!tutActive() && tut.step !== 'off';
   {
     const o = _wv.subVectors(camera.position, ac.pos), L = Math.max(o.length(), 1);
     deathCam.yaw = Math.atan2(o.x, o.z); deathCam.pitch = Math.asin(THREE.MathUtils.clamp(o.y / L, -1, 1)); deathCam.dist = L;
@@ -1189,8 +1215,11 @@ function frameBody(now) {
       if (!wreck.inWater && !wreck.lake) weapons.burn(wreck.pos, wreck.vel, wreck.key);   // (on or in a lake: no fire)
       weapons.step(dt, performance.now() / 1000);
       // a couple of seconds of the wreck, then the picture softens and the death screen comes up (retry waits for the player)
-      if (dead > 0.1 && !deathBanner && !ending.on) { deathBanner = true; showBanner('Mission failed', 'fail', 4); }
-      if (dead > 2.2 && !deathShown && !window.__holdWreck && !ending.on) {   // (__holdWreck: dev tests watch the wreck to rest)
+      if (tut.revive) {                                                   // (tutorial: no failure, back at the lesson)
+        if (dead > 2.4 && !deathShown) { deathShown = true; document.body.classList.add('tut-fade'); }
+        if (dead > 2.9) tutRevive();
+      } else if (dead > 0.1 && !deathBanner && !ending.on) { deathBanner = true; showBanner('Mission failed', 'fail', 4); }
+      if (dead > 2.2 && !deathShown && !tut.revive && !window.__holdWreck && !ending.on) {   // (__holdWreck: dev tests watch the wreck to rest)
         deathShown = true; document.body.classList.add('dead-blur');
         overlay.showDeath(() => { spawn(); resume(); });
         if (document.pointerLockElement) document.exitPointerLock();
@@ -1556,9 +1585,9 @@ if (isTouch) {
   touchUi = createTouch(document.getElementById('touch'), {
     ab: PCFG.afterburner !== 'none',
     onLook: (dx, dy) => { if (running) { const k = settings.mouseSens || 1; mouseDX += dx * k; mouseDY += dy * k; if (dx || dy) lookT = performance.now(); } },
-    onThrottle: (v) => { if (tutAllow.throttle) ac.throttle = v; },
+    onThrottle: (v) => { if (tutAllow.throttle) { ac.throttle = v; tut.thrTouch = true; } },
     onFire: (on) => { if (running && !dead && !overlay.open) weapons.setFiring(on, performance.now() / 1000); },
-    onAirbrake: (on) => { touchBrake = on; },
+    onAirbrake: (on) => { touchBrake = on; if (on && tutAllow.brake) tut.brakeTouch = true; },
     onZoom: (on) => { rig.zooming = on; },
     onGear: () => { if (running && !dead) toggleGear(); },
     onPause: () => { if (running) { if (document.pointerLockElement) document.exitPointerLock(); else setRunning(false); } },   // (freeing the mouse pauses too)

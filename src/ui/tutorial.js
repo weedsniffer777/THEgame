@@ -27,6 +27,7 @@ export function createOverlay() {
   document.body.appendChild(end);
 
   let spots = [], dim = 0, holdT = 0, onHold = null, caps = [], size = '', arrows = [], chevs = [];
+  let finger = null;   // (the steering lesson's dragging finger: { at, el })
 
   // a spot: { sel, pad, round } (an element), or { at: () => [x, y, r] | null } (a moving point, a circle)
   function shapeOf(s) {
@@ -64,7 +65,7 @@ export function createOverlay() {
     const op = String(dim);
     if (shade.style.opacity !== op) shade.style.opacity = op;
   }
-  const show = () => root.classList.toggle('on', !!(spots.length || txt.textContent || caps.length || arrows.length || chevs.length));
+  const show = () => root.classList.toggle('on', !!(spots.length || txt.textContent || caps.length || arrows.length || chevs.length || finger));
   // arrows pointing at things (touch: the control to use) and chevrons streaming one way (which way to drag); placed
   // every frame, as the spots are
   function drawFx() {
@@ -80,6 +81,11 @@ export function createOverlay() {
       const edge = s.r != null ? s.r : Math.min(Math.abs(ux) > 1e-3 ? s.w / 2 / Math.abs(ux) : 1e9, Math.abs(uy) > 1e-3 ? s.h / 2 / Math.abs(uy) : 1e9);
       const tf = `translate(${(cx + ux * (edge + 8)).toFixed(0)}px, ${(cy + uy * (edge + 8)).toFixed(0)}px) rotate(${(ang * 180 / Math.PI + 180).toFixed(0)}deg)`;
       if (a.el._tf !== tf) { a.el.style.transform = tf; a.el._tf = tf; }
+    }
+    if (finger) {
+      const p = finger.at();
+      finger.el.style.display = p ? '' : 'none';
+      if (p) { const tf = `translate(${p[0].toFixed(0)}px, ${p[1].toFixed(0)}px)`; if (finger.el._tf !== tf) { finger.el.style.transform = tf; finger.el._tf = tf; } }
     }
     for (const c of chevs) {
       const p = c.s.at();
@@ -163,13 +169,23 @@ export function createOverlay() {
       });
       drawFx(); show();
     },
+    // a finger pressing and dragging one way, then the other, with a short trail (at: () => [x, y]; null: none)
+    finger(at) {
+      finger?.el.remove(); finger = null;
+      if (at) {
+        const el = document.createElement('div'); el.className = 'tfinger';
+        el.innerHTML = [3, 2, 1, 0].map(k => `<i style="animation-delay:${(k * 0.05).toFixed(2)}s"><b class="${k ? 'tr' : ''}"></b></i>`).join('');
+        fx.appendChild(el); finger = { at, el };
+      }
+      drawFx(); show();
+    },
     // the whole row is full: it pulses
     done() { keysEl.classList.add('done'); fx.classList.add('done'); },
     // spotlight these (see shapeOf); dim: how dark the rest of the screen goes (0..1)
     spot(list = [], d = 0.5) { spots = list; dim = list.length ? d : 0; drawSpots(); show(); },
     // freeze the game for a moment, then carry on by itself
     hold(sec, done) { holdT = sec; onHold = done; },
-    clear() { this.say(''); this.keys([]); this.spot([]); this.point([]); this.chevrons([]); },
+    clear() { this.say(''); this.keys([]); this.spot([]); this.point([]); this.chevrons([]); this.finger(null); },
     // every frame, in real time (also while the game is frozen)
     tick(dt) {
       if (holdT > 0 && (holdT -= dt) <= 0) { holdT = 0; const f = onHold; onHold = null; f?.(); }
