@@ -307,8 +307,23 @@ export async function loadF16(url, cfg) {
     const M = new THREE.Matrix4().makeTranslation(-at.x, -at.y, -at.z).premultiply(new THREE.Matrix4().makeRotationFromQuaternion(q0)).premultiply(new THREE.Matrix4().makeTranslation(at.x + fit.shift.x, at.y + fit.shift.y, at.z + fit.shift.z));
     const start = outline.map(v => v.clone().applyMatrix4(M)), box = new THREE.Box3().setFromPoints(start).expandByScalar(0.35);
     const rim = skinRim.filter(p => box.containsPoint(p));
-    dbg.rim = rim.length; dbg.rimAll = skinRim.length; if (rim.length < 12) return null;
-    const near = (p) => { let m = 1e9, b = null; for (const r of rim) { const d = r.distanceToSquared(p); if (d < m) { m = d; b = r; } } return [b, Math.sqrt(m)]; };
+    dbg.rim = rim.length; dbg.rimAll = skinRim.length;
+    let near;
+    if (rim.length >= 12) near = (p) => { let m = 1e9, b = null; for (const r of rim) { const d = r.distanceToSquared(p); if (d < m) { m = d; b = r; } } return [b, Math.sqrt(m)]; };
+    else {
+      // no hole to fit to (a door cut out of the skin): its whole outer face laid onto the skin surface round it
+      const own = new Set(verts0.map(key)), idx = g.index.array, gp = g.attributes.position, tris = [];
+      for (const t of skin.tris) {
+        const A = new THREE.Vector3().fromBufferAttribute(gp, idx[3 * t]), B = new THREE.Vector3().fromBufferAttribute(gp, idx[3 * t + 1]), C = new THREE.Vector3().fromBufferAttribute(gp, idx[3 * t + 2]);
+        if (!box.containsPoint(A) && !box.containsPoint(B) && !box.containsPoint(C)) continue;
+        if (own.has(key(A)) || own.has(key(B)) || own.has(key(C))) continue;
+        tris.push(new THREE.Triangle(A, B, C));
+      }
+      dbg.tris = tris.length; if (tris.length < 6) return null;
+      outline.length = 0; for (const v of verts) outline.push(v);
+      const cp = new THREE.Vector3();
+      near = (p) => { let m = 1e9, b = new THREE.Vector3(); for (const T of tris) { T.closestPointToPoint(p, cp); const d = cp.distanceToSquared(p); if (d < m) { m = d; b.copy(cp); } } return [b, Math.sqrt(m)]; };
+    }
     let T = M.clone(), err = 0;
     for (let it = 0; it < 50; it++) {
       const P0 = outline.map(v => v.clone().applyMatrix4(T)), pairs0 = P0.map(p => near(p));
@@ -394,7 +409,7 @@ export async function loadF16(url, cfg) {
   const NOSE_HINGE = { at: new THREE.Vector3(-0.21, 1.025, 1.7), dir: new THREE.Vector3(0, 0, 1) };   // (a first guess: refined by fitHinge)
   const noseVerts = (() => { const ng = noseGeo.index ? noseGeo.toNonIndexed() : noseGeo, pa = ng.attributes.position, vs = []; for (let i = 0; i < pa.count; i++) vs.push(new THREE.Vector3().fromBufferAttribute(pa, i)); return vs; })();
   let noseFit = flushAngle(noseVerts, NOSE_HINGE.at, NOSE_HINGE.dir);
-  const noseExact = fitHinge(noseVerts, NOSE_HINGE.at, NOSE_HINGE.dir, noseFit);
+  const noseDbg = {}, noseExact = fitHinge(noseVerts, NOSE_HINGE.at, NOSE_HINGE.dir, noseFit, noseDbg);
   if (noseExact && noseExact.err < 0.03) { NOSE_HINGE.at = noseExact.at; NOSE_HINGE.dir = noseExact.dir; noseFit = noseExact; }
   const bayPlanes = { N: closedPlane(noseVerts, NOSE_HINGE.at, NOSE_HINGE.dir, noseFit) };
   const noseDoor = hung(noseGeo, NOSE_HINGE.at, NOSE_HINGE.dir);
@@ -448,7 +463,11 @@ export async function loadF16(url, cfg) {
           let fit = flushAngle(dv, hl.at, hl.dir, normsOf(g, panel[0].tris));
           const dbg = {}, exact = fitHinge(dv, hl.at, hl.dir, fit, dbg);
           gearRig.fits = gearRig.fits || []; gearRig.fits.push(dbg, exact && { err: +exact.err.toFixed(4), at: exact.at.toArray().map(v => +v.toFixed(3)), dir: exact.dir.toArray().map(v => +v.toFixed(3)), close: +(exact.close * 180 / Math.PI).toFixed(1), slide: +exact.shift.length().toFixed(3) });
-          if (exact && exact.err < 0.03) { hl.at = exact.at; hl.dir = exact.dir; fit = exact; }
+          if (exact && exact.err < 0.03) {
+            hl.at = exact.at; hl.dir = exact.dir; fit = exact;
+            // (set in by what's left of the fit, plus a touch: shut, it sits a hair inside the skin rather than proud)
+            const n = closedPlane(dv, hl.at, hl.dir, fit).normal; fit.shift.addScaledVector(n, -(exact.err + 0.004));
+          }
           const dt = pivotOn(model, hl.at, hl.dir, dm);
           const entry = { ...doorOf(dt, fit), morph: null, gap: null };
           gearRig.doors.push(entry); bayPlanes[nm] = closedPlane(dv, hl.at, hl.dir, fit);
@@ -516,7 +535,7 @@ export async function loadF16(url, cfg) {
       bayPlanes[nm].copy(pl);
       bad.mirrored = true;
     }
-    gearRig.fits = [L, Rr].map(x => x && { err: +x.err.toFixed(4), mirrored: !!x.mirrored });
+    gearRig.fits = [L, Rr].map(x => x && { err: +x.err.toFixed(4), mirrored: !!x.mirrored }).concat([{ nose: noseDbg, err: noseExact && +noseExact.err.toFixed(4) }]);
   }
 
   // ---- damage parts
