@@ -4,7 +4,7 @@
 //    cog on the right;
 //  - HANGAR: the jet parked in the middle (drag to look round), a box on the left with what it carries and its numbers
 //    (a pentagon, clockwise from the top: SPEED, AIR-TO-GROUND, ARMOR, AGILITY, AIR-TO-AIR, each against the best on offer; under it the real figures:
-//    max speed, acceleration, turn rate), a card per aircraft along the bottom (a picture, no names);
+//    under each name its figures, smaller and fainter: max speed and acceleration, turn rate, toughness, ratings), a card per aircraft along the bottom (a picture, no names);
 //  - PLAY: the camera glides behind the jet to look out of the doors; a column of buttons on the left, one per game mode
 //    (MISSIONS, FREE FLIGHT, TUTORIAL; room below for more), each on its own, the picked one filled in and pointing at
 //    the box on the right: a strip of numbered mission tiles along its top (MISSIONS: each with its main enemy's red
@@ -27,7 +27,7 @@ const ICONS = {
 };
 const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5 V7.5 A4.5 4.5 0 0 1 16.5 7.5 V10.5" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="4.5" y="10.5" width="15" height="11" rx="1.5" fill="currentColor"/></svg>`;
 
-// stats(plane): { axes: [5 x { label, k (0..1) }] (the pentagon, clockwise from the top), rows: [{ label, text }] (the figures) }
+// stats(plane): { axes: [5 x { label, k (0..1), sub: [lines of the figures under it] }] (the pentagon, clockwise from the top) }
 // modes: [{ id, name, tiles (show its missions as numbered tiles), missions: [{ id, num, title, brief (one line), locked,
 //   foes: [{ img (red silhouette), name, n }], suits: [plane ids recommended] }] }]
 export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap }) {
@@ -41,8 +41,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     </div>
     <div class="box stats">
       <div class="load"></div>
-      <svg class="penta" viewBox="-138 -104 276 212" aria-hidden="true"></svg>
-      <div class="rows"></div>
+      <svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg>
     </div>
     <div class="cards">${planes.map(p => `<button class="card" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false"></button>`).join('')}</div>
     <div class="modes">${modes.map(m => `<button class="mode" data-mode="${m.id}">${m.name}</button>`).join('')}</div>
@@ -82,7 +81,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   const ring = (r) => [0, 1, 2, 3, 4].map(i => corner(i, r).map(v => v.toFixed(1)).join(',')).join(' ');
   let shape = null, shapeTo = null, shapeAnim = 0;
   function paintStats() {
-    const S = stats?.(planes.find(q => q.id === plane)) || { axes: [], rows: [] }, svg = $('.penta');
+    const S = stats?.(planes.find(q => q.id === plane)) || { axes: [] }, svg = $('.penta');
     if (!svg.firstChild && S.axes.length === 5) {
       // (the shape's fill by distance from the middle: a muted red there, then orange, yellow and green taking most of it, through blue, to navy blue at the outer ring)
       svg.innerHTML = `<defs><radialGradient id="pentaFill" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${R}">`
@@ -90,17 +89,19 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
         + `</radialGradient></defs>`
         + [1 / 3, 2 / 3, 1].map(f => `<polygon class="grid" points="${ring(R * f)}"/>`).join('')
         + [0, 1, 2, 3, 4].map(i => `<line class="grid" x1="0" y1="0" x2="${corner(i, R)[0].toFixed(1)}" y2="${corner(i, R)[1].toFixed(1)}"/>`).join('')
-        + `<polygon class="shape"/>` + [0, 1, 2, 3, 4].map(() => `<circle class="dot" r="2.6"/>`).join('')
-        // (a label of two words goes on two lines: AIR-TO / AIR)
-        + S.axes.map((a, i) => { const [x, y] = corner(i, R + 13), L = a.label.split('\n'), y0 = y + 3.5 - (L.length - 1) * 5.5;
-          return `<text x="${x.toFixed(1)}" y="${y0.toFixed(1)}" text-anchor="${Math.abs(x) < 4 ? 'middle' : x > 0 ? 'start' : 'end'}">${L.map((l, k) => `<tspan x="${x.toFixed(1)}" dy="${k ? 11 : 0}">${l}</tspan>`).join('')}</text>`; }).join('');
+        + `<polygon class="shape"/>` + [0, 1, 2, 3, 4].map(() => `<circle class="dot" r="2.6"/>`).join('') + `<g class="labels"></g>`;
     }
+    // the axis names (white; a two-word one on two lines: AIR-TO / AIR) with their figures under them, smaller and
+    // fainter (the top one stacks upward, the upper sides centre on their corner, the lower ones hang down)
+    $('.penta .labels').innerHTML = S.axes.map((a, i) => {
+      const [x, y] = corner(i, R + 13), name = a.label.split('\n'), sub = a.sub || [], n = name.length + sub.length, h = (n - 1) * 11;
+      const y0 = y + 3.5 - (Math.abs(x) < 4 ? h : y < 0 ? h / 2 : 0);
+      const lines = [...name.map(l => ['name', l]), ...sub.map(l => ['sub', l])];
+      return `<text x="${x.toFixed(1)}" y="${y0.toFixed(1)}" text-anchor="${Math.abs(x) < 4 ? 'middle' : x > 0 ? 'start' : 'end'}">${lines.map(([c, l], k) => `<tspan class="${c}" x="${x.toFixed(1)}" dy="${k ? 11 : 0}">${l}</tspan>`).join('')}</text>`;
+    }).join('');
     shapeTo = S.axes.map(a => Math.max(0.1, Math.min(1, a.k)));
     if (!shape) shape = shapeTo.slice();
     if (!shapeAnim) shapeAnim = requestAnimationFrame(drawShape);
-    const box = $('.rows');
-    if (box.children.length !== S.rows.length) box.innerHTML = S.rows.map(() => `<div class="stat"><span></span><em></em></div>`).join('');
-    S.rows.forEach((r, i) => { const el = box.children[i]; el.querySelector('span').textContent = r.label; el.querySelector('em').textContent = r.text; });
   }
   function drawShape() {
     let moving = false;
