@@ -1443,7 +1443,7 @@ if (MODE === 'lobby') {
   // axes, each against the best of the jets on offer: SPEED (top speed, with a little of the acceleration), AGILITY
   // (turn rate), ARMOR (toughness), WEAPONS (what hangs under it: long-range missiles count 1.6, rockets 0.12 each),
   // GUN (damage per second)
-  const JCFG = { f5: [F5, WEAPONS, 1], su25: [SU25, { ...WEAPONS, ...SU25_WEAPONS }, 2.2], f16: [F16, { ...WEAPONS, ...F16_WEAPONS }, 1] };
+  const JCFG = { f5: [F5, WEAPONS, 1], su25: [SU25, { ...WEAPONS, ...SU25_WEAPONS }, 2.2], f16: [F16, { ...WEAPONS, ...F16_WEAPONS }, 1.4] };   // (toughness: as su25.js / f16.js set it)
   const perfOf = {};
   for (const p of HANGAR) {
     const [c, w, tough] = JCFG[p.id], L = p.load;

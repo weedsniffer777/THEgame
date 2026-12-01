@@ -539,6 +539,7 @@ export async function loadF16(url, cfg) {
   }
 
   // ---- damage parts
+  model.userData.toughness = 1.4;                   // (parts and fuselage take 1.4x the F-5's hits: weapons.js, ground.js)
   splitAirframe(model, s, REGIONS.f16);
   model.updateMatrixWorld(true);
   // the small pieces of the airframe (pylons, rails, antennas, lights, the inside of the nozzle...), the cockpit:
