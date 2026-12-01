@@ -124,7 +124,7 @@ export function createOverlay() {
     get endOpen() { return end.classList.contains('on'); },
     get holdLeft() { return holdT; },
     // a short line high in the centre ('' for none)
-    say(text) { txt.textContent = text || ''; cardEl.classList.toggle('notxt', !text); show(); },
+    say(text) { if (txt.textContent !== (text || '')) txt.classList.remove('done'); txt.textContent = text || ''; cardEl.classList.toggle('notxt', !text); show(); },
     // a row of keycaps: { label } or { icon: 'mouse' | 'lmb' | 'drag' | 'tap', wide }; replaces the row
     // ({ br: true } starts a new row, laid out like the keyboard)
     keys(list = []) {
@@ -200,7 +200,7 @@ export function createOverlay() {
       show();
     },
     // the whole row is full: it pulses
-    done() { keysEl.classList.add('done'); fx.classList.add('done'); },
+    done() { keysEl.classList.add('done'); fx.classList.add('done'); txt.classList.add('done'); },   // (the line turns green too)
     // spotlight these (see shapeOf); dim: how dark the rest of the screen goes (0..1)
     spot(list = [], d = 0.5) { spots = list; dim = list.length ? d : 0; drawSpots(); show(); },
     // freeze the game for a moment, then carry on by itself

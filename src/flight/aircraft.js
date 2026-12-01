@@ -29,6 +29,12 @@ export function highAlt(h, mach) {
   };
 }
 
+// how much of the full roll rate there is at an airspeed: it builds up to full by rollFullIAS, but slow flight keeps a
+// working share of it (rollLowFloor, ~40 %, from ~30 m/s up), so rolling never goes sluggish near the slow end
+export function rollAuthority(c, ias) {
+  const s = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+  return Math.max(s(0, c.rollFullIAS, ias), (c.rollLowFloor ?? 0.4) * s(15, 45, ias));
+}
 export class Aircraft {
   constructor(cfg) {
     this.cfg = cfg;
@@ -157,7 +163,7 @@ export class Aircraft {
     const qdot = qr * (c.pitchControl * lockP * pm * inp.pitch * ctl * rot - c.pitchStability * Math.sin(alpha) + wob * 0.3 * Math.sin(this.time * 0.9)) - c.pitchDamping * sq * (this.q - this.wFp);
     const rdot = qr * (c.yawControl * ym * inp.yaw * ctl - c.yawStability * ym * Math.sin(beta) + wob * 0.5 * Math.sin(this.time * 0.7)) - c.yawDamping * sq * this.r;
     const D = this.damageFx;
-    let pTarget = c.rollRate * DEG * inp.roll * smooth(0, c.rollFullIAS, ias) * ctl * lockR * (1 - c.stallRoll * stall);
+    let pTarget = c.rollRate * DEG * inp.roll * rollAuthority(c, ias) * ctl * lockR * (1 - c.stallRoll * stall);
     if (D) pTarget = pTarget * D.rollMul + D.rollBias * smooth(0, c.rollFullIAS, ias);
     const pdot = (pTarget - this.p) / (c.rollResponse / Math.min(Math.max(sq, 0.35), 2));
     this.q += qdot * dt; this.r += rdot * dt; this.p += (pdot + qr * c.dihedral * Math.sin(beta)) * dt;

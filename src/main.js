@@ -490,7 +490,7 @@ function tutorialStep(dt) {
       capsStep(dt, (dt) => W.selected === 1 ? dt / 0.2 : 0, () => tutGo('close', 0.1));
       break;
     case 'close':
-      if (first) { overlay.say('Close in'); overlay.spot([{ sel: gunBox, pad: 5 }], 0.2); }
+      if (first) { overlay.say('Get closer'); overlay.spot([{ sel: gunBox, pad: 5 }], 0.2); }
       if (down(tut.gt)) { gunsDone(); break; }
       if (tut.gt.pos.distanceTo(ac.pos) <= WEAPONS.gunRange) tutGo('aim', 0);
       break;
@@ -1441,14 +1441,14 @@ if (MODE === 'lobby') {
   };
   // the jets' numbers, flown on their own flight models at the mission's height (flight/perf.js), and the pentagon's five
   // axes, each against the best of the jets on offer: SPEED (top speed, with a little of the acceleration), AGILITY
-  // (turn rate), ARMOR (toughness), WEAPONS (what hangs under it: long-range missiles count 1.6, rockets 0.12 each),
+  // (turn rate), ARMOR (toughness), WEAPONS (what hangs under it: long-range missiles count 1.5, rockets 0.2 each),
   // GUN (damage per second)
   const JCFG = { f5: [F5, WEAPONS, 1], su25: [SU25, { ...WEAPONS, ...SU25_WEAPONS }, 2.2], f16: [F16, { ...WEAPONS, ...F16_WEAPONS }, 1.4] };   // (toughness: as su25.js / f16.js set it)
   const perfOf = {};
   for (const p of HANGAR) {
     const [c, w, tough] = JCFG[p.id], L = p.load;
     perfOf[p.id] = { ...jetPerf(c, { alt: MISSION1.playerAlt, maxG: INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
-      arms: (L.ir || 0) + 1.6 * (L.long || 0) + 0.12 * (L.rocket || 0), gun: w.gunRate * w.gunDamage };
+      arms: (L.ir || 0) + 1.5 * (L.long || 0) + 0.2 * (L.rocket || 0), gun: w.gunRate * w.gunDamage };   // (Su-25 2 + 30 rockets = F-16 2 + 4 long: on par)
   }
   const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;
   const n0 = (v) => Math.round(v).toLocaleString('en-US');

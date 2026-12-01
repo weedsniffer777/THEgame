@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { rollAuthority } from './aircraft.js';
 
 // Flight control computer: turns either the mouse aim point or the keyboard into stick, aileron and rudder,
 // always keeping the jet inside its G and AoA limits (positive and negative).
@@ -72,7 +73,7 @@ export function instruct(ac, aimPoint, cfg, keys, dt) {
     // Rolling only happens for real turns, where the lift is rolled onto the target.
     const yawErr = Math.atan2(-_t.x, _t.z);                                         // + = aim point to the right
     const rollErr = wrap(toTarget) * turnW;
-    const rollAvail = f.rollRate * DEG * smooth(0, f.rollFullIAS, ias);
+    const rollAvail = f.rollRate * DEG * rollAuthority(f, ias);
     let pDes = clamp(cfg.rollGain * rollErr, -rollAvail, rollAvail);
     // bank limit when slow: never rolled further than maxBank (180 = no limit when fast); beyond it, rolled back
     // (touch screens with the gear down, keys.gentle 0..1: a much smaller bank still, turns flown more on the rudder)
@@ -82,8 +83,10 @@ export function instruct(ac, aimPoint, cfg, keys, dt) {
     if (maxBank < 179) {
       _u.set(0, 1, 0).applyQuaternion(ac.quat);
       const bankR = Math.atan2(-_r.y, _u.y) / DEG;                                  // + = banked right
-      if (bankR > maxBank && pDes > -0.2) pDes = Math.min(pDes, -cfg.rollGain * (bankR - maxBank) * DEG);
-      if (bankR < -maxBank && pDes < 0.2) pDes = Math.max(pDes, cfg.rollGain * (-maxBank - bankR) * DEG);
+      // (a continuous limit, never a switch: the roll rate allowed toward more bank shrinks to nothing at the limit and
+      // turns into a roll back beyond it, so the bank settles there instead of chattering in spurts)
+      pDes = Math.min(pDes, cfg.rollGain * 0.6 * (maxBank - bankR) * DEG);
+      pDes = Math.max(pDes, -cfg.rollGain * 0.6 * (maxBank + bankR) * DEG);
     }
     roll = rollAvail > 0.01 ? clamp(pDes / rollAvail, -1, 1) : 0;
 
