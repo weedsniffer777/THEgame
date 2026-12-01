@@ -1359,7 +1359,7 @@ if (MODE === 'lobby') {
     j.object.quaternion.copy(q); j.object.position.copy(V.set(0, (j.cg?.y ?? 1.9) + 0.02, 1).applyQuaternion(q).add(at));
     j.object.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true;
       if (done.has(o.material)) return; done.add(o.material);
-      h.userData.shaft?.apply(o.material); if (o.material.envMapIntensity !== undefined) o.material.envMapIntensity *= 0.2; o.material.needsUpdate = true; });   // (indoors: little sky in its reflections)
+      h.userData.shaft?.apply(o.material); o.material.needsUpdate = true; });   // (its reflections: the shelter itself, captureEnv below)
     // its outline for the camera: the skin (the mesh with the most triangles), padded
     j.object.updateMatrixWorld(true);
     let skin = null, n = 0; j.object.traverse(o => { if (o.isMesh && o.visible) { const c = (o.geometry.index || o.geometry.attributes.position).count; if (c > n) { n = c; skin = o; } } });
@@ -1381,6 +1381,19 @@ if (MODE === 'lobby') {
   };
   const look = V.set(0, 1.6, 1).applyQuaternion(q).add(at).clone();
   const W = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(q).add(at);   // (a point in the shelter's own space)
+  // what the jets reflect: the shelter itself (its walls, lamps and the bright doorway with the world outside), captured
+  // from where the jet stands with the jets hidden, in place of the open sky they reflect in flight; again as the
+  // shelter's textures come in
+  const capAt = W(0, 2.2, 1);
+  let envTarget = null;
+  const captureEnv = () => {
+    const hid = Object.values(jets).filter(j => j.object.visible); hid.forEach(j => { j.object.visible = false; });
+    sky.position.copy(capAt); scene.updateMatrixWorld();
+    const rt = pmrem.fromScene(scene, 0, 0.1, 3000, { size: 256, position: capAt });
+    hid.forEach(j => { j.object.visible = true; });
+    envTarget?.dispose(); envTarget = rt; scene.environment = rt.texture;
+  };
+  const CAPTURES = [0.2, 2.5, 8];
   camera.position.copy(W(-7, 2.2, -12)); camera.fov = 55;
   camera.updateProjectionMatrix();
   const controls = new OrbitControls(camera, canvas); controls.target.copy(look); controls.enableDamping = true; controls.maxDistance = 40; controls.update();
@@ -1475,6 +1488,7 @@ if (MODE === 'lobby') {
   lobby = {
     frame(dt) {
       t += dt;
+      if (CAPTURES.length && t >= CAPTURES[0]) { CAPTURES.shift(); captureEnv(); }
       if (tw) {
         tw.t = Math.min(1, tw.t + dt / 1.3); const k = tw.t * tw.t * (3 - 2 * tw.t);
         camera.position.lerpVectors(tw.p0, tw.p1, k); controls.target.lerpVectors(tw.t0, tw.t1, k); camera.lookAt(controls.target);
