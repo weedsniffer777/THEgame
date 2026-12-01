@@ -1,26 +1,59 @@
-// The one save file: everything the game remembers about the player, in this browser's storage (later: the portal's
-// cloud save). Versioned so later fields can be migrated.
-const KEY = 'thegame.save';
-const DEFAULTS = () => ({ v: 1, tutorialDone: false, settings: {} });
+// The one save file: everything the game remembers about the player (tutorialDone, xp, the jet last chosen, settings,
+// key bindings, the touch layout), as one JSON document under one key. Versioned: an older save is brought up to date
+// when it's read (migrate), never thrown away.
+//
+// Where it's kept is a store with localStorage's calls (getItem / setItem / removeItem): this browser's storage, or a
+// portal's cloud save. CrazyGames' SDK v3 has exactly that (SDK.data, saved to the player's account when they're
+// logged in, else to the browser): once its SDK is initialised, before the game's modules start reading the save,
+// call useStore(portalStore()) and the save moves there (the cloud's copy wins; with none yet, this browser's goes up).
+const KEY = 'thegame.save', VERSION = 2;
+const DEFAULTS = () => ({ v: VERSION, tutorialDone: false, xp: 0, plane: 'f5', settings: {} });
 
-export const save = DEFAULTS();
-try {
-  const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-  if (raw && typeof raw === 'object') Object.assign(save, raw);
-  else {
-    // first run with this save format: bring over settings saved by older builds
-    const old = JSON.parse(localStorage.getItem('thegame.settings') || 'null');
-    if (old) save.settings = old;
-  }
-} catch { /* storage blocked or bad data: defaults */ }
+const browser = (() => { try { return localStorage; } catch { return null; } })();   // (blocked storage: nothing is kept)
+let store = browser;
+
+function read(st) {
+  try { const r = JSON.parse(st?.getItem(KEY) || 'null'); return r && typeof r === 'object' ? r : null; } catch { return null; }
+}
+// an old save (or none) brought up to this version
+function migrate(r) {
+  const s = { ...DEFAULTS(), ...(r || {}) };
+  const v = r ? r.v || 1 : 0;
+  try {
+    if (v < 1) { const old = JSON.parse(browser?.getItem('thegame.settings') || 'null'); if (old) s.settings = old; }   // (before the one save file)
+    if (v < 2) { const p = browser?.getItem('thegame.devplane'); if (p) s.plane = p; }                                     // (the jet was a loose key)
+  } catch { /* */ }
+  s.v = VERSION;
+  return s;
+}
+
+export const save = migrate(read(store));
+// (the loose keys older builds kept: the jet moved into the save; the mode is no longer kept, see main.js MODE)
+try { browser?.removeItem('thegame.devplane'); browser?.removeItem('thegame.devmode'); browser?.removeItem('thegame.settings'); } catch { /* */ }
+writeSave();
 
 export function writeSave() {
-  try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* ignore */ }
+  try { store?.setItem(KEY, JSON.stringify(save)); } catch { /* full or blocked: kept for this session only */ }
+}
+
+// keep the save somewhere else from now on (a portal's cloud save): what's there wins; if it has nothing yet, this
+// browser's save is copied up
+export function useStore(st) {
+  if (!st) return;
+  store = st;
+  const r = read(st);
+  if (r) { for (const k of Object.keys(save)) delete save[k]; Object.assign(save, migrate(r)); }
+  writeSave();
+}
+// CrazyGames' data module as a store (null when the game isn't running there)
+export function portalStore() {
+  const d = globalThis.CrazyGames?.SDK?.data;
+  return d ? { getItem: (k) => d.getItem(k), setItem: (k, v) => d.setItem(k, v), removeItem: (k) => d.removeItem(k) } : null;
 }
 
 // wipes everything (dev kit: clear all player data)
 export function clearSave() {
-  try { localStorage.removeItem(KEY); localStorage.removeItem('thegame.settings'); } catch { /* ignore */ }
+  try { store?.removeItem(KEY); } catch { /* ignore */ }
   for (const k of Object.keys(save)) delete save[k];
   Object.assign(save, DEFAULTS());
 }

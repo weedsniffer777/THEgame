@@ -82,7 +82,7 @@ function resume() {
 const pauseMenu = createPauseMenu({ onResume: resume, onRestart: () => { spawn(); resume(); },
   // back to the menu: the lobby (the shelter); no way out of it yet but the dev kit's level selector, so the choice is
   // kept in this browser like that selector's
-  onMenu: () => askMenu(() => { try { localStorage.setItem('thegame.devmode', 'lobby'); } catch { /* */ } try { const u = new URL(location.href); if (u.searchParams.has('mode')) { u.searchParams.delete('mode'); history.replaceState(null, '', u); } } catch { /* */ } location.reload(); }) });   // (a ?mode= in the address would override it)
+  onMenu: () => askMenu(() => relaunch('lobby')) });
 // BACK TO MENU in a mission asks first (free flight has nothing to lose, nor has a mission that's over)
 function askMenu(go) {
   if (!mission || missionEnded) { go(); return; }
@@ -102,8 +102,8 @@ document.addEventListener('pointerlockchange', () => {
   if (was && !locked && !isTouch && !overlay?.open && !overlay?.endOpen) setRunning(false);   // (the end card frees the mouse without pausing)
 });
 
-// the player's aircraft: the F-5, or (dev kit, for testing) the Su-25 or the F-16; the jet-specific numbers come from the jet and its config
-const PLANE = (() => { try { const p = localStorage.getItem('thegame.devplane'); return p === 'su25' || p === 'f16' ? p : 'f5'; } catch { return 'f5'; } })();
+// the player's aircraft: the one last chosen (the lobby's cards, or the dev kit), kept in the save; the jet-specific numbers come from the jet and its config
+const PLANE = ['su25', 'f16'].includes(save.plane) ? save.plane : 'f5';
 const PCFG = PLANE === 'su25' ? SU25 : PLANE === 'f16' ? F16 : F5;
 const WCFG = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : PLANE === 'f16' ? { ...WEAPONS, ...F16_WEAPONS } : WEAPONS;
 window.__loadStage = 'terrain and jet';
@@ -111,7 +111,7 @@ window.__loadStage = 'terrain and jet';
 const loadF5 = () => loadJet('models/jets/f5.gltf.json', F5);
 const TEST_JETS = { su25: ['Su-25', () => loadSu25('models/jets/su25.gltf.json', SU25)], f16: ['F-16', () => loadF16('models/jets/f16.gltf.json', F16)] };
 const loadPlayer = () => TEST_JETS[PLANE] ? TEST_JETS[PLANE][1]().catch(e => {
-  console.error(e); window.__bootErr?.(TEST_JETS[PLANE][0] + ' failed to load, flying the F-5: ' + (e?.message || e)); try { localStorage.removeItem('thegame.devplane'); } catch { /* */ }
+  console.error(e); window.__bootErr?.(TEST_JETS[PLANE][0] + ' failed to load, flying the F-5: ' + (e?.message || e)); save.plane = 'f5'; writeSave();
   location.reload(); return new Promise(() => {});
 }) : loadF5();
 const [terrain, jet] = await Promise.all([loadTerrain('terrain/engadin/'), loadPlayer()]);
@@ -127,11 +127,20 @@ const [enemyProto, bomberProto] = await Promise.all([loadEnemy('earlyJet'), load
 // (fewer draw calls: their rigid pieces baked together before they're cloned; propellers and bay doors turn as pivots)
 for (const p of [enemyProto, bomberProto]) bakeRigid(p);
 const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES);
-// what we fly: Mission 1 (default) or free flight (?mode=free, dev kit)
-let devMode = null; try { devMode = localStorage.getItem('thegame.devmode'); } catch { /* */ }
-const MODE = ['free', 'lobby'].includes(params.get('mode') || devMode) ? (params.get('mode') || devMode) : 'mission1';   // (dev kit level selector; kept in this browser)
-const TUT_MODE = (params.get('mode') || devMode) === 'tutorial';   // (the lobby's TUTORIAL: Mission 1 with the lessons, done before or not)
-const NO_TUT = (params.get('mode') || devMode) === 'mission1';   // (Mission 1 picked in the lobby: no lessons; the very first run has them)
+// what this page load is for: a one-shot request left by the page before it reloaded (the lobby's START, the pause
+// menu's BACK TO MENU, the dev kit's level selector; this tab only, used once), else ?mode=, else the lobby once the
+// tutorial has been done, else (the very first run) the tutorial. 'tutorial' is Mission 1 with the lessons;
+// 'mission1' is Mission 1 without them
+let launch = null; try { launch = sessionStorage.getItem('thegame.launch'); sessionStorage.removeItem('thegame.launch'); } catch { /* */ }
+const WANT = launch || params.get('mode') || (save.tutorialDone ? 'lobby' : 'tutorial');
+const MODE = ['free', 'lobby'].includes(WANT) ? WANT : 'mission1';
+const TUT_MODE = WANT === 'tutorial';
+// reload into another mode (the address's ?mode= is dropped, so it can't override the request)
+function relaunch(mode) {
+  try { sessionStorage.setItem('thegame.launch', mode); } catch { /* */ }
+  try { const u = new URL(location.href); if (u.searchParams.has('mode')) { u.searchParams.delete('mode'); history.replaceState(null, '', u); } } catch { /* */ }
+  location.reload();
+}
 const roster = MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, count: 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
   [{ proto: enemyProto, count: WEAPONS.drones - 1 }, { proto: bomberProto, count: 1 }];
 window.__loadStage = 'weapons';
@@ -322,7 +331,7 @@ function tutUnlock() { for (const k in tutAllow) tutAllow[k] = true; }
 // touch: only this weapon's column of the panel shows (null: all of them)
 function tutArms(k) { if (k && isTouchDev) document.body.dataset.tutW = k; else delete document.body.dataset.tutW; }
 let tutFinished = false;   // (this run's tutorial got to its last step)
-function tutActive() { return mission && !tutFinished && (TUT_MODE || (!NO_TUT && !save.tutorialDone)); }
+function tutActive() { return mission && !tutFinished && TUT_MODE; }
 // tutorial: at least one bomber in every 1-3 bomber kills blows up (the usual chance applies in between), but never
 // one that would catch the player in its blast (checked when decided and again when it goes off)
 let tutBlow = 1 + Math.floor(Math.random() * 3);
@@ -1361,7 +1370,7 @@ if (MODE === 'lobby') {
   let shown = jet, want = PLANE;
   const showJet = (id) => {
     want = id;
-    try { localStorage.setItem('thegame.devplane', id); } catch { /* */ }   // (what PLAY flies, and what the lobby shows next time)
+    if (save.plane !== id) { save.plane = id; writeSave(); }   // (what START flies, and what the lobby shows next time)
     if (jets[id]) { shown.object.visible = false; shown = jets[id]; shown.object.visible = true; return; }
     if (loads[id]) return;
     ui.loading(id, true);
@@ -1450,11 +1459,10 @@ if (MODE === 'lobby') {
         glide({ p: t.clone().addScaledVector(d, allowed(t, d, Math.min(n, hangarPose.p.distanceTo(t)))), t }); }
     },
     onSettings: () => pauseMenu.openSettings(),
-    // PLAY: the chosen jet and mission are kept like the dev kit's choices, and the game reloads into them
+    // START: the chosen jet is kept in the save, and the game reloads into the mission
     onPlay: (planeId, mis) => {
-      try { localStorage.setItem('thegame.devplane', planeId); localStorage.setItem('thegame.devmode', mis); } catch { /* */ }
-      try { const u = new URL(location.href); if (u.searchParams.has('mode')) { u.searchParams.delete('mode'); history.replaceState(null, '', u); } } catch { /* */ }
-      setTimeout(() => location.reload(), 380);   // (after the screen fades out)
+      save.plane = planeId; writeSave();
+      setTimeout(() => relaunch(mis), 380);   // (after the screen fades out)
     },
   });
   if (!HANGAR.some(p => p.id === PLANE)) showJet(HANGAR[0].id);   // (a jet picked in the dev kit that isn't on the cards)
@@ -1573,17 +1581,17 @@ const kitBtn = document.getElementById('devkit'), kitMenu = document.getElementB
 // dev kit: level, player aircraft, clear all player data
 {
   const lv = document.getElementById('kit-level'), pl = document.getElementById('kit-plane');
-  lv.value = MODE;
-  lv.addEventListener('change', () => { try { localStorage.setItem('thegame.devmode', lv.value); } catch { /* */ } location.reload(); });
+  lv.value = TUT_MODE ? 'tutorial' : MODE;
+  lv.addEventListener('change', () => relaunch(lv.value));
   pl.value = PLANE;
-  pl.addEventListener('change', () => { try { localStorage.setItem('thegame.devplane', pl.value); } catch { /* */ } location.reload(); });
+  pl.addEventListener('change', () => { save.plane = pl.value; writeSave(); relaunch(WANT); });
   // (two clicks: the browser's confirm dialog is blocked inside the page's frame)
   const clr = document.getElementById('kit-clear'); let armedClear = 0;
   clr.addEventListener('click', (e) => {
     e.stopPropagation();
     if (performance.now() - armedClear > 5000) { armedClear = performance.now(); clr.textContent = 'CLICK AGAIN TO DELETE'; setTimeout(() => { clr.textContent = 'CLEAR ALL PLAYER DATA'; }, 5000); return; }
-    clearSave(); try { localStorage.removeItem('thegame.devmode'); localStorage.removeItem('thegame.tune2'); } catch { /* */ }
-    location.reload();                                    // a fresh start: Mission 1 with the tutorial
+    clearSave(); try { localStorage.removeItem('thegame.tune2'); } catch { /* */ }
+    relaunch('tutorial');                                 // a fresh start: the tutorial
   });
   for (const el of [lv, pl]) el.addEventListener('click', (e) => e.stopPropagation());
 }
