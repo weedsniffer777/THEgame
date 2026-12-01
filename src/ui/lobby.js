@@ -3,7 +3,7 @@
 //  - a bar along the top: XP on the left, two tabs in the middle (HANGAR / PLAY, the open one underlined), the settings
 //    cog on the right;
 //  - HANGAR: the jet parked in the middle (drag to look round), a box on the left with what it carries and its numbers
-//    (max speed, acceleration, turn rate, gun rate: each a bar with the figure beside it), a card per aircraft along the bottom (a picture, no names);
+//    (max speed, acceleration, turn rate: each a bar with the figure beside it), a card per aircraft along the bottom (a picture, no names);
 //  - PLAY: the camera glides behind the jet to look out of the doors; a column of buttons on the left, one per game mode
 //    (MISSIONS, FREE FLIGHT, TUTORIAL; room below for more), each on its own, the picked one filled in and pointing at
 //    the box on the right: a strip of numbered mission tiles along its top (MISSIONS: each with its main enemy's red

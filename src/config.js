@@ -220,7 +220,7 @@ export const WEAPONS = {
   roundLife: 2.9,         // s: rounds (muzzle speed + our own) reach about 2 nm (3.7 km); the gun solution still shows from gunRange
   missiles: 4,            // one per station: 2 wingtips + the 2 outer pylons (the F-5; other jets set their own)
   seekerFov: 24,          // deg, full width of the seeker circle
-  lockTime: 0.25,         // s on target to lock (heat seekers: quick)
+  lockTime: 0.5,          // s on target to lock (heat seekers: quick)
   lockCentre: 4,          // deg: a target this close to the reticle is taken first, even one a missile is already after
   lockRange: 9260,        // m (5 nm): heat seekers
   missileThrust: 230,     // m/s² while the motor burns
@@ -232,7 +232,7 @@ export const WEAPONS = {
   missileLife: 14,        // s: self-destructs after this (flies ~11 km)
   // long-range missiles: their own motor (harder: faster, so they turn wider at the same G), drag and flight time;
   // lock out to 15 nm (they fly ~33 km in their 30 s, ending at ~920 m/s)
-  longRange: { lockRange: 27780, thrust: 380, motorTime: 3.5, drag: 1.5e-5, life: 30, seekerFov: 12, lockTime: 0.9, reloadTime: 15 },   // (a narrower seeker circle, slower to lock)
+  longRange: { lockRange: 27780, thrust: 380, motorTime: 3.5, drag: 1.5e-5, life: 30, seekerFov: 12, lockTime: 1.25, reloadTime: 15 },   // (a narrower seeker circle, slower to lock)
   missileMinSpeed: 300,   // m/s: after burnout, self-destructs once slower than this (it can't catch anything)
   proximity: 12,          // m
   missileWarhead: 220,    // blast damage at the burst point (parts / airframe hit points), falling off to 0 at missileBlast

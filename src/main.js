@@ -1450,7 +1450,6 @@ if (MODE === 'lobby') {
       { label: 'MAX SPEED', k: q.vmax / best('vmax'), text: `${n0(sp(q.vmax))} ${L}` },
       { label: 'ACCELERATION', k: q.accel / best('accel'), text: `${sp(q.accel).toFixed(1)} ${L}/S` },
       { label: 'MANEUVERABILITY', k: q.turn / best('turn'), text: `${Math.round(q.turn)}°/S` },
-      { label: 'GUN', k: q.rpm / best('rpm'), text: `${n0(q.rpm)} RPM` },
     ]; };
   onSetting((k) => { if (k === 'units') ui.refresh(); });
   const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
