@@ -354,26 +354,15 @@ body.dead #hud, body.dead #touch { display: none; }
 #tut .tchev i { position: absolute; left: -8px; top: -12px; opacity: 0; animation: tutchev 1.2s linear infinite; }
 #tut .tchev svg { display: block; fill: none; stroke: #fff; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 4px rgba(255,255,255,0.5)) drop-shadow(0 1px 2px rgba(0,0,0,0.8)); }
 @keyframes tutchev { 0% { transform: translateX(0); opacity: 0; } 20%, 70% { opacity: 1; } 100% { transform: translateX(var(--len, 60px)); opacity: 0; } }
-/* touch, the steering lesson: a fingertip presses, drags across the aiming side one way and lifts, then the other way,
-   a short trail behind it */
+/* touch, the steering lesson: a fingertip sweeping smoothly side to side, a short trail behind it (placed each frame by
+   ui/tutorial.js; it follows the player's finger while one is down) */
 #tut .tfinger { position: absolute; left: 0; top: 0; width: 0; height: 0; }
-#tut .tfinger i { position: absolute; left: 0; top: 0; opacity: 0; animation: tutdrag 3.2s ease-in-out infinite; }
+#tut .tfinger i { position: absolute; left: 0; top: 0; will-change: transform; }
 #tut .tfinger b { position: absolute; left: -21px; top: -21px; width: 42px; height: 42px; border-radius: 50%; background: rgba(255,255,255,0.9);
-  box-shadow: 0 0 0 7px rgba(255,255,255,0.22), 0 0 18px rgba(255,255,255,0.55), 0 2px 6px rgba(0,0,0,0.5); }
-#tut .tfinger b.tr { left: -11px; top: -11px; width: 22px; height: 22px; background: rgba(255,255,255,0.35); box-shadow: none; }
-@keyframes tutdrag {
-  0% { transform: translate(0, 0) scale(1.5); opacity: 0; }
-  6% { transform: translate(0, 0) scale(1); opacity: 1; }
-  20% { transform: translate(70px, -26px); }
-  34% { transform: translate(140px, -10px); opacity: 1; }
-  42% { transform: translate(140px, -10px) scale(1.4); opacity: 0; }
-  50% { transform: translate(0, 0) scale(1.5); opacity: 0; }
-  56% { transform: translate(0, 0) scale(1); opacity: 1; }
-  70% { transform: translate(-70px, -26px); }
-  84% { transform: translate(-140px, -10px); opacity: 1; }
-  92% { transform: translate(-140px, -10px) scale(1.4); opacity: 0; }
-  100% { transform: translate(0, 0) scale(1.5); opacity: 0; }
-}
+  box-shadow: 0 0 0 7px rgba(255,255,255,0.22), 0 0 18px rgba(255,255,255,0.55), 0 2px 6px rgba(0,0,0,0.5); transition: transform 0.15s; }
+#tut .tfinger b.tr { left: -11px; top: -11px; width: 22px; height: 22px; background: rgba(255,255,255,0.3); box-shadow: none; }
+#tut .tfinger i:nth-child(2) b.tr { opacity: 0.5; } #tut .tfinger i:nth-child(1) b.tr { opacity: 0.25; }
+#tut .tfinger.held b:not(.tr) { transform: scale(0.88); box-shadow: 0 0 0 9px rgba(255,255,255,0.3), 0 0 22px rgba(255,255,255,0.7), 0 2px 6px rgba(0,0,0,0.5); }
 /* the tutorial's revive: a quick fade to black and back */
 body::after { content: ''; position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.4s; z-index: 60; }
 body.tut-fade::after { opacity: 1; }

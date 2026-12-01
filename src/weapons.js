@@ -984,7 +984,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     }
     // seeker and lock
     // (the seeker of the selected kind: the long-range missile's is narrower and slower to lock)
-    S.seekerFov = S.sel === 'long' ? cfg.longRange.seekerFov : cfg.seekerFov; S.lockTime = S.sel === 'long' ? cfg.longRange.lockTime : cfg.lockTime;
+    S.seekerFov = S.sel === 'long' ? cfg.longRange.seekerFov : cfg.seekerFov; S.lockTime = S.lockOverride ?? (S.sel === 'long' ? cfg.longRange.lockTime : cfg.lockTime);   // (lockOverride: the tutorial's)
     if (!isMsl(S.sel)) S.seeker = null;
     if (isMsl(S.sel) && S.stocks[S.sel] > 0) {
       const range = S.sel === 'long' ? cfg.longRange.lockRange : cfg.lockRange;   // (long-range missiles lock from much further out)

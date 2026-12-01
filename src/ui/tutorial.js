@@ -82,11 +82,6 @@ export function createOverlay() {
       const tf = `translate(${(cx + ux * (edge + 8)).toFixed(0)}px, ${(cy + uy * (edge + 8)).toFixed(0)}px) rotate(${(ang * 180 / Math.PI + 180).toFixed(0)}deg)`;
       if (a.el._tf !== tf) { a.el.style.transform = tf; a.el._tf = tf; }
     }
-    if (finger) {
-      const p = finger.at();
-      finger.el.style.display = p ? '' : 'none';
-      if (p) { const tf = `translate(${p[0].toFixed(0)}px, ${p[1].toFixed(0)}px)`; if (finger.el._tf !== tf) { finger.el.style.transform = tf; finger.el._tf = tf; } }
-    }
     for (const c of chevs) {
       const p = c.s.at();
       if (!p) { c.el.style.display = 'none'; continue; }
@@ -96,6 +91,29 @@ export function createOverlay() {
       const len = Math.max(20, c.s.len()).toFixed(0) + 'px';
       if (c.el._len !== len) { c.el.style.setProperty('--len', len); c.el._len = len; }
     }
+  }
+  // the steering finger: its own sweep (a slow side to side with a slight arc, never stopping), or the player's finger
+  // while one is down; eased toward whichever, a trail of where it was a moment ago
+  let touchAt = null, touchId = null;
+  addEventListener('pointerdown', (e) => { if (touchId == null) { touchId = e.pointerId; touchAt = [e.clientX, e.clientY]; } }, true);
+  addEventListener('pointermove', (e) => { if (e.pointerId === touchId) touchAt = [e.clientX, e.clientY]; }, true);
+  for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { if (e.pointerId === touchId) { touchId = null; touchAt = null; } }, true);
+  function stepFinger(dt) {
+    const F = finger, c = F.at(); if (!c) { F.el.style.display = 'none'; return; }
+    F.el.style.display = '';
+    F.t += dt;
+    const A = Math.min(150, innerWidth * 0.16), w = 2 * Math.PI / 3.4;
+    const want = touchAt || [c[0] + A * Math.sin(w * F.t), c[1] - A * 0.16 * Math.cos(2 * w * F.t)];
+    if (!F.p) F.p = want.slice();
+    const k = touchAt ? Math.min(1, dt * 18) : Math.min(1, dt * 5);
+    F.p[0] += (want[0] - F.p[0]) * k; F.p[1] += (want[1] - F.p[1]) * k;
+    F.hist.unshift(F.p.slice()); if (F.hist.length > 13) F.hist.length = 13;
+    F.el.classList.toggle('held', !!touchAt);
+    [...F.el.children].forEach((el, i) => {   // (last child: the tip; before it, the trail, oldest first)
+      const q = F.hist[Math.min(F.hist.length - 1, (3 - i) * 4)];
+      const tf = `translate(${q[0].toFixed(1)}px, ${q[1].toFixed(1)}px)`;
+      if (el._tf !== tf) { el.style.transform = tf; el._tf = tf; }
+    });
   }
   const ARROW = `<svg viewBox="0 0 46 30" width="46" height="30"><path d="M0 10h26V2l20 13-20 13v-8H0z"/></svg>`;
   const CHEV = `<svg viewBox="0 0 16 24" width="16" height="24"><path d="M3 3l10 9-10 9"/></svg>`;
@@ -169,15 +187,17 @@ export function createOverlay() {
       });
       drawFx(); show();
     },
-    // a finger pressing and dragging one way, then the other, with a short trail (at: () => [x, y]; null: none)
+    // a fingertip sweeping smoothly from side to side across a point, with a short trail; while a finger is down on the
+    // screen it goes to that finger and follows it (at: () => [x, y]; null: none)
     finger(at) {
       finger?.el.remove(); finger = null;
       if (at) {
         const el = document.createElement('div'); el.className = 'tfinger';
-        el.innerHTML = [3, 2, 1, 0].map(k => `<i style="animation-delay:${(k * 0.05).toFixed(2)}s"><b class="${k ? 'tr' : ''}"></b></i>`).join('');
-        fx.appendChild(el); finger = { at, el };
+        el.innerHTML = [3, 2, 1, 0].map(k => `<i><b class="${k ? 'tr' : ''}"></b></i>`).join('');
+        fx.appendChild(el); finger = { at, el, t: 0, p: null, hist: [] };
+        stepFinger(0);
       }
-      drawFx(); show();
+      show();
     },
     // the whole row is full: it pulses
     done() { keysEl.classList.add('done'); fx.classList.add('done'); },
@@ -190,6 +210,7 @@ export function createOverlay() {
     tick(dt) {
       if (holdT > 0 && (holdT -= dt) <= 0) { holdT = 0; const f = onHold; onHold = null; f?.(); }
       if (arrows.length || chevs.length) drawFx();
+      if (finger) stepFinger(dt);
       if (!spots.length) return;
       if (size !== innerWidth + 'x' + innerHeight) {
         size = innerWidth + 'x' + innerHeight;

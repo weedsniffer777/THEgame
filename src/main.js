@@ -353,6 +353,7 @@ function tutReset() {
   document.body.classList.toggle('tut-noarms', on); document.body.classList.toggle('tut-nomap', on); document.body.classList.toggle('tut-nobrake', on); document.body.classList.toggle('tut-nozoom', on);
   // (touch: the throttle stays hidden until its step, and of the weapons only the one being taught shows: tutArms)
   document.body.classList.toggle('tut-nothr', on && isTouchDev); tutArms(null);
+  W.lockOverride = null;
   if (!on) { tut.step = 'off'; W.allow.gun = W.allow.missile = true; tutUnlock(); if (!W.selected) weapons.select(1); return; }
   mission.noBreak = true;
   for (const k in tutAllow) tutAllow[k] = false;   // (each is unlocked by the step that teaches it; gear: after the tutorial)
@@ -515,6 +516,7 @@ function tutorialStep(dt) {
         W.allow.gun = W.allow.missile = false; weapons.setFiring(false); weapons.select(0);
         tutAllow.w1 = false;                                 // (missiles only now: no switching back to guns)
         // put it well beyond gun range (but inside missile range) ahead of the player, wherever they are now
+        W.lockOverride = 1.25;                               // (the lesson's shot: a slower lock, to watch it happen)
         if (B.hidden) mission.place(B, 4300, -300);
         B.hidden = false;
         tutAllow.w2 = true; tutArms(2);
@@ -565,7 +567,7 @@ function tutorialStep(dt) {
     case 'final':
       if (first) {
         for (const d of weapons.drones) { d.hidden = false; d.noLock = false; }
-        W.allow.gun = W.allow.missile = true; tutUnlock();
+        W.allow.gun = W.allow.missile = true; tutUnlock(); W.lockOverride = null;
         document.body.classList.remove('tut-noarms', 'tut-nomap', 'tut-nobrake', 'tut-nozoom', 'tut-nothr'); tutArms(null); if (!W.selected) weapons.select(1);
         mission.toLoop();
         weapons.setFiring(false);
