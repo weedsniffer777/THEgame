@@ -490,7 +490,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 /* the pentagon: faint rings and spokes, the jet's shape filled pale, the axis names round it */
 #lobby .penta { display: block; width: 100%; height: auto; margin: 2px 0 8px; overflow: visible; }
 #lobby .penta .grid { fill: none; stroke: rgba(236,246,238,0.18); stroke-width: 1; }
-#lobby .penta .shape { fill: url(#pentaFill); fill-opacity: 0.4; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; }
+#lobby .penta .shape { fill: url(#pentaFill); fill-opacity: 0.52; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; }
 #lobby .penta .dot { fill: #fff; }
 #lobby .penta text { fill: rgba(236,246,238,0.85); font-size: 10.5px; letter-spacing: 0.12em; font-weight: 700; }
 #lobby .cards { position: absolute; left: var(--pad); right: var(--pad); bottom: 20px; display: flex; justify-content: center; gap: 12px; }
