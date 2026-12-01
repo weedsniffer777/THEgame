@@ -285,7 +285,7 @@ function makeShafts(g, sunDir) {
       prev?.call(m, sh, r);
       Object.assign(sh.uniforms, u);
       sh.vertexShader = SHAFT_VS + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vShaftW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = SHAFT_FS + sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += shaftLight();\n#include <opaque_fragment>');
+      sh.fragmentShader = SHAFT_FS + sh.fragmentShader.replace('#include <opaque_fragment>', 'if (gl_FrontFacing) outgoingLight += shaftLight();   // (not on inside faces: a jet\'s bays look as they do in flight)\n#include <opaque_fragment>');
     };
     const prevKey = m.customProgramCacheKey?.bind(m);
     m.customProgramCacheKey = () => 'shaft' + (prevKey ? prevKey() : '');   // (a material with its own shader changes keeps them apart)

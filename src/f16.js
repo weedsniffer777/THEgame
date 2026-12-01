@@ -17,14 +17,6 @@ import { pieces, subset, pivotOn, ragged } from './rig.js';
 // Model space: +Z nose, +Y up, +X left wing (wheels on y = 0).
 const CG = new THREE.Vector3(0, 2.1, -1.15);   // (ahead of the main wheels at z -1.73: it sits on its nose wheel)
 const body = (x, y, z) => new THREE.Vector3(x, y, z).sub(CG);
-// the skin seen from inside (through a gear bay, or any opening in the airframe) is drawn near-black, as the inside of
-// a bay is: no lit inner faces whatever the light (the shelter's sunlight would otherwise light them up)
-function darkInside(m) {
-  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey?.bind(m);
-  m.onBeforeCompile = (sh, r) => { prev?.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  if (!gl_FrontFacing) gl_FragColor.rgb *= 0.12;'); };
-  m.customProgramCacheKey = () => 'darkInside' + (prevKey ? prevKey() : '');
-  m.needsUpdate = true;
-}
 const GUN = { x: 0.72, y: 2.28, z: 1.7 };
 // The receptacle's guide marking (the T and the oval behind it on the spine) is cut into the source mesh like a panel
 // line; on the real jet it's paint. Every vertex there lying below the spine's surface (a smooth fit through the ones
@@ -128,7 +120,6 @@ export async function loadF16(url, cfg) {
   }
   model.remove(gltf.scene);
   const hull = M.Exterior_ExteriorShader_0, mat = hull.material;
-  darkInside(mat);
   for (const o of all) if (o !== hull) o.userData.noSplit = true;
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x14110a, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.3, envMapIntensity: 2.2, depthWrite: false });
   for (const n of ['Screen_GlassShader_0', 'Exterior_GlassShader_0']) if (M[n]) M[n].material = glassMat;
@@ -497,7 +488,7 @@ export async function loadF16(url, cfg) {
         // inside the airframe there; the legs hanging down never reach it)
         const top = main ? new THREE.Plane(new THREE.Vector3(0, -1, 0), 1.6) : new THREE.Plane(new THREE.Vector3(0, -1, 0), 1.45);
         const clips = [bayPlanes[nm], top].map(pl => ({ model: pl, world: pl.clone() })); gearRig.clips.push(...clips);
-        legMat = mat.clone(); darkInside(legMat); legMat.clippingPlanes = clips.map(c => c.world);
+        legMat = mat.clone(); legMat.clippingPlanes = clips.map(c => c.world);
       }
       if (!main) gearRig.legs.push({ turn: pivotOn(model, hinge, fold, gMesh(legs, legMat)), max: -90 });
       else {
@@ -584,9 +575,10 @@ export async function loadF16(url, cfg) {
   }
   for (const b of brakes) model.getObjectByName('part:tail')?.attach(b.t.parent);
   // afterburner (the F-5's flames, scaled up to this nozzle), riding the tail
-  const NOZ = new THREE.Vector3(0, NZ.y, NZ.z1);
+  const NOZ = new THREE.Vector3(-0.045, 2.0, NZ.z1);   // (the nozzle's own axis, measured: a circle fit through the ring at several depths)
+  const CORE = { z: -6.62, r: 0.46 };   // the glowing disc: in the fixed duct just ahead of the petals, as wide as the duct (the petals only narrow behind it)
   const flames = [afterburner(cfg.afterburner, { width: 2.1, length: 1.3, gain: 1.6 })];   // (a plume as broad as the nozzle)
-  for (const f of flames) { f.group.position.copy(NOZ); f.group.scale.set(2.1, 2.1, 1.4); model.add(f.group); model.updateMatrixWorld(true); model.getObjectByName('part:tail')?.attach(f.group); }
+  for (const f of flames) { f.group.position.copy(NOZ); f.group.scale.set(2.1, 2.1, 1.4); f.group.children[0].position.z = (CORE.z - NOZ.z) / 1.4; model.add(f.group); model.updateMatrixWorld(true); model.getObjectByName('part:tail')?.attach(f.group); }
   model.updateMatrixWorld(true); model.getObjectByName('part:tail')?.attach(petalMesh);
   let nozK = 0;
 
@@ -667,7 +659,7 @@ export async function loadF16(url, cfg) {
       const want = -0.17 - 0.20 * mil + 0.31 * ab;   // (as modelled the exit is at its widest: idle ~-17 %, dry full power ~-37 %, full burner ~-6 %)
       nozK += THREE.MathUtils.clamp(want - nozK, -0.012, 0.012);
       petalsTo(nozK);
-      for (const f of flames) { const sc = 2.1 * (1 + 0.85 * nozK); f.group.scale.x = f.group.scale.y = sc; }
+      for (const f of flames) { const sc = 2.1 * (1 + 0.85 * nozK); f.group.scale.x = f.group.scale.y = sc; f.group.children[0].scale.setScalar(CORE.r / (0.198 * sc)); }   // (the disc stays the duct's width)
     },
   };
 }
