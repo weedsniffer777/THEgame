@@ -84,7 +84,11 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   function paintStats() {
     const S = stats?.(planes.find(q => q.id === plane)) || { axes: [], rows: [] }, svg = $('.penta');
     if (!svg.firstChild && S.axes.length === 5) {
-      svg.innerHTML = [1 / 3, 2 / 3, 1].map(f => `<polygon class="grid" points="${ring(R * f)}"/>`).join('')
+      // (the shape's fill by distance from the middle: red there, through the rainbow, to navy blue at the outer ring)
+      svg.innerHTML = `<defs><radialGradient id="pentaFill" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${R}">`
+        + [['0', '#ff2d2d'], ['0.2', '#ff8a1f'], ['0.4', '#ffe03a'], ['0.6', '#3fd46a'], ['0.8', '#2f8cff'], ['1', '#1a2a78']].map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')
+        + `</radialGradient></defs>`
+        + [1 / 3, 2 / 3, 1].map(f => `<polygon class="grid" points="${ring(R * f)}"/>`).join('')
         + [0, 1, 2, 3, 4].map(i => `<line class="grid" x1="0" y1="0" x2="${corner(i, R)[0].toFixed(1)}" y2="${corner(i, R)[1].toFixed(1)}"/>`).join('')
         + `<polygon class="shape"/>` + [0, 1, 2, 3, 4].map(() => `<circle class="dot" r="2.6"/>`).join('')
         + S.axes.map((a, i) => { const [x, y] = corner(i, R + 15); return `<text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="${Math.abs(x) < 4 ? 'middle' : x > 0 ? 'start' : 'end'}">${a.label}</text>`; }).join('');
