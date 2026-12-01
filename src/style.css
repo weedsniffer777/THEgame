@@ -489,14 +489,11 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .modes, #lobby .detail { display: none; flex-direction: column; }
 #lobby[data-screen="missions"] .modes, #lobby[data-screen="missions"] .detail { display: flex; animation: lobin 0.3s ease-out; }
 #lobby[data-screen="missions"] .stats, #lobby[data-screen="missions"] .cards { display: none; }
-#lobby .modes { left: var(--pad); top: 96px; width: clamp(220px, 19vw, 270px); padding: 8px; gap: 6px; }
-#lobby .mode { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 12px !important; font-size: 16px; letter-spacing: 0.14em; text-align: left; white-space: nowrap; border: 1.5px solid rgba(236,246,238,0.25) !important; transition: border-color 0.12s, background 0.12s; }
-#lobby .mode .ico { width: 22px; height: 22px; }
+#lobby .modes { position: absolute; left: var(--pad); top: 96px; width: clamp(220px, 19vw, 270px); gap: 10px; }
+#lobby .mode { position: relative; padding: 16px 18px !important; font-size: 16px; letter-spacing: 0.14em; text-align: left; white-space: nowrap; background: rgba(8,12,18,0.78) !important; border: 1.5px solid rgba(236,246,238,0.35) !important; transition: border-color 0.12s, background 0.12s; }
 #lobby .mode:hover { border-color: rgba(236,246,238,0.6) !important; color: #fff; }
 #lobby .mode.on { background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important; border-color: transparent !important; }
-#lobby .mode.on::after { content: ''; position: absolute; right: -19px; top: 50%; transform: translateY(-50%); border: 9px solid transparent; border-left-color: rgba(236,246,238,0.94); border-right-width: 0; }
-#lobby .mode.locked { justify-content: center; height: 50px; box-sizing: border-box; border-style: dashed !important; opacity: 0.3; }
-#lobby .mode.locked .ico { width: 16px; height: 16px; }
+#lobby .mode.on::after { content: ''; position: absolute; right: -11px; top: 50%; transform: translateY(-50%); border: 9px solid transparent; border-left-color: rgba(236,246,238,0.94); border-right-width: 0; }
 #lobby .detail { right: var(--pad); top: 96px; bottom: 20px; width: clamp(300px, 30vw, 400px); padding: 14px; gap: 12px; }
 #lobby .detail .head { display: flex; align-items: center; gap: 12px; font-size: 20px; letter-spacing: 0.16em; color: #fff; padding-bottom: 10px; border-bottom: 1px solid rgba(236,246,238,0.15); }
 #lobby .detail .head .ico { width: 24px; height: 24px; }
@@ -542,12 +539,8 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .stat em { font-size: 11px; }
   #lobby .cards { bottom: 10px; gap: 8px; }
   #lobby .card { width: clamp(100px, 22vw, 150px); }
-  #lobby .modes { top: 60px; width: auto; padding: 5px; gap: 5px; }
-  #lobby .mode { padding: 10px !important; justify-content: center; }
-  #lobby .mode span { display: none; }
-  #lobby .mode .ico { width: 20px; height: 20px; }
-  #lobby .mode.on::after { right: -16px; }
-  #lobby .mode.locked { height: 38px; }
+  #lobby .modes { top: 60px; width: 160px; gap: 6px; }
+  #lobby .mode { padding: 10px 12px !important; font-size: 12px; }
   #lobby .detail { top: 60px; bottom: 10px; width: 270px; padding: 8px; gap: 6px; }
   #lobby .detail .head { font-size: 13px; gap: 8px; padding-bottom: 6px; }
   #lobby .detail .head .ico { width: 17px; height: 17px; }

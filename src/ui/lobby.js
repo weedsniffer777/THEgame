@@ -4,8 +4,8 @@
 //    cog on the right;
 //  - HANGAR: the jet parked in the middle (drag to look round), a box on the left with what it carries and its numbers
 //    (max speed, acceleration, turn rate, gun rate: each a bar with the figure beside it), a card per aircraft along the bottom (a picture, no names);
-//  - PLAY: the camera glides behind the jet to look out of the doors; a column on the left lists the game modes
-//    (MISSIONS, FREE FLIGHT, then dim locked rows for modes to come), the picked one filled in and pointing at the
+//  - PLAY: the camera glides behind the jet to look out of the doors; a column of buttons on the left, one per game mode
+//    (MISSIONS, FREE FLIGHT; room below for more), each on its own, the picked one filled in and pointing at the
 //    column on the right: its details (MISSIONS: the missions as numbered nodes; the map of the valley with the
 //    mission's area and where it starts; the enemies and their count; the chosen jet with HANGAR to change it) and
 //    START, which starts it. The PLAY tab only opens this screen.
@@ -19,16 +19,14 @@ const ICONS = {
   back: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12 H6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M3 12 L10 6.2 V17.8 Z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>`,
   // a mission: a target (rings and a cross); free flight: a jet seen from above
   mission: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 0.8 V6 M12 18 V23.2 M0.8 12 H6 M18 12 H23.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
-  lock: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5 V7.5 A4.5 4.5 0 0 1 16.5 7.5 V10.5" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="4.5" y="10.5" width="15" height="11" rx="1.5" fill="currentColor"/></svg>`,
   free: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5 L13.6 8.5 L22.5 14.2 V16 L13.6 13.6 L13.2 19 L16.2 21.2 V22.6 L12 21.4 L7.8 22.6 V21.2 L10.8 19 L10.4 13.6 L1.5 16 V14.2 L10.4 8.5 Z" fill="currentColor" stroke="currentColor" stroke-width="0.8" stroke-linejoin="round"/></svg>`,
 };
 // the enemy on the mission card: a four-engined bomber from above
 const BOMBER = `<svg viewBox="0 0 40 30" aria-hidden="true"><path d="M20 1 C21.4 1 21.8 3 21.8 6 V11 L38.5 15.5 V17.6 L21.8 16.4 V23.6 L27 26.2 V28 L20 27 L13 28 V26.2 L18.2 23.6 V16.4 L1.5 17.6 V15.5 L18.2 11 V6 C18.2 3 18.6 1 20 1 Z M8.5 12.6 H10.7 V17 H8.5 Z M13.4 11.6 H15.6 V16.6 H13.4 Z M24.4 11.6 H26.6 V16.6 H24.4 Z M29.3 12.6 H31.5 V17 H29.3 Z" fill="currentColor"/></svg>`;
 
 // stats(plane): the rows of the jet's box, each { label, k (0..1: the bar), text (the number with its unit) }
-// modes: [{ id, name, icon, missions: [{ id, node (its number on the map, if any), foes (enemy count, if any) }] }];
-// locked: how many dim rows for modes to come
-export function createLobby({ planes, modes, locked = 0, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap }) {
+// modes: [{ id, name, icon (for the details' header), missions: [{ id, node (its number on the map, if any), foes (enemy count, if any) }] }]
+export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap }) {
   const root = document.createElement('div');
   root.id = 'lobby';
   root.innerHTML = `
@@ -42,7 +40,7 @@ export function createLobby({ planes, modes, locked = 0, plane, xp = 0, stats, o
       <div class="rows"></div>
     </div>
     <div class="cards">${planes.map(p => `<button class="card" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false"></button>`).join('')}</div>
-    <div class="box modes">${modes.map(m => `<button class="mode" data-mode="${m.id}"><i class="ico">${ICONS[m.icon]}</i><span>${m.name}</span></button>`).join('')}${('<div class="mode locked"><i class="ico">' + ICONS.lock + '</i></div>').repeat(locked)}</div>
+    <div class="modes">${modes.map(m => `<button class="mode" data-mode="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="box detail">
       <div class="head"><i class="ico"></i><span></span><div class="nodes-row"></div></div>
       <div class="map"><div class="pic"><canvas></canvas><div class="nodes"></div></div></div>
