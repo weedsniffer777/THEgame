@@ -23,7 +23,8 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
   // the throttle: a plain black bar, a square grey block that slides in it, and notches down one side for the detents
   // (idle, every 10 %, a long one at full dry power where the afterburner begins)
   if (!ab) MIL = 1;                                         // (no afterburner: the whole travel is dry power)
-  const at = (f) => `bottom: calc(10px + (100% - 20px) * ${f.toFixed(3)})`;   // a point on the lever's travel
+  const PAD = 9;                                            // (the block's centre stops half its height from each end: flush with the bar's ends)
+  const at = (f) => `bottom: calc(${PAD}px + (100% - ${2 * PAD}px) * ${f.toFixed(3)})`;   // a point on the lever's travel
   const ticks = Array.from({ length: 11 }, (_, k) => `<i class="tk${k % 5 ? '' : ' big'}" style="${at(k / 10 * MIL)}"></i>`).join('') + (ab ? `<i class="tk mil" style="${at(MIL)}"></i>` : '');
   root.innerHTML = `
     <div class="t-throttle"><b class="pct"></b><div class="bar"></div>${ticks}<div class="grip"></div></div>
@@ -63,7 +64,7 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
   // throttle: grab the lever (or touch the slot) and slide; it stays put. Past the gate is afterburner.
   let thrId = null;
   const setThr = (y) => {
-    const r = thr.getBoundingClientRect(), pad = 10;
+    const r = thr.getBoundingClientRect(), pad = PAD;
     const f = Math.min(1, Math.max(0, 1 - (y - r.top - pad) / (r.height - 2 * pad)));
     const v = f > MIL + 0.02 ? 1.1 : Math.min(f / MIL, 1);
     grip.style.bottom = `calc(${(f * 100).toFixed(1)}% - ${(f * 2 * pad - pad).toFixed(1)}px)`;
@@ -73,7 +74,7 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
   thr.addEventListener('pointerdown', e => { thrId = e.pointerId; try { thr.setPointerCapture(e.pointerId); } catch { /* some browsers refuse; moves still arrive */ } setThr(e.clientY); e.preventDefault(); });
   thr.addEventListener('pointermove', e => { if (e.pointerId === thrId) setThr(e.clientY); });
   thr.addEventListener('pointerup', () => { thrId = null; });
-  requestAnimationFrame(() => { const r = thr.getBoundingClientRect(); setThr(r.top + 10 + (1 - MIL) * (r.height - 20)); });   // start at full dry power
+  requestAnimationFrame(() => { const r = thr.getBoundingClientRect(); setThr(r.top + PAD + (1 - MIL) * (r.height - 2 * PAD)); });   // start at full dry power
 
   // hold buttons (airbrake, zoom, fire) and the gear toggle
   const hold = (el, f) => {
