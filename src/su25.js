@@ -90,6 +90,7 @@ export async function loadSu25(url, cfg) {
   const railPts = semis.map(c => new THREE.Vector3(c.center.x, c.box.min.y - ADAPTER.h - 0.07, c.center.z + 0.05));
   const tankPts = [3].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean);
   const podPts = [0, 1, 2].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean).map(station);
+  const gunPts = [2, 3].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean).map(station);   // (gun pods: the two inner pairs, 4-5 / 6-7, in the tanks' place)
   // ---- canopy: its frame pieces and the glass aft of the windscreen, hinged along the right-hand sill (the pilot's
   // right, -X): it tilts over to the right, the way in being from the left
   // (the moving canopy is placed from its glass, which is always there: the glass aft of the windscreen, and whatever
@@ -269,7 +270,7 @@ export async function loadSu25(url, cfg) {
     for (let k = 0; k <= 24; k++) { const t = k / 24, z = -TL / 2 + TL * t; const e = Math.min(t / 0.32, (1 - t) / 0.22, 1); prof.push(new THREE.Vector2(TR * Math.sqrt(Math.max(0, 1 - (1 - e) ** 2)) + 0.002, z)); }
     const tankGeo = new THREE.LatheGeometry(prof, 20); tankGeo.rotateX(Math.PI / 2); tankGeo.rotateY(Math.PI);   // (lathe's y -> the tank's length, along z)
     for (const py of tankPts) {
-      const t = new THREE.Mesh(tankGeo, grey); t.position.set(py.center.x, py.box.min.y - TR + 0.02, py.center.z - 0.15); t.name = 'droptank';
+      const t = new THREE.Mesh(tankGeo, grey); t.position.set(py.center.x, py.box.min.y - TR + 0.02, py.center.z - 0.15); t.name = 'droptank'; t.userData.droptank = true;
       for (const zb of [-0.45, 0.6]) { const band = new THREE.Mesh(new THREE.TorusGeometry(TR + 0.004, 0.008, 4, 24), grey); band.position.z = zb; t.add(band); }
       hang(t);
     }
@@ -302,9 +303,10 @@ export async function loadSu25(url, cfg) {
     rails: railPts.map(p => p.clone().sub(CG)),                                  // stations 1 / 10: under the adapters on the semi-rails
     podStations: podPts.map(p => p.clone().sub(CG)),                             // 2-4 / 7-9: the outer three deep pylons a side, rocket pods
     // what it carries (loadout.js arm): its fixed heat seekers on the semi-rails; a special on the deep pylons: rocket
-    // pods on all six, gun pods on the inner four
+    // pods on the outer three a side, gun pods on the inner two a side (the drop tanks off: jet.tanks)
     stations: { rails: railPts.map(p => p.clone().sub(CG)), kinds: railPts.map(() => 'ir'),
-      special: { rocket: podPts.map(p => p.clone().sub(CG)), 'gunpod-twin': podPts.slice(2).map(p => p.clone().sub(CG)) } },
+      special: { rocket: podPts.map(p => p.clone().sub(CG)), 'gunpod-twin': gunPts.map(p => p.clone().sub(CG)) },
+      noTanks: ['gunpod-twin'] },
     muzzles: [body(0.35, 1.45, 4.3), body(0.25, 1.45, 4.3)],                     // the twin 30 mm, low on the left of the nose
     contacts: {
       wheels: [body(1.26, 0.05, -1.14), body(-1.26, 0.05, -1.14), body(0, 0.05, 2.3)],

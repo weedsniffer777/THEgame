@@ -1,7 +1,7 @@
 import { realm, begin, end, onEnd } from './realm.js';
 import * as THREE from 'three';
 import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, loadTuning } from './config.js';
-import { arm, armedCfg, specialOf, planeOf, countOf } from './loadout.js';
+import { arm, armedCfg, specialOf, planeOf, countOf, showTanks } from './loadout.js';
 import { loadSu25 } from './su25.js';
 import { loadF16 } from './f16.js';
 import { createHangar, reachInside, SHELTER } from './hangar.js';
@@ -164,7 +164,7 @@ const [terrain, jet] = await Promise.all([loadTerrain('terrain/engadin/'), loadP
 if (gone()) return;
 loading.mark('files'); await loading.frame();
 if (jet.contacts) setContacts(jet.contacts);
-arm(jet, SPECIAL);
+arm(jet, SPECIAL); showTanks(jet);
 scene.add(terrain.group, jet.object);
 const clouds = createClouds(WORLD.clouds, WORLD.cloudBase);
 scene.add(clouds.mesh);
@@ -1425,7 +1425,7 @@ if (MODE === 'lobby') {
     dress(g); await warm(g); if (gone()) return;
     if (my !== specialAt) return g.removeFromParent();
     for (const c of [...j.model.children]) if (c.name === 'stores' && c !== g) c.removeFromParent();   // (the stores it had: off once these are ready)
-    g.visible = true; shadowDirty = 3;
+    g.visible = true; showTanks(j); shadowDirty = 3;
   };
   const LOADERS = { f5: loadF5, su25: TEST_JETS.su25[1], f16: TEST_JETS.f16[1] };
   let shown = jet, want = PLANE;
@@ -1434,7 +1434,7 @@ if (MODE === 'lobby') {
   let covering = null;
   const step = (id, n) => { if (covering === id) loading.mark(n); };
   const prep = (id) => loads[id] ||= (async () => {
-    const j = await LOADERS[id](); arm(j, specialOf(save, id)); await hangStores(j); if (gone()) return;
+    const j = await LOADERS[id](); arm(j, specialOf(save, id)); showTanks(j); await hangStores(j); if (gone()) return;
     step(id, 'files'); park(j); j.object.visible = false;
     await loading.quiet(); step(id, 'quiet'); await loading.frame();
     await warm(j.object); if (gone()) return;

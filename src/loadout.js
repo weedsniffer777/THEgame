@@ -35,7 +35,7 @@ const F5_INNER = [b5(2.425, 1.07, -0.8), b5(-2.425, 1.07, -0.8)];
 const F5_STATIONS = {
   rails: [b5(3.415, 1.07, -1.15), b5(-3.415, 1.07, -1.15), b5(4.12, 1.31, -1.1), b5(-4.12, 1.31, -1.1)],
   kinds: ['ir', 'ir', 'ir', 'ir'],
-  special: { 'gunpod-rotary': F5_INNER, rocket: F5_INNER },
+  special: { 'gunpod-rotary': F5_INNER },
 };
 // a special hung on a jet: the station lists the weapons read (jet.rails / railKinds: missiles; jet.podStations:
 // rocket pods; jet.gunPods: gun pods), its fixed heat seekers kept
@@ -47,4 +47,10 @@ export function arm(jet, kind) {
   jet.gunPods = kind.startsWith('gunpod-') ? at.map(p => ({ p, type: kind.slice(7) })) : [];
   jet.special = kind;
   return jet;
+}
+// a jet's own drop tanks (the Su-25's, on its innermost pylons) shown unless its special takes their pylons; called
+// when the special's stores show (the lobby swaps them once the new ones are ready)
+export function showTanks(jet) {
+  const off = !!jet.stations?.noTanks?.includes(jet.special);
+  jet.model.traverse(o => { if (o.userData.droptank) o.visible = !off; });
 }

@@ -444,8 +444,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // gun pods (a jet with a gun pod special): hung like the rocket pods, fired with the jet's own gun (cfg.gunPod: their
   // rate, damage and tracers); one gone with its wing section stops firing
   const GUNPODS = jet.gunPods || [];
-  const gunPodMeshes = GUNPODS.map(({ p, type }) => { const m = ownMats(makeGunPod(type)); m.position.copy(p).add(JCG).add(_v.set(0, -(GUNPOD[type].radius - 0.075), 0)); m.userData.gunpod = true; jet.model.add(m); attachToPart(jet.model, m);
-    return { m, muzzles: m.userData.muzzles.map(q => q.clone().add(m.position).sub(JCG)), acc: Math.random(), side: 0, flash: 0 }; });
+  const gunPodMeshes = GUNPODS.map(({ p, type }) => { const m = ownMats(makeGunPod(type)); m.position.copy(p).add(JCG).add(_v.set(0, -(GUNPOD[type].radius - 0.075), 0)); m.userData.gunpod = true;
+    const muzzles = m.userData.muzzles.map(q => q.clone().add(m.position).sub(JCG));   // (body space: taken before it's moved onto its wing part)
+    jet.model.add(m); attachToPart(jet.model, m);
+    return { m, muzzles, acc: Math.random(), side: 0, flash: 0 }; });
   // a reloaded missile or pod appearing on its station
   const fades = [];
   const fadeIn = (o) => {
