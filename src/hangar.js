@@ -255,12 +255,10 @@ export function createHangar({ open = false, world = false, sunDir = null } = {}
 // sharply); streaks come from noise across the light, constant along it. One continuous haze (thicker where the eye
 // looks through more of it, blocked by whatever stands in front), nothing to fly through. Dust drifts in it.
 const SHAFT_VS = 'varying vec3 vShaftW;\n';
-// (phones and tablets march half the steps: the air is sampled on every pixel of the shelter and the jet, the lobby's main cost)
+// (phones and tablets march half the steps: the air is sampled on every pixel of the shelter and the jet)
 const SHAFT_N = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 10 : 20;
 const SHAFT_FS = `varying vec3 vShaftW;
-uniform mat4 uShInv; uniform vec3 uShDir; uniform vec3 uShCol; uniform float uShR, uShZ, uShK;
-float shH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float shN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(shH(i), shH(i + vec2(1, 0)), f.x), mix(shH(i + vec2(0, 1)), shH(i + vec2(1, 1)), f.x), f.y); }
+uniform mat4 uShInv; uniform vec3 uShDir; uniform vec3 uShCol; uniform float uShR, uShZ, uShK; uniform sampler2D uShTex;
 vec3 shaftLight() {
   vec3 a = (uShInv * vec4(cameraPosition, 1.0)).xyz, b = (uShInv * vec4(vShaftW, 1.0)).xyz;
   vec3 st = (b - a) / ${SHAFT_N}.0;
@@ -269,17 +267,36 @@ vec3 shaftLight() {
   for (int i = 0; i < ${SHAFT_N}; i++) {
     if (p.z < uShZ && p.y > 0.0) {
       float t = (uShZ - p.z) / uShDir.z; vec2 q = p.xy + uShDir.xy * t;     // (traced back to the doorway)
-      if (q.y > 0.0 && length(q) < uShR) { float n = shN(q * 1.6) * shN(q * 0.4 + 7.0); acc += (0.15 + 2.2 * n * n) * exp(-t * 0.11); }   // (contrasty streaks: rays, not fog)
+      if (q.y > 0.0 && length(q) < uShR) { float n = texture2D(uShTex, vec2(q.x / (2.0 * ${R}.0) + 0.5, q.y / ${R}.0)).r; acc += (0.15 + 2.2 * n * n) * exp(-t * 0.11); }   // (contrasty streaks: rays, not fog)
     }
     p += st;
   }
   return uShCol * (1.0 - exp(-acc * length(st) * uShK));
 }
 `;
+// the streaks across the light, where a ray crosses the doorway: two value noises (0.6 m and 2.5 m across) multiplied,
+// worked out once into a texture over the opening (5 cm a texel) rather than on every step of every pixel's march
+// (that was most of the lobby's cost on phones)
+let SH_TEX = null;
+function shaftTexture() {
+  if (SH_TEX) return SH_TEX;
+  const w = 512, h = 256, d = new Uint8Array(w * h);
+  const hash = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const noise = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    const a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), e = hash(ix + 1, iy + 1);
+    return (a + (b - a) * fx) + ((c + (e - c) * fx) - (a + (b - a) * fx)) * fy; };
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const x = ((i + 0.5) / w - 0.5) * 2 * R, y = (j + 0.5) / h * R;
+    d[j * w + i] = Math.round(255 * noise(x * 1.6, y * 1.6) * noise(x * 0.4 + 7, y * 0.4 + 7));
+  }
+  SH_TEX = new THREE.DataTexture(d, w, h, THREE.RedFormat, THREE.UnsignedByteType);
+  SH_TEX.magFilter = SH_TEX.minFilter = THREE.LinearFilter; SH_TEX.wrapS = SH_TEX.wrapT = THREE.ClampToEdgeWrapping; SH_TEX.needsUpdate = true;
+  return SH_TEX;
+}
 const PRE = new WeakMap();
 function makeShafts(g, sunDir) {
   const u = { uShInv: { value: new THREE.Matrix4() }, uShDir: { value: sunDir.clone().normalize().negate() }, uShCol: { value: new THREE.Color(1.0, 0.8, 0.52).multiplyScalar(0.55) },
-    uShR: { value: R - 0.05 }, uShZ: { value: L / 2 + 0.3 }, uShK: { value: 0.075 } };
+    uShR: { value: R - 0.05 }, uShZ: { value: L / 2 + 0.3 }, uShK: { value: 0.075 }, uShTex: { value: shaftTexture() } };
   const done = new WeakSet();
   const apply = (m) => {
     if (!m || done.has(m) || !(m.isMeshStandardMaterial || m.isMeshBasicMaterial)) return;

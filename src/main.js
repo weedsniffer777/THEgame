@@ -1378,6 +1378,10 @@ if (MODE === 'lobby') {
   const h = createHangar({ open: true, world: true, sunDir: sunLocal });
   h.position.copy(at); h.quaternion.copy(q); scene.add(h); h.userData.shaft?.place();
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // (nothing in the shelter moves: the sun's shadow map is drawn again only for a few frames after something changes,
+  // the jet shown swapped or one put in the scene, not every frame)
+  renderer.shadowMap.autoUpdate = false;
+  let shadowDirty = 3;
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.color.set(0xffd49a); sun.intensity = WORLD.sunIntensity * 1.5;   // (late, warm light)
   Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 400 }); sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04;
@@ -1412,12 +1416,12 @@ if (MODE === 'lobby') {
     step(id, 'files'); park(j); j.object.visible = false;
     await loading.quiet(); step(id, 'quiet'); await loading.frame();
     await warm(j.object); if (gone()) return;
-    step(id, 'shaders'); j.object.visible = false; scene.add(j.object); jets[id] = j;
+    step(id, 'shaders'); j.object.visible = false; scene.add(j.object); jets[id] = j; shadowDirty = 3;
   })().catch(e => { console.warn('lobby', id, e); delete loads[id]; });
   const showJet = (id) => {
     want = id;
     if (save.plane !== id) { save.plane = id; writeSave(); }   // (what START flies, and what the lobby shows next time)
-    if (jets[id]) { shown.object.visible = false; shown = jets[id]; shown.object.visible = true; return; }
+    if (jets[id]) { shown.object.visible = false; shown = jets[id]; shown.object.visible = true; shadowDirty = 3; return; }
     if (covering) return;
     // not in yet (or still loading in the background): the scene blurred with the bar over it while it comes in
     covering = id; ui.loading(id, true);
@@ -1555,7 +1559,7 @@ if (MODE === 'lobby') {
   window.__lobby = { controls, shelter: h, ui, jets: () => jets, shown: () => shown };   // (dev tests)
   let t = 0;
   lobby = {
-    capture: captureEnv, preload,
+    capture: captureEnv, preload, shadows: () => { shadowDirty = 3; },
     frame(dt) {
       t += dt;
       if (tw) {
@@ -1566,6 +1570,7 @@ if (MODE === 'lobby') {
       h.userData.tick?.(t); renderer.info.reset();   // (the camera stays in the shelter)
       shown.animate(ac, t);
       sky.position.copy(camera.position); camera.updateMatrixWorld(); terrain.update(camera);
+      if (shadowDirty > 0) { shadowDirty--; renderer.shadowMap.needsUpdate = true; }
       renderer.render(scene, camera); perf(dt);
     },
   };
@@ -1592,7 +1597,7 @@ function setViewer(on) {
   // one of them is moved)
   viewer.on = on; viewerAnim.active = false;
   document.body.classList.toggle('viewing', on);
-  if (lobby) document.body.classList.toggle('lobby', !on);
+  if (lobby) { document.body.classList.toggle('lobby', !on); renderer.shadowMap.autoUpdate = on; lobby.shadows(); }   // (the model viewer moves things: its shadows follow every frame)
   if (!on) document.body.classList.remove('clean');
   if (on) { if (document.pointerLockElement) document.exitPointerLock(); setRunning(false, false); pauseMenu.close(); startEl.classList.remove('show'); }
   else if (started) pauseMenu.open(); else startEl.classList.add('show');

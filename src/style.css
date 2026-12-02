@@ -540,7 +540,9 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .play:hover, #lobby .play:focus-visible { background: #fff !important; transform: translateY(-2px); outline: none; }
 #lobby .play:active { transform: scale(0.97); }
 @keyframes cardload { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
-/* PLAY: the modes in a column on the left (the picked one filled in, pointing right), its details on the right */
+/* PLAY: the modes in a column on the left (the picked one filled in, pointing right), its details in a box filling the
+   rest: the carousel across its top, the map down its left, the name, line, enemies, aircraft and START in a column on
+   its right (the same layout on every screen, phones' just smaller) */
 #lobby .modes, #lobby .detail { display: none; flex-direction: column; }
 #lobby[data-screen="missions"] .modes, #lobby[data-screen="missions"] .detail { display: flex; animation: lobin 0.3s ease-out; }
 #lobby[data-screen="missions"] .stats, #lobby[data-screen="missions"] .cards, #lobby[data-screen="missions"] .play { display: none; }
@@ -549,7 +551,14 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .mode:hover { border-color: rgba(236,246,238,0.6) !important; color: #fff; }
 #lobby .mode.on { background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important; border-color: transparent !important; }
 #lobby .mode.on::after { content: ''; position: absolute; right: -11px; top: 50%; transform: translateY(-50%); border: 9px solid transparent; border-left-color: rgba(236,246,238,0.94); border-right-width: 0; }
-#lobby .detail { right: var(--pad); top: 96px; bottom: 20px; width: 400px; padding: 14px; gap: 12px; }
+#lobby .detail { left: calc(var(--pad) + 270px); right: var(--pad); top: 96px; bottom: 20px; padding: 14px; gap: 12px 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 380px); grid-template-rows: auto auto 1fr auto; grid-template-areas: "car car" "map head" "map info" "map start"; }
+#lobby[data-screen="missions"] .detail { display: grid; }
+#lobby .carousel { grid-area: car; }
+#lobby .detail .head { grid-area: head; }
+#lobby .map { grid-area: map; }
+#lobby .info { grid-area: info; align-self: start; }
+#lobby .start { grid-area: start; }
 /* the missions as numbered tiles in a carousel, three in view (the one picked filled in; the ones to come dim, with a
    lock), white arrows either side; the strip drags */
 #lobby .carousel { display: flex; align-items: center; gap: 8px; flex: none; }
@@ -642,14 +651,10 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .modes { top: 50px; width: 140px; gap: 6px; }
   #lobby .mode { padding: 9px 11px !important; font-size: 12px; }
   #lobby .mode.on::after { right: -8px; border-width: 7px; border-right-width: 0; }
-  #lobby .detail { top: 50px; bottom: 10px; width: calc(100% - var(--pad) * 2 - 160px); max-width: 660px; padding: 8px; gap: 6px 10px;
-    grid-template-columns: minmax(0, 1fr) 250px; grid-template-rows: auto auto 1fr auto; grid-template-areas: "car car" "map head" "map info" "map start"; }
-  #lobby[data-screen="missions"] .detail { display: grid; }
-  #lobby .carousel { grid-area: car; gap: 6px; }
-  #lobby .detail .head { grid-area: head; padding-bottom: 5px; }
-  #lobby .map { grid-area: map; }
-  #lobby .info { grid-area: info; align-self: start; gap: 5px; }
-  #lobby .start { grid-area: start; }
+  #lobby .detail { left: calc(var(--pad) + 160px); top: 50px; bottom: 10px; padding: 8px; gap: 6px 10px; grid-template-columns: minmax(0, 1fr) 250px; }
+  #lobby .carousel { gap: 6px; }
+  #lobby .detail .head { padding-bottom: 5px; }
+  #lobby .info { gap: 5px; }
   #lobby .tile { height: 30px; flex-direction: row; gap: 7px; }
   #lobby .arr { width: 16px; height: 26px; }
   #lobby .arr svg { width: 10px; height: 18px; }
