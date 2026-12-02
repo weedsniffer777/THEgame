@@ -69,8 +69,12 @@ export const F16_LINES = { LE0: 1.566, LE_SWEEP: 0.871, TE: -3.78, LEF0: 0.461, 
 const L = F16_LINES;
 
 // a plane keeping v[axis] * sign >= at * sign
-// the doors' shut poses set by hand (the cinematic camera's door box; empty: the fitted ones)
-const DOOR_TUNE = {};
+// the doors' shut poses set by hand (the cinematic camera's door box; a door not listed keeps its fitted pose)
+const DOOR_TUNE = {
+  'nose door': { angle: 88.58, x: 9, y: 0, z: 1, rx: 2, ry: -0.9, rz: 1 },
+  'main door left': { angle: 88.58, x: -0.3, y: -0.3, z: 2.5, rx: 2.5, ry: -0.5, rz: -0.5 },
+  'main door right': { angle: 88.58, x: 1.6, y: 1.6, z: 2.1, rx: 0, ry: 1, rz: 0 },
+};
 const DOOR_KEY = 'thegame.doortune.f16';
 const _dq = new THREE.Quaternion(), _de = new THREE.Euler(), _dv = new THREE.Vector3();
 const keep = (axis, at, sign = 1) => { const n = new THREE.Vector3(); n[axis] = sign; return new THREE.Plane(n, -sign * at); };
