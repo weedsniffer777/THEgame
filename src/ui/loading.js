@@ -4,7 +4,7 @@
 // The bar is fair: a load is a row of named steps (mark()), and how long each took last time on this device is kept
 // (per kind of load), so each step gets its own share of the bar; within a step it moves with the files it fetched
 // (by size) or, failing that, the time it usually takes. It never goes backward.
-// Also: cover() / uncover() for a short fade to black (the hangar's jet swap), with the bar only after 2.5 s of black.
+// Also: blur() for the bar over the blurred scene instead of black (the hangar's jet swap).
 import { DefaultLoadingManager as M } from 'three';
 import { rawRaf, rawTimeout } from '../realm.js';
 
@@ -68,7 +68,7 @@ export const loading = {
     for (const n of order) { share[n] = T?.share?.[n] ?? DEFAULT[n] ?? 1; expect[n] = (share[n] - prev) * total; prev = share[n]; }
     run = { kind, order, i: 0, t0: performance.now(), stepT: performance.now(), share, expect, at: {}, net0: net.total, done0: net.done };
     shown = 0; bar.style.transform = 'scaleX(0)';
-    el.classList.remove('fade', 'quiet'); el.classList.add('show', 'bar');
+    el.classList.remove('fade', 'quiet', 'blur'); el.classList.add('show', 'bar');
     animate();
   },
   // a step is done (its name in the order given to begin)
@@ -98,18 +98,16 @@ export const loading = {
       window.__loadTimes = { kind: run.kind, total, share };
     }
     run = null; shown = 1; bar.style.transform = 'scaleX(1)';
-    rawTimeout(() => { anim = false; el.classList.add('fade'); rawTimeout(() => { if (!run) el.classList.remove('show', 'fade', 'bar', 'quiet'); }, 300); }, 60);
+    rawTimeout(() => { anim = false; el.classList.add('fade'); rawTimeout(() => { if (!run) el.classList.remove('show', 'fade', 'bar', 'quiet', 'blur'); }, 300); }, 60);
   },
   get on() { return el.classList.contains('show') && !el.classList.contains('fade'); },
   // up at once, the bar empty (before a load is under way)
-  show() { shown = 0; bar.style.transform = 'scaleX(0)'; el.classList.remove('fade', 'quiet'); el.classList.add('show', 'bar'); },
-  // a fade to pure black, timed like any load (end() fades it out again), the bar and LOADING only once it has been black
-  // for `after` s (resolves once it's black)
-  cover(kind, order, after = 2.5) {
+  show() { shown = 0; bar.style.transform = 'scaleX(0)'; el.classList.remove('fade', 'quiet', 'blur'); el.classList.add('show', 'bar'); },
+  // over the scene instead of black: the picture blurred behind the bar (the hangar's jet swap), timed like any load
+  // (end() clears it again); resolves once the blur is up
+  blur(kind, order) {
     this.begin(kind, order);
-    el.classList.remove('bar'); el.classList.add('quiet');
-    const r = run;
-    rawTimeout(() => { if (run === r) el.classList.add('bar'); }, 250 + after * 1000);
+    el.classList.add('blur', 'quiet');
     return new Promise(res => rawTimeout(res, 260));
   },
 };

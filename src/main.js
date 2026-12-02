@@ -1394,10 +1394,10 @@ if (MODE === 'lobby') {
     if (save.plane !== id) { save.plane = id; writeSave(); }   // (what START flies, and what the lobby shows next time)
     if (jets[id]) { shown.object.visible = false; shown = jets[id]; shown.object.visible = true; return; }
     if (covering) return;
-    // not in yet (or still loading in the background): a fade to black while it comes in
+    // not in yet (or still loading in the background): the scene blurred with the bar over it while it comes in
     covering = id; ui.loading(id, true);
     (async () => {
-      await loading.cover(`hangar:${id}`, ['files', 'quiet', 'shaders', 'frames']);
+      await loading.blur(`hangar:${id}`, ['files', 'quiet', 'shaders', 'frames']);
       await prep(id);
       if (jets[id] && want === id) showJet(id);
       await frames(3); loading.mark('frames');

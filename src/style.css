@@ -31,6 +31,7 @@ body.hud-green #rpip svg { stroke: var(--hg); } body.hud-green #rpip .dot { fill
 #loading.show { display: flex; }
 #loading.quiet { animation: loadIn 0.25s ease-out; }
 #loading.fade { opacity: 0; transition: opacity 0.3s ease-out; }
+#loading.blur { background: rgba(0,0,0,0.25); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 #loading > div { display: none; flex-direction: column; align-items: center; gap: 14px; }
 #loading.bar > div { display: flex; }
 #loading b { font: 700 13px/1 system-ui, sans-serif; letter-spacing: 0.3em; margin-right: -0.3em; color: #fff; }
