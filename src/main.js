@@ -1538,11 +1538,12 @@ if (MODE === 'lobby') {
   }
   const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;   // (against the best jet and special on offer)
   const stats = (p) => { const q = perfOf[`${p.id}:${specialOf(save, p.id)}`];
-    const aa = 0.3 * q.gun / best('gun') + 0.7 * q.aam / best('aam'), ag = 0.3 * q.gun / best('gun') + 0.7 * (q.agm ? q.agm / best('agm') : 0);
+    const GW = 0.4, g = GW * q.gun / best('gun');   // (the gun's share of both: its damage a second, the jet's gun and its gun pods together)
+    const aa = g + (1 - GW) * q.aam / best('aam'), ag = g + (1 - GW) * (q.agm ? q.agm / best('agm') : 0);
     return {
       axes: [
-        // (air-to-ground and air-to-air: the gun is the baseline of both, so neither is ever empty: 30 % the gun's
-        // damage per second, 70 % the rockets / missiles carried for that job, each against the best jet on offer)
+        // (air-to-ground and air-to-air: the gun is the baseline of both, so neither is ever empty: 40 % the gun's
+        // damage per second, 60 % the rockets / missiles carried for that job, each against the best jet on offer)
         { label: 'SPEED', k: 0.7 * q.vmax / best('vmax') + 0.3 * q.accel / best('accel') },
         { label: 'AIR-TO\nGROUND', k: ag },
         { label: 'ARMOR', k: q.tough / best('tough') },
