@@ -93,9 +93,6 @@ let ready = false, wantStart = params.has('autostart'), running = false, locked 
 // paused after the first start: the pause menu, not the start screen (menu=false: something else takes the screen)
 function setRunning(on, menu = true) {
   wantStart = on; running = on && ready;
-  // (the first run is the tutorial; once it's flown at all, every later load starts in the lobby, quit, reloaded or
-  // finished: it can be replayed from there)
-  if (running && !started && TUT_MODE && !save.tutorialDone) { save.tutorialDone = true; writeSave(); }
   if (running) { started = true; pauseMenu.close(); }
   else if (started && menu) pauseMenu.open();
   startEl.classList.toggle('show', !running && !started);
@@ -617,7 +614,7 @@ function tutorialStep(dt) {
         // no spotlight while any of them is in view; if none is, the map and the ring's pointer to the nearest
         const inView = weapons.drones.some(d => { if (!d.alive || d.falling) return false; const c = screenOf(d.obj.position); return c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight; });
         overlay.spot(inView ? [] : [{ sel: '#minimap', pad: 4 }, { at: () => { const q = ringPointer(); return q && [q[0], q[1], 36]; } }], 0.3);
-        tutFinished = true; save.tutorialDone = true; writeSave();
+        tutFinished = true; save.tutorialDone = true; writeSave();   // (done: from here every later load starts in the lobby)
         tut.showT = 3; tut.after = () => { tut.step = 'off'; };
       }
       break;

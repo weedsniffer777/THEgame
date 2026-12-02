@@ -8,8 +8,8 @@
 //    and the big white PLAY button at the bottom right (it opens the PLAY tab, never starts anything);
 //  - PLAY: the camera glides behind the jet to look out of the doors; a column of buttons on the left, one per game mode
 //    (MISSIONS, FREE FLIGHT, TUTORIAL; room below for more), each on its own, the picked one filled in and pointing at
-//    the box on the right: a carousel of numbered mission tiles along its top (MISSIONS: three in view, each with its
-//    main enemy's red silhouette, the ones to come dim with a lock; white arrows either side step to the next one that
+//    the box beside it: a carousel of numbered mission tiles along its top (MISSIONS: small squares, just the number, as
+//    many in view as fit, the ones to come dim with a lock in a corner; white arrows either side step to the next one that
 //    can be picked, and the strip drags by mouse or finger; it opens on the latest unlocked mission not yet beaten), then
 //    the picked one's name and one line about it, its briefing map, its enemies on a row of their own (red silhouettes,
 //    the type in plain words and how many), the aircraft recommended for it on the row below (RECOMMENDED AIRPLANE: each
@@ -125,7 +125,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     $$('.mode[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === id));
     $('.tiles').innerHTML = M.tiles ? M.missions.map(q => q.locked
       ? `<div class="tile locked"><b>${q.num}</b><i class="ico">${LOCK}</i></div>`
-      : `<button class="tile" data-mis="${q.id}"><b>${q.num}</b>${q.foes?.[0] ? `<img src="${q.foes[0].img}" alt="" draggable="false">` : ''}</button>`).join('') : '';
+      : `<button class="tile" data-mis="${q.id}"><b>${q.num}</b></button>`).join('') : '';
     $('.tiles').scrollLeft = 0;
     choose(M.missions.some(q => q.id === mis && !q.locked) ? mis : latest(M));
   }
