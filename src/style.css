@@ -143,12 +143,13 @@ body.touch #arms { right: auto; left: max(250px, calc(env(safe-area-inset-left) 
 /* held upright on a touch screen: the game halts (halt.js) and, over it blurred, a phone turns onto its side */
 #rotate { position: fixed; inset: 0; z-index: 2000; display: none; place-items: center; background: rgba(6,10,16,0.45); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); touch-action: none; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid; } }
-#rotate .rot { width: min(46vw, 200px); aspect-ratio: 1; filter: drop-shadow(0 2px 10px rgba(0,0,0,0.5)); }
-#rotate svg { width: 100%; height: 100%; display: block; overflow: visible; }
+#rotate .rot { display: flex; flex-direction: column; align-items: center; gap: 18px; filter: drop-shadow(0 2px 10px rgba(0,0,0,0.5)); }
+#rotate svg { width: min(40vw, 170px); aspect-ratio: 1; display: block; overflow: visible; }
+/* (solid white throughout: nothing see-through, nothing overlapping) */
+#rotate p { margin: 0; color: #fff; font: 700 clamp(20px, 6vw, 28px)/1.2 system-ui, sans-serif; text-align: center; padding: 0 16px; animation: rotpulse 1.3s ease-in-out infinite; }
 #rotate .phone { transform-box: view-box; transform-origin: 60px 62px; animation: rotphone 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite; }
-#rotate .arc { animation: rotarc 2.4s ease-in-out infinite; }
-@keyframes rotphone { 0%, 18% { transform: rotate(0deg); } 50%, 82% { transform: rotate(90deg); } 100% { transform: rotate(90deg); opacity: 0; } }
-@keyframes rotarc { 0%, 12% { opacity: 0.25; } 30%, 60% { opacity: 1; } 90%, 100% { opacity: 0.25; } }
+@keyframes rotphone { 0%, 15% { transform: rotate(0deg); } 40%, 70% { transform: rotate(90deg); } 92%, 100% { transform: rotate(0deg); } }
+@keyframes rotpulse { 50% { transform: scale(1.1); } }
 /* halted: the game's own animations stand still too (not the menus, popups, loading or this prompt) */
 body.halted *:not(#rotate, #rotate *, #loading, #loading *, #pause, #pause *, .confirm, .confirm *, #layed, #layed *) { animation-play-state: paused !important; }
 body.touch #xray { right: max(94px, calc(env(safe-area-inset-right) + 76px)); }
