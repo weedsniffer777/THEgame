@@ -93,6 +93,9 @@ let ready = false, wantStart = params.has('autostart'), running = false, locked 
 // paused after the first start: the pause menu, not the start screen (menu=false: something else takes the screen)
 function setRunning(on, menu = true) {
   wantStart = on; running = on && ready;
+  // (the first run is the tutorial; once it's flown at all, every later load starts in the lobby, quit, reloaded or
+  // finished: it can be replayed from there)
+  if (running && !started && TUT_MODE && !save.tutorialDone) { save.tutorialDone = true; writeSave(); }
   if (running) { started = true; pauseMenu.close(); }
   else if (started && menu) pauseMenu.open();
   startEl.classList.toggle('show', !running && !started);
