@@ -73,7 +73,7 @@ export const F5 = {
   lowSpeedBleedIAS: 90,   // m/s IAS (~175 kt): so a slow, gliding jet can't hold 2-3 G turns for free
   airbrakeDrag: 0.14,     // extra drag coefficient with the speed brakes fully out
   airbrakeRate: 1.5,      // fraction of full travel per second
-  gearDrag: 0.05,         // extra drag coefficient with the landing gear down
+  gearDrag: 0.12,         // extra drag coefficient with the landing gear down (a lot: flying fast with it down costs real speed)
   gearTime: 4,            // s for the gear to go fully up or down
   afterburner: 'spray',   // 'spray' (this jet) or 'diamonds' (shock diamonds after the first flame)
   // control surface travel (deg), per plane: the animation only (the flight model works in stick fractions)

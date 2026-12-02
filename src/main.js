@@ -952,6 +952,7 @@ function notes(dt) {
   // warnings: high in the centre, light red, one per row; status: a little below the centre, white, one per row
   const warn = [];
   if (outT > 0) warn.push(OUT_OF[outWhat] || OUT_OF.ir);
+  if (ac.gearCmd > 0 && (ac.t.mach || 0) >= 0.8) warn.push('Raise landing gear!');   // (down this fast: only a reminder, nothing breaks)
   const show = running && !dead, row = (t) => `<div>${t}</div>`;
   const w = show ? warn.map(row).join('') : '';
   if (w !== lastWarns) { warnsEl.innerHTML = w; lastWarns = w; }
