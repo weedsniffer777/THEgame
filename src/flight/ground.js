@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PART_HP } from '../damage.js';
 
 // Ground contact for the player's jet: it can touch down, roll, bounce, scrape and lose parts, and only dies on a
 // really hard impact or once the airframe is wrecked. The jet touches the ground at points on its airframe (body
@@ -8,7 +9,10 @@ import * as THREE from 'three';
 //  - wheels: roll freely along the jet's heading (B brakes them at idle throttle), grip sideways (no gear damage:
 //    a hard landing just bounces)
 //  - nosewheel steering: the rudder input steers the nose wheel below ~100 kt
-//  - airframe: tears off the part that hit if the hit is hard; scraping wears the airframe down
+//  - airframe: tears off the part that hit if the hit is hard (more than ~7 m/s into the ground); softer hits and
+//    scraping wear the part down gradually instead: nothing below ~20 kt of sliding, then more and more the faster it
+//    slides (from ~40 kt a part goes in a few seconds, at landing speeds in about one), and a hit takes more the nearer
+//    it comes to the tearing-off speed; scraping also wears the airframe down
 //  - more than ~22 m/s into the ground at any point, or the canopy hitting fast: a crash
 let WHEELS = [[1.6, -1.9, -0.6], [-1.6, -1.9, -0.6], [0, -1.9, 5.05]].map(p => new THREE.Vector3(...p));
 let AIRFRAME = [
@@ -41,6 +45,8 @@ export function groundContact(ac, terrain, damage, dt, brake) {
   let touching = 0, wheelsDown = 0, lift = 0, crash = false, water = false, noseDown = false, wet = 0;
   const wheels = ac.gear > 0.95;
 
+  // a part worn down by a share of its whole strength (torn off once it's gone)
+  const wear = (p, part, share) => { p.hp -= share * (PART_HP[part] || 5) * (damage.model?.userData?.toughness || 1); if (p.hp <= 0) damage.breakPart(part, ac.vel); };
   const contact = (local, kind, part) => {
     _r.copy(local).applyQuaternion(q);
     const x = ac.pos.x + _r.x, z = ac.pos.z + _r.z, ground = terrain.heightAt(x, z);
@@ -72,7 +78,11 @@ export function groundContact(ac, terrain, damage, dt, brake) {
     if (kind === 'frame') {
       const p = part && part !== 'canopy' ? damage.parts[part] : null;
       if (vn < -7 * tough && p && !p.broken) damage.breakPart(part, ac.vel);
-      else damage.bodyHp -= Math.max(0, -vn - 3 * tough) * 0.6;
+      else {
+        damage.bodyHp -= Math.max(0, -vn - 3 * tough) * 0.6;
+        const hit = Math.max(0, (-vn - 2) / (7 * tough - 2));          // (0 at a 2 m/s touch, 1 at the tearing-off speed)
+        if (p && !p.broken && !onWater && hit > 0) wear(p, part, 0.6 * hit * hit);
+      }
     }
     // normal impulse (no bounce to speak of)
     const k = 1 + _n.dot(_t1.crossVectors(invI(_t2.crossVectors(_r, _n), _t2), _r));
@@ -96,7 +106,15 @@ export function groundContact(ac, terrain, damage, dt, brake) {
       fr(side, 0.8);
     } else {
       const sp = vt.length();
-      if (sp > 1e-4) { fr(vt.clone().divideScalar(sp), onWater ? 1.4 : 0.5); if (!onWater) damage.bodyHp -= sp * dt * 0.04; }   // grinding along (water: heavy drag)
+      if (sp > 1e-4) {
+        fr(vt.clone().divideScalar(sp), onWater ? 1.4 : 0.5);                      // grinding along (water: heavy drag)
+        if (!onWater) {
+          const on = THREE.MathUtils.smoothstep(sp, 10, 20);                       // (from ~20 kt, fully by ~40 kt)
+          damage.bodyHp -= sp * dt * 0.04 * on;
+          const p = part && part !== 'canopy' ? damage.parts[part] : null;
+          if (p && !p.broken && on > 0) wear(p, part, on * (sp / 40) ** 2 * dt);    // (a share of the part per second: 1 at ~78 kt)
+        }
+      }
     }
   };
 
