@@ -301,6 +301,10 @@ export async function loadSu25(url, cfg) {
     cg: CG.clone(), nozzles,
     rails: railPts.map(p => p.clone().sub(CG)),                                  // stations 1 / 10: under the adapters on the semi-rails
     podStations: podPts.map(p => p.clone().sub(CG)),                             // 2-4 / 7-9: the outer three deep pylons a side, rocket pods
+    // what it carries (loadout.js arm): its fixed heat seekers on the semi-rails; a special on the deep pylons: rocket
+    // pods on all six, gun pods on the inner four
+    stations: { rails: railPts.map(p => p.clone().sub(CG)), kinds: railPts.map(() => 'ir'),
+      special: { rocket: podPts.map(p => p.clone().sub(CG)), 'gunpod-twin': podPts.slice(2).map(p => p.clone().sub(CG)) } },
     muzzles: [body(0.35, 1.45, 4.3), body(0.25, 1.45, 4.3)],                     // the twin 30 mm, low on the left of the nose
     contacts: {
       wheels: [body(1.26, 0.05, -1.14), body(-1.26, 0.05, -1.14), body(0, 0.05, 2.3)],

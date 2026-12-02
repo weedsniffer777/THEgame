@@ -707,6 +707,10 @@ export async function loadF16(url, cfg) {
     object, model, setPaint: async () => {},
     cg: CG.clone(), nozzles: [NOZ.clone()], plumeLen: 5.5,                     // (full burner: the heat haze starts past the plume)
     rails, railKinds: ['long', 'long', 'long', 'long', 'ir', 'ir'],
+    // what it carries (loadout.js arm): its fixed heat seekers on the wingtip rails; a special on the four underwing
+    // pylons: long-range missiles (where the source's hung) or rocket pods (hung from the pylon's launch rail)
+    stations: { rails: rails.slice(4), kinds: ['ir', 'ir'],
+      special: { long: rails.slice(0, 4), rocket: [body(2.95, 1.636, -1.95), body(-2.95, 1.636, -1.95), body(4.0, 1.667, -1.95), body(-4.0, 1.667, -1.95)] } },   // (pods: their tops at the rails' undersides, 1.711 / 1.742)
     muzzles: [body(GUN.x, GUN.y, GUN.z), body(GUN.x, GUN.y, GUN.z)],                      // the rotary cannon, above the left strake (one port: both 'sides' fire from it)
     contacts: {
       wheels: [body(1.27, 0.05, -1.73), body(-1.27, 0.05, -1.73), body(0.04, 0.05, 2.62)],

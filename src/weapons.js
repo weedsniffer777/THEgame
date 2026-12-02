@@ -379,18 +379,30 @@ class Trails {
 
 // ---------------------------------------------------------------- the weapons
 import { makePod, makeRocket, POD } from './rocketPod.js';
+import { makeGunPod, GUNPOD } from './gunPod.js';
 // the missile set (loaded once, shared by the game and the lobby)
 let missileSet = null;
 const loadMissileSet = () => (missileSet ||= loadGltfJson('models/weapons/missiles.gltf.json'));
-// a jet's stores for show (the lobby): its missiles on their stations and its rocket pods, as the game hangs them
+// a store on its own, as a model (nose +Z, centred on its middle): 'ir' / 'long' (the missile set's heat seeker and
+// long-range missile), 'rocket' (our rocket pod), 'gunpod-rotary' / 'gunpod-twin' (our gun pods)
+export async function storeModel(kind) {
+  if (kind === 'rocket') return makePod();
+  if (kind.startsWith('gunpod-')) return makeGunPod(kind.slice(7));
+  const gltf = await loadMissileSet(), re = kind === 'long' ? /Amraam/i : /Sidewinder/i;
+  let src = null; gltf.scene.traverse(o => { if (!src && re.test(o.name)) src = o; }); if (!src) return null;
+  src.updateMatrixWorld(true); const c = new THREE.Box3().setFromObject(src).getCenter(new THREE.Vector3());
+  const m = new THREE.Group(), holder = new THREE.Group(); holder.add(src.clone(true)); holder.children[0].position.sub(c); holder.rotation.y = Math.PI / 2; m.add(holder); return m;
+}
+// a jet's stores for show (the lobby): its missiles on their stations, its rocket and gun pods, as the game hangs them
+// (loadout.js arm sets the stations); all in one group (jet.storeGroup, named 'stores') so they can be swapped
 export async function hangStores(jet) {
-  const gltf = await loadMissileSet();
-  const pick = (re) => { let src = null; gltf.scene.traverse(o => { if (!src && re.test(o.name)) src = o; }); if (!src) return null;
-    src.updateMatrixWorld(true); const c = new THREE.Box3().setFromObject(src).getCenter(new THREE.Vector3());
-    const m = new THREE.Group(), holder = new THREE.Group(); holder.add(src.clone(true)); holder.children[0].position.sub(c); holder.rotation.y = Math.PI / 2; m.add(holder); return m; };
-  const ir = jet.missileProto || pick(/Sidewinder/i), long = pick(/Amraam/i) || ir, JCG = jet.cg || CG;
-  (jet.rails || RAILS_F5).forEach((r, k) => { const m = (jet.railKinds?.[k] === 'long' ? long : ir).clone(true); m.position.copy(r).add(JCG); jet.model.add(m); });
-  for (const p of jet.podStations || []) { const m = makePod(); m.position.copy(p).add(JCG).add(new THREE.Vector3(0, -(POD.radius - 0.075), 0)); jet.model.add(m); }
+  const [ir, long] = await Promise.all([jet.missileProto ? jet.missileProto : storeModel('ir'), storeModel('long')]), JCG = jet.cg || CG;
+  const g = jet.storeGroup = new THREE.Group(); g.name = 'stores';   // (any it had before are the caller's to take off)
+  (jet.rails || RAILS_F5).forEach((r, k) => { const m = (jet.railKinds?.[k] === 'long' ? long || ir : ir).clone(true); m.position.copy(r).add(JCG); g.add(m); });
+  for (const p of jet.podStations || []) { const m = makePod(); m.position.copy(p).add(JCG).add(new THREE.Vector3(0, -(POD.radius - 0.075), 0)); g.add(m); }
+  for (const { p, type } of jet.gunPods || []) { const m = makeGunPod(type); m.position.copy(p).add(JCG).add(new THREE.Vector3(0, -(GUNPOD[type].radius - 0.075), 0)); g.add(m); }
+  jet.model.add(g);
+  return g;
 }
 export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = null) {
   const gltf = await loadMissileSet();
@@ -429,6 +441,11 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     podHome.set(m, { parent: m.parent, pos: m.position.clone(), quat: m.quaternion.clone() });   // (where it goes back to on rearming; not in userData: clones copy that as JSON)
     return m; });
   const podFalling = [];   // empty pods released, on their way down
+  // gun pods (a jet with a gun pod special): hung like the rocket pods, fired with the jet's own gun (cfg.gunPod: their
+  // rate, damage and tracers); one gone with its wing section stops firing
+  const GUNPODS = jet.gunPods || [];
+  const gunPodMeshes = GUNPODS.map(({ p, type }) => { const m = ownMats(makeGunPod(type)); m.position.copy(p).add(JCG).add(_v.set(0, -(GUNPOD[type].radius - 0.075), 0)); m.userData.gunpod = true; jet.model.add(m); attachToPart(jet.model, m);
+    return { m, muzzles: m.userData.muzzles.map(q => q.clone().add(m.position).sub(JCG)), acc: Math.random(), side: 0, flash: 0 }; });
   // a reloaded missile or pod appearing on its station
   const fades = [];
   const fadeIn = (o) => {
@@ -947,7 +964,29 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         S.rounds.push({ p: muzzle, prev: muzzle.clone(), start: muzzle.clone(), v, t: 0, dark: (S.tracerN = (S.tracerN || 0) + 1) % (cfg.tracerEvery || 1) !== 0 }); S.shots++;   // (a fast gun: only every tracerEvery-th round a tracer)
         S.flash[side] = 0.05;
       }
-    } else S.gunAcc = 0;
+      // the gun pods with it, each at its own rate from its own muzzles (alternating on a twin)
+      const GP = cfg.gunPod;
+      if (GP) for (const gp of gunPodMeshes) {
+        if (!onJet(gp.m)) continue;
+        gp.acc += dt * GP.rate;
+        while (gp.acc >= 1) {
+          gp.acc -= 1; gp.side = (gp.side + 1) % gp.muzzles.length;
+          const muzzle = gp.muzzles[gp.side].clone().applyQuaternion(ac.quat).add(ac.pos);
+          let aimDir = fwd;
+          if (S.lead && S.target && S.target.pos.distanceTo(ac.pos) <= cfg.gunRange) {
+            const toLead = _q2.subVectors(S.lead, muzzle).normalize();
+            const ang = Math.acos(THREE.MathUtils.clamp(toLead.dot(fwd), -1, 1)) * 180 / Math.PI;
+            const k = 1 - THREE.MathUtils.smoothstep(ang, cfg.assistFull * S.hitScale, cfg.assistAngle * S.hitScale);
+            if (k > 0) aimDir = fwd.clone().lerp(toLead, k).normalize();
+          }
+          const dir = aimDir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0).multiplyScalar(cfg.gunSpread * 1.3).applyQuaternion(ac.quat)).normalize();
+          const v = dir.multiplyScalar(cfg.muzzleVelocity).add(ac.vel);
+          S.rounds.push({ p: muzzle, prev: muzzle.clone(), start: muzzle.clone(), v, t: 0, dmg: GP.damage, dark: (gp.n = (gp.n || 0) + 1) % (GP.tracerEvery || 1) !== 0 }); S.shots++;
+          gp.flash = 0.05; gp.flashAt = gp.side;
+        }
+      }
+    } else { S.gunAcc = 0; for (const gp of gunPodMeshes) gp.acc = Math.random(); }
+    for (const gp of gunPodMeshes) gp.flash = Math.max(0, gp.flash - dt);
     for (const r of S.rounds) {
       r.prev.copy(r.p);
       r.v.y -= G * dt;
@@ -955,7 +994,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       r.t += dt;
       for (const d of drones) if (d.alive && segDist(r.prev, r.p, d.pos) < (d.def.hitRadius || cfg.hitRadius) * S.hitScale) {   // (going-down wrecks still take hits)
         r.t = 1e9; const at = closestOnSeg(r.prev, r.p, d.pos); hitFx(at, d.vel);
-        d.dmg.hit(at, d.vel, cfg.gunDamage || 1); d.lastHit = 'gun'; S.hits++;
+        d.dmg.hit(at, d.vel, r.dmg ?? cfg.gunDamage ?? 1); d.lastHit = 'gun'; S.hits++;
         if (d.dmg.dead) killDrone(d); else S.onHit?.(d);   // (hit but flying: the mission's AI may react)
         break;
       }
@@ -1408,6 +1447,12 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       const f = tmpB.copy(m).addScaledVector(_v.set(0, 0, 1).applyQuaternion(drawQuat), 0.45 + Math.random() * 0.35);
       glow.push(f, m, 1.0, 0.72, 0.38, 1.0, 0.07 + Math.random() * 0.04);
       glow.push(m, null, 1.0, 0.7, 0.4, 0.7, 0.2 + Math.random() * 0.1, Math.random());
+    }
+    for (const gp of gunPodMeshes) if (gp.flash > 0 && Math.random() >= 0.25 && onJet(gp.m)) {
+      const m = tmpA.copy(gp.muzzles[gp.flashAt]).add(_v.set(0, 0, 0.1)).applyQuaternion(drawQuat).add(drawPos);
+      const f = tmpB.copy(m).addScaledVector(_v.set(0, 0, 1).applyQuaternion(drawQuat), 0.5 + Math.random() * 0.4);
+      glow.push(f, m, 1.0, 0.72, 0.38, 1.0, 0.08 + Math.random() * 0.04);
+      glow.push(m, null, 1.0, 0.7, 0.4, 0.7, 0.22 + Math.random() * 0.1, Math.random());
     }
     // rockets: body along its path, a short bright motor while burning
     for (const r of S.rocketsInFlight) {

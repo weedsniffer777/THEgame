@@ -17,7 +17,6 @@
 //    recommended: pressing it asks first). The PLAY tab and the hangar's PLAY button only open this screen.
 // Nothing here knows the game: main.js hands in the aircraft and modes and what to do on a pick / a start / settings.
 import { ICON } from './pauseMenu.js';
-import { GUN, MISSILE, MISSILE_LONG, ROCKET } from '../hudArms.js';
 import { confirmBox, WARN } from './confirm.js';
 
 const ICONS = {
@@ -30,12 +29,16 @@ const ICONS = {
 };
 // the mission carousel's arrows (a bit taller than wide)
 const ARROW = (d) => `<svg viewBox="0 0 14 24" aria-hidden="true"><path d="${d < 0 ? 'M11 2 L3 12 L11 22' : 'M3 2 L11 12 L3 22'}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+// the weapon pictures' widths in metres (public/ui/weapons/, all at one scale: probe_weapon.html), so each shows at its real size
+const PIC_M = { ir: 2.93, long: 3.74, rocket: 2.82, 'gunpod-rotary': 5.19, 'gunpod-twin': 3.34 };
+// bare stations: a pylon seen from the side
+const PYLON = `<svg class="pylon" viewBox="0 0 160 40" aria-hidden="true"><path d="M6 4 H154 L146 22 Q144 26 138 26 H36 Q26 26 20 20 Z" fill="currentColor"/><rect x="40" y="26" width="10" height="6" fill="currentColor"/><rect x="110" y="26" width="10" height="6" fill="currentColor"/></svg>`;
 const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5 V7.5 A4.5 4.5 0 0 1 16.5 7.5 V10.5" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="4.5" y="10.5" width="15" height="11" rx="1.5" fill="currentColor"/></svg>`;
 
 // stats(plane): { axes: [5 x { label, k (0..1), sub: [lines of the figures under it] }] (the pentagon, clockwise from the top) }
 // modes: [{ id, name, tiles (show its missions as numbered tiles), missions: [{ id, num, title, brief (one line), locked,
 //   foes: [{ img (red silhouette), name, n }], suits: [plane ids recommended] }] }]
-export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap }) {
+export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap, special, onSpecial }) {
   const root = document.createElement('div');
   root.id = 'lobby';
   root.innerHTML = `
@@ -45,8 +48,8 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
       <button class="cog" data-act="settings" aria-label="Settings">${ICONS.settings}</button>
     </div>
     <div class="box stats">
-      <div class="load"></div>
       <svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg>
+      <div class="arms"><div class="fixed"></div><div class="specials"></div></div>
     </div>
     <div class="cards">${planes.map(p => `<button class="card" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false"></button>`).join('')}</div>
     <button class="play" data-tab="missions"><i class="ico">${ICONS.play}</i>PLAY</button>
@@ -66,14 +69,20 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   let zoom = 1;   // (the lobby's zoom for this screen: fit())
   const modeOf = (id) => modes.find(m => m.id === id), misOf = (id) => modes.flatMap(m => m.missions).find(q => q.id === id);
 
-  // the weapons a jet carries: each kind's icon and how many
-  const loadHtml = (L) => [
-    ['gun', L.gun, GUN], ['ir', L.ir, MISSILE], ['long', L.long, MISSILE_LONG], ['rocket', L.rocket, ROCKET],
-  ].filter(w => w[1]).map(([k, n, svg]) => `<span class="w ${k}">${svg}${k === 'gun' ? '' : `<b>${n}</b>`}</span>`).join('');
+  // what the jet carries, under the pentagon: its fixed heat seekers (small and dim: always there), then a row per
+  // special it can take (a side picture of the store, every picture at the same scale, and how many of it; bare
+  // pylons: a pylon and no count), the one it has filled in; picking a row swaps it (onSpecial)
+  const pic = (k) => k === 'none' ? PYLON : `<img src="ui/weapons/${k}.png" alt="" draggable="false" style="--m:${PIC_M[k]}">`;
+  const many = (k, n) => k === 'rocket' ? Math.round(n / 5) : n;   // (rockets: how many pods)
+  function paintArms() {
+    const p = planes.find(q => q.id === plane), cur = special?.(plane) ?? p.special;
+    $('.arms .fixed').innerHTML = Object.entries(p.fixed).map(([k, n]) => `<span class="w">${pic(k)}<b>×${n}</b></span>`).join('');
+    $('.arms .specials').innerHTML = p.specials.map(([k, n]) => `<button class="sp${k === cur ? ' on' : ''}" data-sp="${k}" aria-label="Weapon">${pic(k)}${n ? `<b>×${many(k, n)}</b>` : ''}</button>`).join('');
+  }
   function pick(id, quiet) {
     const p = planes.find(q => q.id === id) || planes[0]; plane = p.id;
     $$('.card').forEach(c => c.classList.toggle('on', c.dataset.jet === p.id));
-    $('.load').innerHTML = loadHtml(p.load);
+    paintArms();
     paintStats();
     paintWarn();
     if (!quiet) onPick?.(p.id);
@@ -199,6 +208,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.jet) { if (b.dataset.jet !== plane) pick(b.dataset.jet); }
+    else if (b.dataset.sp) { if (!b.classList.contains('on')) { onSpecial?.(plane, b.dataset.sp); paintArms(); paintStats(); } }
     else if (b.dataset.mode) { if (modeOf(b.dataset.mode).ask) askMode(modeOf(b.dataset.mode)); else chooseMode(b.dataset.mode); }
     else if (b.dataset.mis) choose(b.dataset.mis);
     else if (b.dataset.step) { const id = stepTo(+b.dataset.step); if (id) choose(id); }

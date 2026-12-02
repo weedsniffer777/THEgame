@@ -1,6 +1,7 @@
 import { realm, begin, end, onEnd } from './realm.js';
 import * as THREE from 'three';
-import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, loadTuning } from './config.js';
+import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, loadTuning } from './config.js';
+import { arm, armedCfg, specialOf, planeOf, countOf } from './loadout.js';
 import { loadSu25 } from './su25.js';
 import { loadF16 } from './f16.js';
 import { createHangar, reachInside, SHELTER } from './hangar.js';
@@ -142,9 +143,13 @@ document.addEventListener('pointerlockchange', () => {
 // the player's aircraft: the one last chosen (the lobby's cards, or the dev kit), kept in the save; the jet-specific numbers come from the jet and its config
 const PLANE = ['su25', 'f16'].includes(save.plane) ? save.plane : 'f5';
 const PCFG = PLANE === 'su25' ? SU25 : PLANE === 'f16' ? F16 : F5;
-const WCFG = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : PLANE === 'f16' ? { ...WEAPONS, ...F16_WEAPONS } : WEAPONS;
 const MODE = ['free', 'lobby'].includes(WANT) ? WANT : 'mission1';
 const TUT_MODE = WANT === 'tutorial';
+// its special (loadout.js): the one picked for it in the lobby; the tutorial flies the default (its lessons need it)
+const SPECIAL = TUT_MODE ? planeOf(PLANE).special : specialOf(save, PLANE);
+// (its weapons' numbers: a gun pod special's gun on top, seen through them so the tuning panel's changes still show)
+const WCFG0 = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : PLANE === 'f16' ? { ...WEAPONS, ...F16_WEAPONS } : WEAPONS;
+const WCFG = STORES[SPECIAL]?.gun ? Object.create(WCFG0, { gunPod: { value: STORES[SPECIAL].gun } }) : WCFG0;
 // the loading screen's steps (its timings kept per kind of load: mode and jet)
 loading.begin(`${WANT}:${PLANE}`);
 window.__loadStage = 'terrain and jet';
@@ -159,12 +164,13 @@ const [terrain, jet] = await Promise.all([loadTerrain('terrain/engadin/'), loadP
 if (gone()) return;
 loading.mark('files'); await loading.frame();
 if (jet.contacts) setContacts(jet.contacts);
+arm(jet, SPECIAL);
 scene.add(terrain.group, jet.object);
 const clouds = createClouds(WORLD.clouds, WORLD.cloudBase);
 scene.add(clouds.mesh);
 const cloudEl = document.getElementById('cloudfog');
 
-const ac = new Aircraft(PCFG);
+const ac = new Aircraft(armedCfg(PCFG, PLANE, SPECIAL));   // (with its special's weight and drag)
 window.__loadStage = 'enemies';
 const [enemyProto, bomberProto] = await Promise.all([loadEnemy('earlyJet'), loadEnemy('bomber')]);
 if (gone()) return;
@@ -1389,19 +1395,38 @@ if (MODE === 'lobby') {
   // (with the game's stores), the others loaded when their card is picked (their stores hung as the game would)
   ac.gear = ac.gearCmd = 1; ac.engine = ac.throttle = 0; ac.airbrake = 0;
   const done = new WeakSet(), fits = new Map();
+  // (shadows and the shelter's sunlit air on everything of a jet's, its stores too)
+  const dress = (root) => root.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true;
+    if (done.has(o.material)) return; done.add(o.material);
+    h.userData.shaft?.apply(o.material); o.material.needsUpdate = true; });   // (its reflections: the shelter itself, captureEnv below)
   const park = (j) => {
     j.object.quaternion.copy(q); j.object.position.copy(V.set(0, (j.cg?.y ?? 1.9) + 0.02, 1).applyQuaternion(q).add(at));
-    j.object.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true;
-      if (done.has(o.material)) return; done.add(o.material);
-      h.userData.shaft?.apply(o.material); o.material.needsUpdate = true; });   // (its reflections: the shelter itself, captureEnv below)
+    dress(j.object);
     // its outline for the camera: the skin (the mesh with the most triangles), padded
     j.object.updateMatrixWorld(true);
     let skin = null, n = 0; j.object.traverse(o => { if (o.isMesh && o.visible) { const c = (o.geometry.index || o.geometry.attributes.position).count; if (c > n) { n = c; skin = o; } } });
     const inv = new THREE.Matrix4().copy(j.object.matrixWorld).invert();
     fits.set(j, { inv, box: new THREE.Box3().setFromObject(skin, true).applyMatrix4(inv).expandByScalar(0.5) });
   };
+  // (the flown jet's stores as the lobby hangs them, so its special can be swapped: the game's own put away)
+  jet.model.traverse(o => { if (o.userData.missile || o.userData.left !== undefined || o.userData.gunpod) o.visible = false; });
+  await hangStores(jet); if (gone()) return;
   park(jet);
   const jets = { [PLANE]: jet }, loads = {};
+  // a special picked in the hangar: kept for that jet, its stores hung on it (shaders compiled before they show)
+  let specialAt = 0;
+  const setSpecial = async (id, kind) => {
+    if (!save.specials || typeof save.specials !== 'object') save.specials = {};
+    save.specials[id] = kind; writeSave();
+    const j = jets[id], my = ++specialAt; if (!j) return;
+    arm(j, kind);
+    const g = await hangStores(j); if (gone()) return;
+    g.visible = false; if (my !== specialAt) return g.removeFromParent();
+    dress(g); await warm(g); if (gone()) return;
+    if (my !== specialAt) return g.removeFromParent();
+    for (const c of [...j.model.children]) if (c.name === 'stores' && c !== g) c.removeFromParent();   // (the stores it had: off once these are ready)
+    g.visible = true; shadowDirty = 3;
+  };
   const LOADERS = { f5: loadF5, su25: TEST_JETS.su25[1], f16: TEST_JETS.f16[1] };
   let shown = jet, want = PLANE;
   // a jet made ready to show: loaded, stores hung, parked, its shaders compiled (off the scene, so nothing shows while
@@ -1409,7 +1434,7 @@ if (MODE === 'lobby') {
   let covering = null;
   const step = (id, n) => { if (covering === id) loading.mark(n); };
   const prep = (id) => loads[id] ||= (async () => {
-    const j = await LOADERS[id](); await hangStores(j); if (gone()) return;
+    const j = await LOADERS[id](); arm(j, specialOf(save, id)); await hangStores(j); if (gone()) return;
     step(id, 'files'); park(j); j.object.visible = false;
     await loading.quiet(); step(id, 'quiet'); await loading.frame();
     await warm(j.object); if (gone()) return;
@@ -1503,14 +1528,16 @@ if (MODE === 'lobby') {
   // (turn rate), ARMOR (toughness), AIR-TO-GROUND and AIR-TO-AIR (armament: the gun's damage per second as a baseline, plus
   // rockets for the one, missiles for the other: long-range ones counting 1.5)
   const JCFG = { f5: [F5, WEAPONS, 1], su25: [SU25, { ...WEAPONS, ...SU25_WEAPONS }, 2.2], f16: [F16, { ...WEAPONS, ...F16_WEAPONS }, 1.4] };   // (toughness: as su25.js / f16.js set it)
+  // (per jet and special: its stores' weight and drag in the flight model, its weapons in the armament: the jet's gun
+  // and its gun pods', its fixed heat seekers and the special's missiles or rockets)
   const perfOf = {};
-  for (const p of HANGAR) {
-    const [c, w, tough] = JCFG[p.id], L = p.load;
-    perfOf[p.id] = { ...jetPerf(c, { alt: MISSION1.playerAlt, maxG: INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
-      aam: (L.ir || 0) + 1.5 * (L.long || 0), agm: 0.2 * (L.rocket || 0), gun: w.gunRate * w.gunDamage };
+  for (const p of HANGAR) for (const [k] of p.specials) {
+    const [c, w, tough] = JCFG[p.id], n = countOf(p.id, k), G = STORES[k]?.gun;
+    perfOf[`${p.id}:${k}`] = { ...jetPerf(armedCfg(c, p.id, k), { alt: MISSION1.playerAlt, maxG: INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
+      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.5 * n : 0), agm: k === 'rocket' ? 0.2 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
   }
-  const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;
-  const stats = (p) => { const q = perfOf[p.id];
+  const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;   // (against the best jet and special on offer)
+  const stats = (p) => { const q = perfOf[`${p.id}:${specialOf(save, p.id)}`];
     const aa = 0.3 * q.gun / best('gun') + 0.7 * q.aam / best('aam'), ag = 0.3 * q.gun / best('gun') + 0.7 * (q.agm ? q.agm / best('agm') : 0);
     return {
       axes: [
@@ -1534,6 +1561,7 @@ if (MODE === 'lobby') {
       { id: 'free', name: 'FREE FLIGHT', missions: [{ id: 'free', title: 'FREE FLIGHT' }] },
       { id: 'tutorial', name: 'TUTORIAL', ask: 'Replay tutorial?', missions: [{ id: 'tutorial', title: 'TUTORIAL', brief: 'Learn to fly and fight', foes: [BOMBERS], suits: ['f5', 'f16'] }] }],
     onPick: showJet,
+    special: (id) => specialOf(save, id), onSpecial: setSpecial,
     onScreen: (sc) => {
       document.body.classList.toggle('lobby-mis', sc === 'missions');
       if (sc === 'missions') { hangarPose = { p: camera.position.clone(), t: controls.target.clone() }; glide(MIS_POSE); }
