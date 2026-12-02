@@ -1,3 +1,4 @@
+import { onEnd } from './realm.js';
 // Key bindings (PC): every action the keyboard or the mouse buttons drive, two slots each, rebindable in
 // Settings > Controls and kept in the save file. Codes are KeyboardEvent.code values, or 'Mouse0'..'Mouse4' for mouse
 // buttons (0 left, 1 middle, 2 right, 3/4 the side buttons). Left and right Shift / Ctrl / Alt count as one key.
@@ -31,7 +32,7 @@ function load() {
 }
 load();
 const listeners = [];
-export function onBindings(f) { listeners.push(f); }
+export function onBindings(f) { listeners.push(f); onEnd(() => { const i = listeners.indexOf(f); if (i >= 0) listeners.splice(i, 1); }); }   // (a run's own: gone when it ends)
 function changed() {
   save.controls = Object.fromEntries(ACTIONS.map(a => [a.id, bindings[a.id]]));
   writeSave();

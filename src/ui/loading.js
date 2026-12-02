@@ -1,0 +1,116 @@
+// The loading screen: black, a white bar in the middle with LOADING over it. It's in the page from the start
+// (index.html), so it's up before anything loads, and it stays until everything is done (every file, texture and
+// shader, and a few frames drawn behind it).
+// The bar is fair: a load is a row of named steps (mark()), and how long each took last time on this device is kept
+// (per kind of load), so each step gets its own share of the bar; within a step it moves with the files it fetched
+// (by size) or, failing that, the time it usually takes. It never goes backward.
+// Also: cover() / uncover() for a short fade to black (the hangar's jet swap), with the bar only after 2.5 s of black.
+import { DefaultLoadingManager as M } from 'three';
+import { rawRaf, rawTimeout } from '../realm.js';
+
+const el = document.getElementById('loading'), bar = el.querySelector('i s');
+const KEY = 'thegame.loadtimes';
+// (first time on a device: rough shares from a test machine)
+const DEFAULT = { files: 0.34, enemies: 0.42, weapons: 0.5, build: 0.62, quiet: 0.74, shaders: 0.94, frames: 1 };
+let run = null, shown = 0, anim = false;
+
+// every fetch and texture load, counted by size while one is pending
+const net = { pending: new Map(), done: 0, total: 0, last: 0 };
+let nid = 0;
+const start = (w) => { const id = ++nid; net.pending.set(id, w); net.total += w; net.last = performance.now(); return id; };
+const finish = (id) => { const w = net.pending.get(id); if (w == null) return; net.pending.delete(id); net.done += w; net.last = performance.now(); };
+const rawFetch = window.fetch.bind(window);
+window.fetch = (...a) => {
+  const id = start(200e3);
+  return rawFetch(...a).then(r => {
+    const n = +r.headers.get('content-length');
+    if (n > 0) { net.total += n - net.pending.get(id); net.pending.set(id, n); }
+    for (const k of ['arrayBuffer', 'json', 'text', 'blob']) {   // (done once the body is read)
+      const f = r[k].bind(r);
+      r[k] = () => f().finally(() => finish(id));
+    }
+    rawTimeout(() => finish(id), 60000);                       // (a body never read)
+    return r;
+  }, e => { finish(id); throw e; });
+};
+{
+  const ids = new Map(), s0 = M.itemStart.bind(M), e0 = M.itemEnd.bind(M), r0 = M.itemError.bind(M);
+  M.itemStart = (u) => { ids.set(u, start(300e3)); s0(u); };
+  M.itemEnd = (u) => { finish(ids.get(u)); ids.delete(u); e0(u); };
+  M.itemError = (u) => { finish(ids.get(u)); ids.delete(u); r0(u); };
+}
+
+function times() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
+function target() {
+  if (!run) return shown;
+  const now = performance.now(), names = run.order, i = run.i;
+  const at = (k) => (k < 0 ? 0 : run.share[names[k]] ?? (k + 1) / names.length);
+  const a = at(i - 1), b = at(i);
+  const step = now - run.stepT, expect = run.expect[names[i]] || 800;
+  const byTime = step / expect;
+  const byNet = net.total > run.net0 ? (net.done - run.done0) / (net.total - run.net0) : 0;
+  return a + (b - a) * Math.min(0.96, Math.max(byTime * 0.9, byNet));
+}
+function paint() {
+  const t = Math.max(shown, target());
+  shown += (t - shown) * 0.25;
+  bar.style.transform = `scaleX(${shown.toFixed(4)})`;
+  if (anim) rawRaf(paint);
+}
+const animate = () => { if (!anim) { anim = true; rawRaf(paint); } };
+
+export const loading = {
+  // a load starts (kind: which kind of load, for the timing kept from last time), the screen up at once
+  begin(kind, order = Object.keys(DEFAULT)) {
+    const T = times()[kind], total = T?.total || 12000;
+    const share = {}, expect = {};
+    let prev = 0;
+    for (const n of order) { share[n] = T?.share?.[n] ?? DEFAULT[n] ?? 1; expect[n] = (share[n] - prev) * total; prev = share[n]; }
+    run = { kind, order, i: 0, t0: performance.now(), stepT: performance.now(), share, expect, at: {}, net0: net.total, done0: net.done };
+    shown = 0; bar.style.transform = 'scaleX(0)';
+    el.classList.remove('fade', 'quiet'); el.classList.add('show', 'bar');
+    animate();
+  },
+  // a step is done (its name in the order given to begin)
+  mark(name) {
+    if (!run) return;
+    const now = performance.now();
+    run.at[name] = now - run.t0;
+    run.i = Math.min(run.order.length - 1, run.order.indexOf(name) + 1); run.stepT = now;
+    run.net0 = net.total; run.done0 = net.done;
+  },
+  // nothing being fetched or decoded for a moment (cap: 30 s)
+  async quiet(ms = 250) {
+    const t0 = performance.now();
+    while (performance.now() - t0 < 30000) {
+      if (!net.pending.size && performance.now() - net.last > ms) return;
+      await new Promise(r => rawTimeout(r, 50));
+    }
+  },
+  // let the bar paint (before a long piece of work that holds the page)
+  frame: () => new Promise(r => { let d = false; const go = () => { if (!d) { d = true; r(); } }; rawRaf(() => rawTimeout(go, 0)); rawTimeout(go, 60); }),
+  // done: the timings kept for next time, the bar full, the screen gone
+  end() {
+    if (run) {
+      const total = performance.now() - run.t0, share = {};
+      for (const n of run.order) share[n] = Math.min(1, (run.at[n] ?? total) / total);
+      try { const all = times(); all[run.kind] = { total, share }; localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* */ }
+      window.__loadTimes = { kind: run.kind, total, share };
+    }
+    run = null; shown = 1; bar.style.transform = 'scaleX(1)';
+    rawTimeout(() => { anim = false; el.classList.add('fade'); rawTimeout(() => { if (!run) el.classList.remove('show', 'fade', 'bar', 'quiet'); }, 300); }, 60);
+  },
+  get on() { return el.classList.contains('show') && !el.classList.contains('fade'); },
+  // up at once, the bar empty (before a load is under way)
+  show() { shown = 0; bar.style.transform = 'scaleX(0)'; el.classList.remove('fade', 'quiet'); el.classList.add('show', 'bar'); },
+  // a fade to pure black, timed like any load (end() fades it out again), the bar and LOADING only once it has been black
+  // for `after` s (resolves once it's black)
+  cover(kind, order, after = 2.5) {
+    this.begin(kind, order);
+    el.classList.remove('bar'); el.classList.add('quiet');
+    const r = run;
+    rawTimeout(() => { if (run === r) el.classList.add('bar'); }, 250 + after * 1000);
+    return new Promise(res => rawTimeout(res, 260));
+  },
+};
+window.__loading = loading;

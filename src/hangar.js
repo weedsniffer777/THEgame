@@ -1,3 +1,4 @@
+import { onEnd } from './realm.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
@@ -273,6 +274,7 @@ vec3 shaftLight() {
   return uShCol * (1.0 - exp(-acc * length(st) * uShK));
 }
 `;
+const PRE = new WeakMap();
 function makeShafts(g, sunDir) {
   const u = { uShInv: { value: new THREE.Matrix4() }, uShDir: { value: sunDir.clone().normalize().negate() }, uShCol: { value: new THREE.Color(1.0, 0.8, 0.52).multiplyScalar(0.55) },
     uShR: { value: R - 0.05 }, uShZ: { value: L / 2 + 0.3 }, uShK: { value: 0.075 } };
@@ -280,14 +282,18 @@ function makeShafts(g, sunDir) {
   const apply = (m) => {
     if (!m || done.has(m) || !(m.isMeshStandardMaterial || m.isMeshBasicMaterial)) return;
     done.add(m);
-    const prev = m.onBeforeCompile;
+    // (a material can outlive a run, the jets' are cached: patched over its own shader changes, never over an earlier
+    // patch of ours, and put back as it was when the run ends)
+    if (!PRE.has(m)) PRE.set(m, { obc: m.onBeforeCompile, key: m.customProgramCacheKey });
+    const pre = PRE.get(m), prev = pre.obc;
+    onEnd(() => { m.onBeforeCompile = pre.obc; m.customProgramCacheKey = pre.key; m.needsUpdate = true; PRE.delete(m); });
     m.onBeforeCompile = (sh, r) => {
       prev?.call(m, sh, r);
       Object.assign(sh.uniforms, u);
       sh.vertexShader = SHAFT_VS + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vShaftW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = SHAFT_FS + sh.fragmentShader.replace('#include <opaque_fragment>', 'if (gl_FrontFacing) outgoingLight += shaftLight();   // (not on inside faces: a jet\'s bays look as they do in flight)\n#include <opaque_fragment>');
     };
-    const prevKey = m.customProgramCacheKey?.bind(m);
+    const prevKey = pre.key?.bind(m);
     m.customProgramCacheKey = () => 'shaft' + (prevKey ? prevKey() : '');   // (a material with its own shader changes keeps them apart)
     m.needsUpdate = true;
   };

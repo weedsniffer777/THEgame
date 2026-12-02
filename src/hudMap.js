@@ -143,13 +143,16 @@ export function createMap(root, terrain) {
   // big as fits maxW x maxH (css px); on it the area's red edge (outside it hatched), the enemies' routes as red lines
   // with an arrowhead at their end, the player's way in as a dashed white line to a white arrow where they start, the
   // enemies as red darts. Points are world [x, z].
-  update.drawBriefing = (cv, maxW, maxH, { area: poly, heading, start, pathIn = [], routes = [], foes = [] }) => {
+  update.drawBriefing = (cv, maxW, maxH, { area: poly, heading, start, pathIn = [], routes = [], foes = [], fit = null }) => {
     const dpr = Math.min(devicePixelRatio || 1, 2), a = -heading * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     const R = ([x, z]) => { const dx = x - start[0], dz = z - start[1]; return [dx * ca - dz * sa, dx * sa + dz * ca]; };   // (metres, turned)
-    const rp = poly.concat(pathIn).map(R), pad = 600;   // (the area and the way in)
-    const x0 = Math.min(...rp.map(p => p[0])) - pad, x1 = Math.max(...rp.map(p => p[0])) + pad;
-    const y0 = Math.min(...rp.map(p => p[1])) - pad, y1 = Math.max(...rp.map(p => p[1])) + pad;
-    const k = Math.min(maxW / (x1 - x0), maxH / (y1 - y0)), W = Math.max(1, Math.round((x1 - x0) * k)), H = Math.max(1, Math.round((y1 - y0) * k));
+    // (framed on the area and the way in; or, given fit, on those points, filling the whole box round them)
+    const rp = (fit || poly.concat(pathIn)).map(R), pad = fit ? 300 : 600;
+    let x0 = Math.min(...rp.map(p => p[0])) - pad, x1 = Math.max(...rp.map(p => p[0])) + pad;
+    let y0 = Math.min(...rp.map(p => p[1])) - pad, y1 = Math.max(...rp.map(p => p[1])) + pad;
+    const k = Math.min(maxW / (x1 - x0), maxH / (y1 - y0));
+    if (fit) { const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hw = maxW / k / 2, hh = maxH / k / 2; x0 = cx - hw; x1 = cx + hw; y0 = cy - hh; y1 = cy + hh; }
+    const W = Math.max(1, Math.round((x1 - x0) * k)), H = Math.max(1, Math.round((y1 - y0) * k));
     cv.width = W * dpr; cv.height = H * dpr; cv.style.width = `${W}px`; cv.style.height = `${H}px`;
     const g = cv.getContext('2d'), sc = k * dpr, Q = (p) => { const [u, v] = R(p); return [(u - x0) * sc, (v - y0) * sc]; };
     g.fillStyle = '#2b2e32'; g.fillRect(0, 0, W * dpr, H * dpr);
@@ -164,14 +167,14 @@ export function createMap(root, terrain) {
     for (let o = -H * dpr; o < W * dpr; o += 7 * dpr) { g.moveTo(o, 0); g.lineTo(o + H * dpr, H * dpr); } g.stroke(); g.restore();
     path(poly); g.closePath(); g.strokeStyle = 'rgba(255,72,56,0.9)'; g.lineWidth = 1.6 * dpr; g.lineJoin = 'miter'; g.stroke();
     const head = (from, to, col) => {   // an arrowhead at `to`
-      const [u0, v0] = Q(from), [u, v] = Q(to), h = Math.atan2(v - v0, u - u0), L = 9 * dpr;
+      const [u0, v0] = Q(from), [u, v] = Q(to), h = Math.atan2(v - v0, u - u0), L = 7 * dpr;
       g.beginPath(); g.moveTo(u, v); g.lineTo(u - L * Math.cos(h - 0.45), v - L * Math.sin(h - 0.45)); g.lineTo(u - L * Math.cos(h + 0.45), v - L * Math.sin(h + 0.45)); g.closePath();
       g.fillStyle = col; g.fill();
     };
     // the enemies' routes
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (const r of routes) {
-      path(r); g.shadowColor = 'rgba(255,70,55,0.8)'; g.shadowBlur = 6 * dpr; g.strokeStyle = '#ff4b3e'; g.lineWidth = 2 * dpr; g.stroke();
+      path(r); g.shadowColor = 'rgba(255,70,55,0.5)'; g.shadowBlur = 2 * dpr; g.strokeStyle = '#ff4b3e'; g.lineWidth = 1.1 * dpr; g.stroke();
       g.shadowBlur = 0; head(r[r.length - 2], r[r.length - 1], '#ff4b3e');
     }
     // the way in: dashed white, up to where the player starts

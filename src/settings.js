@@ -1,3 +1,4 @@
+import { onEnd } from './realm.js';
 // Player settings (the pause menu edits them; kept in this browser's storage when it is available).
 import { save, writeSave } from './save.js';
 export const settings = { units: 'imperial', hudColor: 'default', shake: 'default', mouseSens: 1 };   // mouseSens: steering sensitivity, x0.25..x4 (touch: the drag)   // units: 'imperial' (kts, ft, nm) or 'metric' (km/h, m, km); hudColor: 'default' (white HUD, our missiles blue) or 'green' (the whole HUD green)
@@ -10,9 +11,9 @@ export function setSetting(k, v) {
   applyHud();
 }
 // green HUD: a body class the stylesheet keys every HUD colour off (enemy red stays red)
-function applyHud() { document.body?.classList.toggle('hud-green', settings.hudColor === 'green'); }
+export function applyHud() { document.body?.classList.toggle('hud-green', settings.hudColor === 'green'); }
 if (document.body) applyHud(); else addEventListener('DOMContentLoaded', applyHud);
-export function onSetting(f) { listeners.push(f); }
+export function onSetting(f) { listeners.push(f); onEnd(() => { const i = listeners.indexOf(f); if (i >= 0) listeners.splice(i, 1); }); }   // (a run's own: gone when it ends)
 
 // unit conversions for display
 export const units = {

@@ -1,3 +1,4 @@
+import { realm, begin, end, onEnd } from './realm.js';
 import * as THREE from 'three';
 import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, loadTuning } from './config.js';
 import { loadSu25 } from './su25.js';
@@ -26,7 +27,7 @@ import { edgeDistance, bandArea } from './mission/area.js';
 import { confirmBox } from './ui/confirm.js';
 import { createOverlay } from './ui/tutorial.js';
 import { save, writeSave, clearSave } from './save.js';
-import { units, settings, onSetting } from './settings.js';
+import { units, settings, onSetting, applyHud } from './settings.js';
 import { jetPerf } from './flight/perf.js';
 import { createClouds } from './world/clouds.js';
 import { createWeapons, hangStores } from './weapons.js';
@@ -36,11 +37,32 @@ import { createArmsHud } from './hudArms.js';
 import { createXray } from './hudXray.js';
 import { isTouch, createTouch } from './touch.js';
 import { PART_HP, BODY_HP } from './damage.js';
+import { loading } from './ui/loading.js';
+
+// The game is one page: each mode (the lobby, a mission, the tutorial, free flight) is a run of play() below, and
+// switching mode ends the run and starts another in the same page (realm.js), behind the loading screen; no reload,
+// so the click on the lobby's START keeps the mouse captured into the mission. (play()'s body is left unindented.)
+// What the first run is for: ?mode=, else the lobby once the tutorial has been done, else (the very first run) the
+// tutorial. 'tutorial' is Mission 1 with the lessons; 'mission1' is Mission 1 without them
+try { sessionStorage.removeItem('thegame.launch'); } catch { /* (the old one-shot reload request) */ }
+const BOOT = new URLSearchParams(location.search);
+// fromClick: started by a click (START), so it goes straight into flying with the mouse captured then
+function lockMouse() { try { const l = document.body.requestPointerLock?.(); l?.catch?.(() => {}); } catch { /* no pointer lock here */ } }
+function boot(want, fromClick = false) {
+  loading.show();
+  end(); begin();
+  play(want, fromClick).catch(e => { console.error(e); window.__bootErr?.('run: ' + (e?.message || e)); });
+}
+boot(BOOT.get('mode') || (save.tutorialDone ? 'lobby' : 'tutorial'));
+
+async function play(WANT, fromClick) {
+const RUN = realm.gen, gone = () => realm.gen !== RUN;   // (this run ended while it was still loading)
+applyHud();   // (the page was put back as it was: the HUD colour as it is now)
 
 window.__loadStage = 'starting';
 loadTuning();
 const STEP = 1 / 120;
-const params = new URLSearchParams(location.search);
+const params = BOOT;
 
 const canvas = document.getElementById('game');
 // (reversed depth: the depth buffer keeps its precision far out with the near plane only centimetres away, so nothing
@@ -52,6 +74,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, WORLD.pixelRatio));
 renderer.toneMapping = THREE.NeutralToneMapping;   // keeps hues and saturation, so the picked sky colours stay true
 renderer.toneMappingExposure = 1.25;
 const scene = new THREE.Scene();
+onEnd(() => { renderer.dispose(); renderer.forceContextLoss(); });   // (the canvas is swapped for a fresh one)
 const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, renderer.capabilities.reversedDepthBuffer ? 0.05 : 0.5, 160000);
 
 const sky = createSky();
@@ -65,7 +88,7 @@ scene.environment = pmrem.fromScene(envScene, 0, 1, 2000).texture;
 
 // start screen works while the world is still loading; the game begins as soon as both are ready
 const startEl = document.getElementById('start');
-let ready = false, wantStart = params.has('autostart'), running = false, locked = false, started = false;
+let ready = false, wantStart = params.has('autostart'), running = false, locked = !!document.pointerLockElement, started = false;
 // paused after the first start: the pause menu, not the start screen (menu=false: something else takes the screen)
 function setRunning(on, menu = true) {
   wantStart = on; running = on && ready;
@@ -76,7 +99,7 @@ function setRunning(on, menu = true) {
 function resume() {
   // (touch screens never ask for the pointer lock: a phone that grants it and drops it at once would read as a pause,
   // straight back to the start screen)
-  if (!isTouch) try { const lock = canvas.requestPointerLock?.(); lock?.catch?.(() => {}); } catch { /* no pointer lock here */ }
+  if (!isTouch) lockMouse();
   setRunning(true);
 }
 const pauseMenu = createPauseMenu({ onResume: resume, onRestart: () => { spawn(); resume(); },
@@ -99,6 +122,7 @@ function togglePause() {                                                 // the 
 document.addEventListener('pointerlockchange', () => {
   const was = locked;
   locked = !!document.pointerLockElement;
+  if (!ready) return;   // (still loading: at the end it starts if the mouse is still captured, else asks for a click)
   if (was && !locked && !isTouch && !overlay?.open && !overlay?.endOpen) setRunning(false);   // (the end card frees the mouse without pausing)
 });
 
@@ -106,6 +130,10 @@ document.addEventListener('pointerlockchange', () => {
 const PLANE = ['su25', 'f16'].includes(save.plane) ? save.plane : 'f5';
 const PCFG = PLANE === 'su25' ? SU25 : PLANE === 'f16' ? F16 : F5;
 const WCFG = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : PLANE === 'f16' ? { ...WEAPONS, ...F16_WEAPONS } : WEAPONS;
+const MODE = ['free', 'lobby'].includes(WANT) ? WANT : 'mission1';
+const TUT_MODE = WANT === 'tutorial';
+// the loading screen's steps (its timings kept per kind of load: mode and jet)
+loading.begin(`${WANT}:${PLANE}`);
 window.__loadStage = 'terrain and jet';
 // (a test jet that fails to load falls back to the F-5, and the dev kit choice is cleared, so it can't keep failing)
 const loadF5 = () => loadJet('models/jets/f5.gltf.json', F5);
@@ -115,6 +143,8 @@ const loadPlayer = () => TEST_JETS[PLANE] ? TEST_JETS[PLANE][1]().catch(e => {
   location.reload(); return new Promise(() => {});
 }) : loadF5();
 const [terrain, jet] = await Promise.all([loadTerrain('terrain/engadin/'), loadPlayer()]);
+if (gone()) return;
+loading.mark('files'); await loading.frame();
 if (jet.contacts) setContacts(jet.contacts);
 scene.add(terrain.group, jet.object);
 const clouds = createClouds(WORLD.clouds, WORLD.cloudBase);
@@ -124,27 +154,19 @@ const cloudEl = document.getElementById('cloudfog');
 const ac = new Aircraft(PCFG);
 window.__loadStage = 'enemies';
 const [enemyProto, bomberProto] = await Promise.all([loadEnemy('earlyJet'), loadEnemy('bomber')]);
+if (gone()) return;
+loading.mark('enemies'); await loading.frame();
 // (fewer draw calls: their rigid pieces baked together before they're cloned; propellers and bay doors turn as pivots)
 for (const p of [enemyProto, bomberProto]) bakeRigid(p);
 const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES);
-// what this page load is for: a one-shot request left by the page before it reloaded (the lobby's START, the pause
-// menu's BACK TO MENU, the dev kit's level selector; this tab only, used once), else ?mode=, else the lobby once the
-// tutorial has been done, else (the very first run) the tutorial. 'tutorial' is Mission 1 with the lessons;
-// 'mission1' is Mission 1 without them
-let launch = null; try { launch = sessionStorage.getItem('thegame.launch'); sessionStorage.removeItem('thegame.launch'); } catch { /* */ }
-const WANT = launch || params.get('mode') || (save.tutorialDone ? 'lobby' : 'tutorial');
-const MODE = ['free', 'lobby'].includes(WANT) ? WANT : 'mission1';
-const TUT_MODE = WANT === 'tutorial';
-// reload into another mode (the address's ?mode= is dropped, so it can't override the request)
-function relaunch(mode) {
-  try { sessionStorage.setItem('thegame.launch', mode); } catch { /* */ }
-  try { const u = new URL(location.href); if (u.searchParams.has('mode')) { u.searchParams.delete('mode'); history.replaceState(null, '', u); } } catch { /* */ }
-  location.reload();
-}
+// another mode: this run ends and that one starts, in this page (lock: a click asked for it, the mouse is captured now)
+function relaunch(mode, lock = false) { boot(mode, lock); }
 const roster = MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, count: 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
   [{ proto: enemyProto, count: WEAPONS.drones - 1 }, { proto: bomberProto, count: 1 }];
 window.__loadStage = 'weapons';
 const weapons = await createWeapons(scene, jet, ac, WCFG, terrain, roster);
+if (gone()) return;
+loading.mark('weapons'); await loading.frame();
 // (fewer draw calls: the player's jet, missiles and all, has its rigid pieces baked together; the probe puts it through
 // its animations first so whatever moves, switches or changes shape is left alone)
 {
@@ -661,18 +683,6 @@ function cursorSteer(dt) {
   mouseDY += dead((cursorY - innerHeight / 2) / s) * 900 * dt;
 }
 addEventListener('contextmenu', e => e.preventDefault());
-// compile every shader now, hidden things included (effects, wrecks, the vapour cone...), so nothing stalls the
-// first time it appears mid-game (a likely source of the rare hitches, worst on phones)
-{
-  const hidden = [];
-  scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
-  window.__loadStage = 'shaders';
-  try { renderer.compile(scene, camera); } catch { /* not fatal: they compile on first use instead */ }
-  for (const o of hidden) o.visible = false;
-}
-ready = true; window.__loadStage = 'ready';
-startEl.classList.remove('loading');
-setRunning(wantStart);
 
 const aimPoint = new THREE.Vector3();
 let manual = false, recentre = 0;   // seconds left of easing the camera back onto the nose after keyboard flying
@@ -1376,8 +1386,15 @@ if (MODE === 'lobby') {
     if (jets[id]) { shown.object.visible = false; shown = jets[id]; shown.object.visible = true; return; }
     if (loads[id]) return;
     ui.loading(id, true);
-    loads[id] = LOADERS[id]().then(async j => { await hangStores(j); scene.add(j.object); park(j); j.object.visible = false; jets[id] = j; ui.loading(id, false); if (want === id) showJet(id); })
-      .catch(e => { console.warn('lobby', id, e); ui.loading(id, false); delete loads[id]; });
+    loads[id] = (async () => {
+      await loading.cover(`hangar:${id}`, ['files', 'quiet', 'shaders', 'frames']);
+      const j = await LOADERS[id](); await hangStores(j); loading.mark('files');
+      scene.add(j.object); park(j); j.object.visible = false; jets[id] = j;
+      await loading.quiet(); loading.mark('quiet'); await loading.frame();
+      await warm(j.object); loading.mark('shaders');
+      if (want === id) showJet(id);
+      await frames(3); loading.mark('frames');
+    })().catch(e => { console.warn('lobby', id, e); delete loads[id]; }).finally(() => { ui.loading(id, false); loading.end(); });
   };
   const look = V.set(0, 1.6, 1).applyQuaternion(q).add(at).clone();
   const W = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(q).add(at);   // (a point in the shelter's own space)
@@ -1393,7 +1410,6 @@ if (MODE === 'lobby') {
     hid.forEach(j => { j.object.visible = true; });
     envTarget?.dispose(); envTarget = rt; scene.environment = rt.texture;
   };
-  const CAPTURES = [0.2, 2.5, 8];
   camera.position.copy(W(-7, 2.2, -12)); camera.fov = 55;
   camera.updateProjectionMatrix();
   const controls = new OrbitControls(camera, canvas); controls.target.copy(look); controls.enableDamping = true; controls.maxDistance = 40; controls.update();
@@ -1430,10 +1446,11 @@ if (MODE === 'lobby') {
       const back = id === 'tutorial' ? M.startBack : M.formationBack, lead = [M.start.x + f[0] * back, M.start.z + f[1] * back];
       const foes = FULL_SLOTS.map(([x, , z]) => [lead[0] + r[0] * x - f[0] * z, lead[1] + r[1] * x - f[1] * z]);
       const A = M.area, area = bandArea([M.start.x, M.start.z], M.heading, A.from, A.to, A.half, A.lim);
-      let s = 0; while (s < A.to && edgeDistance(area, lead[0] + f[0] * (s + 200), lead[1] + f[1] * (s + 200)) > 0) s += 200;   // (to the area's edge)
+      // (zoomed in on the formation, so each bomber shows apart; their way a short arrow on ahead)
+      const at = (b) => [lead[0] + f[0] * b, lead[1] + f[1] * b];
       mapHud.drawBriefing(cv, w, h, { area, heading: M.heading, start: [M.start.x, M.start.z],
         pathIn: [[M.start.x - f[0] * 4000, M.start.z - f[1] * 4000], [M.start.x, M.start.z]],
-        routes: [[lead, [lead[0] + f[0] * s, lead[1] + f[1] * s]]], foes });
+        routes: [[at(200), at(1000)]], foes, fit: [at(1150), at(-900), ...foes] });
       return;
     }
     const S = WORLD.spawn, hd = S.heading * Math.PI / 180;
@@ -1451,20 +1468,18 @@ if (MODE === 'lobby') {
       aam: (L.ir || 0) + 1.5 * (L.long || 0), agm: 0.2 * (L.rocket || 0), gun: w.gunRate * w.gunDamage };
   }
   const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;
-  const n0 = (v) => Math.round(v).toLocaleString('en-US');
-  const stats = (p) => { const q = perfOf[p.id], sp = units.speed, L = units.speedLabel();
+  const stats = (p) => { const q = perfOf[p.id];
     const aa = 0.3 * q.gun / best('gun') + 0.7 * q.aam / best('aam'), ag = 0.3 * q.gun / best('gun') + 0.7 * (q.agm ? q.agm / best('agm') : 0);
     return {
       axes: [
         // (air-to-ground and air-to-air: the gun is the baseline of both, so neither is ever empty: 30 % the gun's
         // damage per second, 70 % the rockets / missiles carried for that job, each against the best jet on offer)
-        { label: 'SPEED', k: 0.7 * q.vmax / best('vmax') + 0.3 * q.accel / best('accel'), sub: [`${n0(sp(q.vmax))} ${L}`, `${sp(q.accel).toFixed(1)} ${L}/S`] },
+        { label: 'SPEED', k: 0.7 * q.vmax / best('vmax') + 0.3 * q.accel / best('accel') },
         { label: 'AIR-TO\nGROUND', k: ag },
         { label: 'ARMOR', k: q.tough / best('tough') },
-        { label: 'AGILITY', k: q.turn / best('turn'), sub: [`${Math.round(q.turn)}°/S`] },
+        { label: 'AGILITY', k: q.turn / best('turn') },
         { label: 'AIR-TO\nAIR', k: aa },
       ] }; };
-  onSetting((k) => { if (k === 'units') ui.refresh(); });
   const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
   const ui = createLobby({
     stats,
@@ -1489,7 +1504,8 @@ if (MODE === 'lobby') {
     // START: the chosen jet is kept in the save, and the game reloads into the mission
     onPlay: (planeId, mis) => {
       save.plane = planeId; writeSave();
-      setTimeout(() => relaunch(mis), 380);   // (after the screen fades out)
+      if (!isTouch) lockMouse();               // (the click: the mouse is captured now and stays so into the mission)
+      setTimeout(() => relaunch(mis, true), 380);   // (after the screen fades out)
     },
   });
   if (!HANGAR.some(p => p.id === PLANE)) showJet(HANGAR[0].id);   // (a jet picked in the dev kit that isn't on the cards)
@@ -1498,9 +1514,9 @@ if (MODE === 'lobby') {
   window.__lobby = { controls, shelter: h, ui, jets: () => jets, shown: () => shown };   // (dev tests)
   let t = 0;
   lobby = {
+    capture: captureEnv,
     frame(dt) {
       t += dt;
-      if (CAPTURES.length && t >= CAPTURES[0]) { CAPTURES.shift(); captureEnv(); }
       if (tw) {
         tw.t = Math.min(1, tw.t + dt / 1.3); const k = tw.t * tw.t * (3 - 2 * tw.t);
         camera.position.lerpVectors(tw.p0, tw.p1, k); controls.target.lerpVectors(tw.t0, tw.t1, k); camera.lookAt(controls.target);
@@ -1552,8 +1568,11 @@ canvas.addEventListener('wheel', e => { if (viewer.on) { viewer.dist = THREE.Mat
 // --- dev kit: model viewer (separate static scene) -----------------------------------------------
 // the alternative paint schemes, for the model viewer (loaded in the background)
 const unmarked = {};
-paintEnemy(enemyProto, 'unmarked').then(o => { unmarked.earlyJet = o; });
-paintEnemy(bomberProto, 'unmarked').then(o => { unmarked.bomber = o; });
+const viewerExtras = () => {
+  paintEnemy(enemyProto, 'unmarked').then(o => { unmarked.earlyJet = o; });
+  paintEnemy(bomberProto, 'unmarked').then(o => { unmarked.bomber = o; });
+  missileSet().catch(e => console.warn('model viewer extras', e));
+};
 const liveJet = () => jet.object; liveJet.live = true;   // (shown live: animations, afterburner, gear, doors)
 // the list, in order: player aircraft (the one being flown shown live; the other loaded, rigged, when picked), enemy
 // aircraft, (enemy vehicles to come), munitions
@@ -1580,8 +1599,8 @@ const viewerModels = {
 };
 const models = createModelViewer(renderer, canvas, scene.environment, viewerModels, { anim: viewerAnim, jet });
 // every weapon of the missile set, each as its own model viewer entry
-// (dev kit only: loaded in the background, the source names are fine here)
-(async () => {
+// (dev kit only: loaded when the model viewer is first opened, the source names are fine here)
+const missileSet = async () => {
   const add = (label, src) => {
     const o = new THREE.Group(), c = src.clone(true); o.add(c); o.updateMatrixWorld(true);
     c.position.sub(new THREE.Box3().setFromObject(c).getCenter(new THREE.Vector3()));
@@ -1590,8 +1609,10 @@ const models = createModelViewer(renderer, canvas, scene.environment, viewerMode
   const set = await loadGltfJson('models/weapons/missiles.gltf.json');
   const root = set.scene.getObjectByName('GLTF_SceneRootNode') || set.scene;
   for (const w of root.children) if (!/^Text/i.test(w.name)) add(w.name.replace(/_\d+$/, '').replace(/_/g, ' '), w);
-})().catch(e => console.warn('model viewer extras', e));
+};
+let extrasAsked = false;
 function openModels() {
+  if (!extrasAsked) { extrasAsked = true; viewerExtras(); }
   if (viewer.on) { setViewer(false); document.querySelectorAll('.lil-gui').forEach(g => { if (g.querySelector('.title')?.textContent === 'cinematic camera') g.style.display = 'none'; }); }
   if (document.pointerLockElement) document.exitPointerLock();
   setRunning(false, false); pauseMenu.close(); startEl.classList.remove('show');
@@ -1648,3 +1669,34 @@ if (isTouch) {
 }
 
 window.__game = { haze, ac, rig, terrain, camera, jet, renderer, scene, weapons, crash, wreck, tut, overlay, mission, viewerAnim, state: () => ({ running, locked, started, dead }), setAreaT: (v) => { areaT = v; } };
+
+// --- the end of loading: nothing shows until everything is in. Every file and texture fetched (the shelter's, the
+// paints...), the lobby's reflections captured, every shader compiled and every texture on the GPU (hidden things too:
+// effects, wrecks, the vapour cone, so nothing stalls the first time it shows), a few frames drawn behind the cover
+// (the HUD laid out), then the screen fades and it starts: straight into flying after a click (START), else (the
+// first entry, the mouse not captured yet) CLICK TO START over the blurred scene
+async function warm(root, cam = camera) {
+  const hidden = [];
+  root.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  try { await (renderer.compileAsync ? renderer.compileAsync(root, cam, scene) : renderer.compile(root, cam, scene)); } catch { /* not fatal: they compile on first use */ }
+  for (const o of hidden) o.visible = false;
+  const seen = new Set();
+  root.traverse(o => { for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isTexture && !seen.has(v)) { seen.add(v); try { renderer.initTexture(v); } catch { /* */ } } });
+}
+function frames(n) { return new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }); }
+loading.mark('build');
+await loading.quiet(); if (gone()) return;
+await Promise.all([document.fonts?.ready, ...[...document.images].map(i => i.decode?.().catch(() => {}))]);
+loading.mark('quiet'); await loading.frame();
+lobby?.capture();
+window.__loadStage = 'shaders';
+await warm(scene); if (gone()) return;
+loading.mark('shaders');
+ready = true; window.__loadStage = 'ready';
+const fly = MODE !== 'lobby' && fromClick && (isTouch || !!document.pointerLockElement);
+setRunning(wantStart || fly);
+if (fly) resume();
+await frames(4); if (gone()) return;
+loading.mark('frames');
+loading.end();
+}
