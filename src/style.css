@@ -133,7 +133,7 @@ body.touch #thrScale { display: none; }
 .t-fire.locked { border-color: #ff5541; }
 .t-brake { left: max(186px, calc(env(safe-area-inset-left) + 168px)); bottom: 36px; width: 52px; height: 52px; }
 .t-gear { left: max(186px, calc(env(safe-area-inset-left) + 168px)); bottom: 98px; width: 52px; height: 52px; }   /* (just above the airbrake) */
-.t-gear.down { border-color: #6eff96; color: #b8ffcc; }
+.t-gear.down { border-color: #fff; color: #fff; line-height: 1.15; box-shadow: 0 0 10px 2px rgba(255,255,255,0.75), inset 0 0 6px rgba(255,255,255,0.35); }
 .t-pause { width: 44px; height: 44px; top: max(16px, env(safe-area-inset-top)); left: calc(max(16px, env(safe-area-inset-left)) + min(210px, 27vh) + 26px); }   /* (just right of the minimap) */
 .t-zoom { right: max(24px, env(safe-area-inset-right)); bottom: 40px; width: 62px; height: 62px; }
 body.touch #arms { right: auto; left: max(250px, calc(env(safe-area-inset-left) + 232px)); }

@@ -99,6 +99,6 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
         : k === 'rocket' ? ROCKET.replace('<svg ', '<svg class="wpn rkt" fill="#fff" ') : k === 'bomb' ? BOMB : BULLET;
     },
     // the gear button: shown only when it makes sense (slow or low, or the gear is already down); lit while down
-    setGear(show, down) { if (gear.hidden === show) gear.hidden = !show; gear.classList.toggle('down', !!down); },
+    setGear(show, down) { if (gear.hidden === show) gear.hidden = !show; if (gear.classList.contains('down') !== !!down) { gear.classList.toggle('down', !!down); gear.innerHTML = down ? 'GEAR<br>UP' : 'GEAR'; } },   // (down: it says what a tap does, glowing white)
   };
 }
