@@ -151,6 +151,9 @@ if __name__ == '__main__':
     digits = ndi.binary_opening(fin1 & (lum < med - 45), iterations=1)
     marks |= ndi.binary_dilation(ndi.binary_closing(digits, iterations=4), iterations=5)
     for x0, y0, x1, y1 in ((902, 447, 926, 493), (802, 495, 826, 543), (348, 915, 386, 945), (549, 904, 583, 934)): marks[y0:y1, x0:x1] = True   # (the source's two fin serials, the stencils on the gear doors)
+    # the stencils under the nose (dark letters and brackets on the light underside, ahead of the intake)
+    nose1 = (pos[..., 2] > 3.2) & (pos[..., 2] < 5.8) & (pos[..., 1] < 1.9) & (ax1 < 0.8)
+    marks |= ndi.binary_dilation(nose1 & (lum < med - 30) & (kind == 1), iterations=3)
     marks &= (kind == 1) | (kind == 3)
     clean1 = cv2.inpaint(np.clip(col, 0, 255).astype(np.uint8), (marks * 255).astype(np.uint8), 9, cv2.INPAINT_TELEA)
     clean = cv2.resize(clean1, (SIZE, SIZE), interpolation=cv2.INTER_CUBIC).astype(np.float32)
@@ -182,6 +185,7 @@ if __name__ == '__main__':
     radome_c = np.array([88, 91, 93], np.float32)   # (the old F-16's proportions: between our top grey and the light sides)
     radome = (z > 5.63) & (ax < 0.7) & (y > 1.2)
     paint[radome] = radome_c
+    det[radome] = 1.0                # (flat: the source's stencils and patches on it gone)
 
     # ---- 3D detail. tex: metres per texel here (lines are antialiased over one texel)
     gx = np.linalg.norm(np.diff(pos2, axis=1, append=pos2[:, -1:]), axis=-1); gy = np.linalg.norm(np.diff(pos2, axis=0, append=pos2[-1:]), axis=-1)
@@ -222,7 +226,7 @@ if __name__ == '__main__':
     door = np.zeros(lines.shape, bool); door_edge = np.zeros_like(lines); stripe = np.zeros_like(lines); stripe_edge = np.zeros_like(lines)
     # ---- the gun: a port on the left strake, vent slots behind it, soot along the side
     gun = np.array([0.72, 2.28, 1.7]); dg = np.linalg.norm(pos2 - gun, axis=-1)
-    port = smooth(0.055 - dg, -tex, tex) * (x > 0)
+    port = np.zeros_like(dg)   # (no hole painted on the flat skin: the game raises a fairing there with its own bore, f16.js)
     slots = np.zeros_like(lines)
     for k in range(4):
         sz0 = 1.38 - k * 0.085
@@ -235,7 +239,7 @@ if __name__ == '__main__':
     exhaust = 1 - 0.22 * smooth(-5.9 - z, 0, 0.8) * (ax < 1.1) * ~fin * ~stab
     rng = np.random.default_rng(16)
     var = ndi.gaussian_filter(rng.standard_normal((SIZE, SIZE)), 32); var = 1 + 0.04 * var / (np.abs(var).max() + 1e-6)
-    skin = ((kind2f == 1) & (clean.mean(-1) > 60)) | (kind2f == 3)
+    skin = ((kind2f == 1) & ((clean.mean(-1) > 60) | radome)) | (kind2f == 3)   # (dark source texels keep their own look, except on the radome: its dark stencils)
     mr_paint = skin.copy()   # (the painted skin's metalness; gear, nozzle and dark bits keep the source's)
     mr_paint &= ~radome      # (the radome isn't metal)
     c = paint * det * (var * tone * exhaust)[..., None]

@@ -942,10 +942,8 @@ let gStrain = 0, gTime = 0, breakupT = 0.6;
 // notices: warnings (gear blown back by speed, out of missiles) high in the centre in light red; status (airbrake out,
 // gear down) a little below the centre in white; one per row
 const notesEl = document.getElementById('notes'), warnsEl = document.getElementById('warns');
-let gearWarnT = 0, lastNotes = '', lastWarns = '';
+let lastNotes = '', lastWarns = '';
 function notes(dt) {
-  if (ac.gearBlown) { gearWarnT = 2.5; ac.gearBlown = false; }
-  gearWarnT = Math.max(0, gearWarnT - dt);
   // the selected weapon ran dry: back to guns, and say so
   // (the trigger is let go: still holding fire doesn't start the guns, it takes a fresh press)
   if (isMsl(weapons.S.sel) && !weapons.S.stocks[weapons.S.sel] && running && !dead) { weapons.setFiring(false); outWhat = weapons.S.sel; weapons.select(1); outT = 2.5; }
@@ -953,7 +951,6 @@ function notes(dt) {
   outT = Math.max(0, outT - dt);
   // warnings: high in the centre, light red, one per row; status: a little below the centre, white, one per row
   const warn = [];
-  if (gearWarnT > 0) warn.push('Slow down to extend landing gear!');
   if (outT > 0) warn.push(OUT_OF[outWhat] || OUT_OF.ir);
   const show = running && !dead, row = (t) => `<div>${t}</div>`;
   const w = show ? warn.map(row).join('') : '';

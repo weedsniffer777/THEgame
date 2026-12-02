@@ -583,7 +583,11 @@ export async function loadF16(url, cfg) {
       const o = M[name]; if (!o) continue;
       const og = o.geometry.index ? o.geometry : o.geometry.toNonIndexed();
       if (!og.index) { put(partOf(new THREE.Box3().setFromBufferAttribute(og.attributes.position).getCenter(new THREE.Vector3())), og, o.material); o.removeFromParent(); continue; }
-      for (const c of pieces(og)) put(partOf(c.center), subset(og, c.tris).toNonIndexed(), o.material);
+      for (const c of pieces(og)) {
+        // (the seat's sides and cushions are mapped onto a clear part of the dials' texture: they'd be invisible, so they take the cockpit's dark metal)
+        const seat = name === 'Cockpit_DialsShader_0' && c.tris.length > 100 && Math.abs(c.center.x) < 0.05 && c.box.min.z > 2.7 && c.box.max.z < 3.3 && c.box.min.y > 1.95;
+        put(partOf(c.center), subset(og, c.tris).toNonIndexed(), seat ? M.Cockpit_BlackMetalShader_0.material : o.material);
+      }
       o.removeFromParent();
     }
     for (const { k, material, geos } of byPart.values()) {
@@ -596,37 +600,85 @@ export async function loadF16(url, cfg) {
     }
   }
   for (const [part, t] of extra) model.getObjectByName('part:' + part)?.attach(t.parent);
-  // the gun port: a short fairing on the skin over the left strake, its front an open ring round the muzzle's dark
-  // bore (the cannon fires from just there: muzzles below), laid on the surface found by a ray down onto the skin
+  // the gun port: a fairing raised out of the skin over the left strake (a heightfield laid on the skin itself, with the
+  // skin's own material and texture coordinates, so the paint runs over it): a rounded body that fillets smoothly back
+  // into the fuselage at its sides and tail, ending in a blunt front face with the muzzle's dark bore in it (the cannon
+  // fires from just there: muzzles below)
   {
     model.updateMatrixWorld(true);
     const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
-    const hit = (z) => { rc.set(model.localToWorld(new THREE.Vector3(GUN.x, 4, z)), down); return rc.intersectObject(model, true).find(h => h.object.isMesh && h.object.visible && !h.object.material.transparent && h.face); };
-    const h = hit(GUN.z - 0.1);
+    rc.set(model.localToWorld(new THREE.Vector3(GUN.x, 4, GUN.z - 0.1)), down);
+    const h = rc.intersectObject(model, true).find(h => h.object.isMesh && h.object.visible && !h.object.material.transparent && h.face && h.uv);
     if (h) {
-      const p = model.worldToLocal(h.point.clone()), n = h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize();
-      const f = new THREE.Vector3(0, 0, 1).addScaledVector(n, -n.z).normalize(), x = new THREE.Vector3().crossVectors(n, f);
-      const paint = new THREE.MeshStandardMaterial({ color: 0x4b4f53, roughness: 0.4, metalness: 0.3 }), bore = new THREE.MeshBasicMaterial({ color: 0x080808, side: THREE.DoubleSide });
-      const prof = [];   // (radius, along): a rounded tail rising to a short straight barrel fairing
-      for (let k = 0; k <= 10; k++) { const t = k / 10; prof.push(new THREE.Vector2(0.055 * Math.sin(t * Math.PI / 2) + 1e-3, -0.34 + 0.32 * (1 - Math.cos(t * Math.PI / 2)))); }
-      prof.push(new THREE.Vector2(0.055, 0.07));
-      const fg = new THREE.LatheGeometry(prof, 18); fg.rotateX(Math.PI / 2); fg.scale(1, 0.8, 1);
+      // the skin round it, as a small mesh of its own (world space) to cast onto
+      const src = h.object, sg = src.geometry, sp = sg.attributes.position, su = sg.attributes.uv, si = sg.index, near = [], nuv = [];
+      const c0 = h.point, va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
+      const nt = si ? si.count / 3 : sp.count / 3;
+      for (let t = 0; t < nt; t++) {
+        const i0 = si ? si.getX(3 * t) : 3 * t, i1 = si ? si.getX(3 * t + 1) : 3 * t + 1, i2 = si ? si.getX(3 * t + 2) : 3 * t + 2;
+        va.fromBufferAttribute(sp, i0).applyMatrix4(src.matrixWorld); if (va.distanceTo(c0) > 1.2) continue;
+        vb.fromBufferAttribute(sp, i1).applyMatrix4(src.matrixWorld); vc.fromBufferAttribute(sp, i2).applyMatrix4(src.matrixWorld);
+        near.push(va.x, va.y, va.z, vb.x, vb.y, vb.z, vc.x, vc.y, vc.z);
+        for (const i of [i0, i1, i2]) nuv.push(su.getX(i), su.getY(i));
+      }
+      const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.Float32BufferAttribute(near, 3)); ng.setAttribute('uv', new THREE.Float32BufferAttribute(nuv, 2));
+      const skinNear = new THREE.Mesh(ng, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+      const inv = new THREE.Matrix4().copy(model.matrixWorld).invert();
+      const p0 = model.worldToLocal(c0.clone()), n0 = h.face.normal.clone().transformDirection(src.matrixWorld).transformDirection(inv).normalize();
+      const f = new THREE.Vector3(0, 0, 1).addScaledVector(n0, -n0.z).normalize(), xs = new THREE.Vector3().crossVectors(n0, f);
+      const nW = n0.clone().transformDirection(model.matrixWorld);
+      // a point of the skin under (s along, d across) from the centre: position and texture coordinates (model space)
+      const onSkin = (s, d) => {
+        const o = p0.clone().addScaledVector(f, s).addScaledVector(xs, d).addScaledVector(n0, 0.4);
+        rc.set(model.localToWorld(o), nW.clone().negate());
+        const k = rc.intersectObject(skinNear, false)[0];
+        return k ? { p: model.worldToLocal(k.point.clone()), uv: k.uv } : null;
+      };
+      const H = 0.07, W = 0.17, FRONT = 0.1, TAIL = -0.62, RISE = 0.42;   // (height, half-width with the fillets, front and tail along the strake from the centre, m)
+      const across = (d) => { const x = Math.min(1, Math.abs(d) / W); return Math.pow(1 - Math.pow(x, 2.2), 1.8); };   // (a full round top, flattening to nothing at the edge: no step)
+      const along = (sv) => { const t = THREE.MathUtils.clamp((sv - TAIL) / RISE, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };
+      const S = [], D = [];
+      for (let k = 0; k <= 20; k++) S.push(TAIL + (FRONT - TAIL) * k / 20);
+      for (let k = 0; k <= 16; k++) { const u = k / 16 * 2 - 1; D.push(W * Math.sign(u) * Math.pow(Math.abs(u), 0.8)); }
+      const pos = [], uv = [], idx = [], grid = [];
+      for (const sv of S) { const row = []; for (const d of D) {
+        const b = onSkin(sv, d); if (!b) { row.push(-1); continue; }
+        const hgt = H * across(d) * along(sv) + 0.0015;
+        const q = b.p.clone().addScaledVector(n0, hgt);
+        row.push(pos.length / 3); pos.push(q.x, q.y, q.z); uv.push(b.uv.x, b.uv.y);
+      } grid.push(row); }
+      for (let i = 0; i < S.length - 1; i++) for (let j = 0; j < D.length - 1; j++) {
+        const a = grid[i][j], b2 = grid[i][j + 1], c = grid[i + 1][j], d = grid[i + 1][j + 1];
+        if (a < 0 || b2 < 0 || c < 0 || d < 0) continue;
+        idx.push(a, c, b2, b2, c, d);
+      }
+      // the blunt front: from the last row down to the skin under it
+      const fr = grid[S.length - 1], base0 = pos.length / 3;
+      for (const d of D) { const b = onSkin(FRONT, d); const q = b ? b.p.addScaledVector(n0, 0.0015) : p0.clone(); pos.push(q.x, q.y, q.z); uv.push(b ? b.uv.x : 0, b ? b.uv.y : 0); }
+      const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      fg.setIndex(idx); fg.computeVertexNormals();
+      const faceIdx = []; for (let j = 0; j < D.length - 1; j++) { const a = fr[j], b2 = fr[j + 1]; if (a < 0 || b2 < 0) continue; faceIdx.push(a, base0 + j, b2, b2, base0 + j, base0 + j + 1); }
+      const face = fg.clone(); face.setIndex(faceIdx); face.computeVertexNormals();
       const G = new THREE.Group(); G.name = 'gunport';
-      G.add(new THREE.Mesh(fg, paint));
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.028, 0.055, 18), paint); ring.scale.y = 0.8; ring.position.z = 0.07; G.add(ring);
-      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.12, 14, 1, true), bore); tube.rotation.x = Math.PI / 2; tube.scale.z = 0.8; tube.position.z = 0.01; G.add(tube);
-      const back = new THREE.Mesh(new THREE.CircleGeometry(0.028, 14), bore); back.position.z = -0.05; back.scale.y = 0.8; G.add(back);
-      G.scale.setScalar(1.3);
-      G.position.copy(p).addScaledVector(n, -0.016);
-      G.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, n, f));
+      G.add(new THREE.Mesh(fg, src.material), new THREE.Mesh(face, src.material));
+      // the bore: a dark opening in the front face (a disc just proud of it, and a short tube into the fairing)
+      const bore = new THREE.MeshBasicMaterial({ color: 0x070707, side: THREE.DoubleSide }), R = 0.026;
+      const mid = onSkin(FRONT, 0), B = new THREE.Group();
+      B.add(new THREE.Mesh(new THREE.CircleGeometry(R, 18), bore));
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.08, 14, 1, true), bore); tube.rotation.x = Math.PI / 2; tube.position.z = -0.04; B.add(tube);
+      B.position.copy(mid ? mid.p : p0).addScaledVector(n0, H * 0.5 + 0.004).addScaledVector(f, 0.002);
+      B.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xs, n0, f));
+      G.add(B);
       model.add(G); model.updateMatrixWorld(true);
-      model.getObjectByName('part:' + classify(G.position, REGIONS.f16))?.attach(G);
+      model.getObjectByName('part:' + classify(p0.clone().addScaledVector(f, -0.2), REGIONS.f16))?.attach(G);
+      ng.dispose();
     }
   }
   for (const b of brakes) model.getObjectByName('part:tail')?.attach(b.t.parent);
   // afterburner (the F-5's flames, scaled up to this nozzle), riding the tail
   const NOZ = new THREE.Vector3(-0.045, 2.0, NZ.z1);   // (the nozzle's own axis, measured: a circle fit through the ring at several depths)
-  const CORE = { z: -6.62, r: 0.46 };   // the glowing disc: in the fixed duct just ahead of the petals, as wide as the duct (the petals only narrow behind it)
+  const CORE = { z: -7.0, r: 0.46 };    // the glowing disc: inside the petals, right where the flame's liner starts (no dark gap before the flames); as wide as the petals there
+  const CORE_T = (NZ.z0 - CORE.z) / (NZ.z0 - NZ.z1);   // (how far along the petals it sits: they narrow it with the nozzle)
   const flames = [afterburner(cfg.afterburner, { width: 2.1, length: 1.3, gain: 1.6 })];   // (a plume as broad as the nozzle)
   for (const f of flames) { f.group.position.copy(NOZ); f.group.scale.set(2.1, 2.1, 1.4); f.group.children[0].position.z = (CORE.z - NOZ.z) / 1.4; model.add(f.group); model.updateMatrixWorld(true); model.getObjectByName('part:tail')?.attach(f.group); }
   model.updateMatrixWorld(true); model.getObjectByName('part:tail')?.attach(petalMesh);
@@ -716,7 +768,7 @@ export async function loadF16(url, cfg) {
       const want = -0.17 - 0.20 * mil + 0.31 * ab;   // (as modelled the exit is at its widest: idle ~-17 %, dry full power ~-37 %, full burner ~-6 %)
       nozK += THREE.MathUtils.clamp(want - nozK, -0.012, 0.012);
       petalsTo(nozK);
-      for (const f of flames) { const sc = 2.1 * (1 + 0.85 * nozK); f.group.scale.x = f.group.scale.y = sc; f.group.children[0].scale.setScalar(CORE.r / (0.198 * sc)); }   // (the disc stays the duct's width)
+      for (const f of flames) { const sc = 2.1 * (1 + 0.85 * nozK); f.group.scale.x = f.group.scale.y = sc; f.group.children[0].scale.setScalar(CORE.r * (1 + nozK * CORE_T) / (0.198 * sc)); }   // (the disc as wide as the petals round it)
     },
   };
 }
