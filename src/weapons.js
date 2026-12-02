@@ -57,7 +57,8 @@ class Sprites {
         varying vec2 vUv; varying vec4 vCol; varying float vStreak; varying vec3 vWorld; varying float vSeed; varying float vBig;
         void main() {
           vec4 h = viewMatrix * vec4(ahead, 1.0);
-          vec4 p;
+          vec4 p; float inside = 1.0;
+          const float SCR_MAX = 0.34;
           float streak = atail.w;
           if (atail.w > 0.5) {
             vec4 t = viewMatrix * vec4(atail.xyz, 1.0);
@@ -74,20 +75,20 @@ class Sprites {
               p.xy += side * position.y * asize.x;
             }
           } else {
-            p = h; p.xy += position.xy * asize.x * (uAdd > 0.5 ? 1.0 : 1.45);
+            // a puff never disappears for being close: its size on screen stops growing at SCR_MAX (half the screen's
+            // height = 1), so flying through smoke never stacks screen-filling layers; one whose centre has just passed
+            // behind the camera is held just in front of it, thinning only as the camera leaves it
+            float s = asize.x * (uAdd > 0.5 ? 1.0 : 1.45), d = -h.z;
+            if (d < 0.1) { inside = clamp(1.0 + (d - 0.1) / s, 0.0, 1.0); h.z = -0.1; d = 0.1; }
+            float scr = s * projectionMatrix[1][1] / d;
+            p = h; p.xy += position.xy * s * min(1.0, SCR_MAX / scr);
           }
           vUv = position.xy; vCol = acol; vStreak = streak; vWorld = ahead; vSeed = asize.y; vBig = 0.0;
           gl_Position = projectionMatrix * p;
-          // smoke right at the camera (flying through a trail) fades out and is not drawn at all: those huge
-          // overlapping close-up puffs were what made flying through smoke slow
           if (streak < 0.5) {
-            // how big it is on screen (1 = half the screen height): puffs that would cover a large part of the
-            // screen fade out, so flying through smoke or a fireball never stacks full-screen layers (overdraw)
-            float scr = asize.x * 1.45 * projectionMatrix[1][1] / max(-h.z, 1e-3);
-            float k = (1.0 - smoothstep(0.12, 0.34, scr)) * smoothstep(asize.x * 0.9, asize.x * 2.2, -h.z);
-            vBig = step(0.08, scr);                                  // big on screen: the cheap shading (one noise layer)
-            if (uAdd < 0.5) vCol.a *= k; else vCol.a *= k;
-            if (k < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            vBig = step(0.08, asize.x * 1.45 * projectionMatrix[1][1] / max(-h.z, 1e-3));   // big on screen: the cheap shading (one noise layer)
+            vCol.a *= inside;
+            if (inside < 0.002) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
           }
         }`,
       fragmentShader: /* glsl */`
