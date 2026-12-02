@@ -13,7 +13,7 @@ import { loadTerrain } from './world/terrain.js';
 import { loadJet, viewerAnim , NOZZLES } from './jet.js';
 import { createHeatHaze } from './heatHaze.js';
 import { groundContact, setContacts } from './flight/ground.js';
-import { createFlightHud } from './hudFlight.js';
+import { createFlightHud, hudScale } from './hudFlight.js';
 import { createMap } from './hudMap.js';
 import { createPauseMenu } from './ui/pauseMenu.js';
 import { loadGltfJson } from './gltf.js';
@@ -38,6 +38,7 @@ import { createXray } from './hudXray.js';
 import { isTouch, createTouch } from './touch.js';
 import { PART_HP, BODY_HP } from './damage.js';
 import { loading } from './ui/loading.js';
+import { halt, onHalt, portraitQuery } from './halt.js';
 
 // The game is one page: each mode (the lobby, a mission, the tutorial, free flight) is a run of play() below, and
 // switching mode ends the run and starts another in the same page (realm.js), behind the loading screen; no reload,
@@ -114,6 +115,18 @@ function askMenu(go) {
     buttons: [{ label: t ? 'QUIT' : 'EXIT', main: true, act: go }, { label: 'CANCEL' }] });
 }
 startEl.addEventListener('click', resume);
+// halting (halt.js): the tab in the background or a phone held upright stops everything; flying, it drops to the pause
+// menu (so coming back is the player's choice); a menu left open by the last run doesn't carry over
+let redraw = 3;   // (halted, frames are drawn only just after a resize: it clears the canvas)
+halt.set('menu', false);
+const haltSync = () => { halt.set('hidden', document.hidden); halt.set('portrait', portraitQuery.matches); };
+document.addEventListener('visibilitychange', haltSync);
+portraitQuery.addEventListener('change', haltSync);
+const haltCheck = (on) => {
+  redraw = 3;
+  if (on && running && !halt.has('menu')) { if (document.pointerLockElement) document.exitPointerLock(); setRunning(false); }
+};
+onEnd(onHalt(haltCheck));
 function togglePause() {                                                 // the pause binding (P): pause / resume
   if (viewer.on) return;
   if (running) { if (document.pointerLockElement) document.exitPointerLock(); else setRunning(false); }
@@ -1201,6 +1214,8 @@ function perf(dt) {
 }
 
 function resize() {
+  redraw = 3;
+  document.documentElement.style.setProperty('--hk', hudScale().toFixed(3));   // (the HUD's and the menus' scale: hudFlight.js)
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -1210,7 +1225,10 @@ resize();
 
 let acc = 0, last = performance.now(), gameT = 0;
 function frameBody(now) {
-  const dt = Math.min((now - last) / 1000, 0.1); last = now;
+  // halted (halt.js): nothing moves, and nothing is drawn but the frames just after a resize
+  if (halt.on && redraw <= 0) { last = now; requestAnimationFrame(frame); return; }
+  if (halt.on) redraw--;
+  const dt = halt.on ? 0 : Math.min((now - last) / 1000, 0.1); last = now;
   // paused or in the cinematic camera: every effect stands still (the game clock stops)
   overlay.tick(running ? dt : 0);
   const frozen = (started && !running) || viewer.on || overlay.open, vdt = frozen ? 0 : dt;   // (the cinematic camera and tutorial cards freeze the moment too)
@@ -1460,7 +1478,7 @@ if (MODE === 'lobby') {
   // map and cropped to its area: the formation where it starts, its route up the valley to where it would leave the
   // area, our way in (dashed, on from the bottom edge) to where we start, a quarter of the way up; free flight: the whole
   // valley, where we start
-  const drawMap = (cv, id, w, h) => {
+  const drawMap = (cv, id, w, h, res = 1) => {
     if (id === 'mission1' || id === 'tutorial') {
       const M = MISSION1, hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
       const back = id === 'tutorial' ? M.startBack : M.formationBack, lead = [M.start.x + f[0] * back, M.start.z + f[1] * back];
@@ -1470,11 +1488,11 @@ if (MODE === 'lobby') {
       const at = (b) => [lead[0] + f[0] * b, lead[1] + f[1] * b];
       mapHud.drawBriefing(cv, w, h, { area, heading: M.heading, start: [M.start.x, M.start.z],
         pathIn: [[M.start.x - f[0] * 20000, M.start.z - f[1] * 20000], [M.start.x, M.start.z]],
-        routes: [[at(250), at(1500)]], foes, fit: [[M.start.x, M.start.z], at(1550), ...foes], startUp: 0.25 });
+        routes: [[at(250), at(1500)]], foes, fit: [[M.start.x, M.start.z], at(1550), ...foes], startUp: 0.25, res });
       return;
     }
     const S = WORLD.spawn, hd = S.heading * Math.PI / 180;
-    mapHud.drawTo(cv, Math.max(60, Math.min(w, h) - 4), null, { pos: { x: S.x, z: S.z }, vel: { x: Math.sin(hd), z: -Math.cos(hd) } });
+    mapHud.drawTo(cv, Math.max(60, Math.min(w, h) - 4), null, { pos: { x: S.x, z: S.z }, vel: { x: Math.sin(hd), z: -Math.cos(hd) } }, [], res);
   };
   // the jets' numbers, flown on their own flight models at the mission's height (flight/perf.js), and the pentagon's five
   // axes, each against the best of the jets on offer: SPEED (top speed, with a little of the acceleration), AGILITY
@@ -1715,6 +1733,7 @@ loading.mark('shaders');
 ready = true; window.__loadStage = 'ready';
 const fly = MODE !== 'lobby' && fromClick && (isTouch || !!document.pointerLockElement);
 setRunning(wantStart || fly);
+haltSync(); haltCheck(halt.on);   // (already halted as the run starts: straight to the pause menu)
 if (fly) resume();
 await frames(4); if (gone()) return;
 loading.mark('frames');

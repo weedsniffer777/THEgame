@@ -14,6 +14,10 @@ const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent?.appendChild(e); return e; };
 const DEG = Math.PI / 180;
 
+// the HUD's own scale: drawn for 1280 x 720 and grown with bigger screens (never shrunk: phones keep it as drawn); the
+// flat panels (weapons, X-ray, map, notices, banners) follow it as --hk (style.css), the tapes through their viewBox
+export const hudScale = () => Math.min(1.6, Math.max(1, Math.min(innerWidth / 1280, innerHeight / 720)));
+
 export function createFlightHud(root, { ab = true } = {}) {   // ab: false for a jet without an afterburner (the scale ends at full power)
   const svg = el('svg', { id: 'fhud' }, root);
   const defs = el('defs', {}, svg);
@@ -60,11 +64,19 @@ export function createFlightHud(root, { ab = true } = {}) {   // ab: false for a
   thr.txt = el('text', { class: 'gv thrv', 'text-anchor': 'middle' }, thr.g);   // lever position: 20% idle ... 99% full dry, 110% afterburner
 
 
-  let W = 0, H = 0, L = {};
+  let W = 0, H = 0, L = {}, rawW = 0, rawH = 0;
   function layout() {
-    W = innerWidth; H = innerHeight;
+    const k = hudScale(); rawW = innerWidth; rawH = innerHeight;
+    document.documentElement.style.setProperty('--hk', k.toFixed(3));
+    W = innerWidth / k; H = innerHeight / k;   // (in the HUD's own units)
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    const cx = W / 2, cy = H / 2, off = Math.min(W * 0.25, 330), th = Math.min(250, H * 0.42);
+    const cx = W / 2, cy = H / 2, off = Math.min(W * 0.25, 330);
+    let th = Math.min(250, H * 0.42);
+    // (on a narrow screen the left of it, the throttle scale with its % or on touch the speed readout, can come under
+    // the minimap, top left: then the tapes are shortened to start below it)
+    const mapS = Math.min(210, rawH * 0.27 / k), mapR = 16 + 11 + mapS + 8, mapB = 16 + 11 + mapS + 8;
+    const touch = document.body.classList.contains('touch'), left = cx - off - 58 - (touch ? 0 : 32), above = touch ? 8 : 24;
+    if (left < mapR) th = Math.max(100, Math.min(th, 2 * (cy - mapB - above)));
     L = { cx, cy, th, sx: cx - off, ax: cx + off, hy: Math.max(34, H * 0.07), hw: Math.min(340, W * 0.4) };
     for (const t of [spd, alt]) {
       const x = t.side < 0 ? L.sx : L.ax;
@@ -129,7 +141,7 @@ export function createFlightHud(root, { ab = true } = {}) {   // ab: false for a
 
   const _f = new THREE.Vector3(), _p = new THREE.Vector3(), _r = new THREE.Vector3();
   return function update(ac, camera, rig) {
-    if (W !== innerWidth || H !== innerHeight) layout();
+    if (rawW !== innerWidth || rawH !== innerHeight) layout();
     const metric = settings.units === 'metric';
     const v = units.speed(ac.t.ias), a = units.alt(ac.pos.y);
     if (metric) { tapeTicks(spd, v, 1, 20, 100, 0.65); tapeTicks(alt, a, 1, 50, 250, 0.33); }

@@ -1,4 +1,5 @@
 import { createSettingsPage } from './settingsPage.js';
+import { halt } from '../halt.js';
 
 // menu icons (24-unit grid, white; drawn for this game; the exit door's arrow points out to the left)
 export const ICON = {
@@ -41,10 +42,11 @@ export function createPauseMenu({ onResume, onRestart, onMenu }) {
     else if (act === 'menu') onMenu?.();
   });
   show('main');
-  function close() { only = false; settingsPage.stop(); document.body.classList.remove('paused'); }
+  // (open, everything on the game's clock halts: halt.js)
+  function close() { only = false; settingsPage.stop(); document.body.classList.remove('paused'); halt.set('menu', false); }
   return {
-    open() { only = false; show('main'); document.body.classList.add('paused'); },
-    openSettings() { only = true; show('settings'); document.body.classList.add('paused'); },
+    open() { only = false; show('main'); document.body.classList.add('paused'); halt.set('menu', true); },
+    openSettings() { only = true; show('settings'); document.body.classList.add('paused'); halt.set('menu', true); },
     close,
     get isOpen() { return document.body.classList.contains('paused'); },
   };

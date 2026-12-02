@@ -63,6 +63,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   // a mode's mission to show first: the latest one unlocked (the first not yet beaten; all beaten: the last unlocked)
   const latest = (M) => { const open = M.missions.filter(q => !q.locked); return (open.find(q => !q.done) || open[open.length - 1]).id; };
   let screen = 'hangar', mode = modes[0].id, mis = latest(modes[0]);
+  let zoom = 1;   // (the lobby's zoom for this screen: fit())
   const modeOf = (id) => modes.find(m => m.id === id), misOf = (id) => modes.flatMap(m => m.missions).find(q => q.id === id);
 
   // the weapons a jet carries: each kind's icon and how many
@@ -78,7 +79,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     if (!quiet) onPick?.(p.id);
   }
   // the map: drawn by main.js (it knows the terrain), fitted into the space the box leaves it
-  function paintMap() { const b = $('.map'); drawMap?.($('.map canvas'), mis, b.clientWidth, b.clientHeight); }
+  function paintMap() { const b = $('.map'); drawMap?.($('.map canvas'), mis, b.clientWidth, b.clientHeight, zoom); }   // (zoom: drawn at the screen's own resolution)
   // START: a red warning on it while the chosen jet isn't one of those recommended
   const wrongJet = () => { const m = misOf(mis); return !!m?.suits && !m.suits.includes(plane); };
   function paintWarn() { const w = wrongJet(); $('.start').classList.toggle('warn', w); $('.start .ico').innerHTML = w ? WARN : ICONS.play; }
@@ -145,7 +146,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
       if (!drag || e.pointerId !== drag.id) return;
       const dx = e.clientX - drag.x;
       if (!drag.on && Math.abs(dx) > 6) { drag.on = dragged = true; t.setPointerCapture(e.pointerId); t.classList.add('drag'); }
-      if (drag.on) t.scrollLeft = drag.l - dx;
+      if (drag.on) t.scrollLeft = drag.l - dx / zoom;   // (the strip's own units: the lobby is zoomed)
     });
     const end = () => {
       if (!drag) return; const was = drag.on; drag = null; t.classList.remove('drag');
@@ -211,6 +212,14 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (screen === 'missions') start(false); else show('missions'); }
     else if (e.code === 'Escape' && screen === 'missions') show('hangar');
   });
+  // sized for the screen: everything zoomed from the layout it was drawn for (desktop: 1280 x 720; short screens, below
+  // 560 px of height: the compact layout's 620 x 300), never smaller than it can be read nor bigger than it needs
+  function fit() {
+    const W = innerWidth, H = innerHeight;
+    zoom = H < 560 ? Math.min(1.35, Math.max(0.8, Math.min(H / 300, W / 620))) : Math.min(1.6, Math.max(0.78, Math.min(W / 1280, H / 720)));
+    root.style.zoom = zoom.toFixed(3);
+  }
+  fit(); addEventListener('resize', fit);
   // (the map redrawn whenever its box changes size: the window, or the rows below it settling as their pictures load)
   const mapBox = new ResizeObserver(() => { if (!root.isConnected) mapBox.disconnect(); else if (screen === 'missions') paintMap(); });
   mapBox.observe($('.map'));

@@ -98,7 +98,9 @@ body.viewing #game { cursor: grab; }
 #lead.on { background: rgba(255,85,65,0.35); }
 /* x-ray damage view */
 #xray { position: absolute; right: 18px; bottom: 18px; opacity: 0.95; filter: drop-shadow(0 0 2px rgba(90,255,150,0.55)) drop-shadow(0 0 1px rgba(0,0,0,0.5)); }
-#xray canvas { display: block; }
+/* (104 x 130, drawn from 160 x 200; on short screens no taller than ~36% of the screen, so it stays below the altitude
+   readout at the middle) */
+#xray canvas { display: block; height: min(130px, calc(36vh / var(--hk, 1))); width: auto; aspect-ratio: 160 / 200; }
 /* plane lost: colour drains, red edges */
 #lost { position: absolute; inset: 0; opacity: 0; transition: opacity 0.6s; background: radial-gradient(ellipse at center, transparent 40%, rgba(150,0,0,0.55) 100%); }
 body.lost #lost { opacity: 1; animation: lostpulse 1.2s ease-in-out infinite; }
@@ -138,8 +140,17 @@ body.touch #thrScale { display: none; }
 .t-pause { width: 44px; height: 44px; top: max(16px, env(safe-area-inset-top)); left: calc(max(16px, env(safe-area-inset-left)) + min(210px, 27vh) + 26px); }   /* (just right of the minimap) */
 .t-zoom { right: max(24px, env(safe-area-inset-right)); bottom: 40px; width: 62px; height: 62px; }
 body.touch #arms { right: auto; left: max(250px, calc(env(safe-area-inset-left) + 232px)); }
-#rotate { position: fixed; inset: 0; z-index: 30; display: none; place-items: center; background: #1b2635; }
+/* held upright on a touch screen: the game halts (halt.js) and, over it blurred, a phone turns onto its side */
+#rotate { position: fixed; inset: 0; z-index: 2000; display: none; place-items: center; background: rgba(6,10,16,0.45); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); touch-action: none; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid; } }
+#rotate .rot { width: min(46vw, 200px); aspect-ratio: 1; filter: drop-shadow(0 2px 10px rgba(0,0,0,0.5)); }
+#rotate svg { width: 100%; height: 100%; display: block; overflow: visible; }
+#rotate .phone { transform-box: view-box; transform-origin: 60px 62px; animation: rotphone 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite; }
+#rotate .arc { animation: rotarc 2.4s ease-in-out infinite; }
+@keyframes rotphone { 0%, 18% { transform: rotate(0deg); } 50%, 82% { transform: rotate(90deg); } 100% { transform: rotate(90deg); opacity: 0; } }
+@keyframes rotarc { 0%, 12% { opacity: 0.25; } 30%, 60% { opacity: 1; } 90%, 100% { opacity: 0.25; } }
+/* halted: the game's own animations stand still too (not the menus, popups, loading or this prompt) */
+body.halted *:not(#rotate, #rotate *, #loading, #loading *, #pause, #pause *, .confirm, .confirm *, #layed, #layed *) { animation-play-state: paused !important; }
 body.touch #xray { right: max(94px, calc(env(safe-area-inset-right) + 76px)); }
 body.touch #arms { gap: 6px; }
 body.touch #gauges { left: 84px; }
@@ -190,13 +201,14 @@ body.viewing #fhud { display: none; }
 body.paused #pause { display: block; }
 body.paused #game { filter: blur(7px) !important; }
 body.paused #hud, body.paused #touch { display: none; }
-#pause .panel { position: absolute; left: -150px; top: 0; bottom: 0; width: min(580px, 86vw); padding-left: 190px; padding-right: 36px; box-sizing: border-box;
+/* (the menu grows with big screens: zoomed by --hk, so its sizes against the screen are divided back by it) */
+#pause .panel { zoom: var(--hk, 1); position: absolute; left: -150px; top: 0; bottom: 0; width: min(580px, calc(86vw / var(--hk, 1))); padding-left: 190px; padding-right: 36px; box-sizing: border-box;
   display: flex; flex-direction: column; justify-content: center; transform: skewX(9deg); transform-origin: top left;
   background: linear-gradient(90deg, rgba(8,12,18,0.88) 60%, rgba(8,12,18,0.7)); border-right: 2px solid rgba(236,246,238,0.65);
   animation: pausein 0.22s ease-out; transition: width 0.28s cubic-bezier(0.2, 0.7, 0.2, 1); }
 /* settings: the panel takes most of the screen, a full-height strip of the game left on the right (its slanted edge
    ~10% of the width in from the right at the bottom) */
-#pause .panel.wide { width: calc(90vw + 150px - 15.84vh); }
+#pause .panel.wide { width: calc((90vw - 15.84vh) / var(--hk, 1) + 150px); }
 @keyframes pausein { from { transform: skewX(9deg) translateX(-60px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #pause .panel { animation: none; transition: none; } }
 #pause .page { display: none; transform: skewX(-9deg); transform-origin: 0 50%; }
@@ -210,9 +222,15 @@ body.paused #hud, body.paused #touch { display: none; }
 #pause .item:hover .ico, #pause .item:focus-visible .ico { opacity: 1; }
 /* the settings page: big tabs along the top, the open tab scrolls, BACK at the bottom */
 /* (as wide as fits inside the slanted edge at its narrowest, the top, with some room to spare) */
-#pause .page.settings.on { display: flex; flex-direction: column; height: calc(100vh - 56px); max-height: 900px; min-width: 0; width: calc(90vw - 23.8vh - 120px); }
-#pause .tabs { display: flex; gap: clamp(18px, 3.2vw, 44px); margin-bottom: 22px; flex-wrap: wrap; flex: none; }
-#pause .tabs button { font-size: clamp(15px, 1.9vw, 19px); letter-spacing: 0.14em; padding: 10px 2px 9px; border-bottom: 3px solid transparent; opacity: 0.6; transition: opacity 0.12s; }
+#pause .page.settings.on { display: flex; flex-direction: column; height: calc(100vh / var(--hk, 1) - 56px); max-height: 900px; min-width: 0; width: calc((90vw - 23.8vh) / var(--hk, 1) - 120px); }
+/* (narrow, squarish screens: the slant would leave too little room, so the settings take the whole width, the page
+   itself straight inside it: its left edge sits ~7.9vh in, half the screen's height down the 9 deg slant) */
+@media (max-aspect-ratio: 4/3) and (max-width: 1000px) and (min-height: 501px) {
+  #pause .panel.wide { width: calc(100vw / var(--hk, 1) + 150px); }
+  #pause .page.settings.on { width: calc((100vw - 7.92vh) / var(--hk, 1) - 72px); }
+}
+#pause .tabs { display: flex; gap: clamp(18px, 3.2vw / var(--hk, 1), 44px); margin-bottom: 22px; flex-wrap: wrap; flex: none; }
+#pause .tabs button { font-size: clamp(15px, 1.9vw / var(--hk, 1), 19px); letter-spacing: 0.14em; padding: 10px 2px 9px; border-bottom: 3px solid transparent; opacity: 0.6; transition: opacity 0.12s; }
 #pause .tabs button:hover { opacity: 0.9; }
 #pause .tabs button.on { opacity: 1; border-bottom-color: #fff; color: #fff; }
 #pause .tab { display: none; }
@@ -292,9 +310,8 @@ body.touch #pause .sbar { width: 9px; }
   #pause .page.settings.on { height: calc(100vh - 16px); }
   #pause .tabs { flex-wrap: nowrap; gap: 16px; margin-bottom: 6px; }
   #pause .tabs button { font-size: 13px; letter-spacing: 0.1em; padding: 7px 1px 6px; white-space: nowrap; }
-  #pause .tabbody { padding-left: 4px; }
+  #pause .tabbody { padding-left: 20px; }   /* (clear of the scroll bar) */
   #pause .row { min-height: 38px; font-size: 12px; letter-spacing: 0.08em; }
-  #pause .row.slide > span:first-child { white-space: normal; max-width: 9em; line-height: 1.25; }
   #pause .rng { gap: 10px; }
   #pause .rng .val { min-width: 40px; font-size: 13px; }
   #pause .sub { margin: 4px 0 6px; font-size: 11px; }
@@ -339,7 +356,7 @@ body.dead #hud, body.dead #touch { display: none; }
 #tut svg.dim { position: absolute; left: 0; top: 0; }
 #tut .shade { fill: #000; transition: opacity 0.25s; }
 #tut .rings > * { fill: none; stroke: rgba(236,246,238,0.9); stroke-width: 1.5; }
-#tut .card { position: absolute; left: 50%; top: max(96px, 18%); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 12px; color: rgba(240,244,240,0.97); font: 600 17px/1.3 system-ui, sans-serif; text-shadow: 0 1px 3px rgba(0,0,0,0.85); white-space: nowrap; }
+#tut .card { zoom: var(--hk, 1); position: absolute; left: 50%; top: max(96px, 18%); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 12px; color: rgba(240,244,240,0.97); font: 600 17px/1.3 system-ui, sans-serif; text-shadow: 0 1px 3px rgba(0,0,0,0.85); white-space: nowrap; }
 #tut .card.notxt .txt, #tut .card.nokeys .keys { display: none; }
 #tut .txt { white-space: pre-line; text-align: center; line-height: 1.45; transition: color 0.2s; }
 #tut .txt.done { color: #8dffb0; }
@@ -401,7 +418,7 @@ body[data-tut-w="1"] #arms .col:not([data-w="1"]), body[data-tut-w="2"] #arms .c
 body.bigmap #ring { visibility: hidden; }
 #mend { position: fixed; inset: 0; z-index: 46; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.35); }
 #mend.on { display: flex; }
-#mend .box { min-width: 300px; display: flex; flex-direction: column; align-items: stretch; color: #fff; font: 700 13px/1 'B612 Mono', ui-monospace, monospace; letter-spacing: 0.12em; text-shadow: 0 1px 6px rgba(0,0,0,0.55), 0 0 2px rgba(0,0,0,0.4); }   /* (no panel: white text straight over the blurred picture) */
+#mend .box { zoom: var(--hk, 1); min-width: 300px; display: flex; flex-direction: column; align-items: stretch; color: #fff; font: 700 13px/1 'B612 Mono', ui-monospace, monospace; letter-spacing: 0.12em; text-shadow: 0 1px 6px rgba(0,0,0,0.55), 0 0 2px rgba(0,0,0,0.4); }   /* (no panel: white text straight over the blurred picture) */
 #mend .h { font-size: 26px; margin-bottom: 20px; text-align: center; }
 #mend .row { display: flex; justify-content: space-between; margin: 10px 0; opacity: 0.9; }
 #mend .replay { align-self: center; margin-top: 20px; text-shadow: inherit; box-shadow: 0 1px 6px rgba(0,0,0,0.3); font: 700 15px/1 'B612 Mono', ui-monospace, monospace; letter-spacing: 0.16em; color: #fff; background: none; border: 1.5px solid rgba(236,246,238,0.8); padding: 10px 16px; cursor: pointer; }
@@ -412,6 +429,8 @@ body.bigmap #ring { visibility: hidden; }
 
 /* map: a framed square in the top right (a thin white frame set slightly apart from the picture); hold M for big */
 #minimap { position: absolute; top: 16px; left: max(16px, env(safe-area-inset-left)); padding: 4px; border: 1.5px solid rgba(236,246,238,0.85); }
+/* the flat HUD panels grow with big screens (hudFlight.js hudScale) */
+#minimap, #arms, #xray, #notes, #warns, #banner { zoom: var(--hk, 1); }
 #minimap canvas, #bigmap canvas { display: block; opacity: 0.92; }
 #bigmap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 6px; border: 1.5px solid rgba(236,246,238,0.85); background: rgba(8,12,18,0.85); display: none; z-index: 5; }
 body.bigmap #hud .mark, body.bigmap #gunsol { visibility: hidden; }
@@ -464,7 +483,8 @@ body.bigmap #tut, body.paused #tut, body.dead-blur #tut, body.ending-blur #tut {
 body.paused #banner { display: none !important; }
 /* the lobby: the shelter, with its own screens over it (ui/lobby.js); none of the flight's HUD */
 body.lobby #hud, body.lobby #start, body.lobby #touch, body.lobby #cloudfog, body.lobby #vignette { display: none !important; }
-#lobby { position: fixed; inset: 0; z-index: 6; pointer-events: none; color: rgba(236,246,238,0.9); font-family: 'B612 Mono', ui-monospace, monospace; --pad: max(24px, env(safe-area-inset-left)); }
+/* (sized for the screen by ui/lobby.js: zoom, and below 560 px of height the compact layout further down) */
+#lobby { position: fixed; inset: 0; z-index: 6; pointer-events: none; color: rgba(236,246,238,0.9); font-family: 'B612 Mono', ui-monospace, monospace; --pad: max(24px, env(safe-area-inset-left)); --playw: 240px; }
 #lobby > *, #lobby .top > * { pointer-events: auto; }
 body.paused #lobby { display: none; }
 body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) */
@@ -486,7 +506,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .cog svg { width: 30px; height: 30px; }
 #lobby .cog:hover, #lobby .cog:focus-visible { color: #fff; transform: rotate(45deg); outline: none; }
 /* hangar: the jet's box on the left, the cards along the bottom */
-#lobby .stats { left: var(--pad); top: 50%; transform: translateY(-60%); width: clamp(220px, 21vw, 280px); padding: 14px 16px 6px; }
+#lobby .stats { left: var(--pad); top: 50%; transform: translateY(-60%); width: 260px; padding: 14px 16px 6px; display: flex; flex-direction: column; }
 #lobby .load { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-height: 26px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid rgba(236,246,238,0.15); }
 #lobby .load .w { display: flex; align-items: center; gap: 6px; }
 #lobby .load svg { display: block; fill: #fff; height: 9px; width: auto; }
@@ -497,15 +517,15 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .stat span { opacity: 0.75; white-space: nowrap; }
 #lobby .stat em { font-style: normal; font-size: 13px; letter-spacing: 0.04em; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* the pentagon: faint rings and spokes, the jet's shape filled pale, the axis names round it */
-#lobby .penta { display: block; width: 100%; height: auto; margin: 2px 0 8px; overflow: visible; }
+#lobby .penta { display: block; width: 100%; height: auto; flex: 0 1 auto; min-height: 0; margin: 2px 0 8px; overflow: visible; }
 #lobby .penta .grid { fill: none; stroke: rgba(236,246,238,0.18); stroke-width: 1; }
 #lobby .penta .shape { fill: url(#pentaFill); fill-opacity: 0.52; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; }
 #lobby .penta .dot { fill: #fff; }
 #lobby .penta text { font-size: 10.5px; letter-spacing: 0.12em; font-weight: 700; }
 #lobby .penta .name { fill: #fff; }
 #lobby .penta .sub { fill: rgba(236,246,238,0.55); font-size: 9px; letter-spacing: 0.06em; }
-#lobby .cards { position: absolute; left: var(--pad); right: var(--pad); bottom: 20px; display: flex; justify-content: center; gap: 12px; }
-#lobby .card { position: relative; width: clamp(130px, 15vw, 210px); aspect-ratio: 480 / 220; background: rgba(8,12,18,0.72) !important; border: 1.5px solid rgba(236,246,238,0.3) !important; overflow: hidden; transition: border-color 0.15s, background 0.15s, transform 0.12s; }
+#lobby .cards { position: absolute; left: var(--pad); right: calc(var(--pad) + var(--playw) + 20px); bottom: 20px; display: flex; justify-content: center; gap: 12px; }   /* (between the left edge and PLAY) */
+#lobby .card { position: relative; width: 210px; flex: 0 1 auto; min-width: 0; aspect-ratio: 480 / 220; background: rgba(8,12,18,0.72) !important; border: 1.5px solid rgba(236,246,238,0.3) !important; overflow: hidden; transition: border-color 0.15s, background 0.15s, transform 0.12s; }
 #lobby .card img { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; opacity: 0.6; transition: opacity 0.15s, transform 0.2s; }
 #lobby .card:hover { border-color: rgba(236,246,238,0.7) !important; transform: translateY(-3px); }
 #lobby .card:hover img { opacity: 0.9; }
@@ -513,7 +533,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .card.on img { opacity: 1; transform: scale(1.05); }
 #lobby .card.loading::after { content: ''; position: absolute; left: 0; bottom: 0; height: 2px; width: 30%; background: #fff; animation: cardload 0.9s ease-in-out infinite; }
 /* PLAY: the big white button bottom right (opens the PLAY tab) */
-#lobby .play { position: absolute; right: var(--pad); bottom: 20px; display: flex; align-items: center; justify-content: center; gap: 14px; width: clamp(200px, 22vw, 280px); height: 56px; background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important;
+#lobby .play { position: absolute; right: var(--pad); bottom: 20px; display: flex; align-items: center; justify-content: center; gap: 14px; width: var(--playw); height: 56px; background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important;
   font-size: 26px; letter-spacing: 0.22em; padding-left: 0.22em !important; box-shadow: 0 4px 20px rgba(0,0,0,0.35); transition: background 0.12s, transform 0.12s; }
 #lobby .play .ico { width: 22px; height: 22px; }
 #lobby .play:hover, #lobby .play:focus-visible { background: #fff !important; transform: translateY(-2px); outline: none; }
@@ -523,12 +543,12 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .modes, #lobby .detail { display: none; flex-direction: column; }
 #lobby[data-screen="missions"] .modes, #lobby[data-screen="missions"] .detail { display: flex; animation: lobin 0.3s ease-out; }
 #lobby[data-screen="missions"] .stats, #lobby[data-screen="missions"] .cards, #lobby[data-screen="missions"] .play { display: none; }
-#lobby .modes { position: absolute; left: var(--pad); top: 96px; width: clamp(220px, 19vw, 270px); gap: 10px; }
+#lobby .modes { position: absolute; left: var(--pad); top: 96px; width: 250px; gap: 10px; }
 #lobby .mode { position: relative; padding: 16px 18px !important; font-size: 16px; letter-spacing: 0.14em; text-align: left; white-space: nowrap; background: rgba(8,12,18,0.78) !important; border: 1.5px solid rgba(236,246,238,0.35) !important; transition: border-color 0.12s, background 0.12s; }
 #lobby .mode:hover { border-color: rgba(236,246,238,0.6) !important; color: #fff; }
 #lobby .mode.on { background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important; border-color: transparent !important; }
 #lobby .mode.on::after { content: ''; position: absolute; right: -11px; top: 50%; transform: translateY(-50%); border: 9px solid transparent; border-left-color: rgba(236,246,238,0.94); border-right-width: 0; }
-#lobby .detail { right: var(--pad); top: 96px; bottom: 20px; width: clamp(320px, 30vw, 420px); padding: 14px; gap: 12px; }
+#lobby .detail { right: var(--pad); top: 96px; bottom: 20px; width: 400px; padding: 14px; gap: 12px; }
 /* the missions as numbered tiles in a carousel, three in view (the one picked filled in; the ones to come dim, with a
    lock), white arrows either side; the strip drags */
 #lobby .carousel { display: flex; align-items: center; gap: 8px; flex: none; }
@@ -580,7 +600,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .start.warn .ico { color: #e8402f; width: 24px; height: 24px; }
 /* a question in a box (ui/confirm.js): over everything, a red square with a red X in its corner */
 .confirm { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: rgba(0,0,0,0.45); font-family: 'B612 Mono', ui-monospace, monospace; animation: lobin 0.2s ease-out; }
-.confirm .cbox { position: relative; box-sizing: border-box; width: min(460px, calc(100vw - 32px)); padding: 22px 24px 20px; background: rgba(8,12,18,0.95); border: 1.5px solid rgba(236,246,238,0.35); color: rgba(236,246,238,0.9); }
+.confirm .cbox { zoom: var(--hk, 1); position: relative; box-sizing: border-box; width: min(460px, calc(100vw / var(--hk, 1) - 32px)); padding: 22px 24px 20px; background: rgba(8,12,18,0.95); border: 1.5px solid rgba(236,246,238,0.35); color: rgba(236,246,238,0.9); }
 .confirm .cx { position: absolute; top: -1.5px; right: -1.5px; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; cursor: pointer; background: rgba(255,72,56,0.16); border: 1.5px solid rgba(255,72,56,0.9); color: #ff4b3e; transition: background 0.12s; }
 .confirm .cx:hover { background: rgba(255,72,56,0.32); }
 .confirm .cx svg { width: 18px; height: 18px; display: block; }
@@ -599,53 +619,59 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 /* (while choosing a mission the shelter softens behind the boxes) */
 body.lobby-mis #game { filter: blur(3px) brightness(0.8); transition: filter 0.6s; }
 body.lobby #game { transition: filter 0.6s; }
-/* phones: smaller */
-@media (max-height: 500px) {
-  #lobby { --pad: max(14px, env(safe-area-inset-left)); }
-  #lobby .top { height: 56px; }
-  #lobby .xp b { font-size: 17px; }
-  #lobby .xp span { font-size: 11px; }
-  #lobby .tabs { gap: 26px; }
+/* short screens (phones on their side, a short window): compact. The hangar's box runs down the left, the cards
+   between it and PLAY; PLAY's box beside the modes holds the carousel across its top, the map on the left and the rest
+   in a column on the right, so the map keeps its size */
+@media (max-height: 559px) {
+  #lobby { --pad: max(12px, env(safe-area-inset-left)); --playw: 150px; }
+  #lobby .top { height: 46px; }
+  #lobby .xp b { font-size: 16px; }
+  #lobby .xp span { font-size: 10px; }
+  #lobby .tabs { gap: 24px; }
   #lobby .tab { font-size: 15px; padding: 6px 2px 5px !important; }
-  #lobby .cog { width: 36px; height: 36px; }
-  #lobby .cog svg { width: 24px; height: 24px; }
-  #lobby .stats { width: 190px; padding: 8px 10px 2px; transform: translateY(-58%); }
+  #lobby .cog { width: 34px; height: 34px; }
+  #lobby .cog svg { width: 23px; height: 23px; }
+  #lobby .stats { top: 50px; max-height: calc(100% - 60px); transform: none; width: 176px; padding: 8px 10px 4px; }
   #lobby .load { margin-bottom: 4px; padding-bottom: 6px; min-height: 18px; gap: 6px 10px; }
-  #lobby .stat { margin-bottom: 4px; font-size: 8.5px; gap: 2px 8px; }
-  #lobby .penta { margin: 0 0 2px; }
-  #lobby .stat em { font-size: 11px; }
-  #lobby .cards { bottom: 10px; gap: 8px; right: calc(var(--pad) + clamp(150px, 24vw, 200px) + 10px); }   /* (clear of PLAY) */
-  #lobby .card { width: clamp(90px, 19vw, 150px); }
-  #lobby .play { bottom: 10px; height: 44px; font-size: 19px; gap: 10px; width: clamp(150px, 24vw, 200px); }
-  #lobby .play .ico { width: 17px; height: 17px; }
-  #lobby .modes { top: 60px; width: 160px; gap: 6px; }
-  #lobby .mode { padding: 10px 12px !important; font-size: 12px; }
-  #lobby .detail { top: 60px; bottom: 10px; width: 340px; padding: 8px; gap: 6px; }
-  #lobby .tile { height: 32px; flex-direction: row; gap: 7px; }
-  #lobby .arr { width: 18px; height: 28px; }
-  #lobby .arr svg { width: 11px; height: 19px; }
+  #lobby .penta { margin: 0; }
+  #lobby .cards { left: calc(var(--pad) + 186px); bottom: 10px; gap: 6px; right: calc(var(--pad) + var(--playw) + 10px); }
+  #lobby .card { width: 150px; }
+  #lobby .play { bottom: 10px; height: 42px; font-size: 18px; gap: 10px; }
+  #lobby .play .ico { width: 16px; height: 16px; }
+  #lobby .modes { top: 50px; width: 140px; gap: 6px; }
+  #lobby .mode { padding: 9px 11px !important; font-size: 12px; }
+  #lobby .mode.on::after { right: -8px; border-width: 7px; border-right-width: 0; }
+  #lobby .detail { top: 50px; bottom: 10px; width: calc(100% - var(--pad) * 2 - 160px); max-width: 660px; padding: 8px; gap: 6px 10px;
+    grid-template-columns: minmax(0, 1fr) 250px; grid-template-rows: auto auto 1fr auto; grid-template-areas: "car car" "map head" "map info" "map start"; }
+  #lobby[data-screen="missions"] .detail { display: grid; }
+  #lobby .carousel { grid-area: car; gap: 6px; }
+  #lobby .detail .head { grid-area: head; padding-bottom: 5px; }
+  #lobby .map { grid-area: map; }
+  #lobby .info { grid-area: info; align-self: start; gap: 5px; }
+  #lobby .start { grid-area: start; }
+  #lobby .tile { height: 30px; flex-direction: row; gap: 7px; }
+  #lobby .arr { width: 16px; height: 26px; }
+  #lobby .arr svg { width: 10px; height: 18px; }
   #lobby .tile b { font-size: 14px; }
   #lobby .tile img { width: 20px; }
-  #lobby .detail .head { padding-bottom: 5px; }
-  #lobby .detail h2 { font-size: 14px; }
-  #lobby .detail .head p { font-size: 10px; margin-top: 2px; }
-  #lobby .info .lbl { font-size: 8.5px; margin: 0; width: 76px; flex: none; line-height: 1.3; }   /* (each row's name on its left: room for the map) */
+  #lobby .detail h2 { font-size: 13px; }
+  #lobby .detail .head p { font-size: 9.5px; margin-top: 2px; line-height: 1.35; }
+  #lobby .info .lbl { font-size: 8px; margin: 0; width: 70px; flex: none; line-height: 1.3; }   /* (each row's name on its left) */
   #lobby .foes, #lobby .suits { display: flex; align-items: center; gap: 8px; }
-  #lobby .suits .row { flex: 1; min-width: 0; }
-  #lobby .foe img { width: 28px; height: 28px; }
+  #lobby .suits .row { flex: 1; min-width: 0; gap: 6px; }
+  #lobby .foe img { width: 26px; height: 26px; }
   #lobby .foe span { font-size: 11px; }
   #lobby .foe b { font-size: 12px; }
-  #lobby .info { gap: 5px; }
   #lobby .suits { padding-top: 5px; }
   #lobby .suits .mini span { width: 32px; height: 32px; padding: 3px; }
-  #lobby button.small { font-size: 11px; padding: 7px 10px; }
-  #lobby .start { height: 40px; font-size: 17px; gap: 10px; }
-  #lobby .start .ico { width: 15px; height: 15px; }
+  #lobby button.small { font-size: 10px; padding: 7px 8px; letter-spacing: 0.1em; }
+  #lobby .start { height: 34px; font-size: 16px; gap: 10px; }
+  #lobby .start .ico { width: 14px; height: 14px; }
 }
 /* the settings, opened from the lobby: a plain box in the middle on bigger screens (phones keep the pause menu's
    slanted panel, with everything laid out to fit inside it) */
 @media (min-height: 501px) {
-body.lobby #pause .panel { left: 50%; top: 50%; bottom: auto; width: min(960px, calc(100vw - 32px)); height: min(680px, calc(100vh - 32px)); transform: translate(-50%, -50%); padding: 18px 26px;
+body.lobby #pause .panel { left: 50%; top: 50%; bottom: auto; width: min(960px, calc(100vw / var(--hk, 1) - 32px)); height: min(680px, calc(100vh / var(--hk, 1) - 32px)); transform: translate(-50%, -50%); padding: 18px 26px;
   border: 1.5px solid rgba(236,246,238,0.35); background: rgba(8,12,18,0.9); animation: lobin 0.25s ease-out; transition: none; }
 body.lobby #pause .page { transform: none; }
 body.lobby #pause .page.settings.on { width: 100%; height: 100%; max-height: none; }
@@ -653,15 +679,3 @@ body.lobby #pause .page.settings.on { width: 100%; height: 100%; max-height: non
 /* START pressed: the picture fades out before the game loads */
 #lobby::after { content: ''; position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.35s; }
 #lobby.go::after { opacity: 1; pointer-events: auto; }
-/* phones: tighter */
-@media (max-height: 500px) {
-  #lobby .side { width: calc(150px + clamp(170px, 30vw, 300px)); padding: 0 18px 0 166px; }
-  #lobby .cards { gap: 6px; margin-bottom: 6px; }
-  #lobby .item { font-size: 15px; padding: 8px 0 8px 10px; gap: 12px; }
-  #lobby .item .ico, #lobby .item .ico svg { width: 21px; height: 21px; }
-  #lobby .load { margin-bottom: 4px; min-height: 20px; }
-  #lobby .stat { height: 18px; font-size: 9px; }
-  #lobby .play { height: 54px; bottom: 18px; width: clamp(180px, 30vw, 240px); }
-  #lobby .play span { font-size: 21px; }
-  #lobby .brief { width: min(52vh, 32vw); top: 14px; transform: none; }
-}

@@ -59,8 +59,9 @@ export function createMap(root, terrain) {
   const toPx = (x, z) => [(x - terrain.ox) / extent * MAP, (z - terrain.oz) / extent * MAP];
   const mk = (id) => { const w = document.createElement('div'); w.id = id; const c = document.createElement('canvas'); w.append(c); root.append(w); return [w, c]; };
   const [mini, mc] = mk('minimap'), [big, bc] = mk('bigmap');
+  let resK = 1;   // (the lobby's zoom: its maps drawn at the screen's own resolution)
   const draw = (cv, size, span, ac, drones, missiles = []) => {
-    const dpr = Math.min(devicePixelRatio || 1, 2), px = Math.round(size * dpr);
+    const dpr = Math.min(devicePixelRatio || 1, 2) * resK, px = Math.round(size * dpr);
     if (cv.width !== px) { cv.width = cv.height = px; cv.style.width = cv.style.height = `${size}px`; }
     const g = cv.getContext('2d');
     // the minimap follows the player; the big map (span = whole) shows the entire region
@@ -132,19 +133,21 @@ export function createMap(root, terrain) {
   let tick = 0;
   const update = (ac, drones, missiles) => {
     if ((tick = (tick + 1) % 2)) return;                      // every other frame is plenty
-    draw(mc, Math.round(Math.min(210, innerHeight * 0.27)), 9000, ac, drones, missiles);   // (smaller on short phone screens)
+    // (smaller on short phone screens; zoomed with the HUD's scale, --hk, so drawn at that resolution)
+    const k = parseFloat(document.documentElement.style.getPropertyValue('--hk')) || 1;
+    resK = k; draw(mc, Math.round(Math.min(210, innerHeight * 0.27 / k)), 9000, ac, drones, missiles); resK = 1;
     if (held) draw(bc, Math.min(innerWidth, innerHeight) * 0.72, 1e9, ac, drones, missiles);
   };
   update.setBig = setBig;
   update.setArea = (poly) => { area = poly; };   // the mission area (world [x, z] points), or null
   // a still map of the whole region on any canvas (the lobby's briefing): an area (or none), the player's start, enemies
-  update.drawTo = (cv, size, poly, start, foes = []) => { const a = area; area = poly; draw(cv, size, 1e9, start, foes); area = a; };
+  update.drawTo = (cv, size, poly, start, foes = [], res = 1) => { const a = area; area = poly; resK = res; draw(cv, size, 1e9, start, foes); area = a; resK = 1; };
   // a mission's briefing map (the lobby): the map turned so the mission's heading points up and cropped to its area, as
   // big as fits maxW x maxH (css px); on it the area's red edge (outside it hatched), the enemies' routes as red lines
   // with an arrowhead at their end, the player's way in as a dashed white line to a white arrow where they start, the
   // enemies as red darts. Points are world [x, z].
-  update.drawBriefing = (cv, maxW, maxH, { area: poly, heading, start, pathIn = [], routes = [], foes = [], fit = null, startUp = 0 }) => {
-    const dpr = Math.min(devicePixelRatio || 1, 2), a = -heading * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+  update.drawBriefing = (cv, maxW, maxH, { area: poly, heading, start, pathIn = [], routes = [], foes = [], fit = null, startUp = 0, res = 1 }) => {
+    const dpr = Math.min(devicePixelRatio || 1, 2) * res, a = -heading * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     const R = ([x, z]) => { const dx = x - start[0], dz = z - start[1]; return [dx * ca - dz * sa, dx * sa + dz * ca]; };   // (metres, turned)
     // (framed on the area and the way in; or, given fit, on those points, filling the whole box round them)
     const rp = (fit || poly.concat(pathIn)).map(R), pad = fit ? 150 : 600;
