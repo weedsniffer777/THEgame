@@ -170,6 +170,8 @@ loading.mark('weapons'); await loading.frame();
 // (fewer draw calls: the player's jet, missiles and all, has its rigid pieces baked together; the probe puts it through
 // its animations first so whatever moves, switches or changes shape is left alone)
 {
+  // (one page: the last run's cinematic camera may have left it posing a jet by hand)
+  Object.assign(viewerAnim, { active: false, cycle: false });
   const V = viewerAnim, saved = { ...V }, states = [];
   for (const gear of [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1]) states.push({ gear });
   for (const k of ['pitch', 'roll', 'yaw']) for (const v of [-1, 1]) states.push({ [k]: v });

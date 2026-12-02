@@ -230,9 +230,9 @@ function swing(model, names, axis, deg, at) {
   return pivot;
 }
 
-let brakes = [];
-const doors = {};
+// (each loaded F-5 its own: with one page, a second load (the lobby's preload, the model viewer) must not take the first's doors)
 function closeUp(model) {
+  const doors = {}, legClip = new THREE.Plane();
   doors.canopy = swing(model, ['Object001', 'Object025'], 'x', 0, new THREE.Vector3(0, 2.7477, 1.6497));
   doors.nose = swing(model, ['Object032'], 'z', 0);                                             // long nose gear door
   doors.noseTwin = doors.nose.clone();                                                          // the model only has one: mirror it
@@ -243,7 +243,7 @@ function closeUp(model) {
   doors.outerL = swing(model, ['Object051', 'Object052'], 'z', 0, new THREE.Vector3(-1.97, 1.35, -1.25));
   doors.outerR = swing(model, ['Object048', 'Object023'], 'z', 0, new THREE.Vector3(1.97, 1.35, -1.25));
   doors.innerL = swing(model, ['Object050'], 'z', 0); doors.innerR = swing(model, ['Object035'], 'z', 0);   // inner main doors
-  brakes = [swing(model, ['Object049'], 'x', 0), swing(model, ['Object030'], 'x', 0)];        // speed brakes
+  doors.brakes = [swing(model, ['Object049'], 'x', 0), swing(model, ['Object030'], 'x', 0)];        // speed brakes
   doors.legs = ['Object052', 'Object023', 'Object024'].map(n => model.getObjectByName(n));
   // gear and doors aren't airframe structure (the bulkheads are shaped without them)
   for (const d of Object.values(doors)) if (d?.isObject3D) d.traverse(o => { if (o.isMesh) o.userData.noBulk = true; });
@@ -251,12 +251,14 @@ function closeUp(model) {
   for (const n of ['Object052', 'Object023']) model.getObjectByName(n).traverse(o => {
     if (o.isMesh) { o.material = o.material.clone(); o.material.clippingPlanes = [legClip]; }
   });
+  doors.legClip = legClip;
+  return doors;
 }
 
 // gear: 0 = up (doors at their closed angles, legs hidden), 1 = down as modelled. canopy: 0 shut, 1 open.
 // Sequence: the doors open first, then the legs come down (and the reverse going up). The main legs ride on their
 // outer doors' hinges; the nose leg swings down from its own pivot at the top of the leg, out of the well ahead of it.
-function setDoors(D, airbrake, gear, canopy) {
+function setDoors(doors, D, airbrake, gear, canopy) {
   const doorK = THREE.MathUtils.smoothstep(gear, 0, 0.12), legK = THREE.MathUtils.smoothstep(gear, 0.15, 1);   // doors snap open (~0.5 s) before the legs move
   const g = (closed, k) => THREE.MathUtils.lerp(closed, 0, k) * DEG;
   doors.canopy.rotation.x = THREE.MathUtils.lerp(45, 0, canopy) * DEG;
@@ -267,13 +269,12 @@ function setDoors(D, airbrake, gear, canopy) {
   for (const l of doors.legs) l.visible = gear > 0.2;
   doors.noseLeg.rotation.x = -100 * DEG * (1 - legK);                     // stowed forward and tipped up in the nose
   const sb = THREE.MathUtils.lerp(D.speedBrakeClosed, D.speedBrakeOpen, airbrake);
-  for (const b of brakes) b.rotation.x = sb * DEG;                         // (the model's ground pose has them open: not tied to the gear)
+  for (const b of doors.brakes) b.rotation.x = sb * DEG;                         // (the model's ground pose has them open: not tied to the gear)
 }
 
 // The main legs' upper braces would swing up through the wing on the way: everything of them above the underside
 // of the wing is clipped away (it is inside the wing when the gear is down anyway).
 const WING_UNDER = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1.41);     // keeps y < 1.41 (model space)
-const legClip = new THREE.Plane();
 
 
 // The leading-edge flaps are the model's own Object057 (left) and Object055 (right). Each droops about its rear
@@ -364,7 +365,7 @@ export async function loadJet(url, cfg) {
   const model = gltf.scene;
   model.updateMatrixWorld(true);
   for (const n of GEAR) { const o = model.getObjectByName(n); if (o) o.visible = false; }
-  closeUp(model);
+  const doors = closeUp(model);
   const s = {
     aileronL: hinge(model, 'Object027', 'front'), aileronR: hinge(model, 'Object056', 'front'),
     stabL: hinge(model, 'Object053', 'center'), stabR: hinge(model, 'Object054', 'center'),
@@ -477,8 +478,8 @@ export async function loadJet(url, cfg) {
       s.stabL.rotation.x = s.stabR.rotation.x = THREE.MathUtils.clamp(sp, -1, 1) * (sp > 0 ? SF.stabUp : SF.stabDown) * DEG;
       s.rudder.rotation.y = i.yaw * SF.rudder * DEG;
       object.updateMatrixWorld(true);
-      legClip.copy(WING_UNDER).applyMatrix4(model.matrixWorld);
-      setDoors(DOORS, ac.airbrake, gear, canopy);
+      doors.legClip.copy(WING_UNDER).applyMatrix4(model.matrixWorld);
+      setDoors(doors, DOORS, ac.airbrake, gear, canopy);
       // Flaps (travel and schedule from cfg.surfaces):
       //  - auto (maneuvering): out with angle of attack, most at high AoA and low speed, in at high speed;
       //  - gear down (landing): to their notches by airspeed: full below 200 kt, half below 260 kt, up above (blowback).

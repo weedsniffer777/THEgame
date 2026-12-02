@@ -6,12 +6,14 @@ import { setSun } from './world/sky.js';
 let gui, readout, fps = 60;
 
 export function toggleDev({ ac, terrain, renderer, spawn }) {
+  // (one page: a new run (mode or jet switched) gets a fresh panel, not the last run's, which drove its own aircraft)
+  if (gui && (gui._ac !== ac || !gui.domElement.isConnected)) { gui.destroy(); gui = null; readout?.remove(); }
   if (gui) {
     const hidden = gui._hidden;
     gui.show(hidden); readout.style.display = hidden ? '' : 'none';
     return;
   }
-  gui = new GUI({ title: 'tuning' });
+  gui = new GUI({ title: 'tuning' }); gui._ac = ac;
   for (const [name, group] of Object.entries(TUNABLE)) {
     const f = gui.addFolder(name).close();
     for (const k of Object.keys(group)) {
@@ -55,8 +57,10 @@ export function toggleDev({ ac, terrain, renderer, spawn }) {
 // copy them all out
 let vgui, dgui;
 export function openViewer(anim, exit, damage, jet) {
+  // (one page: a new run's jet gets its own panels; the last run's drove its jet, or were taken off the page with it)
+  if (vgui && (vgui._jet !== jet || !vgui.domElement.isConnected)) { vgui.destroy(); dgui?.destroy(); vgui = dgui = null; }
   if (vgui) { vgui.show(); dgui?.show(); return; }
-  vgui = new GUI({ title: 'cinematic camera' });
+  vgui = new GUI({ title: 'cinematic camera' }); vgui._jet = jet;
   vgui.domElement.style.top = '70px';
   const a = vgui.addFolder('animation');
   a.add(anim, 'cycle').name('play all');
