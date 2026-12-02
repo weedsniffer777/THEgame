@@ -1,4 +1,4 @@
-// The one save file: everything the game remembers about the player (tutorialDone, xp, the jet last chosen, settings,
+// The one save file: everything the game remembers about the player (tutorialDone, xp, the missions beaten, the jet last chosen, settings,
 // key bindings, the touch layout), as one JSON document under one key. Versioned: an older save is brought up to date
 // when it's read (migrate), never thrown away.
 //
@@ -7,7 +7,7 @@
 // logged in, else to the browser): once its SDK is initialised, before the game's modules start reading the save,
 // call useStore(portalStore()) and the save moves there (the cloud's copy wins; with none yet, this browser's goes up).
 const KEY = 'thegame.save', VERSION = 2;
-const DEFAULTS = () => ({ v: VERSION, tutorialDone: false, xp: 0, plane: 'f5', settings: {} });
+const DEFAULTS = () => ({ v: VERSION, tutorialDone: false, xp: 0, beaten: [], plane: 'f5', settings: {} });
 
 const browser = (() => { try { return localStorage; } catch { return null; } })();   // (blocked storage: nothing is kept)
 let store = browser;

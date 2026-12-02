@@ -285,7 +285,7 @@ export function resetGroup(group) {
 // The lobby's aircraft cards, in order: the picture (public/ui/jets/, rendered by probe_thumb.html) and what it carries
 // (its numbers come from its flight model: flight/perf.js)
 export const HANGAR = [
-  { id: 'f5', img: 'ui/jets/f5.png', load: { gun: 1, ir: 4 } },
-  { id: 'su25', img: 'ui/jets/su25.png', load: { gun: 1, ir: 2, rocket: 30 } },
-  { id: 'f16', img: 'ui/jets/f16.png', load: { gun: 1, ir: 2, long: 4 } },
+  { id: 'f5', img: 'ui/jets/f5.png', top: 'ui/jets/top/f5.png', load: { gun: 1, ir: 4 } },
+  { id: 'su25', img: 'ui/jets/su25.png', top: 'ui/jets/top/su25.png', load: { gun: 1, ir: 2, rocket: 30 } },
+  { id: 'f16', img: 'ui/jets/f16.png', top: 'ui/jets/top/f16.png', load: { gun: 1, ir: 2, long: 4 } },
 ];

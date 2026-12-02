@@ -512,21 +512,36 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .card.on { border-color: #fff !important; background: rgba(40,48,58,0.85) !important; box-shadow: 0 0 0 1px #fff inset; }
 #lobby .card.on img { opacity: 1; transform: scale(1.05); }
 #lobby .card.loading::after { content: ''; position: absolute; left: 0; bottom: 0; height: 2px; width: 30%; background: #fff; animation: cardload 0.9s ease-in-out infinite; }
+/* PLAY: the big white button bottom right (opens the PLAY tab) */
+#lobby .play { position: absolute; right: var(--pad); bottom: 20px; display: flex; align-items: center; justify-content: center; gap: 14px; width: clamp(200px, 22vw, 280px); height: 56px; background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important;
+  font-size: 26px; letter-spacing: 0.22em; padding-left: 0.22em !important; box-shadow: 0 4px 20px rgba(0,0,0,0.35); transition: background 0.12s, transform 0.12s; }
+#lobby .play .ico { width: 22px; height: 22px; }
+#lobby .play:hover, #lobby .play:focus-visible { background: #fff !important; transform: translateY(-2px); outline: none; }
+#lobby .play:active { transform: scale(0.97); }
 @keyframes cardload { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 /* PLAY: the modes in a column on the left (the picked one filled in, pointing right), its details on the right */
 #lobby .modes, #lobby .detail { display: none; flex-direction: column; }
 #lobby[data-screen="missions"] .modes, #lobby[data-screen="missions"] .detail { display: flex; animation: lobin 0.3s ease-out; }
-#lobby[data-screen="missions"] .stats, #lobby[data-screen="missions"] .cards { display: none; }
+#lobby[data-screen="missions"] .stats, #lobby[data-screen="missions"] .cards, #lobby[data-screen="missions"] .play { display: none; }
 #lobby .modes { position: absolute; left: var(--pad); top: 96px; width: clamp(220px, 19vw, 270px); gap: 10px; }
 #lobby .mode { position: relative; padding: 16px 18px !important; font-size: 16px; letter-spacing: 0.14em; text-align: left; white-space: nowrap; background: rgba(8,12,18,0.78) !important; border: 1.5px solid rgba(236,246,238,0.35) !important; transition: border-color 0.12s, background 0.12s; }
 #lobby .mode:hover { border-color: rgba(236,246,238,0.6) !important; color: #fff; }
 #lobby .mode.on { background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important; border-color: transparent !important; }
 #lobby .mode.on::after { content: ''; position: absolute; right: -11px; top: 50%; transform: translateY(-50%); border: 9px solid transparent; border-left-color: rgba(236,246,238,0.94); border-right-width: 0; }
 #lobby .detail { right: var(--pad); top: 96px; bottom: 20px; width: clamp(320px, 30vw, 420px); padding: 14px; gap: 12px; }
-/* the missions as numbered tiles (the one picked filled in; the ones to come dim, with a lock) */
-#lobby .tiles { display: flex; gap: 8px; flex: none; }
-#lobby .tiles:empty { display: none; }
-#lobby .tile { width: 58px; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; box-sizing: border-box; border: 1.5px solid rgba(236,246,238,0.4) !important; transition: border-color 0.12s, background 0.12s; }
+/* the missions as numbered tiles in a carousel, three in view (the one picked filled in; the ones to come dim, with a
+   lock), white arrows either side; the strip drags */
+#lobby .carousel { display: flex; align-items: center; gap: 8px; flex: none; }
+#lobby .carousel:has(.tiles:empty) { display: none; }
+#lobby .arr { flex: none; width: 22px; height: 36px; color: #fff !important; display: grid; place-items: center; transition: opacity 0.12s, transform 0.12s; }
+#lobby .arr svg { width: 14px; height: 24px; display: block; }
+#lobby .arr:hover:not(:disabled) { transform: scale(1.15); }
+#lobby .arr:disabled { opacity: 0.25; cursor: default; }
+#lobby .tiles { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+#lobby .tiles::-webkit-scrollbar { display: none; }
+#lobby .tiles.drag { cursor: grabbing; }
+#lobby .tiles.drag .tile { pointer-events: none; }
+#lobby .tile { flex: 0 0 calc((100% - 16px) / 3); height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; box-sizing: border-box; border: 1.5px solid rgba(236,246,238,0.4) !important; transition: border-color 0.12s, background 0.12s; }
 #lobby .tile b { font-size: 19px; line-height: 1; }
 #lobby .tile img { width: 30px; height: auto; display: block; }
 #lobby .tile .ico { width: 13px; height: 13px; }
@@ -539,19 +554,21 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .detail .head p:empty { display: none; }
 #lobby .map { flex: 1; min-height: 0; overflow: hidden; display: grid; place-items: center; }
 #lobby .map canvas { display: block; }
-/* its enemies and the aircraft recommended, side by side */
-#lobby .info { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+/* its enemies on their own row, the aircraft recommended on the row below (HANGAR on its right) */
+#lobby .info { flex: none; display: flex; flex-direction: column; gap: 10px; }
+#lobby .info > :empty { display: none; }
+#lobby .suits { padding-top: 10px; border-top: 1px solid rgba(236,246,238,0.15); }
+#lobby .suits .row { display: flex; align-items: center; gap: 10px; }
+#lobby .suits .row .small { margin-left: auto; }
 #lobby .info:has(.foes:empty):has(.suits:empty) { display: none; }
 #lobby .info .lbl { display: block; font-size: 10px; letter-spacing: 0.14em; opacity: 0.6; margin-bottom: 7px; }
 #lobby .foe { display: flex; align-items: center; gap: 8px; }
-#lobby .foe img { width: 38px; height: auto; display: block; }
+#lobby .foe img { width: 38px; height: 38px; object-fit: contain; display: block; }
 #lobby .foe span { font-size: 13px; color: #fff; }
 #lobby .foe b { font-size: 15px; color: #fff; }
 #lobby .suits .mini { display: flex; flex-wrap: wrap; gap: 6px; }
-#lobby .suits .mini span { width: 64px; aspect-ratio: 480 / 220; background: rgba(8,12,18,0.72); border: 1px solid rgba(236,246,238,0.3); display: block; }
+#lobby .suits .mini span { width: 52px; height: 52px; padding: 4px; box-sizing: border-box; background: rgba(8,12,18,0.72); border: 1px solid rgba(236,246,238,0.3); display: block; }
 #lobby .suits .mini img { width: 100%; height: 100%; object-fit: contain; display: block; }
-#lobby .detail .jet { display: flex; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid rgba(236,246,238,0.15); }
-#lobby .detail .jet img { flex: 1; min-width: 0; height: 56px; object-fit: contain; }
 #lobby button.small { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; letter-spacing: 0.14em; padding: 10px 14px; border: 1.5px solid rgba(236,246,238,0.55) !important; transition: border-color 0.12s, color 0.12s; }
 #lobby button.small:hover { color: #fff; border-color: #fff !important; }
 #lobby .start { display: flex; align-items: center; justify-content: center; gap: 14px; flex: none; height: 56px; background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important;
@@ -597,23 +614,30 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .stat { margin-bottom: 4px; font-size: 8.5px; gap: 2px 8px; }
   #lobby .penta { margin: 0 0 2px; }
   #lobby .stat em { font-size: 11px; }
-  #lobby .cards { bottom: 10px; gap: 8px; }
-  #lobby .card { width: clamp(100px, 22vw, 150px); }
+  #lobby .cards { bottom: 10px; gap: 8px; right: calc(var(--pad) + clamp(150px, 24vw, 200px) + 10px); }   /* (clear of PLAY) */
+  #lobby .card { width: clamp(90px, 19vw, 150px); }
+  #lobby .play { bottom: 10px; height: 44px; font-size: 19px; gap: 10px; width: clamp(150px, 24vw, 200px); }
+  #lobby .play .ico { width: 17px; height: 17px; }
   #lobby .modes { top: 60px; width: 160px; gap: 6px; }
   #lobby .mode { padding: 10px 12px !important; font-size: 12px; }
-  #lobby .detail { top: 60px; bottom: 10px; width: 300px; padding: 8px; gap: 6px; }
-  #lobby .tile { width: 40px; height: 40px; gap: 1px; }
+  #lobby .detail { top: 60px; bottom: 10px; width: 340px; padding: 8px; gap: 6px; }
+  #lobby .tile { height: 32px; flex-direction: row; gap: 7px; }
+  #lobby .arr { width: 18px; height: 28px; }
+  #lobby .arr svg { width: 11px; height: 19px; }
   #lobby .tile b { font-size: 14px; }
   #lobby .tile img { width: 20px; }
   #lobby .detail .head { padding-bottom: 5px; }
   #lobby .detail h2 { font-size: 14px; }
   #lobby .detail .head p { font-size: 10px; margin-top: 2px; }
-  #lobby .info .lbl { font-size: 8.5px; margin-bottom: 3px; }
-  #lobby .foe img { width: 28px; }
+  #lobby .info .lbl { font-size: 8.5px; margin: 0; width: 76px; flex: none; line-height: 1.3; }   /* (each row's name on its left: room for the map) */
+  #lobby .foes, #lobby .suits { display: flex; align-items: center; gap: 8px; }
+  #lobby .suits .row { flex: 1; min-width: 0; }
+  #lobby .foe img { width: 28px; height: 28px; }
   #lobby .foe span { font-size: 11px; }
   #lobby .foe b { font-size: 12px; }
-  #lobby .suits .mini span { width: 48px; }
-  #lobby .detail .jet { display: none; }   /* (the HANGAR tab is right above) */
+  #lobby .info { gap: 5px; }
+  #lobby .suits { padding-top: 5px; }
+  #lobby .suits .mini span { width: 32px; height: 32px; padding: 3px; }
   #lobby button.small { font-size: 11px; padding: 7px 10px; }
   #lobby .start { height: 40px; font-size: 17px; gap: 10px; }
   #lobby .start .ico { width: 15px; height: 15px; }

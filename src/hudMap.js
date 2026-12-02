@@ -143,15 +143,18 @@ export function createMap(root, terrain) {
   // big as fits maxW x maxH (css px); on it the area's red edge (outside it hatched), the enemies' routes as red lines
   // with an arrowhead at their end, the player's way in as a dashed white line to a white arrow where they start, the
   // enemies as red darts. Points are world [x, z].
-  update.drawBriefing = (cv, maxW, maxH, { area: poly, heading, start, pathIn = [], routes = [], foes = [], fit = null }) => {
+  update.drawBriefing = (cv, maxW, maxH, { area: poly, heading, start, pathIn = [], routes = [], foes = [], fit = null, startUp = 0 }) => {
     const dpr = Math.min(devicePixelRatio || 1, 2), a = -heading * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     const R = ([x, z]) => { const dx = x - start[0], dz = z - start[1]; return [dx * ca - dz * sa, dx * sa + dz * ca]; };   // (metres, turned)
     // (framed on the area and the way in; or, given fit, on those points, filling the whole box round them)
     const rp = (fit || poly.concat(pathIn)).map(R), pad = fit ? 150 : 600;
     let x0 = Math.min(...rp.map(p => p[0])) - pad, x1 = Math.max(...rp.map(p => p[0])) + pad;
     let y0 = Math.min(...rp.map(p => p[1])) - pad, y1 = Math.max(...rp.map(p => p[1])) + pad;
+    // (startUp: the start that fraction of the way up from the bottom edge; room enough below it to frame the rest)
+    if (fit && startUp > 0) y1 = Math.max(y1, -startUp * y0 / (1 - startUp));
     const k = Math.min(maxW / (x1 - x0), maxH / (y1 - y0));
-    if (fit) { const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hw = maxW / k / 2, hh = maxH / k / 2; x0 = cx - hw; x1 = cx + hw; y0 = cy - hh; y1 = cy + hh; }
+    if (fit) { const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hw = maxW / k / 2, hh = maxH / k / 2; x0 = cx - hw; x1 = cx + hw; y0 = cy - hh; y1 = cy + hh;
+      if (startUp > 0) { y1 = startUp * hh * 2; y0 = y1 - hh * 2; } }
     const W = Math.max(1, Math.round((x1 - x0) * k)), H = Math.max(1, Math.round((y1 - y0) * k));
     cv.width = W * dpr; cv.height = H * dpr; cv.style.width = `${W}px`; cv.style.height = `${H}px`;
     const g = cv.getContext('2d'), sc = k * dpr, Q = (p) => { const [u, v] = R(p); return [(u - x0) * sc, (v - y0) * sc]; };

@@ -4,14 +4,17 @@
 //    cog on the right;
 //  - HANGAR: the jet parked in the middle (drag to look round), a box on the left with what it carries and its numbers
 //    (a pentagon, clockwise from the top: SPEED, AIR-TO-GROUND, ARMOR, AGILITY, AIR-TO-AIR, each against the best on offer; under it the real figures:
-//    under each name its figures, smaller and fainter: max speed and acceleration, turn rate, toughness, ratings), a card per aircraft along the bottom (a picture, no names);
+//    under each name its figures, smaller and fainter: max speed and acceleration, turn rate, toughness, ratings), a card per aircraft along the bottom (a picture, no names),
+//    and the big white PLAY button at the bottom right (it opens the PLAY tab, never starts anything);
 //  - PLAY: the camera glides behind the jet to look out of the doors; a column of buttons on the left, one per game mode
 //    (MISSIONS, FREE FLIGHT, TUTORIAL; room below for more), each on its own, the picked one filled in and pointing at
-//    the box on the right: a strip of numbered mission tiles along its top (MISSIONS: each with its main enemy's red
-//    silhouette; the ones to come dim with a lock), then the picked one's name and one line about it, its briefing map,
-//    its enemies (red silhouettes, the type in plain words and how many) and the aircraft recommended for it (small
-//    cards), the chosen jet with HANGAR, and START (a red warning on it when the chosen jet isn't one recommended:
-//    pressing it asks first). The PLAY tab only opens this screen.
+//    the box on the right: a carousel of numbered mission tiles along its top (MISSIONS: three in view, each with its
+//    main enemy's red silhouette, the ones to come dim with a lock; white arrows either side step to the next one that
+//    can be picked, and the strip drags by mouse or finger; it opens on the latest unlocked mission not yet beaten), then
+//    the picked one's name and one line about it, its briefing map, its enemies on a row of their own (red silhouettes,
+//    the type in plain words and how many), the aircraft recommended for it on the row below (RECOMMENDED AIRPLANE: each
+//    seen from above, compact, HANGAR on the right), and START (a red warning on it when the chosen jet isn't one
+//    recommended: pressing it asks first). The PLAY tab and the hangar's PLAY button only open this screen.
 // Nothing here knows the game: main.js hands in the aircraft and modes and what to do on a pick / a start / settings.
 import { ICON } from './pauseMenu.js';
 import { GUN, MISSILE, MISSILE_LONG, ROCKET } from '../hudArms.js';
@@ -25,6 +28,8 @@ const ICONS = {
   mission: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 0.8 V6 M12 18 V23.2 M0.8 12 H6 M18 12 H23.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
   free: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5 L13.6 8.5 L22.5 14.2 V16 L13.6 13.6 L13.2 19 L16.2 21.2 V22.6 L12 21.4 L7.8 22.6 V21.2 L10.8 19 L10.4 13.6 L1.5 16 V14.2 L10.4 8.5 Z" fill="currentColor" stroke="currentColor" stroke-width="0.8" stroke-linejoin="round"/></svg>`,
 };
+// the mission carousel's arrows (a bit taller than wide)
+const ARROW = (d) => `<svg viewBox="0 0 14 24" aria-hidden="true"><path d="${d < 0 ? 'M11 2 L3 12 L11 22' : 'M3 2 L11 12 L3 22'}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5 V7.5 A4.5 4.5 0 0 1 16.5 7.5 V10.5" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="4.5" y="10.5" width="15" height="11" rx="1.5" fill="currentColor"/></svg>`;
 
 // stats(plane): { axes: [5 x { label, k (0..1), sub: [lines of the figures under it] }] (the pentagon, clockwise from the top) }
@@ -44,18 +49,20 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
       <svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg>
     </div>
     <div class="cards">${planes.map(p => `<button class="card" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false"></button>`).join('')}</div>
+    <button class="play" data-tab="missions"><i class="ico">${ICONS.play}</i>PLAY</button>
     <div class="modes">${modes.map(m => `<button class="mode" data-mode="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="box detail">
-      <div class="tiles"></div>
+      <div class="carousel"><button class="arr" data-step="-1" aria-label="Previous">${ARROW(-1)}</button><div class="tiles"></div><button class="arr" data-step="1" aria-label="Next">${ARROW(1)}</button></div>
       <div class="head"><h2></h2><p></p></div>
       <div class="map"><canvas></canvas></div>
       <div class="info"><div class="foes"></div><div class="suits"></div></div>
-      <div class="jet"><img alt="" draggable="false"><button class="small" data-tab="hangar">HANGAR</button></div>
       <button class="start"><i class="ico"></i>START</button>
     </div>`;
   document.body.appendChild(root);
   const $ = (s) => root.querySelector(s), $$ = (s) => [...root.querySelectorAll(s)];
-  let screen = 'hangar', mode = modes[0].id, mis = modes[0].missions[0].id;
+  // a mode's mission to show first: the latest one unlocked (the first not yet beaten; all beaten: the last unlocked)
+  const latest = (M) => { const open = M.missions.filter(q => !q.locked); return (open.find(q => !q.done) || open[open.length - 1]).id; };
+  let screen = 'hangar', mode = modes[0].id, mis = latest(modes[0]);
   const modeOf = (id) => modes.find(m => m.id === id), misOf = (id) => modes.flatMap(m => m.missions).find(q => q.id === id);
 
   // the weapons a jet carries: each kind's icon and how many
@@ -67,7 +74,6 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     $$('.card').forEach(c => c.classList.toggle('on', c.dataset.jet === p.id));
     $('.load').innerHTML = loadHtml(p.load);
     paintStats();
-    $('.detail .jet img').src = p.img;
     paintWarn();
     if (!quiet) onPick?.(p.id);
   }
@@ -119,7 +125,34 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     $('.tiles').innerHTML = M.tiles ? M.missions.map(q => q.locked
       ? `<div class="tile locked"><b>${q.num}</b><i class="ico">${LOCK}</i></div>`
       : `<button class="tile" data-mis="${q.id}"><b>${q.num}</b>${q.foes?.[0] ? `<img src="${q.foes[0].img}" alt="" draggable="false">` : ''}</button>`).join('') : '';
-    choose(M.missions.some(q => q.id === mis && !q.locked) ? mis : M.missions.find(q => !q.locked).id);
+    $('.tiles').scrollLeft = 0;
+    choose(M.missions.some(q => q.id === mis && !q.locked) ? mis : latest(M));
+  }
+  // the carousel's arrows: the next mission that way that can be picked (dim when there is none)
+  const stepTo = (d) => { const L = modeOf(mode).missions, i = L.findIndex(q => q.id === mis);
+    for (let j = i + d; j >= 0 && j < L.length; j += d) if (!L[j].locked) return L[j].id; return null; };
+  // (and the picked tile scrolled into view)
+  function reveal() {
+    const t = $('.tiles'), b = $(`.tile[data-mis="${mis}"]`); if (!b) return;
+    const l = b.offsetLeft - t.offsetLeft, r = l + b.offsetWidth;
+    if (l < t.scrollLeft) t.scrollTo({ left: l, behavior: 'smooth' }); else if (r > t.scrollLeft + t.clientWidth) t.scrollTo({ left: r - t.clientWidth, behavior: 'smooth' });
+  }
+  // the tiles dragged along by mouse or finger (a drag is not a pick); let go, they settle on a whole tile
+  {
+    const t = $('.tiles'); let drag = null, dragged = false;
+    t.addEventListener('pointerdown', (e) => { if (e.button) return; drag = { x: e.clientX, l: t.scrollLeft, id: e.pointerId, on: false }; dragged = false; });
+    t.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x;
+      if (!drag.on && Math.abs(dx) > 6) { drag.on = dragged = true; t.setPointerCapture(e.pointerId); t.classList.add('drag'); }
+      if (drag.on) t.scrollLeft = drag.l - dx;
+    });
+    const end = () => {
+      if (!drag) return; const was = drag.on; drag = null; t.classList.remove('drag');
+      if (was) { const tile = t.querySelector('.tile'), step = tile ? tile.offsetWidth + (parseFloat(getComputedStyle(t).columnGap) || 0) : 1; t.scrollTo({ left: Math.round(t.scrollLeft / step) * step, behavior: 'smooth' }); }
+    };
+    t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
+    t.addEventListener('click', (e) => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);
   }
   function choose(id) {
     mis = id;
@@ -128,7 +161,10 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     $('.detail h2').textContent = m.title; $('.detail .head p').textContent = m.brief || '';
     $('.foes').innerHTML = m.foes?.length ? `<span class="lbl">ENEMIES</span>${m.foes.map(f => `<div class="foe"><img src="${f.img}" alt="" draggable="false"><span>${f.name}</span><b>×${f.n}</b></div>`).join('')}` : '';
     const rec = planes.filter(p => m.suits?.includes(p.id));
-    $('.suits').innerHTML = rec.length ? `<span class="lbl">RECOMMENDED</span><div class="mini">${rec.map(p => `<span><img src="${p.img}" alt="" draggable="false"></span>`).join('')}</div>` : '';
+    // (the recommended aircraft seen from above, compact; HANGAR on the right of the row)
+    $('.suits').innerHTML = rec.length ? `<span class="lbl">RECOMMENDED AIRPLANE</span><div class="row"><div class="mini">${rec.map(p => `<span><img src="${p.top || p.img}" alt="" draggable="false"></span>`).join('')}</div><button class="small" data-tab="hangar">HANGAR</button></div>` : '';
+    $$('.arr').forEach(a => { a.disabled = !stepTo(+a.dataset.step); });
+    reveal();
     paintWarn();
     paintMap();
   }
@@ -164,6 +200,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     if (b.dataset.jet) { if (b.dataset.jet !== plane) pick(b.dataset.jet); }
     else if (b.dataset.mode) { if (modeOf(b.dataset.mode).ask) askMode(modeOf(b.dataset.mode)); else chooseMode(b.dataset.mode); }
     else if (b.dataset.mis) choose(b.dataset.mis);
+    else if (b.dataset.step) { const id = stepTo(+b.dataset.step); if (id) choose(id); }
     else if (b.dataset.tab) show(b.dataset.tab);
     else if (b.dataset.act === 'settings') onSettings?.();
     else if (b.classList.contains('start')) start(false);
@@ -174,7 +211,9 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (screen === 'missions') start(false); else show('missions'); }
     else if (e.code === 'Escape' && screen === 'missions') show('hangar');
   });
-  addEventListener('resize', () => { if (screen === 'missions') paintMap(); });
+  // (the map redrawn whenever its box changes size: the window, or the rows below it settling as their pictures load)
+  const mapBox = new ResizeObserver(() => { if (!root.isConnected) mapBox.disconnect(); else if (screen === 'missions') paintMap(); });
+  mapBox.observe($('.map'));
   pick(plane, true); show('hangar');
   return {
     get screen() { return screen; },

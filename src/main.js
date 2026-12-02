@@ -213,6 +213,8 @@ function endingStep(dt) {
   if (ending.t > 5.5 && !ending.card) {                         // the results (or retry), over a softened picture
     ending.card = true; missionEnded = true;
     document.body.classList.add('ending-blur');
+    // (won for good by now: kept, so the lobby opens on the next mission not yet beaten)
+    if (ending.win && !save.beaten.includes(MODE)) { save.beaten.push(MODE); writeSave(); }
     if (ending.win) overlay.showEnd(mission.stats(), () => { spawn(); resume(); });
     else overlay.showDeath(() => { spawn(); resume(); });
     if (document.pointerLockElement) document.exitPointerLock();
@@ -1456,7 +1458,8 @@ if (MODE === 'lobby') {
   const glide = (to) => { tw = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: to.p.clone(), t1: to.t.clone() }; controls.enabled = false; };
   // the briefing map (the lobby's PLAY): Mission 1 (and the tutorial, its first run) turned so the valley runs up the
   // map and cropped to its area: the formation where it starts, its route up the valley to where it would leave the
-  // area, our way in (the last 4 km) to where we start; free flight: the whole valley, where we start
+  // area, our way in (dashed, on from the bottom edge) to where we start, a quarter of the way up; free flight: the whole
+  // valley, where we start
   const drawMap = (cv, id, w, h) => {
     if (id === 'mission1' || id === 'tutorial') {
       const M = MISSION1, hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
@@ -1466,8 +1469,8 @@ if (MODE === 'lobby') {
       // (zoomed in on where we start and the formation; their way an arrow on ahead)
       const at = (b) => [lead[0] + f[0] * b, lead[1] + f[1] * b];
       mapHud.drawBriefing(cv, w, h, { area, heading: M.heading, start: [M.start.x, M.start.z],
-        pathIn: [[M.start.x - f[0] * 4000, M.start.z - f[1] * 4000], [M.start.x, M.start.z]],
-        routes: [[at(250), at(1500)]], foes, fit: [[M.start.x - f[0] * 450, M.start.z - f[1] * 450], at(1550), ...foes] });
+        pathIn: [[M.start.x - f[0] * 20000, M.start.z - f[1] * 20000], [M.start.x, M.start.z]],
+        routes: [[at(250), at(1500)]], foes, fit: [[M.start.x, M.start.z], at(1550), ...foes], startUp: 0.25 });
       return;
     }
     const S = WORLD.spawn, hd = S.heading * Math.PI / 180;
@@ -1504,7 +1507,7 @@ if (MODE === 'lobby') {
     // (what each mission recommends is set by hand: Mission 1 wants air-to-air jets, not the ground-attack one)
     modes: [
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
-        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they exit the area', foes: [BOMBERS], suits: ['f5', 'f16'] },
+        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they exit the area', foes: [BOMBERS], suits: ['f5', 'f16'], done: save.beaten.includes('mission1') },
         { num: 2, locked: true }, { num: 3, locked: true }] },
       { id: 'free', name: 'FREE FLIGHT', missions: [{ id: 'free', title: 'FREE FLIGHT' }] },
       { id: 'tutorial', name: 'TUTORIAL', ask: 'Replay tutorial?', missions: [{ id: 'tutorial', title: 'TUTORIAL', brief: 'Learn to fly and fight', foes: [BOMBERS], suits: ['f5', 'f16'] }] }],
