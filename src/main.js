@@ -1446,11 +1446,11 @@ if (MODE === 'lobby') {
       const back = id === 'tutorial' ? M.startBack : M.formationBack, lead = [M.start.x + f[0] * back, M.start.z + f[1] * back];
       const foes = FULL_SLOTS.map(([x, , z]) => [lead[0] + r[0] * x - f[0] * z, lead[1] + r[1] * x - f[1] * z]);
       const A = M.area, area = bandArea([M.start.x, M.start.z], M.heading, A.from, A.to, A.half, A.lim);
-      // (zoomed in on the formation, so each bomber shows apart; their way a short arrow on ahead)
+      // (zoomed in on where we start and the formation; their way an arrow on ahead)
       const at = (b) => [lead[0] + f[0] * b, lead[1] + f[1] * b];
       mapHud.drawBriefing(cv, w, h, { area, heading: M.heading, start: [M.start.x, M.start.z],
         pathIn: [[M.start.x - f[0] * 4000, M.start.z - f[1] * 4000], [M.start.x, M.start.z]],
-        routes: [[at(200), at(1000)]], foes, fit: [at(1150), at(-900), ...foes] });
+        routes: [[at(250), at(1500)]], foes, fit: [[M.start.x - f[0] * 450, M.start.z - f[1] * 450], at(1550), ...foes] });
       return;
     }
     const S = WORLD.spawn, hd = S.heading * Math.PI / 180;
@@ -1490,7 +1490,7 @@ if (MODE === 'lobby') {
         { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they exit the area', foes: [BOMBERS], suits: ['f5', 'f16'] },
         { num: 2, locked: true }, { num: 3, locked: true }] },
       { id: 'free', name: 'FREE FLIGHT', missions: [{ id: 'free', title: 'FREE FLIGHT' }] },
-      { id: 'tutorial', name: 'TUTORIAL', missions: [{ id: 'tutorial', title: 'TUTORIAL', brief: 'Learn to fly and fight', foes: [BOMBERS], suits: ['f5', 'f16'] }] }],
+      { id: 'tutorial', name: 'TUTORIAL', ask: 'Replay tutorial?', missions: [{ id: 'tutorial', title: 'TUTORIAL', brief: 'Learn to fly and fight', foes: [BOMBERS], suits: ['f5', 'f16'] }] }],
     onPick: showJet,
     onScreen: (sc) => {
       document.body.classList.toggle('lobby-mis', sc === 'missions');
@@ -1648,7 +1648,7 @@ kitBtn.addEventListener('click', e => { e.stopPropagation(); kitMenu.hidden = !k
 document.getElementById('kit-viewer').addEventListener('click', e => {
   e.stopPropagation(); kitMenu.hidden = true;
   setViewer(true);
-  import('./dev.js').then(m => m.openViewer(viewerAnim, () => setViewer(false), jet.damage));
+  import('./dev.js').then(m => m.openViewer(viewerAnim, () => setViewer(false), jet.damage, jet));
 });
 
 // touch screens: drag to aim, throttle slider, fire and switch buttons, bigger hit radius

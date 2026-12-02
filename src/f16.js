@@ -69,6 +69,10 @@ export const F16_LINES = { LE0: 1.566, LE_SWEEP: 0.871, TE: -3.78, LEF0: 0.461, 
 const L = F16_LINES;
 
 // a plane keeping v[axis] * sign >= at * sign
+// the doors' shut poses set by hand (the cinematic camera's door box; empty: the fitted ones)
+const DOOR_TUNE = {};
+const DOOR_KEY = 'thegame.doortune.f16';
+const _dq = new THREE.Quaternion(), _de = new THREE.Euler(), _dv = new THREE.Vector3();
 const keep = (axis, at, sign = 1) => { const n = new THREE.Vector3(); n[axis] = sign; return new THREE.Plane(n, -sign * at); };
 const merge = (list) => { const l = list.filter(x => x.attributes.position.count); return l.length > 1 ? mergeGeometries(l) : l[0] || list[0]; };
 // what of a (non-indexed) geometry lies inside all the planes, and the rest
@@ -405,7 +409,23 @@ export async function loadF16(url, cfg) {
   }
   // the nose gear's door: hanging open on the right of the nose wheel, welded into the skin; cut out, hinged on its
   // top edge (it closes up under the bay with the gear: gearRig)
-  const noseGeo = take([keep('x', -0.28), keep('x', -0.14, -1), keep('y', 1.035, -1), keep('z', 0.84), keep('z', 2.58, -1)]);
+  let noseGeo = take([keep('x', -0.28), keep('x', -0.14, -1), keep('y', 1.035, -1), keep('z', 0.84), keep('z', 2.58, -1)]);
+  // (the rest of the door: its upper strip, up to where it meets the hull at ~1.12 m, and its top edge: whole triangles
+  // in the door's thin band (x -0.235..-0.18), never the hull's underside round it, which faces down)
+  {
+    const sg = skinGeo.index ? skinGeo.toNonIndexed() : skinGeo, pa = sg.attributes.position, inD = [], rest = [];
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Vector3();
+    for (let i = 0; i < pa.count; i += 3) {
+      a.fromBufferAttribute(pa, i); b.fromBufferAttribute(pa, i + 1); c.fromBufferAttribute(pa, i + 2);
+      n.subVectors(b, a).cross(e.subVectors(c, a)).normalize();
+      const ok = [a, b, c].every(v => v.x > -0.235 && v.x < -0.18 && v.y > 0.6 && v.y < 1.125 && v.z > 0.85 && v.z < 2.6) && n.y > -0.9;
+      (ok ? inD : rest).push(i);
+    }
+    if (inD.length) {
+      const pick = (list) => { const out = new THREE.BufferGeometry(); for (const k of Object.keys(sg.attributes)) { const at = sg.attributes[k], sz = at.itemSize, arr = new at.array.constructor(list.length * 3 * sz); list.forEach((i, j) => arr.set(at.array.subarray(i * sz, (i + 3) * sz), j * 3 * sz)); out.setAttribute(k, new THREE.BufferAttribute(arr, sz, at.normalized)); } return out; };
+      noseGeo = merge([noseGeo.index ? noseGeo.toNonIndexed() : noseGeo, pick(inD)]); skinGeo = pick(rest);
+    }
+  }
   const NOSE_HINGE = { at: new THREE.Vector3(-0.21, 1.025, 1.7), dir: new THREE.Vector3(0, 0, 1) };   // (a first guess: refined by fitHinge)
   const noseVerts = (() => { const ng = noseGeo.index ? noseGeo.toNonIndexed() : noseGeo, pa = ng.attributes.position, vs = []; for (let i = 0; i < pa.count; i++) vs.push(new THREE.Vector3().fromBufferAttribute(pa, i)); return vs; })();
   let noseFit = flushAngle(noseVerts, NOSE_HINGE.at, NOSE_HINGE.dir);
@@ -435,7 +455,7 @@ export async function loadF16(url, cfg) {
   // (a door's shift, in its hinge's own frame: what it moves by as it shuts)
   const doorOf = (turn, fit) => ({ turn, close: fit.close, home: turn.position.clone(), shift: fit.shift.clone().applyQuaternion(turn.parent.quaternion.clone().invert()) });
   const mainFits = {};   // (per main door: its exact fit, for the mirror fix-up below)
-  const gearRig = { legs: [], doors: [{ ...doorOf(noseDoor, noseFit), morph: noseGap != null ? noseDoor.children[0] : null, gap: noseGap }], bay: [], clips: [] };
+  const gearRig = { legs: [], doors: [{ name: 'nose door', ...doorOf(noseDoor, noseFit), morph: null, gap: noseGap }], bay: [], clips: [] };
   {
     const gearBits = bits.filter(c => c.box.max.y < 1.95 && Math.abs(c.center.x) < 1.45 && c.center.z > -2.3 && c.center.z < 3.2 && c.tris.length < 2000
       && !(size(c).x > 1.05) && !(Math.abs(c.center.x) < 0.1 && c.center.z < 0.5));   // (not the intake lip or the centreline pylon)
@@ -469,7 +489,7 @@ export async function loadF16(url, cfg) {
             const n = closedPlane(dv, hl.at, hl.dir, fit).normal; fit.shift.addScaledVector(n, -(exact.err + 0.004));
           }
           const dt = pivotOn(model, hl.at, hl.dir, dm);
-          const entry = { ...doorOf(dt, fit), morph: null, gap: null };
+          const entry = { name: `main door ${nm === 'L' ? 'left' : 'right'}`, ...doorOf(dt, fit), morph: null, gap: null };
           gearRig.doors.push(entry); bayPlanes[nm] = closedPlane(dv, hl.at, hl.dir, fit);
           mainFits[nm] = { dm, dv, entry, err: exact ? exact.err : 1, fit: exact && exact.err < 0.03 ? exact : null };
         }
@@ -534,6 +554,16 @@ export async function loadF16(url, cfg) {
       for (const c of gearRig.clips) if (c.model === bayPlanes[nm]) c.model.copy(pl);
       bayPlanes[nm].copy(pl);
       bad.mirrored = true;
+    }
+    // each door's shut pose by hand (the cinematic camera's door box, dev.js): the hinge angle it swings to, plus an
+    // offset (model x / y / z, cm) and a turn (about its hinge frame's x / y / z, deg) it takes on as it shuts; the
+    // fitted pose is only the starting point, a hand-set one (kept in this browser) wins
+    let saved = {}; try { saved = JSON.parse(localStorage.getItem(DOOR_KEY)) || {}; } catch { /* */ }
+    for (const d of gearRig.doors) {
+      const pq = d.turn.parent.quaternion, sh = d.shift.clone().applyQuaternion(pq), r2 = (v) => +v.toFixed(2);
+      d.toParent = pq.clone().invert(); d.base = d.turn.rotation.clone();
+      d.def = { angle: r2(d.close * 180 / Math.PI), x: r2(sh.x * 100), y: r2(sh.y * 100), z: r2(sh.z * 100), rx: 0, ry: 0, rz: 0, ...(DOOR_TUNE[d.name] || {}) };
+      d.tune = { ...d.def, ...(saved[d.name] || {}) };
     }
     gearRig.fits = [L, Rr].map(x => x && { err: +x.err.toFixed(4), mirrored: !!x.mirrored }).concat([{ nose: noseDbg, err: noseExact && +noseExact.err.toFixed(4) }]);
   }
@@ -615,7 +645,9 @@ export async function loadF16(url, cfg) {
   // stations: the four underwing pylons carry long-range missiles, the wingtip rails heat seekers (fired from the end
   // of the list); each missile where the source's own hung
   const rails = [body(2.95, 1.56, -1.95), body(-2.95, 1.56, -1.95), body(4.0, 1.43, -1.95), body(-4.0, 1.43, -1.95), body(4.93, 2.01, -2.23), body(-4.93, 2.01, -2.23)];
-  return { gearRig, surfaces: s, leFlaps: extra, brakes, stores,   // (surfaces / leFlaps / brakes: dev probes; stores: the source's own, off the jet)
+  const doorTune = { key: DOOR_KEY, doors: gearRig.doors,
+    save() { try { localStorage.setItem(DOOR_KEY, JSON.stringify(Object.fromEntries(gearRig.doors.map(d => [d.name, d.tune])))); } catch { /* */ } } };
+  return { doorTune, gearRig, surfaces: s, leFlaps: extra, brakes, stores,   // (surfaces / leFlaps / brakes: dev probes; stores: the source's own, off the jet)
     object, model, setPaint: async () => {},
     cg: CG.clone(), nozzles: [NOZ.clone()], plumeLen: 5.5,                     // (full burner: the heat haze starts past the plume)
     rails, railKinds: ['long', 'long', 'long', 'long', 'ir', 'ir'],
@@ -669,7 +701,12 @@ export async function loadF16(url, cfg) {
         if (l.early) l.early.visible = legK > 0.75;
         if (l.twist) l.twist.rotation.x = (1 - THREE.MathUtils.smoothstep(legK, 0.25, 0.9)) * l.twistMax * DEG;
       }
-      for (const d of gearRig.doors) { d.turn.rotation.x = d.close * (1 - doorK); d.turn.position.copy(d.home).addScaledVector(d.shift, 1 - doorK); if (d.morph) d.morph.morphTargetInfluences[0] = 1 - doorK; }
+      for (const d of gearRig.doors) {
+        const k = 1 - doorK, T = d.tune;
+        d.turn.rotation.set(T.angle * DEG * k, d.base.y, d.base.z);
+        if (T.rx || T.ry || T.rz) d.turn.quaternion.multiply(_dq.setFromEuler(_de.set(T.rx * DEG * k, T.ry * DEG * k, T.rz * DEG * k)));
+        d.turn.position.copy(d.home).add(_dv.set(T.x, T.y, T.z).multiplyScalar(0.01 * k).applyQuaternion(d.toParent));
+      }
       for (const m of gearRig.bay) m.visible = gk > 0.005;
       for (const b of brakes) b.t.rotation.x = b.up * (ac.airbrake || 0) * 60 * DEG;
       canopy.rotation.x = (V.active ? V.canopy || 0 : acReal.canopy || 0) * 35 * DEG;

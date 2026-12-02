@@ -152,10 +152,17 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     }
     root.classList.add('go'); onPlay?.(plane, mis);
   };
+  // a mode with nothing to brief (the tutorial): just asked, then started with the chosen jet
+  const askMode = (M) => {
+    if (asking || root.classList.contains('go')) return;
+    asking = confirmBox({ title: M.ask, buttons: [{ label: 'CANCEL' },
+      { label: 'START', icon: ICONS.play, main: true, act: () => { root.classList.add('go'); onPlay?.(plane, M.missions[0].id); } }],
+      onClose: () => { asking = null; } });
+  };
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.jet) { if (b.dataset.jet !== plane) pick(b.dataset.jet); }
-    else if (b.dataset.mode) chooseMode(b.dataset.mode);
+    else if (b.dataset.mode) { if (modeOf(b.dataset.mode).ask) askMode(modeOf(b.dataset.mode)); else chooseMode(b.dataset.mode); }
     else if (b.dataset.mis) choose(b.dataset.mis);
     else if (b.dataset.tab) show(b.dataset.tab);
     else if (b.dataset.act === 'settings') onSettings?.();

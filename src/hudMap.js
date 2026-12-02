@@ -147,7 +147,7 @@ export function createMap(root, terrain) {
     const dpr = Math.min(devicePixelRatio || 1, 2), a = -heading * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     const R = ([x, z]) => { const dx = x - start[0], dz = z - start[1]; return [dx * ca - dz * sa, dx * sa + dz * ca]; };   // (metres, turned)
     // (framed on the area and the way in; or, given fit, on those points, filling the whole box round them)
-    const rp = (fit || poly.concat(pathIn)).map(R), pad = fit ? 300 : 600;
+    const rp = (fit || poly.concat(pathIn)).map(R), pad = fit ? 150 : 600;
     let x0 = Math.min(...rp.map(p => p[0])) - pad, x1 = Math.max(...rp.map(p => p[0])) + pad;
     let y0 = Math.min(...rp.map(p => p[1])) - pad, y1 = Math.max(...rp.map(p => p[1])) + pad;
     const k = Math.min(maxW / (x1 - x0), maxH / (y1 - y0));
@@ -184,8 +184,8 @@ export function createMap(root, terrain) {
       g.beginPath(); g.moveTo(0, -L); g.lineTo(L * 0.62, L * 0.7); g.lineTo(0, L * 0.35); g.lineTo(-L * 0.62, L * 0.7); g.closePath();
       g.shadowColor = glow; g.shadowBlur = 7 * dpr; g.fillStyle = glow; g.fill(); g.shadowBlur = 0; g.fillStyle = col; g.fill(); g.restore();
     };
-    for (const f of foes) dart(f, '#ff4b3e', 'rgba(255,70,55,0.9)', 5 * dpr);
-    dart(start, '#ffffff', 'rgba(255,255,255,0.75)', 8 * dpr);
+    for (const f of foes) dart(f, '#ff4b3e', 'rgba(255,70,55,0.9)', (fit ? 6.5 : 5) * dpr);   // (zoomed: bigger, overlapping a little is fine)
+    dart(start, '#ffffff', 'rgba(255,255,255,0.75)', (fit ? 10 : 8) * dpr);
   };
   return update;
 }

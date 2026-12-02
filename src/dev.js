@@ -50,10 +50,12 @@ export function toggleDev({ ac, terrain, renderer, spawn }) {
   };
 }
 
-// Model viewer panel: every animation the jet has, plus the door angles, live.
-let vgui;
-export function openViewer(anim, exit, damage) {
-  if (vgui) { vgui.show(); return; }
+// Model viewer panel: every animation the jet has, and part breaking; beside it on the left, the door box: pick a
+// door, set the pose it shuts to (hinge angle, offset x / y / z in cm, turn x / y / z in deg; kept in this browser),
+// copy them all out
+let vgui, dgui;
+export function openViewer(anim, exit, damage, jet) {
+  if (vgui) { vgui.show(); dgui?.show(); return; }
   vgui = new GUI({ title: 'cinematic camera' });
   vgui.domElement.style.top = '70px';
   const a = vgui.addFolder('animation');
@@ -63,13 +65,28 @@ export function openViewer(anim, exit, damage) {
   a.add(anim, 'engine', 0, 1.1, 0.01).name('engine (>1 = AB)');
   a.add(anim, 'gear', 0, 1, 0.01).name('gear (0 up, 1 down)');
   a.add(anim, 'canopy', 0, 1, 0.01).name('canopy open');
-  const d = vgui.addFolder('door angles (closed)');
-  for (const k of Object.keys(TUNABLE.DOORS)) d.add(TUNABLE.DOORS, k, -180, 180, 0.5).onChange(saveTuning);
-  d.add({ copy: () => navigator.clipboard?.writeText(JSON.stringify(TUNABLE.DOORS, null, 1)).catch(() => {}) }, 'copy').name('copy door values');
-  d.add({ reset: () => { resetGroup('DOORS'); d.controllers.forEach(c => c.updateDisplay()); } }, 'reset').name('reset to game angles');
   const dm = vgui.addFolder('damage (break off)');
   for (const name of Object.keys(damage.parts)) dm.add({ go: () => damage.breakPart(name, new (damage.model.position.constructor)()) }, 'go').name(name);
   dm.add({ repair: () => damage.repair() }, 'repair').name('repair all');
-  vgui.add({ exit: () => { vgui.hide(); exit(); } }, 'exit').name('exit viewer');
+  vgui.add({ exit: () => { vgui.hide(); dgui?.hide(); exit(); } }, 'exit').name('exit viewer');
   for (const c of [...a.controllers]) { c.listen(); c.onChange(() => { anim.active = true; }); }   // (posed by hand from the first change on)
+  const T = jet?.doorTune;
+  if (!T) return;
+  dgui = new GUI({ title: 'doors' });
+  Object.assign(dgui.domElement.style, { left: '8px', right: 'auto', top: '70px' });
+  const pick = { door: T.doors[0].name }, show = { ...T.doors[0].tune };
+  dgui.add(pick, 'door', T.doors.map(d => d.name)).onChange(sync);
+  dgui.add(anim, 'gear', 0, 1, 0.01).name('gear (0 up = shut)').listen().onChange(() => { anim.active = true; });
+  const rows = [['angle', 'hinge angle (deg)', -180, 180, 0.1], ['x', 'offset x (cm)', -40, 40, 0.1], ['y', 'offset y (cm)', -40, 40, 0.1], ['z', 'offset z (cm)', -40, 40, 0.1],
+    ['rx', 'turn x (deg)', -60, 60, 0.1], ['ry', 'turn y (deg)', -60, 60, 0.1], ['rz', 'turn z (deg)', -60, 60, 0.1]];
+  const ctl = rows.map(([k, name, lo, hi, st]) => dgui.add(show, k, lo, hi, st).name(name).onChange((v) => { cur().tune[k] = v; T.save(); }));
+  const cur = () => T.doors.find(d => d.name === pick.door);
+  function sync() { const d = cur(); for (const [k] of rows) show[k] = d.tune[k]; ctl.forEach(c => c.updateDisplay()); }
+  dgui.add({ go: () => { const d = cur(); d.tune = { ...d.def }; T.save(); sync(); } }, 'go').name('reset this door');
+  const text = () => JSON.stringify(Object.fromEntries(T.doors.map(d => [d.name, d.tune])));
+  const out = document.createElement('textarea');
+  Object.assign(out.style, { width: '100%', height: '70px', font: '10px monospace', boxSizing: 'border-box', display: 'none' });
+  dgui.add({ go: () => { const t = text(); navigator.clipboard?.writeText(t).catch(() => {}); out.value = t; out.style.display = 'block'; out.select(); } }, 'go').name('copy all door values');
+  dgui.$children.append(out);
+  sync();
 }

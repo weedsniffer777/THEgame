@@ -60,8 +60,8 @@ export const F5 = {
   lowSpeedAuthority: 0.6,  // control/rotation authority floor at low speed (fraction of reference)
   ctrlFadeLowIAS: 20,     // m/s IAS (~40 kt): below this the floor is gone (controls slack below flying speed)
   ctrlFadeFullIAS: 55,    // m/s IAS (~107 kt): full floor from here
-  rotateStartIAS: 61,     // m/s IAS (~119 kt): on the wheels, nose-up stick starts to lift the nose from here
-  rotateFullIAS: 66,      // m/s IAS (~128 kt): full rotation authority (rotation at ~125 kt)
+  rotateStartIAS: 56,     // m/s IAS (~109 kt): on the wheels, nose-up stick starts to lift the nose from here
+  rotateFullIAS: 61,      // m/s IAS (~119 kt): full rotation authority (rotation at ~110-120 kt; the F-16 the same)
   gFloorMax: 9,           // arcade lift: G guaranteed at full AoA once at gFloorFullIAS
   gFloorStartIAS: 28,     // m/s IAS where the guarantee starts (~55 kt)
   gFloorFullIAS: 120,     // m/s IAS where it reaches gFloorMax (~230 kt)
@@ -95,6 +95,7 @@ export const F5 = {
 // nothing). Strong at low speed, slower in the roll, it runs out of speed as it nears Mach 0.8.
 export const SU25 = {
   ...JSON.parse(JSON.stringify(F5)),
+  rotateStartIAS: 48, rotateFullIAS: 53,   // (~93-103 kt: rotation at ~100 kt)
   mass: 11000,
   wingArea: 30,
   thrustMil: 82000,
