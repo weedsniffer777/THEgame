@@ -255,16 +255,18 @@ export function createHangar({ open = false, world = false, sunDir = null } = {}
 // sharply); streaks come from noise across the light, constant along it. One continuous haze (thicker where the eye
 // looks through more of it, blocked by whatever stands in front), nothing to fly through. Dust drifts in it.
 const SHAFT_VS = 'varying vec3 vShaftW;\n';
+// (phones and tablets march half the steps: the air is sampled on every pixel of the shelter and the jet, the lobby's main cost)
+const SHAFT_N = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 10 : 20;
 const SHAFT_FS = `varying vec3 vShaftW;
 uniform mat4 uShInv; uniform vec3 uShDir; uniform vec3 uShCol; uniform float uShR, uShZ, uShK;
 float shH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float shN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(shH(i), shH(i + vec2(1, 0)), f.x), mix(shH(i + vec2(0, 1)), shH(i + vec2(1, 1)), f.x), f.y); }
 vec3 shaftLight() {
   vec3 a = (uShInv * vec4(cameraPosition, 1.0)).xyz, b = (uShInv * vec4(vShaftW, 1.0)).xyz;
-  vec3 st = (b - a) / 20.0;
+  vec3 st = (b - a) / ${SHAFT_N}.0;
   vec3 p = a + st * fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);   // (jittered: no banding)
   float acc = 0.0;
-  for (int i = 0; i < 20; i++) {
+  for (int i = 0; i < ${SHAFT_N}; i++) {
     if (p.z < uShZ && p.y > 0.0) {
       float t = (uShZ - p.z) / uShDir.z; vec2 q = p.xy + uShDir.xy * t;     // (traced back to the doorway)
       if (q.y > 0.0 && length(q) < uShR) { float n = shN(q * 1.6) * shN(q * 0.4 + 7.0); acc += (0.15 + 2.2 * n * n) * exp(-t * 0.11); }   // (contrasty streaks: rays, not fog)

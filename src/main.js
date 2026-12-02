@@ -1377,21 +1377,38 @@ if (MODE === 'lobby') {
   const jets = { [PLANE]: jet }, loads = {};
   const LOADERS = { f5: loadF5, su25: TEST_JETS.su25[1], f16: TEST_JETS.f16[1] };
   let shown = jet, want = PLANE;
+  // a jet made ready to show: loaded, stores hung, parked, its shaders compiled (off the scene, so nothing shows while
+  // they compile), then put in the scene hidden. The marks only count while a cover is up for it (showJet)
+  let covering = null;
+  const step = (id, n) => { if (covering === id) loading.mark(n); };
+  const prep = (id) => loads[id] ||= (async () => {
+    const j = await LOADERS[id](); await hangStores(j); if (gone()) return;
+    step(id, 'files'); park(j); j.object.visible = false;
+    await loading.quiet(); step(id, 'quiet'); await loading.frame();
+    await warm(j.object); if (gone()) return;
+    step(id, 'shaders'); j.object.visible = false; scene.add(j.object); jets[id] = j;
+  })().catch(e => { console.warn('lobby', id, e); delete loads[id]; });
   const showJet = (id) => {
     want = id;
     if (save.plane !== id) { save.plane = id; writeSave(); }   // (what START flies, and what the lobby shows next time)
     if (jets[id]) { shown.object.visible = false; shown = jets[id]; shown.object.visible = true; return; }
-    if (loads[id]) return;
-    ui.loading(id, true);
-    loads[id] = (async () => {
+    if (covering) return;
+    // not in yet (or still loading in the background): a fade to black while it comes in
+    covering = id; ui.loading(id, true);
+    (async () => {
       await loading.cover(`hangar:${id}`, ['files', 'quiet', 'shaders', 'frames']);
-      const j = await LOADERS[id](); await hangStores(j); loading.mark('files');
-      scene.add(j.object); park(j); j.object.visible = false; jets[id] = j;
-      await loading.quiet(); loading.mark('quiet'); await loading.frame();
-      await warm(j.object); loading.mark('shaders');
-      if (want === id) showJet(id);
+      await prep(id);
+      if (jets[id] && want === id) showJet(id);
       await frames(3); loading.mark('frames');
-    })().catch(e => { console.warn('lobby', id, e); delete loads[id]; }).finally(() => { ui.loading(id, false); loading.end(); });
+    })().finally(() => { covering = null; ui.loading(id, false); loading.end(); });
+  };
+  // the other jets come in one by one in the background once the lobby is up (a pick before then fades as above)
+  const preload = async () => {
+    await new Promise(r => setTimeout(r, 1500));
+    for (const id of Object.keys(LOADERS)) {
+      if (gone()) return;
+      if (!jets[id]) { await prep(id); await new Promise(r => setTimeout(r, 400)); }
+    }
   };
   const look = V.set(0, 1.6, 1).applyQuaternion(q).add(at).clone();
   const W = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(q).add(at);   // (a point in the shelter's own space)
@@ -1511,7 +1528,7 @@ if (MODE === 'lobby') {
   window.__lobby = { controls, shelter: h, ui, jets: () => jets, shown: () => shown };   // (dev tests)
   let t = 0;
   lobby = {
-    capture: captureEnv,
+    capture: captureEnv, preload,
     frame(dt) {
       t += dt;
       if (tw) {
@@ -1696,4 +1713,5 @@ if (fly) resume();
 await frames(4); if (gone()) return;
 loading.mark('frames');
 loading.end();
+lobby?.preload();
 }
