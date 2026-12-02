@@ -256,17 +256,21 @@ export const DEFAULTS = JSON.parse(JSON.stringify(TUNABLE));
 export function loadTuning() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+    // (the F-5's door angles stored before 'doors: 2' came from the model viewer's door folder, which showed with any jet
+    // (the F-16 too) but only moved the F-5's doors: those values are dropped once, the game's angles kept)
+    const dropDoors = saved.values && saved.doors !== 2;
     for (const [group, values] of Object.entries(saved.values || {})) {
-      if (!TUNABLE[group]) continue;
+      if (!TUNABLE[group] || (group === 'DOORS' && dropDoors)) continue;
       for (const [k, v] of Object.entries(values)) {
         if (typeof TUNABLE[group][k] === typeof v && saved.defaults?.[group]?.[k] === DEFAULTS[group][k]) TUNABLE[group][k] = v;
       }
     }
+    if (dropDoors) saveTuning();
   } catch { /* storage blocked or bad data: keep defaults */ }
 }
 
 export function saveTuning() {
-  try { localStorage.setItem(KEY, JSON.stringify({ values: TUNABLE, defaults: DEFAULTS })); } catch { /* ignore */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ values: TUNABLE, defaults: DEFAULTS, doors: 2 })); } catch { /* ignore */ }
 }
 
 export function clearTuning() {

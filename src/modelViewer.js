@@ -68,7 +68,7 @@ export function createModelViewer(renderer, canvas, environment, models, { anim,
     bayCtl?.destroy(); bayCtl = null;
     if (gui && o.getObjectByName('bayL')) { st.bay = 0; bayCtl = gui.add(st, 'bay', 0, 1, 0.01).name('bomb bay').onChange(v => setBombBay(o, v)); }
     if (animFolder) animFolder.domElement.style.display = live ? '' : 'none';
-    if (doorFolder) doorFolder.domElement.style.display = live ? '' : 'none';   // (player jet only)
+    if (doorFolder) doorFolder.domElement.style.display = live && jet?.doorAngles ? '' : 'none';   // (the F-5's door angles: only with the F-5 being flown)
   }
   function buildDamageUi() {
     if (!gui) return;
@@ -109,7 +109,7 @@ export function createModelViewer(renderer, canvas, environment, models, { anim,
           animFolder.add(anim, 'aoa', 0, 20, 0.1).name('AoA (flaps)');
           animFolder.add(anim, 'mach', 0, 2.2, 0.01).name('Mach (intake cone)');
           for (const c of animFolder.controllers) c.listen();
-          const d = doorFolder = gui.addFolder('door angles (closed)').close();
+          const d = doorFolder = gui.addFolder('F-5 door angles (closed)').close();
           for (const k of Object.keys(TUNABLE.DOORS)) d.add(TUNABLE.DOORS, k, -180, 180, 0.5).onChange(saveTuning);
           d.add({ reset: () => { resetGroup('DOORS'); d.controllers.forEach(c => c.updateDisplay()); } }, 'reset').name('reset to game angles');
         }

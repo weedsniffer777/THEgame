@@ -458,6 +458,7 @@ export async function loadJet(url, cfg) {
   const stabFullDown = Math.sin(SF.stabFullNegAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
   return {
     object, model, setPaint,
+    doorAngles: true,   // (its gear doors shut to config DOORS: the model viewer's 'door angles' folder is for this jet only)
     cg: CG.clone(), nozzles: NOZZLES,
     animate(acReal, time = performance.now() / 1000) {   // time: the game clock (stands still while paused)
       const frozen = time === this._t; this._t = time;

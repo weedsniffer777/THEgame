@@ -15,7 +15,7 @@ export function toggleDev({ ac, terrain, renderer, spawn }) {
   }
   gui = new GUI({ title: 'tuning' }); gui._ac = ac;
   for (const [name, group] of Object.entries(TUNABLE)) {
-    const f = gui.addFolder(name).close();
+    const f = gui.addFolder(name === 'DOORS' ? 'DOORS (F-5)' : name).close();
     for (const k of Object.keys(group)) {
       if (typeof group[k] !== 'number') continue;
       const v = Math.abs(group[k]) || 1;
