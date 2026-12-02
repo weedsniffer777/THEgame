@@ -141,6 +141,7 @@ export function afterburner(kind, opts = {}) {
 }
 
 import { loadGltfJson } from './gltf.js';
+import { pieces } from './rig.js';
 import { splitAirframe, REGIONS } from './damage.js';
 import { tagTextures, loadTex } from './paint.js';
 import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js';
@@ -359,6 +360,28 @@ function seatLEF(model, name, side, R) {
 // the model viewer drives every animation from here instead of the flight model
 export const viewerAnim = { active: false, pitch: 0, roll: 0, yaw: 0, airbrake: 0, engine: 1, aoa: 0, gear: 0, canopy: 0, mach: 0, cycle: false };   // (mach: the MiG-21's intake cone)
 
+// the source's right underwing pylons sit 16 cm further in than the left ones (the wing, gear and wingtip rails are
+// symmetric): each is moved out onto the left one's mirror image, so a pod on the right inner pylon clears the main
+// gear as the left one does
+function mirrorPylons(model) {
+  const node = model.getObjectByName('Cylinder001'); if (!node) return;
+  node.traverse(m => {
+    if (!m.isMesh) return;
+    const g = m.geometry, pos = g.attributes.position, idx = g.index.array, M = m.matrixWorld, inv = M.clone().invert();
+    const ps = pieces(g).map(p => ({ p, b: p.box.clone().applyMatrix4(M) }))
+      .filter(({ p, b }) => p.tris.length < 60 && b.max.y < 1.4 && b.min.y > 1.1 && b.max.z - b.min.z < 2 && Math.abs(b.getCenter(new THREE.Vector3()).x) > 2);
+    for (const { p, b } of ps) {
+      const c = b.getCenter(new THREE.Vector3()); if (c.x < 0) continue;
+      const twin = ps.find(q => q.b.getCenter(new THREE.Vector3()).x < 0 && Math.abs(q.b.getCenter(new THREE.Vector3()).x + c.x) < 0.3 && Math.abs(q.b.getCenter(new THREE.Vector3()).z - c.z) < 0.1);
+      if (!twin) continue;
+      const dx = -twin.b.getCenter(new THREE.Vector3()).x - c.x, seen = new Set(), v = new THREE.Vector3();
+      for (const t of p.tris) for (let k = 0; k < 3; k++) { const i = idx[3 * t + k]; if (seen.has(i)) continue; seen.add(i);
+        v.fromBufferAttribute(pos, i).applyMatrix4(M); v.x += dx; v.applyMatrix4(inv); pos.setXYZ(i, v.x, v.y, v.z); }
+    }
+    pos.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere();
+  });
+}
+
 export async function loadJet(url, cfg) {
   const gltf = await loadGltfJson(url);
   tagTextures(gltf);
@@ -372,6 +395,7 @@ export async function loadJet(url, cfg) {
     rudder: hinge(model, 'Object026', 'front'),
     flapL: hinge(model, 'Object028', 'front'), flapR: hinge(model, 'Object058', 'front'),   // trailing-edge flaps
   };
+  mirrorPylons(model);
   splitAirframe(model, s);
   // the main gear doors hang on the wing roots: they go with the wing if it breaks off
   model.updateMatrixWorld(true);
