@@ -305,11 +305,20 @@ export class Damage {
     o.updateWorldMatrix(true, true);
     this.scene.attach(o);
     const out = o.getWorldPosition(new THREE.Vector3()).sub(this.model.getWorldPosition(new THREE.Vector3())).normalize();
+    // its tumble from how it came off: the air swings it back about its torn edge (an axis across the arm from the
+    // edge to its middle and the airflow), with a slower roll about that arm (a wing about its span); big pieces turn
+    // slowly (a bomber's wing well under a turn a second), small ones quicker; blown apart, a little more
+    const box = new THREE.Box3().setFromObject(o), mid = box.getCenter(new THREE.Vector3()), r = Math.max(0.3, box.getSize(new THREE.Vector3()).length() / 2);
+    const arm = mid.sub(this.model.localToWorld(part.breakAt.clone())), flow = vel.lengthSq() > 1 ? vel.clone().normalize() : new THREE.Vector3(0, 0, 1);
+    if (arm.lengthSq() < 1e-4) arm.copy(out); arm.normalize();
+    const swing = new THREE.Vector3().crossVectors(arm, flow); if (swing.lengthSq() < 1e-3) swing.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5); swing.normalize();
+    const axis = swing.multiplyScalar(0.8).addScaledVector(arm, (Math.random() < 0.5 ? -1 : 1) * (0.3 + 0.4 * Math.random()))
+      .add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.3)).normalize();
+    const base = 3 / Math.sqrt(r);
     this.debris.push({
       obj: o, name,
       v: vel.clone().multiplyScalar(0.9).addScaledVector(out, 8 + Math.random() * 10 + fling * (0.6 + 0.8 * Math.random())).add(new THREE.Vector3(0, 4 + Math.random() * 6, 0)),
-      axis: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(),
-      spin: fling ? 4 + Math.random() * 8 : 2 + Math.random() * 5, t: 0, smokeT: 0, landed: false, edge, burns,
+      axis, spin: Math.min(6, base * (0.5 + 0.6 * Math.random()) * (fling ? 1.4 + 0.6 * Math.random() : 1)), t: 0, smokeT: 0, landed: false, edge, burns,
     });
   }
 

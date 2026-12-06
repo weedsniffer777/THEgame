@@ -229,7 +229,7 @@ function startEnding(win = true) {
 function endingStep(dt) {
   ending.t += dt;
   if (ending.t > (ending.win ? 0.3 : 0.1) && !ending.banner) { ending.banner = true; showBanner(ending.win ? 'Mission complete' : 'Mission failed', ending.win ? 'win' : 'fail', 4.2); }
-  if (ending.t > 5.5 && !ending.card) {                         // the results (or retry), over a softened picture
+  if (ending.t > (ending.win ? 5.5 + 1.5 : 5.5) && !ending.card) {                         // the results (or retry), over a softened picture
     ending.card = true; missionEnded = true;
     document.body.classList.add('ending-blur');
     // (won for good by now: kept, so the lobby opens on the next mission not yet beaten)
@@ -275,19 +275,25 @@ function showBanner(text, kind, sec = 0) {
   bannerT = sec;                                                // (0: stays until hidden)
 }
 function hideBanner() { if (bannerEl) bannerEl.className = ''; bannerT = 0; }
-// The camera: placed off the aircraft's nose (a front three-quarter view, a little above, looking down at it), it then
+// The camera: placed off the aircraft's nose (a front three-quarter view, a little above, looking down at it, on a long
+// lens), held there with it for a moment (END_HOLD s; the cut comes with a burst on the aircraft and a jolt), it then
 // lets go of it: it keeps the aircraft's speed for a moment and slows, rising, so it falls away below and ahead; then it
 // pulls out to a slow, wide shot from high up, drifting round (a helicopter shot)
+const END_HOLD = 2.5;
 function endingCamera(dt) {
-  const d = ending.d, t = ending.t, P = d.obj.position;
+  const d = ending.d, P = d.obj.position, hold = ending.win ? END_HOLD : 0, t = Math.max(0, ending.t - hold);
   if (!ending.placed) {
     ending.focus.copy(P);
     const n = _ew.set(0, 0, 1).applyQuaternion(d.obj.quaternion), fl = Math.hypot(n.x, n.z) > 0.2;
     const sx = fl ? -n.z : 1, sz = fl ? n.x : 0, sl = Math.hypot(sx, sz);
-    ending.cam.copy(P).addScaledVector(n, ending.win ? 60 : -45).add(_el.set(sx / sl * 42, ending.win ? 22 : 14, sz / sl * 42));
+    const c = ending.win ? 0.85 : 1;   // (a bit closer for the last kill: it's on a long lens)
+    ending.cam.copy(P).addScaledVector(n, ending.win ? 60 * c : -45).add(_el.set(sx / sl * 42 * c, (ending.win ? 22 : 14) * c, sz / sl * 42 * c));
+    ending.off = ending.cam.clone().sub(P);
     ending.cv.copy(d.vel);
   }
-  if (ending.win) {
+  if (ending.win && ending.t < hold) {                          // held with it, as placed
+    ending.focus.copy(P); ending.cam.copy(P).add(ending.off); ending.cv.copy(d.vel);
+  } else if (ending.win) {
     ending.focus.lerp(P, Math.min(1, dt * 1.2));
     ending.cv.multiplyScalar(Math.exp(-dt * 0.55));              // let go: slowing...
     ending.cv.y += dt * 7 * (1 - THREE.MathUtils.smoothstep(t, 4, 8));   // ...and rising
@@ -309,7 +315,8 @@ function endingCamera(dt) {
   ending.look.copy(P).lerp(ending.focus, k);
   const snap = !ending.placed; ending.placed = true;
   camera.position.copy(ending.cam); camera.up.set(0, 1, 0); camera.lookAt(ending.look);
-  const fov = THREE.MathUtils.lerp(34, CAMERA.fov - 8, k);     // narrow close in, wider as it pulls out
+  if (snap && ending.win) { camera.updateMatrixWorld(); weapons.explode(P.clone(), d.vel, 2.2); shake = Math.max(shake, 0.75); }   // (the cut: a burst on it, seen only, and a jolt)
+  const fov = ending.win ? THREE.MathUtils.lerp(26, CAMERA.fov, k) : THREE.MathUtils.lerp(34, CAMERA.fov - 8, k);   // a long lens close in, the normal view as it pulls out
   if (snap || Math.abs(camera.fov - fov) > 0.01) { camera.fov = snap ? fov : camera.fov + (fov - camera.fov) * Math.min(1, dt * 2); camera.updateProjectionMatrix(); }
 }
 // the mission area: within 0.5 nm of its edge a warning across the screen; outside it, a countdown, and at the end of
