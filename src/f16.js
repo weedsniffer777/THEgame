@@ -163,7 +163,7 @@ export async function loadF16(url, cfg) {
     // the long-range missiles' stations, from how the source hung its own: on each outer pylon its missile lay along
     // the launch rail under it (pitched nose-down with the rail); ours takes that line, its top where the source's top
     // was. The middle pylons had no rail (the source hung a bigger store there): each gets a copy of its side's outer
-    // rail, turned level with the pylon's underside and pressed into it, and its missile hangs from the copy as the
+    // rail, turned level with the pylon's underside and pressed into it (its front just ahead of the pylon's nose), and its missile hangs from the copy as the
     // outer one hangs from the original
     const fit = (vs) => { const n = vs.length, mz = vs.reduce((a, v) => a + v.z, 0) / n, my = vs.reduce((a, v) => a + v.y, 0) / n; let sz = 0, szy = 0; for (const v of vs) { sz += (v.z - mz) ** 2; szy += (v.z - mz) * (v.y - my); } const b = szy / sz; return { b, a: my - b * mz, at: (z) => my + b * (z - mz) }; };   // (y along z: least squares)
     const halves = (vs) => { const m = fit(vs); return { top: vs.filter(v => v.y > m.at(v.z)), bot: vs.filter(v => v.y <= m.at(v.z)) }; };
@@ -178,7 +178,10 @@ export async function loadF16(url, cfg) {
       const rv = vertsOf(g, rail.tris), rTop = fit(halves(rv).top), pBot = fit(halves(vertsOf(g, pyl.tris)).bot);
       const turn = Math.atan(rTop.b) - Math.atan(pBot.b);
       const z0 = rail.box.max.z, pivot = new THREE.Vector3(rail.center.x, rTop.at(z0), z0);
-      const dz = pyl.center.z - rail.center.z;   // (centred along the pylon: it overhangs both ends alike)
+      // (it's longer than the pylon: its front tucked in just ahead of the foot of the pylon's sloped nose, the rest
+      // overhanging behind, under the missile's tail fins; centred, its nose stood out alone ahead of the pylon)
+      const pv = vertsOf(g, pyl.tris), foot = Math.max(...pv.filter(v => v.y < pBot.at(v.z) + 0.02).map(v => v.z));
+      const dz = foot + 0.12 - rail.box.max.z;
       const T = new THREE.Matrix4().makeTranslation(pyl.center.x - pivot.x, pBot.at(z0 + dz) + 0.006 - pivot.y, dz)   // (6 mm up into the pylon: no seam)
         .multiply(new THREE.Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z)).multiply(new THREE.Matrix4().makeRotationX(turn)).multiply(new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
       const copy = subset(g, rail.tris).toNonIndexed().applyMatrix4(T);
