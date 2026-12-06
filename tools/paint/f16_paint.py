@@ -38,6 +38,7 @@ def raster(j, bufs, matname):
     mi = [k for k, m in enumerate(j['materials']) if m.get('name') == matname][0]
     pos = np.zeros((SIZE, SIZE, 3), np.float32); nrm = np.zeros((SIZE, SIZE, 3), np.float32)
     kind = np.zeros((SIZE, SIZE), np.uint8)   # 0 none, 1 skin, 2 keep as is
+    plain = np.zeros((SIZE, SIZE), bool)   # (texels plain skin triangles use: a step mapped onto them must not darken them)
     groove = np.zeros((SIZE, SIZE), np.float32); mark = np.zeros((SIZE, SIZE), bool); markpts = []; doors = np.zeros((SIZE, SIZE), bool)   # the mesh's own panel-line steps; the receptacle's marking
     mats = node_mats(j)
     for ni, n in enumerate(j['nodes']):
@@ -83,9 +84,12 @@ def raster(j, bufs, matname):
                 yy, xx = (ys[inside] - 0.5).astype(int), (xs[inside] - 0.5).astype(int)
                 pos[yy, xx] = W @ P[tri]; nrm[yy, xx] = W @ N[tri]
                 if gtri[ti]: groove[yy, xx] = 1
+                elif k[lab[ti]] == 1 and not mtri[ti]:
+                    strict = (W >= 0.02).all(1); plain[yy[strict], xx[strict]] = True
                 if mtri[ti]: mark[yy, xx] = True
                 if isdoor[lab[ti]]: doors[yy, xx] = True
                 kv = kind[yy, xx]; kind[yy, xx] = np.where((kv == 0) | (k[lab[ti]] != 2), k[lab[ti]], kv)   # (skin wins where islands are shared)
+    groove[plain] = 0
     return pos, nrm, kind, groove, mark, np.concatenate(markpts) if markpts else np.zeros((0, 3)), doors
 
 # The mesh's panels are plates set a little down (~2-4 cm) from the frame between them: what reads as a panel line is
@@ -239,27 +243,29 @@ if __name__ == '__main__':
     exhaust = 1 - 0.22 * smooth(-5.9 - z, 0, 0.8) * (ax < 1.1) * ~fin * ~stab
     rng = np.random.default_rng(16)
     var = ndi.gaussian_filter(rng.standard_normal((SIZE, SIZE)), 32); var = 1 + 0.04 * var / (np.abs(var).max() + 1e-6)
-    skin = ((kind2f == 1) & ((clean.mean(-1) > 60) | radome)) | (kind2f == 3)   # (dark source texels keep their own look, except on the radome: its dark stencils)
+    spine = fus & (up > 0.3) & (y > 2.25) & (z < 0.6) & (z > -6.2) & (ax < 0.95)   # (the upper fuselage behind the canopy: its dark source patches are dirt, not parts)
+    skin = ((kind2f == 1) & ((clean.mean(-1) > 60) | radome | spine)) | (kind2f == 3)   # (dark source texels keep their own look, except on the radome (its dark stencils) and the spine)
     mr_paint = skin.copy()   # (the painted skin's metalness; gear, nozzle and dark bits keep the source's)
     mr_paint &= ~radome      # (the radome isn't metal)
     c = paint * det * (var * tone * exhaust)[..., None]
     inner = ndi.binary_erosion(used2, iterations=4)               # (not along the islands' edges: seams, not panel lines)
     # the panel lines: the mesh's own grooves (exactly where they are cut), and the cuts of the moving surfaces; the
     # source's painted lines (drawn beside the grooves, not in them) are gone (srcl: made neutral above)
-    allL = np.maximum(lines, groove2 * skin)
-    c = c * (1 - 0.42 * allL)[..., None]
+    inbox = (ax < 0.24) & (z > -1.37) & (z < -0.235) & (y > 2.4) & (up > 0.5)   # (the receptacle's guide marking: laid flat in the game, white, no dark lines)
+    allL = np.maximum(lines, groove2 * skin * ~inbox)
+    c = c * (1 - np.where(spine & (lines == 0), 0.14, 0.42) * allL)[..., None]   # (on the upper fuselage the steps are deep and wide: their own shading is the line, a dark paint on them read as black bars)
     c = c * (1 - 0.22 * soot)[..., None]
     c[door] = c[door] * 0.78
     c = c * (1 - 0.6 * door_edge)[..., None]
     c = c * (1 - 0.8 * stripe_edge)[..., None]; c = c * (1 - stripe[..., None]) + np.array([226, 228, 228], np.float32) * stripe[..., None]
     c = c * (1 - 0.85 * port)[..., None]; c = c * (1 - 0.7 * slots)[..., None]
     # the receptacle's guide marking: white lines where its steps were (the game lays it flat)
-    inbox = (ax < 0.24) & (z > -1.37) & (z < -0.235) & (y > 2.4) & (up > 0.5)
     from scipy.spatial import cKDTree
     mk = np.zeros(lines.shape, np.float32)
     if len(markpts):
         ib = np.where(inbox & used2)
-        dd, _ = cKDTree(markpts[:, [0, 2]]).query(np.stack([x[ib], z[ib]], 1), distance_upper_bound=0.05)
+        mp = np.concatenate([markpts, pos2[mark2 & used2 & (nrm2[..., 1] < 0.8)]])   # (the step walls' own texels too: the vertices alone are too far apart on straight runs)
+        dd, _ = cKDTree(mp[:, [0, 2]]).query(np.stack([x[ib], z[ib]], 1), distance_upper_bound=0.05)
         mk[ib] = np.clip((0.011 - dd) / 0.004 + 0.5, 0, 1)
     mk = ndi.gaussian_filter(mk, 0.4)
     c = c * (1 - mk[..., None]) + np.array([214, 217, 218], np.float32) * mk[..., None]
