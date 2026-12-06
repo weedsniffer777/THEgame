@@ -33,7 +33,7 @@ const CG_F5 = new THREE.Vector3(0, 1.9, -0.6);
 const b5 = (x, y, z) => new THREE.Vector3(x, y, z).sub(CG_F5);
 const F5_INNER = [b5(2.425, 1.07, -0.8), b5(-2.425, 1.07, -0.8)];
 const F5_STATIONS = {
-  rails: [b5(3.415, 1.07, -1.15), b5(-3.415, 1.07, -1.15), b5(4.12, 1.31, -1.1), b5(-4.12, 1.31, -1.1)],
+  rails: [b5(3.415, 1.094, -1.15), b5(-3.415, 1.094, -1.15), b5(4.12, 1.31, -1.1), b5(-4.12, 1.31, -1.1)],
   kinds: ['ir', 'ir', 'ir', 'ir'],
   special: { 'gunpod-rotary': F5_INNER },
 };

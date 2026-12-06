@@ -350,6 +350,16 @@ body.dead #hud, body.dead #touch { display: none; }
 /* warnings: high in the centre, the old light red, a bit bigger, steady */
 #warns { position: absolute; left: 0; right: 0; top: calc(7% + 84px); display: flex; flex-direction: column; align-items: center; gap: 7px; pointer-events: none; }
 #warns div { font: 700 19px/1 system-ui, sans-serif; color: #fbdcd6; text-shadow: 0 1px 2px rgba(0,0,0,0.9), 0 0 1px rgba(0,0,0,0.9); }
+#warns div.flash { animation: warnflash 1.1s ease-in-out infinite; }   /* (Retract landing gear!: between its colour and white) */
+@keyframes warnflash { 50% { color: #fff; } }
+/* a reloaded weapon: its key over '... ready!' in white; pops in, fades out (3 s, main.js READY_T); on touch a tap picks it */
+#warns div.rdy { display: flex; flex-direction: column; align-items: center; gap: 7px; margin-top: 4px; color: #fff; animation: rdy 3s linear both; }
+#warns .rdy b { width: 34px; height: 34px; border-radius: 7px; border: 2px solid rgba(255,255,255,0.9); border-bottom-width: 4px; background: rgba(12,16,22,0.72); display: grid; place-items: center; font: 700 18px/1 system-ui, sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,0.45); text-shadow: none; }
+body.touch #warns .rdy { pointer-events: auto; padding: 6px 14px; }
+body.hud-green #warns div.rdy { color: var(--hg); }
+body.hud-green #warns .rdy b { border-color: var(--hg); }
+@media (max-height: 559px) { #warns { top: 96px; } #warns div.rdy { gap: 5px; margin-top: 0; } #warns .rdy b { width: 28px; height: 28px; font-size: 15px; } body.touch #warns .rdy { padding-top: 2px; } }   /* (short screens: clear of the reticle) */
+@keyframes rdy { 0% { opacity: 0; transform: scale(0.8); } 4% { opacity: 1; transform: scale(1.08); } 8% { transform: scale(1); } 84% { opacity: 1; } 100% { opacity: 0; } }
 
 /* tutorial: darkened screen with a spotlight on one part of the HUD, and a short instruction card */
 #tut { position: fixed; inset: 0; z-index: 45; display: none; pointer-events: none; }

@@ -17,6 +17,7 @@ import { pieces, subset, pivotOn, ragged } from './rig.js';
 // Model space: +Z nose, +Y up, +X left wing (wheels on y = 0).
 const CG = new THREE.Vector3(0, 2.1, -1.15);   // (ahead of the main wheels at z -1.73: it sits on its nose wheel)
 const body = (x, y, z) => new THREE.Vector3(x, y, z).sub(CG);
+const R_LONG = 0.096;   // the missile set's long-range missile: its body's radius (m)
 const GUN = { x: 0.72, y: 2.28, z: 1.7 };
 // The receptacle's guide marking (the T and the oval behind it on the spine) is cut into the source mesh like a panel
 // line; on the real jet it's paint. Every vertex there lying below the spine's surface (a smooth fit through the ones
@@ -146,6 +147,7 @@ export async function loadF16(url, cfg) {
   // store's body is a long piece hanging clear of the airframe; whatever lies wholly within its reach goes with it,
   // except the pylons and rails it hangs from
   const stores = new THREE.Group(); stores.name = 'stores';
+  const addBits = [], longAt = {};   // (airframe pieces made here, onto their parts with the rest; the long-range missiles' stations)
   {
     const bodies = bits.filter(c => { const d = size(c); return c.tris.length >= 200 && ((d.z > 2.4 && d.x >= 0.08 && d.x < 0.3 && Math.abs(c.center.x) > 2) || (d.z > 3 && d.x >= 0.45 && d.x < 1.0 && c.box.max.y < 1.8)); });   // (solid: not the rails, long and thin too)
     const gone = new Set(bodies);
@@ -157,6 +159,43 @@ export async function loadF16(url, cfg) {
         const d = size(c), pylon = (d.x < 0.25 && d.z > 0.8 && c.box.max.y > b.box.max.y - 0.1) || c.box.max.y >= b.box.max.y + 0.3;   // (pylons, launch rails, the wingtip rails: long, thin, up at the store's top or above)
         if (!pylon) gone.add(c);
       }
+    }
+    // the long-range missiles' stations, from how the source hung its own: on each outer pylon its missile lay along
+    // the launch rail under it (pitched nose-down with the rail); ours takes that line, its top where the source's top
+    // was. The middle pylons had no rail (the source hung a bigger store there): each gets a copy of its side's outer
+    // rail, turned level with the pylon's underside and pressed into it, and its missile hangs from the copy as the
+    // outer one hangs from the original
+    const fit = (vs) => { const n = vs.length, mz = vs.reduce((a, v) => a + v.z, 0) / n, my = vs.reduce((a, v) => a + v.y, 0) / n; let sz = 0, szy = 0; for (const v of vs) { sz += (v.z - mz) ** 2; szy += (v.z - mz) * (v.y - my); } const b = szy / sz; return { b, a: my - b * mz, at: (z) => my + b * (z - mz) }; };   // (y along z: least squares)
+    const halves = (vs) => { const m = fit(vs); return { top: vs.filter(v => v.y > m.at(v.z)), bot: vs.filter(v => v.y <= m.at(v.z)) }; };
+    for (const sx of [1, -1]) {
+      const near = (x, c) => Math.abs(c.center.x - sx * x) < 0.15;
+      const srcM = bodies.find(c => near(4.0, c) && size(c).x < 0.3);
+      const rail = bits.find(c => !gone.has(c) && near(4.0, c) && size(c).z > 2 && c.box.max.y < 1.9);
+      const pyl = bits.find(c => !gone.has(c) && near(2.95, c) && size(c).z > 1.5 && c.box.min.y < 1.75);
+      if (!srcM || !rail || !pyl) { console.warn('f16: long-range stations not found', sx); continue; }
+      const zc = srcM.center.z;   // (the missile's middle: where the source's was, along the jet)
+      // the copy of the rail, turned (about x, at its top's front end) from its top's slope onto the pylon's underside's
+      const rv = vertsOf(g, rail.tris), rTop = fit(halves(rv).top), pBot = fit(halves(vertsOf(g, pyl.tris)).bot);
+      const turn = Math.atan(rTop.b) - Math.atan(pBot.b);
+      const z0 = rail.box.max.z, pivot = new THREE.Vector3(rail.center.x, rTop.at(z0), z0);
+      const dz = pyl.center.z - rail.center.z;   // (centred along the pylon: it overhangs both ends alike)
+      const T = new THREE.Matrix4().makeTranslation(pyl.center.x - pivot.x, pBot.at(z0 + dz) + 0.006 - pivot.y, dz)   // (6 mm up into the pylon: no seam)
+        .multiply(new THREE.Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z)).multiply(new THREE.Matrix4().makeRotationX(turn)).multiply(new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+      const copy = subset(g, rail.tris).toNonIndexed().applyMatrix4(T);
+      addBits.push({ center: pyl.center.clone(), geo: copy });
+      // each missile right up under its rail, nose-down with it: along the rail's long straight underside (the longest
+      // edge of the underside's lower hull; the short, deeper shoe at the rail's front sinks into the missile's top, out of sight)
+      const under = (vs, z) => {
+        const pts = vs.map(v => [v.z, v.y]).sort((a, b) => a[0] - b[0]), h = [];
+        for (const q of pts) { while (h.length > 1 && (h[h.length - 1][0] - h[h.length - 2][0]) * (q[1] - h[h.length - 2][1]) - (h[h.length - 1][1] - h[h.length - 2][1]) * (q[0] - h[h.length - 2][0]) <= 0) h.pop(); h.push(q); }
+        let k = 1; for (let i = 2; i < h.length; i++) if (h[i][0] - h[i - 1][0] > h[k][0] - h[k - 1][0]) k = i;   // (its longest edge: the rail's long straight underside)
+        const [p0, p1] = [h[k - 1], h[k]], b = (p1[1] - p0[1]) / (p1[0] - p0[0]);
+        const c = new THREE.Vector3(0, p0[1] + b * (z - p0[0]), z).addScaledVector(new THREE.Vector3(0, -1, b).normalize(), R_LONG + 0.004);
+        return Object.assign(c.sub(CG), { pitch: Math.atan2(-b, 1) });
+      };
+      longAt['out' + sx] = Object.assign(under(halves(rv).bot, zc), { x: rail.center.x });
+      longAt['mid' + sx] = Object.assign(under(halves(rv).bot.map(v => v.clone().applyMatrix4(T)), zc + dz), { x: pyl.center.x });
+      for (const k of ['out' + sx, 'mid' + sx]) longAt[k].x = longAt[k].x - CG.x;
     }
     for (const c of gone) stores.add(bitMesh(c));
     drop([...gone]);
@@ -583,6 +622,7 @@ export async function loadF16(url, cfg) {
     const put = (k, geo, material) => { const key = k + '|' + material.uuid; if (!byPart.has(key)) byPart.set(key, { k, material, geos: [] }); byPart.get(key).geos.push(geo); };
     const partOf = (p) => { const n = classify(p, R); return model.getObjectByName('part:' + n) ? n : ''; };
     for (const c of bits) put(partOf(c.center), subset(g, c.tris).toNonIndexed(), mat);
+    for (const e of addBits) put(partOf(e.center), e.geo, mat);
     for (const name of ['Cockpit_BlackMetalShader_0', 'Cockpit_DialsShader_0']) {
       const o = M[name]; if (!o) continue;
       const og = o.geometry.index ? o.geometry : o.geometry.toNonIndexed();
@@ -700,7 +740,8 @@ export async function loadF16(url, cfg) {
   const flaps = { le: 0, te: 0 };
   // stations: the four underwing pylons carry long-range missiles, the wingtip rails heat seekers (fired from the end
   // of the list); each missile where the source's own hung
-  const rails = [body(2.95, 1.56, -1.95), body(-2.95, 1.56, -1.95), body(4.0, 1.43, -1.95), body(-4.0, 1.43, -1.95), body(4.93, 2.01, -2.23), body(-4.93, 2.01, -2.23)];
+  // (the long-range ones from longAt above, each with the pitch it hangs at: .pitch, read where they're hung)
+  const rails = [longAt.mid1 || body(2.95, 1.56, -1.95), longAt['mid-1'] || body(-2.95, 1.56, -1.95), longAt.out1 || body(4.0, 1.43, -1.95), longAt['out-1'] || body(-4.0, 1.43, -1.95), body(4.93, 2.01, -2.23), body(-4.93, 2.01, -2.23)];
   const doorTune = { key: DOOR_KEY, doors: gearRig.doors,
     save() { try { localStorage.setItem(DOOR_KEY, JSON.stringify(Object.fromEntries(gearRig.doors.map(d => [d.name, d.tune])))); } catch { /* */ } } };
   return { doorTune, gearRig, surfaces: s, leFlaps: extra, brakes, stores,   // (surfaces / leFlaps / brakes: dev probes; stores: the source's own, off the jet)

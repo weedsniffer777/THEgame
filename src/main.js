@@ -327,6 +327,7 @@ function spawn() {
 function revive() {
   ending.on = false; deathShown = false; deathBanner = false; areaT = AREA_GRACE; hideBanner(); overlay.hideEnd(); document.body.classList.remove('ending', 'ending-blur', 'dead-blur', 'tut-fade');
   prevPos.copy(ac.pos); prevQuat.copy(ac.quat);
+  reloaded = []; hadStock = {};   // (rearmed: not a reload)
   dead = 0; crit = null; areaD = 1e9; jet.object.visible = true; document.body.classList.remove('lost', 'dead'); tut.revive = false;
 }
 // killed during the tutorial's lessons (before 'Destroy the remaining enemies'): no mission failed; after a moment of the
@@ -631,6 +632,12 @@ const isMsl = (t) => t === 'ir' || t === 'long';
 let outT = 0, outWhat = 'ir';
 // what the warning says, by weapon kind
 const OUT_OF = { ir: 'Out of missiles!', long: 'Out of long-range missiles!', rocket: 'Out of rockets!', bomb: 'Out of bombs!', agm: 'Out of air-to-ground missiles!' };   // how long the "out of missiles / rockets" notice still shows
+// a weapon that had run dry back in stock (reloaded): its key over '... ready!' high in the centre, under the warnings,
+// for a few seconds (gone once it's picked); on touch a tap on it picks it
+const READY = { ir: 'Missiles ready!', long: 'Long-range missiles ready!', rocket: 'Rockets ready!', bomb: 'Bombs ready!', agm: 'Air-to-ground missiles ready!' };
+const READY_T = 3;
+let reloaded = [], hadStock = {}, readyId = 0;
+const inStock = (kind) => kind === 'rocket' ? weapons.S.rockets > 0 : weapons.S.stocks[kind] > 0;
 function pickWeapon(k) {
   if (!tutAllow['w' + k]) return;
   const kind = weapons.S.slots[k - 1];                  // (the slot's weapon: 'gun', 'ir', 'long' or 'rocket')
@@ -966,19 +973,33 @@ let gStrain = 0, gTime = 0, breakupT = 0.6;
 // gear down) a little below the centre in white; one per row
 const notesEl = document.getElementById('notes'), warnsEl = document.getElementById('warns');
 let lastNotes = '', lastWarns = '';
+warnsEl.addEventListener('pointerdown', e => { const r = e.target.closest('.rdy'); if (!r) return; e.preventDefault(); pickWeapon(+r.dataset.k); });   // (touch: tap a 'ready' notice to pick it)
 function notes(dt) {
   // the selected weapon ran dry: back to guns, and say so
   // (the trigger is let go: still holding fire doesn't start the guns, it takes a fresh press)
   if (isMsl(weapons.S.sel) && !weapons.S.stocks[weapons.S.sel] && running && !dead) { weapons.setFiring(false); outWhat = weapons.S.sel; weapons.select(1); outT = 2.5; }
   if (weapons.S.sel === 'rocket' && weapons.S.rockets === 0 && running && !dead) { weapons.setFiring(false); weapons.select(1); outT = 2.5; outWhat = 'rocket'; }
   outT = Math.max(0, outT - dt);
+  // reloaded: a weapon that was out has one again
+  weapons.S.slots.forEach((kind, i) => {
+    if (!READY[kind]) return;
+    const has = inStock(kind);
+    if (has && hadStock[kind] === false && running && !dead && tutAllow['w' + (i + 1)]) { reloaded = reloaded.filter(r => r.kind !== kind); reloaded.push({ kind, k: i + 1, t: 0, id: ++readyId }); }
+    hadStock[kind] = has;
+  });
+  for (const r of reloaded) r.t += dt;
+  reloaded = reloaded.filter(r => r.t < READY_T && weapons.S.sel !== r.kind);
   // warnings: high in the centre, light red, one per row; status: a little below the centre, white, one per row
   const warn = [];
   if (outT > 0) warn.push(OUT_OF[outWhat] || OUT_OF.ir);
-  if (ac.gearCmd > 0 && (ac.t.mach || 0) >= 0.8) warn.push('Raise landing gear!');   // (down this fast: only a reminder, nothing breaks)
+  if (ac.gearCmd > 0 && (ac.t.mach || 0) >= 0.8) warn.push('Retract landing gear!');   // (down this fast: only a reminder, nothing breaks)
   const show = running && !dead, row = (t) => `<div>${t}</div>`;
-  const w = show ? warn.map(row).join('') : '';
-  if (w !== lastWarns) { warnsEl.innerHTML = w; lastWarns = w; }
+  const rdy = show ? reloaded : [];
+  const w = show ? warn.join('|') + '#' + rdy.map(r => r.id).join(',') : '';
+  if (w !== lastWarns) {   // (rebuilt only when something comes or goes; a notice already up carries on where its fade was)
+    warnsEl.innerHTML = show ? warn.map(t => t === 'Retract landing gear!' ? `<div class="flash">${t}</div>` : row(t)).join('') + rdy.map(r => `<div class="rdy" data-k="${r.k}" style="animation-delay:-${r.t.toFixed(2)}s"><b>${r.k}</b>${READY[r.kind]}</div>`).join('') : '';
+    lastWarns = w;
+  }
   // status: each has its own row (airbrake first, gear below), so one coming or going never moves the other
   const st2 = show ? `${+(ac.airbrakeCmd > 0 && ac.airbrake > 0.05)}${+(ac.gearCmd && ac.gear > 0.05)}` : '00';
   if (st2 !== lastNotes) { notesEl.children[0].style.visibility = st2[0] === '1' ? 'visible' : 'hidden'; notesEl.children[1].style.visibility = st2[1] === '1' ? 'visible' : 'hidden'; lastNotes = st2; }

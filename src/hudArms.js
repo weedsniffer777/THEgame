@@ -42,14 +42,16 @@ export function createArmsHud(root, slots, onSelect) {
   const rk = [...root.querySelectorAll('.rkt i')];
   let lastSel = -1, lastLock = null, lastR = -1;
   // the icons being reloaded fill up with white from the tail: --r is the progress (0..1)
-  const setFill = (icons, from, to, k) => icons.forEach((m, i) => {
-    const r = i >= from && i < to && k > 0 ? Math.round(k * 50) / 50 : 0;
+  // (span: how far along the icon the fill has got when the reload is done; the rocket's thin nose reads as nothing at
+  // this size, so its fill stops where the nose starts and the icon only looks full once the rockets are ready)
+  const setFill = (icons, from, to, k, span = 1) => icons.forEach((m, i) => {
+    const r = i >= from && i < to && k > 0 ? Math.round(k * span * 50) / 50 : 0;
     if (m._r !== r) { m._r = r; m.style.setProperty('--r', r); m.classList.toggle('rl', r > 0); }
   });
   // stocks: { ir, long } missiles left of each kind; reload: { ir, long, rocket } progress of what's reloading (0: nothing)
   return (selected, stocks, locked, rockets = 0, reload = {}) => {
     if (rockets !== lastR) { rk.forEach((m, k) => m.classList.toggle('spent', k >= rockets)); lastR = rockets; }
-    setFill(rk, rockets, rk.length, reload.rocket || 0);   // (the pods reload as a group: every empty rocket fills together)
+    setFill(rk, rockets, rk.length, reload.rocket || 0, 48 / 60);   // (the pods reload as a group: every empty rocket fills together)
     if (selected !== lastSel) { cols.forEach(r => r.classList.toggle('sel', +r.dataset.w === selected)); lastSel = selected; }
     for (const g of groups) { const n = stocks[g.kind] || 0; if (n !== g.last) { g.icons.forEach((m, k) => m.classList.toggle('spent', k >= n)); g.last = n; } setFill(g.icons, n, n + 1, reload[g.kind] || 0); }
     if (locked !== lastLock) { root.classList.toggle('locked', locked); lastLock = locked; }

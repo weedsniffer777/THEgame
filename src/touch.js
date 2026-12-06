@@ -39,7 +39,7 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
 
   // aim: any touch that isn't on a control
   addEventListener('pointerdown', e => {
-    if (e.pointerType !== 'touch' || e.target.closest('.t-throttle, .t-fire, .t-btn, #arms, #devkit, #devmenu, .lil-gui, #tut, #mend, #pause, #layed')) return;
+    if (e.pointerType !== 'touch' || e.target.closest('.t-throttle, .t-fire, .t-btn, #arms, #warns .rdy, #devkit, #devmenu, .lil-gui, #tut, #mend, #pause, #layed')) return;
     looks.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY, e.timeStamp]);
     // a second touch straight after a tap, near it: zoom for as long as it's held
     if (zoomId == null && tap && e.timeStamp - tap[0] < 320 && Math.hypot(e.clientX - tap[1], e.clientY - tap[2]) < 70) { zoomId = e.pointerId; onZoom?.(true); }

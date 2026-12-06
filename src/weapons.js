@@ -26,7 +26,7 @@ const MUZZLES_F5 = [toBody(0.229, 1.936, 5.871), toBody(-0.229, 1.936, 5.871)]; 
 // four stations, measured from the mesh; fired from the end of the list (wingtips first, then the outer pylons; the
 // inner pylons (±2.425, 1.07, -0.8) are left empty: the starter jet carries four)
 const RAILS_F5 = [
-  toBody(3.415, 1.07, -1.15), toBody(-3.415, 1.07, -1.15),   // outer pylons (z -1.92..-0.37)
+  toBody(3.415, 1.094, -1.15), toBody(-3.415, 1.094, -1.15),   // outer pylons (z -1.92..-0.37; up against the pylon's flat underside at 1.15)
   toBody(4.12, 1.31, -1.1), toBody(-4.12, 1.31, -1.1),       // wingtip rails
 ];
 const G = 9.81;
@@ -398,7 +398,7 @@ export async function storeModel(kind) {
 export async function hangStores(jet) {
   const [ir, long] = await Promise.all([jet.missileProto ? jet.missileProto : storeModel('ir'), storeModel('long')]), JCG = jet.cg || CG;
   const g = jet.storeGroup = new THREE.Group(); g.name = 'stores';   // (any it had before are the caller's to take off)
-  (jet.rails || RAILS_F5).forEach((r, k) => { const m = (jet.railKinds?.[k] === 'long' ? long || ir : ir).clone(true); m.position.copy(r).add(JCG); g.add(m); });
+  (jet.rails || RAILS_F5).forEach((r, k) => { const m = (jet.railKinds?.[k] === 'long' ? long || ir : ir).clone(true); m.position.copy(r).add(JCG); m.rotation.x = r.pitch || 0; g.add(m); });   // (r.pitch: a station whose missile hangs nose-down along its rail)
   for (const p of jet.podStations || []) { const m = makePod(); m.position.copy(p).add(JCG).add(new THREE.Vector3(0, -(POD.radius - 0.075), 0)); g.add(m); }
   for (const { p, type } of jet.gunPods || []) { const m = makeGunPod(type); m.position.copy(p).add(JCG).add(new THREE.Vector3(0, -(GUNPOD[type].radius - 0.075), 0)); g.add(m); }
   jet.model.add(g);
@@ -456,7 +456,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     for (let i = fades.length - 1; i >= 0; i--) if (fades[i].o === o) fades.splice(i, 1);
     fades.push({ o, mats, t: 0 });
   };
-  const railMeshes = RAILS.map((r, k) => { const m = ownMats(protoAt(k).clone(true)); m.userData.missile = true; m.position.copy(r).add(JCG); jet.model.add(m); attachToPart(jet.model, m); return m; });
+  const railMeshes = RAILS.map((r, k) => { const m = ownMats(protoAt(k).clone(true)); m.userData.missile = true; m.position.copy(r).add(JCG); m.rotation.x = r.pitch || 0; jet.model.add(m); attachToPart(jet.model, m); return m; });
 
   // the weapon panel's slots, in key order: the gun, then each kind of missile the stations carry (heat seekers, then
   // long-range missiles), then rockets if there are pods; S.selected is the slot's number (1..), S.sel its kind
