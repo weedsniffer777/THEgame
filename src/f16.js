@@ -423,7 +423,12 @@ export async function loadF16(url, cfg) {
     // leading-edge flaps: from the strake out to the tip, ahead of their hinge line; cut in two the same way
     const lz = (x) => L.LEF0 - L.LEF_SWEEP * x;
     const le = [new THREE.Plane(new THREE.Vector3(L.LEF_SWEEP * sx, 0, 1), -L.LEF0), keep('y', 1.85), keep('y', 2.3, -1)];
-    const lin = take([...span(L.LEF_X0, OX), ...le]), lout = take([...span(OX, L.LEF_X1 + 0.05), ...le]);
+    let lin = take([...span(L.LEF_X0, OX), ...le]), lout = take([...span(OX, L.LEF_X1 + 0.05), ...le]);
+    // (the small rounded fairing under each leading edge, ~3.8 m out, a piece of its own lying wholly on the flap: it droops with it)
+    const onFlap = bits.filter(c => { const x = Math.abs(c.center.x); return x > L.LEF_X0 && x < L.LEF_X1 && Math.sign(c.center.x) === sx && c.tris.length < 1000 && size(c).z < 1 && c.box.min.y > 1.9 && c.box.max.y < 2.1 && c.box.min.z > lz(x) - 0.05; });
+    drop(onFlap);
+    const add = (geo, list) => list.length ? merge([geo.index ? geo.toNonIndexed() : geo, ...list.map(c => subset(g, c.tris).toNonIndexed())]) : geo;
+    lin = add(lin, onFlap.filter(c => Math.abs(c.center.x) < OX)); lout = add(lout, onFlap.filter(c => Math.abs(c.center.x) >= OX));
     const leAxis = new THREE.Vector3(1, 0, -L.LEF_SWEEP * sx).normalize(), leAt = (x) => new THREE.Vector3(sx * x, WY, lz(x));
     extra.push(['wingInner' + sd, hung(lin, leAt(2), leAxis)], ['wingOuter' + sd, hung(lout, leAt(3.5), leAxis)]);
   }

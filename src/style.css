@@ -359,7 +359,7 @@ body.touch #warns .rdy { pointer-events: auto; padding: 6px 14px; }
 body.hud-green #warns div.rdy { color: var(--hg); }
 body.hud-green #warns .rdy b { border-color: var(--hg); }
 @media (max-height: 559px) { #warns { top: 96px; } #warns div.rdy { gap: 5px; margin-top: 0; } #warns .rdy b { width: 28px; height: 28px; font-size: 15px; } body.touch #warns .rdy { padding-top: 2px; } }   /* (short screens: clear of the reticle) */
-@keyframes rdy { 0% { opacity: 0; transform: scale(0.8); } 4% { opacity: 1; transform: scale(1.08); } 8% { transform: scale(1); } 84% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes rdy { 0% { opacity: 0; } 4% { opacity: 1; } 84% { opacity: 1; } 100% { opacity: 0; } }
 
 /* tutorial: darkened screen with a spotlight on one part of the HUD, and a short instruction card */
 #tut { position: fixed; inset: 0; z-index: 45; display: none; pointer-events: none; }

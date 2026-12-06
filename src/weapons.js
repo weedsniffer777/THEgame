@@ -498,14 +498,16 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     let spacingNow = 1;
     // key.fade (0..1) shrinks the puffs: a fire dying down
     const fade = key && key.fade !== undefined ? key.fade : 1;
-    const make = kind === 'smoke' ? (q) => { puffSmoke(q); const e = S.fx[S.fx.length - 1]; e.scale = Math.sqrt(spacingNow); e.s *= 0.4 + 0.6 * fade; }
-      : (q) => { puffFlame(q, v); S.fx[S.fx.length - 1].s *= fade; };
+    const big = key?.scale || 1;   // (key.scale: bigger puffs, a fire that's a blaze: the ending's last kill)
+    const make = kind === 'smoke' ? (q) => { puffSmoke(q); const e = S.fx[S.fx.length - 1]; e.scale = Math.sqrt(spacingNow); e.s *= (0.4 + 0.6 * fade) * big; }
+      : (q) => { puffFlame(q, v); S.fx[S.fx.length - 1].s *= fade * big; };
     // spacing grows with the object's speed (bigger, sparser puffs that still merge) and with how busy the pool is
     // (a crash flings a dozen burning pieces at once; the smoke from all of them is what costs, so trails space out
     // quickly as the pool fills, and stop altogether past ~1300 effects)
     const busy = S.fx.length / 1100, speed = v ? v.length() : 0;
-    if (busy > 1.2) return;
-    const spacing = (kind === 'smoke' ? 1.6 : 1.4) * Math.max(1, speed / 45) * (1 + 3 * Math.max(0, busy - 0.35));
+    const vip = big > 1;   // (the ending's blaze goes on past the cap, with fewer, bigger puffs: it's what the shot is of)
+    if (busy > (vip ? 2 : 1.2)) return;
+    const spacing = (kind === 'smoke' ? 1.6 : 1.4) * Math.max(1, speed / 45) * (vip ? big : 1 + 3 * Math.max(0, busy - 0.35));
     spacingNow = spacing;
     if (!key) { make(p); return; }
     let st = lastAt.get(key);
@@ -1634,7 +1636,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     },
     splash, spray, wash,
     // a burning wreck moving along: smoke and flame laid down by distance like any other burning thing
-    burn(p, v, key) { emit('smoke', p, v, key); emit('flame', p, v, key.flameKey || (key.flameKey = {})); },
+    burn(p, v, key) { emit('smoke', p, v, key); emit('flame', p, v, key.flameKey || (key.flameKey = { scale: key.scale })); },
     cycleTarget() {
       const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(ac.quat);
       S.target = nearestToNose(fwd, S.target) || S.target;

@@ -221,7 +221,7 @@ const _ec = new THREE.Vector3(), _el = new THREE.Vector3(), _ew = new THREE.Vect
 // camera on the player's jet, which levels off by itself)
 function startEnding(win = true) {
   const d = win ? (weapons.S.kills[weapons.S.kills.length - 1]?.d || weapons.drones[0]) : { obj: jet.object, vel: ac.vel };
-  Object.assign(ending, { on: true, win, t: 0, d, card: false, placed: false, banner: false, keys: null });
+  Object.assign(ending, { on: true, win, t: 0, d, card: false, placed: false, banner: false, fire: null });
   const away = _ew.subVectors(camera.position, d.obj.position); ending.yaw = Math.atan2(away.x, away.z);
   weapons.setFiring(false); rig.zooming = false;
   document.body.classList.add('ending');
@@ -238,15 +238,24 @@ function endingStep(dt) {
     else overlay.showDeath(() => { spawn(); resume(); });
     if (document.pointerLockElement) document.exitPointerLock();
   }
-  // the last kill always burns, whatever took it down: fire and smoke from the middle of the fuselage and from both
-  // wing roots, laid down as it falls (until it hits the ground)
+  // the last kill always burns, whatever took it down, laid down as it falls (until it hits the ground): the whole
+  // fuselage ablaze, big fires along it from its very front (the nose, or where the nose tore off) back to the tail
+  // joint; and a fire on each inner wing while that wing is still on (none left floating where a wing was)
   if (ending.win && ending.d?.alive && ending.d.obj.visible) {
-    const d = ending.d, sp = (d.def.hitRadius || 8) * 0.28;
-    ending.keys ||= [{}, {}, {}];
-    [[0, 0, 0], [sp, 0, -sp * 0.2], [-sp, 0, -sp * 0.2]].forEach(([x, y, z], k) => {
-      const at = _ec.set(x, y, z).applyQuaternion(d.obj.quaternion).add(d.obj.position);
-      weapons.burn(at, d.vel, ending.keys[k]);
-    });
+    const d = ending.d, m = d.model || d.obj, P = d.dmg.parts, R = m.userData.regions;
+    if (!ending.fire) {
+      // (in the model's own space: boxes of the nose and the inner wings as they're hung on it)
+      m.updateMatrixWorld(true);
+      const inv = new THREE.Matrix4().copy(m.matrixWorld).invert(), box = (o) => { const b = new THREE.Box3(); o.traverse(q => { if (!q.isMesh) return; q.geometry.computeBoundingBox(); b.union(q.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, q.matrixWorld))); }); return b; };
+      const nose = P.nose && !P.nose.broken ? box(P.nose.obj).max.z : R?.noseZ ?? 5, tail = R?.tail?.z ?? -5;
+      const n = Math.max(3, Math.round((nose - tail) / 4));
+      ending.fire = {
+        body: Array.from({ length: n }, (_, k) => ({ at: new THREE.Vector3(0, 0, nose - (nose - tail) * k / (n - 1)), key: { scale: k === 0 ? 2.4 : 2.0 } })),
+        wings: ['wingInnerL', 'wingInnerR'].filter(w => P[w] && !P[w].broken).map(w => { const b = box(P[w].obj), c = b.getCenter(new THREE.Vector3()); return { w, at: new THREE.Vector3(Math.sign(c.x) * (R?.inner?.x ?? 0), c.y, c.z).lerp(c, 0.55), key: {} }; }),
+      };
+    }
+    for (const f of ending.fire.body) weapons.burn(m.localToWorld(_ec.copy(f.at)), d.vel, f.key);
+    for (const f of ending.fire.wings) if (!P[f.w].broken) weapons.burn(m.localToWorld(_ec.copy(f.at)), d.vel, f.key);
   }
   // the jet flies on by itself: levelling off slowly, climbing away from any ground ahead
   if (!dead) {
@@ -350,7 +359,7 @@ function tutRevive() {
   tutGo(guns ? 'select1' : msl ? 'spotB' : st, 0.8);
 }
 let dead = 0, deathShown = false, deathBanner = false;
-let shake = 0, shakeT = 0, machSide = null;   // (screen shake: how much, its clock; which side of Mach 1 the jet was)
+let shake = 0, shakeT = 0, machSide = null, buffet = 0;   // (screen shake: how much, its clock; which side of Mach 1 the jet was)
 weapons.S.onBoom = (p, size) => {             // an explosion: shakes the view, more the bigger and nearer it is
   const d = p.distanceTo(camera.position), reach = 260 + 220 * size;
   if (d < reach) shake = Math.min(1, shake + size * 0.45 * (1 - d / reach) ** 2);
@@ -1349,9 +1358,13 @@ function frameBody(now) {
   // screen shake: explosions near the camera (any shot: flying, the death camera, the ending) and accelerating through
   // the sound barrier; a small, quick wobble of the view that dies away
   if (!dead && !ending.on && ac.t.mach > 0) { const sup = ac.t.mach >= 1; if (sup !== machSide) { if (machSide === false && sup) shake = Math.min(1, shake + 0.45); machSide = sup; } }   // (speeding up through it only)
-  if (shake > 0.002 && !viewer.on && vdt > 0) {
+  // and the gear down this fast (from where Retract landing gear! shows, Mach 0.8): a light, steady buffet, a bit
+  // stronger toward Mach 1 and on at every speed past it, easing in and out
+  const buffetWant = !dead && !ending.on && ac.gear > 0.05 && (ac.t.mach || 0) >= 0.8 ? ac.gear * (0.1 + 0.12 * THREE.MathUtils.smootherstep(ac.t.mach, 0.8, 1)) : 0;   // (with how far out the gear is)
+  buffet += (buffetWant - buffet) * Math.min(1, dt * 3);
+  if ((shake > 0.002 || buffet > 0.002) && !viewer.on && vdt > 0) {
     shakeT += dt;
-    const a = 0.018 * shake * ({ off: 0, less: 0.45 }[settings.shake] ?? 1), n = (k) => Math.sin(shakeT * (37 + k * 11) + k * 1.7) * 0.6 + Math.sin(shakeT * (61 + k * 7) + k) * 0.4;
+    const k0 = 0.018 * ({ off: 0, less: 0.45 }[settings.shake] ?? 1), a = k0 * (shake + buffet), n = (k) => Math.sin(shakeT * (37 + k * 11) + k * 1.7) * 0.6 + Math.sin(shakeT * (61 + k * 7) + k) * 0.4;
     camera.rotateX(n(1) * a); camera.rotateY(n(2) * a); camera.rotateZ(n(3) * a * 0.6);
     shake *= Math.exp(-dt * 2.6);
   }
@@ -1761,7 +1774,7 @@ if (isTouch) {
   applyLayout();                                         // (the player's own button positions, if moved)
 }
 
-window.__game = { haze, ac, rig, terrain, camera, jet, renderer, scene, weapons, crash, wreck, tut, overlay, mission, viewerAnim, state: () => ({ running, locked, started, dead }), setAreaT: (v) => { areaT = v; } };
+window.__game = { haze, ac, rig, terrain, camera, jet, renderer, scene, weapons, crash, wreck, tut, overlay, mission, viewerAnim, ending, state: () => ({ running, locked, started, dead }), setAreaT: (v) => { areaT = v; } };
 
 // --- the end of loading: nothing shows until everything is in. Every file and texture fetched (the shelter's, the
 // paints...), the lobby's reflections captured, every shader compiled and every texture on the GPU (hidden things too:
