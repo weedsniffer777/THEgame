@@ -329,10 +329,12 @@ export async function loadSu30(url, cfg) {
   for (const r of rudders) partObj(r.parent.getWorldPosition(new THREE.Vector3()).x > 0 ? 'finL' : 'finR')?.attach(r.parent);   // (each rudder on its own fin)
   model.updateMatrixWorld(true);
   for (const n of nozzles) for (const o of [n.hold, n.pv]) partObj('tail')?.attach(o);
-  // afterburners (the F-5's flames, scaled up to these nozzles), riding the nozzles
+  // afterburners (the F-5's flames, scaled up to these nozzles), riding the nozzles: the glowing disc and liner as
+  // wide as the nozzle's inside just in from its exit (~0.46 m), and widening and narrowing with it (see animate)
+  const FLAME_R = 0.46 / 0.208;
   const flames = nozzles.map(n => {
-    const f = afterburner(cfg.afterburner, { width: 1.6, length: 1.2, gain: 1.5 });
-    f.group.position.set(0, 0, NOZ.z1 - NOZ.z0 + 0.05); f.group.scale.set(1.7, 1.7, 1.3); n.pv.add(f.group);
+    const f = afterburner(cfg.afterburner, { width: 1.3, length: 1.2, gain: 1.5 });
+    f.group.position.set(0, 0, NOZ.z1 - NOZ.z0 + 0.05); f.group.scale.set(FLAME_R, FLAME_R, 1.3); n.pv.add(f.group);
     return f;
   });
   model.traverse(o => { if (o.isMesh && !o.material.transparent) o.material.side = THREE.DoubleSide; });
@@ -453,6 +455,8 @@ export async function loadSu30(url, cfg) {
       // the nozzles' exits: open at idle and in burner, closed down at full dry power
       const nw = 0.04 - 0.22 * mil + 0.32 * ab;
       const cur = nozK ?? 0; nozzlesTo(cur + THREE.MathUtils.clamp(nw - cur, -0.012, 0.012));
+      const fr = FLAME_R * (1 + (nozK ?? 0) * 0.8);   // (the exit opens by k of its radius; the liner sits a little in from it)
+      for (const f of flames) f.group.scale.set(fr, fr, 1.3);
     },
   };
 }
