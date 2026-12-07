@@ -30,7 +30,7 @@ const getMats = () => mats ||= {
   grey9: std(0xc3c5c7, 0.3, 0.5), black: std(0x18191a, 0.25, 0.55),
   white: std(0xe4e5e2, 0.08, 0.55), patch: std(0x8e9296, 0.2, 0.6),
   dark: std(0x222426, 0.3, 0.6, { side: THREE.DoubleSide }),
-  grid: std(0x60656a, 0.75, 0.35), strake: std(0xc9cbcb, 0.1, 0.55), roller: std(0x3a3d40, 0.4, 0.5),
+  grid: std(0x868b90, 0.6, 0.38), strake: std(0xc9cbcb, 0.1, 0.55), line: std(0x6e7276, 0.2, 0.6), roller: std(0x3a3d40, 0.4, 0.5),
   glass: std(0x1c2328, 0.6, 0.08),
   red: std(0xa3281f, 0.1, 0.45), redband: std(0x9a3324, 0.1, 0.5),
   yellow: std(0xd0a21c, 0.1, 0.5), brown: std(0x7a5440, 0.1, 0.6),
@@ -46,6 +46,9 @@ const ogive = (r0, z0, r1, z1, n = 12, p = 2) => Array.from({ length: n + 1 }, (
 const cap = (r, z0, z1, n = 8) => Array.from({ length: n + 1 }, (_, k) => { const a = k / n * Math.PI / 2; return [r * Math.cos(a), z0 + (z1 - z0) * Math.sin(a)]; });
 // a band round the body (markings)
 const band = (r, z0, z1) => lathe([[r + 0.0008, z0], [r + 0.0008, z1]]);
+// a stretch of a joint line, part way round the body (from angle a0, through da)
+const arc = (r, z0, z1, a0, da) => new THREE.LatheGeometry([new THREE.Vector2(r + 0.0008, z0), new THREE.Vector2(r + 0.0008, z1)], 10, a0, da).rotateX(Math.PI / 2);
+const BELLY = [235, 305].map(d => d * Math.PI / 180);   // (a pair of strakes along the underside, either side of the bottom)
 // a flat fin from its planform [[r (from the axis), z]...], thickness t, copied round the body at each angle
 const fin = (pts, t, angles = X4) => {
   const sh = new THREE.Shape(pts.map(([r, z]) => new THREE.Vector2(r, z)));
@@ -126,16 +129,21 @@ export function makeMissile(type = 'aim9') {
     const f0 = -0.33, f1 = -h + 0.02, sp = R + 0.13, tipZ = f1 + 0.17, bw = 0.045, bl = 0.1;
     put(M.white, fin([[R - 0.002, f0], [sp, tipZ], [sp, f1 + bl], [sp - bw, f1 + bl], [sp - bw, f1], [R - 0.002, f1]], 0.007));
     put(M.black, fin([[sp - bw, f1 + bl], [sp, f1 + bl], [sp, f1], [sp - bw, f1]], 0.009));
-    put(M.patch, fin([[R + 0.012, -0.62], [R + 0.05, -0.62], [R + 0.05, -0.68], [R + 0.012, -0.68]], 0.009), fin([[R + 0.02, -0.86], [R + 0.07, -0.86], [R + 0.07, -0.92], [R + 0.02, -0.92]], 0.009));
+    // the long thin strake pair under the body, from the rear fins' roots forward
+    put(M.white, fin([[R - 0.002, -0.26], [R + 0.016, -0.24], [R + 0.016, 0.42], [R - 0.002, 0.46]], 0.008, BELLY));
   } else if (type === 'r77') {
     // white, an ogive radome; the long low strake aft of the middle, its ends rounded; the dark lattice fins at the tail
     put(M.white, lathe([[0.07, -h], [R - 0.012, -h + 0.12], [R, -h + 0.25], [R, h - 0.62], ...ogive(R, h - 0.62, 0.016, h - 0.01, 14, 1.8).slice(1), [0.001, h]]));
     put(M.dark, lathe([[0.001, -h + 0.002], [0.07, -h + 0.002]]), lathe([[0.06, -h + 0.002], [0.06, -h + 0.07]]));
-    // the strakes behind the middle: long and low, their ends chamfered, a shade greyer than the body
-    const s0 = -0.27, s1 = -0.9, sh = 0.045;
-    put(M.strake, fin([[R - 0.002, s0], [R + sh, s0 - 0.055], [R + sh, s1 + 0.04], [R - 0.002, s1]], 0.012));
-    put(M.dark, band(R + 0.0005, 0.925, 0.929), band(R + 0.0005, 0.885, 0.889));   // (the joint lines ahead)
-    put(M.grid, gridFin(R + 0.035, 0.2, 0.16, 0.04, -h + 0.13, 0.034, 0.007, 0.0028, R - 0.01));
+    // the wings behind the middle: long, low-aspect trapezoids, the leading edge raked, a shade greyer than the body
+    const s0 = -0.26, s1 = -0.86, sh = 0.1;
+    put(M.strake, fin([[R - 0.002, s0], [R + sh, s0 - 0.1], [R + sh, s1 + 0.05], [R - 0.002, s1]], 0.012));
+    // the long thin strake pair under the body, running forward from the wings
+    put(M.strake, fin([[R - 0.002, -0.3], [R + 0.02, -0.27], [R + 0.02, 0.42], [R - 0.002, 0.47]], 0.008, BELLY));
+    // the joint lines ahead: thin grey strokes part way round, not black rings
+    for (const z of [0.885, 0.925]) put(M.line, [0.3, 2.2, 4.0].map(a => arc(R + 0.0005, z, z + 0.004, a, 1.1)));
+    // the lattice fins at the tail: a frame with thin, open webs
+    put(M.grid, gridFin(R + 0.035, 0.2, 0.16, 0.04, -h + 0.13, 0.046, 0.008, 0.0018, R - 0.01));
   }
   const g = new THREE.Group();
   for (const [mat, gs] of by) g.add(new THREE.Mesh(mergeGeometries(gs.map(x => (x.index ? x.toNonIndexed() : x))), mat));
