@@ -887,6 +887,9 @@ function axis(neg, pos) { return (held(pos) ? 1 : 0) - (held(neg) ? 1 : 0); }
 function physics(dt) {
   // throttle; holding throttle-up at full power lights the afterburner (Space stays free for guns)
   ac.airbrakeCmd = (held('airbrake') || touchBrake) && tutAllow.brake ? 1 : 0;
+  // post-stall (held; a jet with thrust vectoring only): the AoA limit lifted, the nozzles' pitch and yaw moment on
+  const psCmd = held('postStall') && ac.cfg.postStallAoA ? 1 : 0;
+  ac.postStall = (ac.postStall || 0) + Math.sign(psCmd - (ac.postStall || 0)) * Math.min(Math.abs(psCmd - (ac.postStall || 0)), dt * 3);
   const thUp = tutAllow.throttle && held('throttleUp'), thDown = tutAllow.throttle && held('throttleDown');
   const th = (thUp ? 1 : 0) - (thDown ? 1 : 0);
   // holding throttle-up at full dry power pushes the lever into the burner over ~0.25 s (the burner lights and

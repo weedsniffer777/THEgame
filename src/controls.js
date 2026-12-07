@@ -17,6 +17,7 @@ export const ACTIONS = [
   { id: 'throttleDown', name: 'THROTTLE DOWN', group: 'FLIGHT', def: ['ShiftLeft', 'KeyZ'] },
   { id: 'airbrake', name: 'AIRBRAKE', group: 'FLIGHT', def: ['KeyB', null] },
   { id: 'gear', name: 'LANDING GEAR', group: 'FLIGHT', def: ['KeyG', null] },
+  { id: 'postStall', name: 'POST-STALL', group: 'FLIGHT', def: ['KeyC', null] },   // (held; jets with thrust vectoring only)
   { id: 'fire', name: 'FIRE', group: 'COMBAT', def: ['Mouse0', 'Space'] },
   { id: 'track', name: 'TRACK ENEMY', group: 'COMBAT', def: ['Mouse2', null] },
   { id: 'map', name: 'MAP', group: 'OTHER', def: ['KeyM', null] },

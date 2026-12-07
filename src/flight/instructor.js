@@ -31,7 +31,11 @@ function stickFor(ac, g, aoaMax) {
 
 export function instruct(ac, aimPoint, cfg, keys, dt) {
   const f = ac.cfg;
-  const capPos = Math.min(stickFor(ac, cfg.maxG, cfg.maxAoA), 1);
+  // post-stall (held, jets with thrust vectoring: f.postStallAoA): the AoA limit lifted toward it, full stick allowed and
+  // the nose held on the aim point by its pitch rate (the flight path falls away beneath it)
+  const ps = f.postStallAoA ? (ac.postStall || 0) : 0;
+  const maxAoA = cfg.maxAoA + ((f.postStallAoA || cfg.maxAoA) - cfg.maxAoA) * ps;
+  const capPos = Math.min(stickFor(ac, cfg.maxG, maxAoA), 1) * (1 - ps) + ps;
   const capNeg = Math.min(-stickFor(ac, -cfg.maxNegG, cfg.maxNegAoA), 1);
   let pitch, roll, yaw;
 
@@ -100,8 +104,8 @@ export function instruct(ac, aimPoint, cfg, keys, dt) {
     const upY = Math.max(-1, Math.min(1, _u.set(0, 1, 0).applyQuaternion(ac.quat).y));
     const boost = f.turnBoost || 1;
     const gNeed = (qDes * V / G + upY) / boost;
-    pitch = stickFor(ac, clamp(gNeed, push ? -cfg.maxNegG : -1, cfg.maxG), gNeed >= 0 ? cfg.maxAoA : cfg.maxNegAoA);   // (outside push mode, at most -1 G)
-    pitch += cfg.rateGain * (qDes - (ac.q || 0));                                  // small trim on the actual pitch rate
+    pitch = stickFor(ac, clamp(gNeed, push ? -cfg.maxNegG : -1, cfg.maxG), gNeed >= 0 ? maxAoA : cfg.maxNegAoA);   // (outside push mode, at most -1 G)
+    pitch += cfg.rateGain * (1 + 3 * ps) * (qDes - (ac.q || 0));                                  // small trim on the actual pitch rate
 
     // rudder: fine sideways trim near the aim point, fading out in real turns
     yaw = clamp(cfg.yawGain * (1 + gk) * yawErr - cfg.yawDamp * (ac.r || 0), -1, 1) * (1 - turnW * (1 - 0.75 * gk));
@@ -120,7 +124,7 @@ export function instruct(ac, aimPoint, cfg, keys, dt) {
 
   // hard limits: never past the G or AoA limit either way
   const aoa = (ac.t.aoa || 0) * DEG;
-  if (aoa > cfg.maxAoA * DEG) pitch -= (aoa - cfg.maxAoA * DEG) * 6;
+  if (aoa > maxAoA * DEG) pitch -= (aoa - maxAoA * DEG) * 6;
   if (aoa < -cfg.maxNegAoA * DEG) pitch += (-cfg.maxNegAoA * DEG - aoa) * 6;
   const g = ac.t.g || 1;
   if (g > cfg.maxG) pitch -= (g - cfg.maxG) * 0.15;

@@ -115,7 +115,7 @@ export class Aircraft {
       const lm = this.damageFx?.liftMul ?? 1;                // missing lifting / stabilising surfaces: less G for a given AoA
       this.liftScale = boost * lm;
       const clEff = cl * boost * lm;
-      const cd = c.cd0 + wave + c.inducedDrag * cl * cl + c.stallDrag * stall + c.airbrakeDrag * this.airbrake + (c.gearDrag || 0) * (this.gear || 0)
+      const cd = c.cd0 + wave + c.inducedDrag * cl * cl + c.stallDrag * stall + (c.highAoADrag || 0) * stall * Math.sin(alpha) ** 2 + c.airbrakeDrag * this.airbrake + (c.gearDrag || 0) * (this.gear || 0)
         + c.boostDrag * Math.max(0, clEff - cl) * (1 + (c.lowSpeedBleed || 0) * (1 - smooth(c.gFloorStartIAS, c.lowSpeedBleedIAS || 80, ias)) ** 2);
       _lift.crossVectors(_right, vdir).normalize().multiplyScalar(dyn * c.wingArea * clEff);
       _side.set(1, 0, 0).applyQuaternion(this.quat);
@@ -153,8 +153,10 @@ export class Aircraft {
     const ctl = smooth(12, 35, ias);
     // on the wheels the tail can't lift the nose until rotation speed
     const rot = this.onGround && inp.pitch > 0 ? smooth(c.rotateStartIAS || 68, c.rotateFullIAS || 78, ias) : 1;
-    const qdot = qr * (c.pitchControl * lockP * pm * inp.pitch * ctl * rot - c.pitchStability * Math.sin(alpha) + wob * 0.3 * Math.sin(this.time * 0.9)) - c.pitchDamping * sq * (this.q - this.wFp);
-    const rdot = qr * (c.yawControl * ym * inp.yaw * ctl - c.yawStability * ym * Math.sin(beta) + wob * 0.5 * Math.sin(this.time * 0.7)) - c.yawDamping * sq * this.r;
+    // thrust vectoring in post-stall (main.js postStall): a pitch and yaw moment from the nozzles, by thrust over weight
+    const vec = (this.postStall || 0) * thrust / (c.mass * G);
+    const qdot = (c.vectorPitch || 0) * vec * inp.pitch * pm + qr * (c.pitchControl * lockP * pm * inp.pitch * ctl * rot - c.pitchStability * Math.sin(alpha) + wob * 0.3 * Math.sin(this.time * 0.9)) - c.pitchDamping * sq * (this.q - this.wFp);
+    const rdot = (c.vectorYaw || 0) * vec * inp.yaw * ym + qr * (c.yawControl * ym * inp.yaw * ctl - c.yawStability * ym * Math.sin(beta) + wob * 0.5 * Math.sin(this.time * 0.7)) - c.yawDamping * sq * this.r;
     const D = this.damageFx;
     let pTarget = c.rollRate * DEG * inp.roll * rollAuthority(c, ias) * ctl * lockR * (1 - c.stallRoll * stall);
     if (D) pTarget = pTarget * D.rollMul + D.rollBias * smooth(0, c.rollFullIAS, ias);
