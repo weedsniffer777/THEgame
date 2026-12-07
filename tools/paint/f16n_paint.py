@@ -123,21 +123,18 @@ flat_ = np.isin(lab, (WING, STAB))
 tone = np.where(flat_, (1 - down) * topv + down * 2.0, tone)
 tone = np.where(np.isin(lab, (FIN, RADOME)) & ((lab != FIN) | (y > 2.95)), 1.0, tone)
 tone = np.where(lab == VENTRAL, 2.0, tone)
-# (the fin's root fairing: medium wherever it stands up off the spine, measured against the spine's own crown (as it is
-# just ahead of the fairing, x from the centreline), with a crisp edge, so none of it spills onto the spine beside or
-# ahead of it; whatever of the fin's part lies down there goes by the same test)
 spine = np.interp(np.abs(x), [0.02, 0.06, 0.10, 0.14, 0.18, 0.22, 0.26, 0.30, 0.34, 0.38, 0.42, 0.46, 0.50], [2.60, 2.59, 2.59, 2.58, 2.57, 2.56, 2.54, 2.52, 2.50, 2.47, 2.44, 2.41, 2.38])
-fw = ss(0.02, 0.026, y - spine) * (np.abs(x) < 0.3) * (z < -1.9) * np.isin(lab, (FUS, FIN)) * (y <= 2.95)
-tone = np.where((lab == FIN) & (y <= 2.95), 0.0, tone)
-tone = tone * (1 - fw) + fw
 # (the fin medium all of it: the blade and its thick root fairing (with the chute housing aft), everywhere it stands up
 # off the spine; the fuselage's top round it, beside the fin and over the nozzle, all dark as on the top view: a clean
 # edge where the fairing meets the spine, none of the medium on the fuselage)
-zb = np.round(z / 0.05).astype(int); top = np.full(zb.max() - zb.min() + 1, -9.0)
-np.maximum.at(top, zb[lab == FIN] - zb.min(), y[lab == FIN])
-fairing = top[zb - zb.min()] > 2.93      # (the fairing from where it stands full height under the fin: the low taper ahead of it is spine)
-tone = np.where(lab == FIN, np.where((y > spine + 0.015) & fairing, 1.0, 0.0), tone)
+# (the fin's part ends where the blade's leading edge meets its fairing (z -3.45): below the blade's root, a straight
+# line across, tested texel by texel so the edge is clean; ahead of it the low taper is spine, dark)
+lab = np.where((lab == FIN) & (y < 2.95) & (z > -3.45), FUS, lab)
+tone = np.where(lab == FIN, 1.0, tone)          # (the fin all medium, blade, fairing and chute housing alike, down to where it meets the spine)
 tone = np.where((lab == FUS) & (z < -2.8) & (y > 2.3) & (np.abs(x) < 0.6) & (tone < 1.5), 0.0, tone)
+# (the fuselage's aft end dark all round the nozzle: the ring facing back round it and the sides just ahead of it, above
+# the nozzle's axis; only what faces down stays the light underside)
+tone = np.where((lab == FUS) & (z < -5.5) & (((nrm[:, 2] < -0.4) & (np.hypot(x, y - NOZ_Y) < 1.0)) | ((y > NOZ_Y - 0.1) & (down < 0.5))), 0.0, tone)
 col = TONES[0] + (TONES[1] - TONES[0]) * np.clip(tone, 0, 1)[:, None] + (TONES[2] - TONES[1]) * np.clip(tone - 1, 0, 1)[:, None]
 mr = np.tile([0., 104, 75], (len(col), 1))   # (the medium and light greys' finish: roughness ~0.41, metal ~0.29)
 nm = np.tile([0., 0, 1], (len(col), 1))
