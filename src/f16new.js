@@ -57,19 +57,21 @@ function bySide(geo, y0) {
   return [pick(up), pick(dn)];
 }
 
-// a petal of skin closed into a slab: its outline walled to the plane y = y0 and a flat plate there (the paint dragged
-// along from the outline), so an open speedbrake shows no open edge or hollow from any side
-function slab(geo, y0) {
-  const P = geo.attributes.position.array, U = geo.attributes.uv.array, n = P.length / 3;
+// a petal of skin closed into a solid slab: the skin offset inward by `t` along its (averaged) normals and the two
+// joined round the outline (the paint dragged along), so an open speedbrake shows no open edge, hollow or overlap
+function slab(geo, t = 0.02) {
+  const P = geo.attributes.position.array, N = geo.attributes.normal.array, U = geo.attributes.uv.array, n = P.length / 3;
   const key = (i) => Math.round(P[3 * i] * 1e4) + ',' + Math.round(P[3 * i + 1] * 1e4) + ',' + Math.round(P[3 * i + 2] * 1e4);
-  const edges = new Map();
-  for (let t = 0; t < n / 3; t++) for (let k = 0; k < 3; k++) {
-    const a = 3 * t + k, b = 3 * t + (k + 1) % 3, ka = key(a), kb = key(b), e = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+  const avg = new Map(), edges = new Map();
+  for (let i = 0; i < n; i++) { const k = key(i), a = avg.get(k) || [0, 0, 0]; a[0] += N[3 * i]; a[1] += N[3 * i + 1]; a[2] += N[3 * i + 2]; avg.set(k, a); }
+  for (const a of avg.values()) { const l = Math.hypot(...a) || 1; a[0] /= l; a[1] /= l; a[2] /= l; }
+  for (let f = 0; f < n / 3; f++) for (let k = 0; k < 3; k++) {
+    const a = 3 * f + k, b = 3 * f + (k + 1) % 3, ka = key(a), kb = key(b), e = ka < kb ? ka + '|' + kb : kb + '|' + ka;
     const r = edges.get(e); if (r) r.n++; else edges.set(e, { a, b, n: 1 });
   }
   const pos = [], uv = [];
-  const v = (i, flat) => { pos.push(P[3 * i], flat ? y0 : P[3 * i + 1], P[3 * i + 2]); uv.push(U[2 * i], U[2 * i + 1]); };
-  for (let t = 0; t < n / 3; t++) { v(3 * t, 1); v(3 * t + 2, 1); v(3 * t + 1, 1); }   // (the plate: every triangle flattened, wound the other way)
+  const v = (i, inner) => { const m = inner ? avg.get(key(i)) : null; pos.push(P[3 * i] - (m ? m[0] * t : 0), P[3 * i + 1] - (m ? m[1] * t : 0), P[3 * i + 2] - (m ? m[2] * t : 0)); uv.push(U[2 * i], U[2 * i + 1]); };
+  for (let f = 0; f < n / 3; f++) { v(3 * f, 1); v(3 * f + 2, 1); v(3 * f + 1, 1); }   // (the inner face, wound the other way)
   for (const { a, b, n: c } of edges.values()) if (c === 1) { v(b, 0); v(a, 0); v(a, 1); v(b, 0); v(a, 1); v(b, 1); }   // (the walls)
   const g2 = new THREE.BufferGeometry();
   g2.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -178,7 +180,7 @@ export async function loadF16New(url, cfg) {
     const box = [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -L.BRK_X0), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), L.BRK_X1), keep('z', L.BRK_Z, -1), keep('z', -7.15), keep('y', 1.6), keep('y', 2.2, -1)];
     const whole = take(box), [up, lo] = bySide(whole, 1.9);
     const at = new THREE.Vector3(sx * (L.BRK_X0 + L.BRK_X1) / 2, 1.9, L.BRK_Z);
-    brakes.push({ t: hung(slab(up, 1.9), at, new THREE.Vector3(1, 0, 0)), up: 1 }, { t: hung(slab(lo, 1.9), at, new THREE.Vector3(1, 0, 0)), up: -1 });
+    brakes.push({ t: hung(slab(up), at, new THREE.Vector3(1, 0, 0)), up: 1 }, { t: hung(slab(lo), at, new THREE.Vector3(1, 0, 0)), up: -1 });
   }
   // rudder: cut out of the fin, behind its hinge line, between the root and the cap
   {
@@ -308,14 +310,9 @@ export async function loadF16New(url, cfg) {
       else put(partOf(c.center), subset(g, c.tris).toNonIndexed(), mat);
     }
     for (const [t, geos] of onSurf) { const m = new THREE.Mesh(merge(geos), mat); m.userData.noSplit = m.userData.noBulk = true; m.name = 'wicks'; model.add(m); model.updateMatrixWorld(true); t.attach(m); }
-    // (the navigation lights' glass in their colours, glowing a little: red on the left wingtip, green on the right,
-    // white on the fin; the HUD's glass stays clear)
-    const bulb = (c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, metalness: 0, roughness: 0.15 });
-    const navRed = bulb(0xd0201a), navGreen = bulb(0x18c040), navWhite = bulb(0xf4f2ea);
-    const lightOf = (c) => Math.abs(c.center.x) > 4 ? (c.center.x > 0 ? navRed : navGreen) : c.center.y > 4.5 ? navWhite : null;
     for (const name of ['WeaponRails', 'Cockpit', 'InstrGlass']) {
       const o = M[name], og = o.geometry;
-      for (const c of pieces(og)) put(partOf(c.center), subset(og, c.tris).toNonIndexed(), (name === 'InstrGlass' && lightOf(c)) || o.material);
+      for (const c of pieces(og)) put(partOf(c.center), subset(og, c.tris).toNonIndexed(), o.material);
       o.removeFromParent();
     }
     for (const { k, material, geos } of byPart.values()) {

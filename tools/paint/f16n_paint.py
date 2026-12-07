@@ -5,8 +5,8 @@ as well (f16n_transfer.py fits it onto this one and looks each texel up on it): 
 spine, and the dark grey's colour and finish (smoothed: none of its lines or marks come across). Every triangle is
 first sorted into its part (fuselage, wing, stabilator, fin, radome, petals and their inner seals, liner, ventral fins,
 small bits) and painted by its part and the way it faces: nothing spills from one part onto another. Drawn on, from
-clean shapes: the receptacle's guide marking, the access panels on top of the fuselage (grooves in the normal map,
-laid out after the drawing's top view), low-vis RESCUE and warning triangle stencils each side, the nozzle's petals each
+clean shapes: the receptacle's guide marking and the walkway lines, the major panel lines on top of the fuselage (fine
+lines and grooves in the normal map, laid out after a Hill-scheme top view), the intake's position lights, the nozzle's petals each
 shaded on its own.
 
   python3 -I tools/paint/f16n_paint.py
@@ -61,7 +61,7 @@ sk = comp == skin_id; ax_, ay_, az_ = np.abs(fc[:, 0]), fc[:, 1], fc[:, 2]
 tlab[sk & (ax_ > 1.37) & (ay_ > 1.75) & (ay_ < 2.25)] = WING
 tlab[sk & (ax_ < 0.35) & (ay_ > 2.95)] = FIN
 tlab[sk & (ax_ < 0.21) & (ay_ > 2.5) & (az_ < -2.8) & (np.abs(fnv[:, 0]) > 0.55)] = FIN   # (its root fairing: upright faces above the spine, no wider than the fin's root)
-tlab[sk & (ax_ < 0.2) & (ay_ > 2.68) & (az_ < -2.2)] = FIN   # (and its top, from where it rises off the spine: its leading edge medium too)
+tlab[sk & (ax_ < 0.22) & (ay_ > 2.615) & (az_ < -1.95)] = FIN   # (and its top, from where it rises off the spine: no dark grey on it)
 tlab[sk & (az_ > 5.6)] = RADOME
 rr = np.hypot(fc[:, 0], ay_ - 1.88); inward = (fnv[:, 0] * fc[:, 0] + fnv[:, 1] * (ay_ - 1.88)) < 0
 tlab[sk & (az_ < -5.9) & (rr < 0.62) & inward] = LINER
@@ -123,6 +123,8 @@ flat_ = np.isin(lab, (WING, STAB))
 tone = np.where(flat_, (1 - down) * topv + down * 2.0, tone)
 tone = np.where(np.isin(lab, (FIN, RADOME)), 1.0, tone)
 tone = np.where(lab == VENTRAL, 2.0, tone)
+fw = ss(0.25, 0.19, x) * ss(2.53, 2.59, y) * ss(-1.85, -2.05, z) * (lab == FUS)   # (the fin's root fairing, smoothly: no dark on it)
+tone = tone * (1 - fw) + fw
 col = TONES[0] + (TONES[1] - TONES[0]) * np.clip(tone, 0, 1)[:, None] + (TONES[2] - TONES[1]) * np.clip(tone - 1, 0, 1)[:, None]
 mr = np.tile([0., 104, 75], (len(col), 1))   # (the medium and light greys' finish: roughness ~0.41, metal ~0.29)
 nm = np.tile([0., 0, 1], (len(col), 1))
@@ -153,11 +155,22 @@ for c in np.unique(pc[pet]):
     m = pet & (pc == c); a0 = np.angle(np.exp(1j * th[m]).mean())
     d = np.angle(np.exp(1j * (th[m] - a0))); dth[m] = d; hw[m] = max(np.abs(d).max(), 1e-3)
     col[m] = np.array([80., 76, 72]) * rng.uniform(0.72, 1.2) * (np.array([1.0, 0.97, 0.9]) if rng.random() < 0.5 else np.array([0.94, 0.97, 1.04]))
-    col[m] *= (1 + 0.12 * np.sin(z[m] * 37 + rng.uniform(0, 6)) * np.sin(dth[m] * 9 + rng.uniform(0, 6)))[:, None]   # (streaks)
 edge = ss(0.62, 0.95, np.abs(dth) / hw) * pet
 tz = np.clip((-6.27 - z) / 0.7, 0, 1)
-inward = (nrm[:, 0] * pos[:, 0] + nrm[:, 1] * (y - NOZ_Y)) < 0
-col = np.where(pet[:, None], col * ((1 - 0.68 * edge) * (1 - 0.18 * tz) * np.where(inward, 0.42, 1))[:, None], col)
+# (a petal's inside, or the part of its outside under the next one: a triangle with another petal further out over its
+# middle, found by a ray out from the nozzle's axis; the source's normals there can't be trusted)
+pt = np.nonzero(tlab == PETAL)[0]; V = nP[nI[pt]]; C = V.mean(1)
+Dr = np.c_[C[:, 0], C[:, 1] - NOZ_Y, np.zeros(len(C))]; Dr /= np.linalg.norm(Dr, axis=1, keepdims=True)
+O = C + Dr * 0.002
+e1, e2 = V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]                       # (Moller-Trumbore, every ray against every triangle)
+pv = np.cross(Dr[:, None], e2[None]); det = np.einsum('ijk,jk->ij', pv, e1)
+tv = O[:, None] - V[None, :, 0]; inv = 1 / np.where(np.abs(det) < 1e-12, 1e-12, det)
+u_ = np.einsum('ijk,ijk->ij', tv, pv) * inv; qv = np.cross(tv, e1[None]); v_ = np.einsum('ik,ijk->ij', Dr, qv) * inv
+t_ = np.einsum('jk,ijk->ij', e2, qv) * inv
+hit = (u_ >= 0) & (v_ >= 0) & (u_ + v_ <= 1) & (t_ > 0) & (t_ < 0.2)
+covered = np.zeros(len(nI), bool); covered[pt] = hit.any(1)
+inward = covered[T.T] & pet
+col = np.where(pet[:, None], col * ((1 - 0.68 * edge) * (1 - 0.18 * tz) * np.where(inward, 0.3, 1))[:, None], col)
 mr = np.where(pet[:, None], np.c_[np.zeros(len(col)), 120 + 60 * edge, 95 - 40 * edge], mr)
 h -= 0.8 * edge
 col = np.where((lab == SEAL)[:, None], [38., 36, 34], col); mr = np.where((lab == SEAL)[:, None], [0., 150, 100], mr)
@@ -180,39 +193,56 @@ def rrect(px, pz, cx, cz, hx, hz, rad):
 
 
 TEX = 1 / 111   # (a texel, m)
-# ---- the receptacle's guide marking on the spine (light grey lines, where the old F-16 had it): a tapered U closed by a
-# bar across, a stripe forward down the middle, a small box either side of it and two corner brackets
-mk = (lab == FUS) & (ny > 0.5) & (x < 0.3) & (z > -1.45) & (z < -0.2)
+# ---- the receptacle's guide marking and the walkway lines (light grey, low-vis), laid out after a photo of the top:
+# a line across the top just aft of the receptacle, stepping forward round it, running on out over each wing behind its
+# leading-edge flap to the tip, with a second line ahead of the flaperon from the root to the tip; down the spine behind
+# it, two bars with their ends turned down on a stripe, a short bar, a tapered U and a bar under it
 px, pz = pos[:, 0], z
-arc = [(0.06 * np.cos(a_), -1.29 - 0.06 * np.sin(a_)) for a_ in np.linspace(0, np.pi, 9)]
-U = [((-0.165, -0.834), (-0.06, -1.29)), ((0.165, -0.834), (0.06, -1.29)), ((-0.165, -0.834), (0.165, -0.834))] + list(zip(arc[:-1], arc[1:]))
-dm = np.minimum(stroke(px, pz, U, 0.022), stroke(px, pz, [((0, -0.834), (0, -0.33))], 0.035))
+topf = np.isin(lab, (FUS, WING)) & (ny > 0.3)
+SW = 0.03                                            # (the stripes' width)
+segs = [((-0.48, -0.40), (0.48, -0.40)), ((-0.48, -0.40), (-0.48, -0.72)), ((0.48, -0.40), (0.48, -0.72)),
+        ((-1.258, -0.72), (-0.48, -0.72)), ((0.48, -0.72), (1.258, -0.72))]
 for sx in (1, -1):
-    dm = np.minimum(dm, np.abs(rrect(px, pz, sx * 0.125, -0.625, 0.03, 0.055, 0.008)) - 0.007)
-    dm = np.minimum(dm, stroke(px, pz, [((sx * 0.085, -0.30), (sx * 0.215, -0.30)), ((sx * 0.215, -0.30), (sx * 0.215, -0.43))], 0.02))
-mark = (np.clip(0.5 - dm / TEX, 0, 1) * mk)[:, None]
-col = col * (1 - mark) + np.array([168., 172, 175]) * mark   # (low-vis: the underside's light grey, not white)
+    segs += [((sx * 1.258, -0.72), (sx * 4.38, -2.775)), ((sx * 1.044, -2.58), (sx * 4.38, -3.11))]
+dm = stroke(px, pz, segs, SW)
+mk = [((-0.228, -0.836), (0.228, -0.836)), ((-0.228, -0.836), (-0.228, -0.89)), ((0.228, -0.836), (0.228, -0.89)),
+      ((-0.205, -1.02), (0.205, -1.02)), ((-0.205, -1.02), (-0.205, -1.10)), ((0.205, -1.02), (0.205, -1.10)),
+      ((0, -0.836), (0, -1.25)), ((-0.128, -1.25), (0.128, -1.25)), ((-0.164, -1.93), (0.164, -1.93))]
+arc = [(0.10 * np.cos(a_), -1.75 - 0.10 * np.sin(a_)) for a_ in np.linspace(0, np.pi, 13)]
+mk += [((-0.186, -1.29), (-0.10, -1.75)), ((0.186, -1.29), (0.10, -1.75))] + list(zip(arc[:-1], arc[1:]))
+dm = np.minimum(dm, stroke(px, pz, mk, SW))
+mark = (np.clip(0.5 - dm / TEX, 0, 1) * topf)[:, None]
+col = col * (1 - mark) + np.array([176., 180, 183]) * mark
 
-# ---- the access panels on top of the fuselage: the rounded rectangles of the drawing's top view (each cell its fine
-# lines close round, found in the drawing), redrawn clean as shallow grooves
-y0_, y1_, x0_, x1_ = TOP
-top = gray[y0_:y1_, x0_:x1_]
-fill = (top > 72.5) & (top < 80)                       # (the topside grey; its panel lines are ~66, the canopy ~53)
-cl, ncl = ndi.label(fill)
-panels = []
-for k, sl in enumerate(ndi.find_objects(cl), 1):
-    hgt, wid = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start; area = (cl[sl] == k).sum()
-    if not (6 <= area <= 900 and hgt >= 3 and wid >= 3 and area > 0.72 * hgt * wid): continue
-    X0 = (sl[1].start - 0.5) / (x1_ - x0_) * 2 * XS - XS; X1 = (sl[1].stop - 0.5) / (x1_ - x0_) * 2 * XS - XS
-    Za = Z0 - (sl[0].start - 0.5) / (y1_ - y0_) * (Z0 - Z1); Zb = Z0 - (sl[0].stop - 0.5) / (y1_ - y0_) * (Z0 - Z1)
-    if max(abs(X0), abs(X1)) > 0.62 or Zb < -5.2 or Za > 1.6: continue      # (the spine's, from the canopy to the fin)
-    panels.append(((X0 + X1) / 2, (Za + Zb) / 2, (X1 - X0) / 2, (Za - Zb) / 2))
-pan = (lab == FUS) & (ny > 0.45)
+# ---- panel lines on top of the fuselage, the major ones only, laid out after a top-view drawing (Hill scheme): fine
+# dark lines with a shallow groove; a row of big panels either side over the wing roots, three rows of smaller ones
+# down the middle (none under the receptacle's marking), long ones aft to the fin, a line along either side and a
+# few lines across
+pan = (lab == FUS) & (ny > 0.35)
 gd = np.full(len(col), 1e9)
-for cx, cz, hx, hz in panels:
-    gd = np.minimum(gd, np.abs(rrect(px, pz, cx, cz, hx, hz, min(0.035, 0.45 * min(hx, hz)))))
-groove = np.exp(-(gd / 0.007) ** 2) * pan * (1 - mark[:, 0])
-h -= 0.7 * groove; col *= (1 - 0.08 * groove)[:, None]
+ZC = [(-0.65, -1.0), (-1.05, -1.4), (-1.45, -1.8), (-1.85, -2.2), (-2.25, -2.55)]
+for za, zb in ZC:
+    for xa, xb in ((0.45, 0.95), (-0.95, -0.45), (0.15, 0.4), (-0.4, -0.15)):
+        gd = np.minimum(gd, np.abs(rrect(px, pz, (xa + xb) / 2, (za + zb) / 2, (xb - xa) / 2, (za - zb) / 2, 0.03)))
+for za, zb in ((-2.62, -3.5), (-3.56, -4.4)):
+    for xa, xb in ((0.3, 0.6), (-0.6, -0.3)):        # (none on the fin's root fairing)
+        gd = np.minimum(gd, np.abs(rrect(px, pz, (xa + xb) / 2, (za + zb) / 2, (xb - xa) / 2, (za - zb) / 2, 0.03)))
+lines = [((-1.25, 0.15), (1.25, 0.15)), ((-1.0, -2.6), (1.0, -2.6)), ((-0.9, -4.45), (0.9, -4.45))]
+for sx in (1, -1):
+    lines += [((sx * 1.02, 0.15), (sx * 1.02, -4.45)), ((sx * 0.66, -4.45), (sx * 0.66, -6.0))]
+gd = np.minimum(gd, np.abs(stroke(px, pz, lines, 0)))
+pl = np.exp(-(gd / 0.0045) ** 2) * pan * (1 - mark[:, 0])
+h -= 0.45 * pl; col *= (1 - 0.2 * pl)[:, None]
+
+# ---- the position lights on the intake's sides (the teardrop fairings under the cockpit): a red lens in front on
+# the left, green on the right, a grey band, clear behind
+for sx, lens in ((1, [200., 30, 26]), (-1, [30., 170, 70])):
+    m = (lab == BIT) & (np.abs(pos[:, 0] - sx * 0.76) < 0.06) & (np.abs(y - 1.49) < 0.06) & (np.abs(z - 2.23) < 0.18)
+    f = (z - (2.23 - 0.158)) / 0.316                  # (0 at its tail, 1 at its nose)
+    col = np.where((m & (f > 0.55))[:, None], lens, col)
+    col = np.where((m & (f > 0.47) & (f <= 0.55))[:, None], [150., 153, 156], col)
+    col = np.where((m & (f <= 0.47))[:, None], [212., 214, 214], col)
+    mr = np.where(m[:, None], [0., 30, 0], mr)
 
 # ---- the moving surfaces' seams: a thin dark line (and a groove) along every edge src/f16new.js cuts them out along
 # (F16N_LINES: the flaperons, the leading-edge flaps and their split, the rudder, the speedbrakes and their clamshell)
@@ -246,33 +276,6 @@ for zj in (4.8, -3.85, -5.2):
 frames *= (lab == FUS) & ~((ny > 0.45) & (x < 0.62) & (z < 1.6))
 h -= 0.8 * frames; col *= (1 - 0.06 * frames)[:, None]
 
-# ---- stencils on the sides, low-vis (a dark grey, no colours): RESCUE with an arrow up to the canopy's jettison
-# door, on the side just below the canopy's sill; the ejection seat's warning triangle (point down, an outline) under
-# the sill at the canopy's back; drawn at 2 mm a pixel, laid on each side reading front to back
-from PIL import ImageDraw, ImageFont
-INK = (66, 70, 74, 255)
-def stencil_rescue():
-    im = Image.new('RGBA', (96, 26), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-    f = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 17)
-    d.text((22, 3), 'RESCUE', font=f, fill=INK)
-    d.polygon([(9, 1), (17, 10), (12, 10), (12, 24), (6, 24), (6, 10), (1, 10)], fill=INK)
-    return np.asarray(im).astype(float)
-def stencil_triangle():
-    im = Image.new('RGBA', (44, 40), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-    d.polygon([(2, 2), (42, 2), (22, 37)], fill=INK); d.polygon([(8, 5), (36, 5), (22, 29)], fill=(0, 0, 0, 0))
-    return np.asarray(im).astype(float)
-PX = 0.002
-for img, zc, yc in ((stencil_rescue(), 3.2, 2.33), (stencil_triangle(), 2.75, 2.36)):
-    Hh, Ww = img.shape[:2]
-    for sx in (1, -1):
-        sel = (lab == FUS) & (pos[:, 0] * sx > 0.2) & (nrm[:, 0] * sx > 0.45) & (np.abs(z - zc) < Ww * PX) & (np.abs(y - yc) < Hh * PX)
-        u = (sx * (zc - z[sel])) / PX + Ww / 2 - 0.5; v = (yc - y[sel]) / PX + Hh / 2 - 0.5
-        smp = np.stack([ndi.map_coordinates(img[..., k], [v, u], order=1, cval=0) for k in range(4)], 1)
-        al = (smp[:, 3:] / 255) * 0.85
-        col[sel] = col[sel] * (1 - al) + smp[:, :3] * al
-        mr[sel] = mr[sel] * (1 - al) + np.array([0., 150, 0]) * al     # (flat paint)
-
-
 def image(vals):
     img = np.zeros((SIZE, SIZE, 3)); img[ty, tx] = vals
     _, (iy, ix) = ndi.distance_transform_edt(~used, return_indices=True)   # (padding round the charts)
@@ -288,4 +291,4 @@ gx, gy = np.gradient(H, axis=1), np.gradient(H, axis=0)
 N = np.dstack([-gx, gy, np.ones_like(H)]); N /= np.linalg.norm(N, axis=2, keepdims=True)
 N = np.where(used[..., None], N, [0, 0, 1])
 Image.fromarray(np.round((N * 0.5 + 0.5) * 255).astype(np.uint8)).save(D + 'f16n_normal.png', optimize=True)
-print('painted', len(col), 'texels;', len(panels), 'panels; receptacle marking', int((mark > 0.5).sum()), 'texels')
+print('painted', len(col), 'texels; markings', int((mark > 0.5).sum()), 'texels; panel lines', int((pl > 0.5).sum()), 'texels')
