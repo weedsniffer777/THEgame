@@ -46,7 +46,7 @@ function surfaces(parts, sp) {
   const tail = gone('tail');
   return { lift: (lL + lR) / 2, roll: mL - mR,
     stab: tail ? 0 : 1 - 0.5 * ((parts.stabL && gone('stabL') ? 1 : 0) + (parts.stabR && gone('stabR') ? 1 : 0)),
-    fin: tail || gone('fin') ? 0 : 1 };
+    fin: tail || gone('fin') ? 0 : 1 - 0.5 * (gone('finL') + gone('finR')) };
 }
 
 export function stepCrippled(d, dt) {

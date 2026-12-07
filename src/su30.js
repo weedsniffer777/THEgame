@@ -20,7 +20,7 @@ const body = (x, y, z) => new THREE.Vector3(x, y, z).sub(CG);
 const R_LONG = 0.096, R_IR = 0.064;   // the missile set's long-range missile and heat seeker: their bodies' radius (m)
 const GUN = { x: -1.1, y: 2.45, z: 3.4 };   // the 30 mm cannon's port, in the right-hand wing root (-X)
 // (the twin fins are one part; the outer wing breaks between the outer two pylons, the inner at the nacelle's side)
-REGIONS.su30 = { jag: 0.18, jagWings: true, noseZ: 6.3, tail: { z: -8.0 }, fin: { y: 3.05, z: -4.0 },
+REGIONS.su30 = { jag: 0.18, jagWings: true, noseZ: 6.3, tail: { z: -8.0 }, fin: { y: 3.05, z: -4.0, twin: true },
   outer: { x: 5.0, y: 2.95, z0: -7.0, z1: 0.6 }, inner: { x: 2.5, y: 2.95, z0: -6.4, z1: 0.6 } };
 const DEG = Math.PI / 180;
 const _mInv = new THREE.Matrix4(), _e = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _k = new THREE.Vector3(), _u = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -289,7 +289,7 @@ export async function loadSu30(url, cfg) {
     }
   }
   for (const [part, t] of extra) partObj(part)?.attach(t.parent);
-  for (const r of rudders.slice(1)) partObj('fin')?.attach(r.parent);
+  for (const r of rudders) partObj(r.parent.getWorldPosition(new THREE.Vector3()).x > 0 ? 'finL' : 'finR')?.attach(r.parent);   // (each rudder on its own fin)
   model.updateMatrixWorld(true);
   for (const n of nozzles) partObj('tail')?.attach(n.pv) || model.attach(n.pv);
   // afterburners (the F-5's flames, scaled up to these nozzles), riding the nozzles
@@ -329,9 +329,9 @@ export async function loadSu30(url, cfg) {
     contacts: {
       wheels: [body(2.14, 0.05, -3.27), body(-2.14, 0.05, -3.27), body(0, 0.05, 2.88)],
       airframe: [[body(0, 2.0, 10.5), 'nose'], [body(0, 1.4, 3.0)], [body(0, 1.2, -1.5)], [body(1.2, 1.1, -4.5)], [body(-1.2, 1.1, -4.5)], [body(0, 2.2, -10.6), 'tail'], [body(0, 3.9, 4.0), 'canopy'],
-        [body(2.17, 5.6, -8.0), 'fin'], [body(-2.17, 5.6, -8.0), 'fin'], [body(7.3, 2.45, -5.0), 'wingOuterL'], [body(-7.3, 2.45, -5.0), 'wingOuterR'], [body(4.6, 1.95, -9.5), 'stabL'], [body(-4.6, 1.95, -9.5), 'stabR']],
+        [body(2.17, 5.6, -8.0), 'finL'], [body(-2.17, 5.6, -8.0), 'finR'], [body(7.3, 2.45, -5.0), 'wingOuterL'], [body(-7.3, 2.45, -5.0), 'wingOuterR'], [body(4.6, 1.95, -9.5), 'stabL'], [body(-4.6, 1.95, -9.5), 'stabR']],
       wreck: [[body(0, 2.0, 10.5), 'nose'], [body(0, 1.6, 6.0)], [body(0, 1.4, 3.0)], [body(0, 1.2, -1.5)], [body(1.2, 1.1, -4.5)], [body(-1.2, 1.1, -4.5)], [body(0, 2.2, -10.6), 'tail'], [body(0, 3.3, -2.0)],
-        [body(0, 3.9, 4.0)], [body(2.17, 5.6, -8.0), 'fin'], [body(7.3, 2.45, -5.0), 'wingOuterL'], [body(-7.3, 2.45, -5.0), 'wingOuterR'],
+        [body(0, 3.9, 4.0)], [body(2.17, 5.6, -8.0), 'finL'], [body(-2.17, 5.6, -8.0), 'finR'], [body(7.3, 2.45, -5.0), 'wingOuterL'], [body(-7.3, 2.45, -5.0), 'wingOuterR'],
         [body(3.5, 2.5, -3.0), 'wingInnerL'], [body(-3.5, 2.5, -3.0), 'wingInnerR'], [body(4.6, 1.95, -9.5), 'stabL'], [body(-4.6, 1.95, -9.5), 'stabR']],
     },
     // where the effects come from (model space): wing vapour over the wing, vortices off the wingtip rails, the collar,

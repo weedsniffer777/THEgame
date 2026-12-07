@@ -5,7 +5,8 @@ import * as THREE from 'three';
 // unflyable; losing a wing root is a kill. A lost nose is survivable (and doesn't burn while still flying).
 //
 // Regions are per aircraft type, in that model's own coordinates (+X is the left wing, +Z the nose).
-// stab: tailplane cut from the hull (T-tails etc.); jets with separate moving stabilators leave it out. Each cut takes
+// stab: tailplane cut from the hull (T-tails etc.); jets with separate moving stabilators leave it out. fin.twin: two
+// fins, each its own part (finL / finR, split down the middle). Each cut takes
 // the whole surface (measured from the models: root to tip, leading to trailing edge), so what breaks off is the piece.
 export const REGIONS = {
   lightFighter: { bulkheads: true, jag: 0.22, noseZ: 6.0, tail: { z: -3.6 }, fin: { y: 2.5, z: -2.4 }, outer: { x: 2.45, y: 1.8, z0: -3.4, z1: 1.4 }, inner: { x: 1.05, y: 1.62, z0: -3.0, z1: 1.8 } },
@@ -25,7 +26,7 @@ export function classify(p, R = REGIONS.lightFighter, pj = p) {   // pj: a jitte
   const ax = Math.abs(p.x), side = p.x > 0 ? 'L' : 'R';
   if (R.stab && ax > R.stab.x && p.y > R.stab.y && p.z < R.stab.z && (R.stab.yMax === undefined || p.y < R.stab.yMax)) return 'stab' + side;
   if (pj.z > R.noseZ) return 'nose';
-  if (p.y > R.fin.y && p.z < R.fin.z) return 'fin';
+  if (p.y > R.fin.y && p.z < R.fin.z) return R.fin.twin ? 'fin' + side : 'fin';
   const o = R.outer, n = R.inner;
   const wx = R.jagWings ? Math.abs(pj.x) : ax;           // (jagWings: the wing breaks are ragged too)
   if (wx > o.x && p.y < o.y && p.z > o.z0 && p.z < o.z1) return 'wingOuter' + side;
@@ -34,7 +35,7 @@ export function classify(p, R = REGIONS.lightFighter, pj = p) {   // pj: a jitte
   return 'body';
 }
 
-export const PART_HP = { nose: 8, fin: 7, wingOuterL: 6, wingOuterR: 6, wingInnerL: 12, wingInnerR: 12, stabL: 5, stabR: 5, tail: 14 };
+export const PART_HP = { nose: 8, fin: 7, finL: 6, finR: 6, wingOuterL: 6, wingOuterR: 6, wingInnerL: 12, wingInnerR: 12, stabL: 5, stabR: 5, tail: 14 };
 export const FATAL = ['wingInnerL', 'wingInnerR', 'tail'];   // a lost nose is survivable
 export const BODY_HP = 40;
 
@@ -45,6 +46,7 @@ function tornEdge(name, c, R = REGIONS.lightFighter) {
   if (name.startsWith('wingInner')) return new THREE.Vector3(s * R.inner.x, c.y, c.z);
   if (name.startsWith('stab')) return new THREE.Vector3(s * (R.stab ? R.stab.x : 0.6), c.y, c.z);
   if (name === 'fin') return new THREE.Vector3(0, R.fin.y, c.z);
+  if (name.startsWith('fin')) return new THREE.Vector3(c.x, R.fin.y, c.z);
   if (name === 'nose') return new THREE.Vector3(0, c.y, R.noseZ);
   if (name === 'tail') return new THREE.Vector3(0, c.y, R.tail.z);
   return c.clone();
@@ -109,7 +111,7 @@ export function splitAirframe(model, surfaces = {}, R = REGIONS.lightFighter, dr
   const ride = (obj, name) => { if (obj && parts[name]) { model.updateMatrixWorld(true); parts[name].attach(obj); } };
   ride(surfaces.aileronL, 'wingOuterL'); ride(surfaces.aileronR, 'wingOuterR');
   ride(surfaces.flapL || model.getObjectByName('Object028'), 'wingInnerL'); ride(surfaces.flapR || model.getObjectByName('Object058'), 'wingInnerR');
-  ride(surfaces.rudder, 'fin');
+  ride(surfaces.rudder, 'fin');   // (twin fins: the jet hangs each rudder on its own fin)
   // the all-moving stabilators are parts on their own
   for (const [k, name] of [['stabL', 'stabL'], ['stabR', 'stabR']]) {
     if (!surfaces[k]) continue;
@@ -253,6 +255,7 @@ export class Damage {
   // effects on the flight model of whatever is missing
   effects() {
     const b = (n) => this.parts[n]?.broken ? 1 : 0;
+    const fin = b('fin') + 0.5 * (b('finL') + b('finR'));   // (twin fins: half the yaw authority each)
     const outerL = b('wingOuterL'), outerR = b('wingOuterR');
     return {
       rollBias: (outerR - outerL) * 0.5,                       // rolls toward the missing wing tip
@@ -260,8 +263,8 @@ export class Damage {
       pitchMul: 1 - 0.3 * (b('stabL') + b('stabR')),
       dragMul: 1 + 0.2 * b('nose'),                            // a blunt, open front: +20% drag
       liftMul: 1 - 0.15 * (outerL + outerR + b('stabL') + b('stabR')),   // each lost outer wing or stabiliser costs ~15% of the turn
-      yawMul: 1 - 0.7 * b('fin'),
-      wobble: 0.25 * (b('stabL') + b('stabR')) + 0.4 * b('fin'),
+      yawMul: 1 - 0.7 * fin,
+      wobble: 0.25 * (b('stabL') + b('stabR')) + 0.4 * fin,
       pitchWobble: b('stabL') + b('stabR') === 1 ? 1 : 0,    // (enemies: one stabiliser left, it porpoises)
     };
   }
@@ -295,7 +298,7 @@ export class Damage {
     // a snapped rear fuselage takes the fin and tailplane with it
     if (name === 'tail') {
       this.model.updateMatrixWorld(true);
-      for (const n of ['fin', 'stabL', 'stabR']) { const p = this.parts[n]; if (p && !p.broken) { p.broken = true; o.attach(p.obj); } }
+      for (const n of ['fin', 'finL', 'finR', 'stabL', 'stabR']) { const p = this.parts[n]; if (p && !p.broken) { p.broken = true; o.attach(p.obj); } }
     }
     // while the jet can still fly only torn wing sections (fuel) burn, and modestly; fin, stabilators and nose
     // don't burn at all. Once it's going down, every break burns fully (see update).
@@ -373,8 +376,10 @@ export class Damage {
     }
     this.debris = this.debris.filter(d => { if (d.t > 40) { d.obj.removeFromParent(); return false; } return true; });
     // the fin's stump trips the airflow: irregular little wisps tearing off it
-    const fin = this.parts.fin;
-    if (fin?.broken && !this.quenched && Math.random() < dt * 9) this.emit('wisp', this.model.localToWorld(fin.breakAt.clone()), null);
+    for (const n of ['fin', 'finL', 'finR']) {
+      const fin = this.parts[n];
+      if (fin?.broken && !this.quenched && Math.random() < dt * 9) this.emit('wisp', this.model.localToWorld(fin.breakAt.clone()), null);
+    }
     // break points on the airframe keep burning
     const dead = this.burning;
     for (const f of this.quenched ? [] : this.fires) {
