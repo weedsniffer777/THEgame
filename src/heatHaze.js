@@ -5,7 +5,7 @@ import * as THREE from 'three';
 // shimmers. Strongest at the nozzle, fading downstream; scales with engine power (much stronger in afterburner).
 // One full-screen copy per frame while the engine is producing heat.
 const VS = `
-uniform float uLen; uniform float uStart;
+uniform float uLen; uniform float uStart; uniform float uW;
 varying vec2 vUv; varying float vL;
 void main() {
   // a quad along the exhaust axis that turns toward the camera; seen from straight behind it becomes a round patch
@@ -13,7 +13,7 @@ void main() {
   vec3 ax = normalize(mat3(modelViewMatrix) * vec3(0.0, 0.0, -1.0));
   float l = length(ax.xy);
   vec2 dx = l > 1e-3 ? ax.xy / l : vec2(1.0, 0.0), dy = vec2(-dx.y, dx.x);
-  float w = 0.9, hl = mix(w, uLen * 0.5, l);
+  float w = uW, hl = mix(w, uLen * 0.5, l);
   c.xy += dx * position.y * 2.0 * hl + dy * position.x * w;
   vUv = vec2(position.x, position.y * 2.0); vL = l;
   gl_Position = projectionMatrix * c;
@@ -27,7 +27,7 @@ float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
 void main() {
   float t = vUv.y * 0.5 + 0.5;                                     // 0 at the nozzle, 1 downstream
   float across = 1.0 - vUv.x * vUv.x;
-  float mask = mix(1.0 - smoothstep(0.2, 1.0, length(vUv)), across * smoothstep(0.0, 0.08, t) * pow(1.0 - t, 1.4), vL);
+  float mask = mix(1.0 - smoothstep(0.2, 1.0, length(vUv)), across * smoothstep(0.0, 0.025, t) * pow(1.0 - t, 1.4), vL);
   if (mask < 0.003) discard;
   vec2 q = vUv * vec2(4.0, 7.0) - vec2(0.0, uTime * 9.0);         // ripples flowing away from the nozzle
   vec2 off = vec2(noise(q) - 0.5, noise(q + 17.3) - 0.5) * 2.0 * 0.010 * uK * mask;
@@ -35,10 +35,10 @@ void main() {
   gl_FragColor = vec4(texture2D(uScene, uv).rgb, clamp(mask * 4.0, 0.0, 1.0));   // (already a finished image: no re-encoding)
 }`;
 
-export function createHeatHaze(renderer, model, nozzles) {
+export function createHeatHaze(renderer, model, nozzles, big = 1) {   // big: a bigger engine's wider, longer, stronger shimmer
   const scene = new THREE.Scene();
   const size = new THREE.Vector2();
-  const uniforms = { uScene: { value: null }, uRes: { value: new THREE.Vector2() }, uTime: { value: 0 }, uK: { value: 0 }, uLen: { value: 7 }, uStart: { value: 0 } };
+  const uniforms = { uScene: { value: null }, uRes: { value: new THREE.Vector2() }, uTime: { value: 0 }, uK: { value: 0 }, uLen: { value: 7 }, uStart: { value: 0 }, uW: { value: 0.9 * big } };
   const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, side: THREE.DoubleSide });   // (the quad is laid out in the shader with a mirrored basis: either winding)
   const geo = new THREE.PlaneGeometry(2, 1, 1, 1);
   const meshes = nozzles.map(p => {
@@ -50,15 +50,15 @@ export function createHeatHaze(renderer, model, nozzles) {
   });
   let fb = null;
   return {
-    // k: engine heat 0..1 (dry power ~0.4, full afterburner 1); start: m behind the nozzle where it begins (in burner,
-    // past the plume, so the two don't overlap)
+    // k: engine heat 0..1 (a little at idle, ~0.6 at full dry power, full afterburner 1); start: m behind the nozzle
+    // where it begins (0, right at the nozzle, unless the burner is lit: then past the plume, so the two don't overlap)
     render(camera, k, time, start = 0) {
       if (k < 0.02 || !model.visible) return;
       renderer.getDrawingBufferSize(size);
       if (!fb || fb.image.width !== size.x || fb.image.height !== size.y) { fb?.dispose(); fb = new THREE.FramebufferTexture(size.x, size.y); }
       renderer.copyFramebufferToTexture(fb);
-      uniforms.uScene.value = fb; uniforms.uRes.value.copy(size); uniforms.uTime.value = time; uniforms.uK.value = k;
-      uniforms.uLen.value = 5 + 4 * k; uniforms.uStart.value = start;
+      uniforms.uScene.value = fb; uniforms.uRes.value.copy(size); uniforms.uTime.value = time; uniforms.uK.value = k * big;
+      uniforms.uLen.value = (5 + 4 * k) * big; uniforms.uStart.value = start;
       for (const m of meshes) m.matrixWorld.multiplyMatrices(model.matrixWorld, m.userData.at);
       const auto = renderer.autoClear; renderer.autoClear = false;
       renderer.render(scene, camera);

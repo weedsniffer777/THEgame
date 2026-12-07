@@ -184,7 +184,7 @@ if (gone()) return;
 loading.mark('enemies'); await loading.frame();
 // (fewer draw calls: their rigid pieces baked together before they're cloned; propellers and bay doors turn as pivots)
 for (const p of [enemyProto, bomberProto]) bakeRigid(p);
-const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES);
+const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES, jet.hazeBig || 1);
 // another mode: this run ends and that one starts, in this page (lock: a click asked for it, the mouse is captured now)
 function relaunch(mode, lock = false) { boot(mode, lock); }
 const roster = MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, count: 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
@@ -1406,7 +1406,7 @@ function frameBody(now) {
   // heat shimmer behind our own nozzles (dry power a little, afterburner a lot)
   // (a jet without an afterburner shimmers hard at full dry power: there's no burner to save the strong haze for)
   { const abK = THREE.MathUtils.clamp((ac.engine - 1) / 0.1, 0, 1);   // (a jet that says how long its plume is: the haze starts past it in burner)
-    haze.render(camera, dead ? 0 : PCFG.afterburner === 'none' ? THREE.MathUtils.clamp(ac.engine, 0, 1) * 0.85 : THREE.MathUtils.clamp(ac.engine, 0, 1) * 0.4 + abK * 0.6, gameT, abK * (jet.plumeLen || 0)); }
+    haze.render(camera, dead ? 0 : PCFG.afterburner === 'none' ? 0.15 + THREE.MathUtils.clamp(ac.engine, 0, 1) * 0.75 : 0.12 + THREE.MathUtils.clamp(ac.engine, 0, 1) * 0.48 + abK * 0.4, gameT, abK * (jet.plumeLen || 0)); }
   perf(dt);
   window.__dev?.(dt);
   requestAnimationFrame(frame);

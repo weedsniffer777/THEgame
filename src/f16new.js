@@ -426,7 +426,7 @@ export async function loadF16New(url, cfg) {
     below(1, 3.968, 1.5, -1.063, -2.19, R_LONG), below(-1, 3.968, 1.5, -1.063, -2.19, R_LONG), beside(1, -2.4), beside(-1, -2.4)];
   return { gearRig, surfaces: s, leFlaps: extra, brakes, stores,   // (surfaces / leFlaps / brakes: dev probes; stores: none)
     object, model, setPaint: async () => {},
-    cg: CG.clone(), nozzles: [NOZ.clone()], plumeLen: 5.5,                     // (full burner: the heat haze starts past the plume)
+    cg: CG.clone(), nozzles: [NOZ.clone()], plumeLen: 5.5, hazeBig: 1.3,                     // (full burner: the heat haze starts past the plume)
     rails, railKinds: ['long', 'long', 'long', 'long', 'ir', 'ir'],
     // what it carries (loadout.js arm): its fixed heat seekers on the wingtip rails; a special on the four underwing
     // pylons: long-range missiles
