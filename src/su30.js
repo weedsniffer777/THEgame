@@ -278,7 +278,7 @@ export async function loadSu30(url, cfg) {
   // (its actuator, from the bay's roof down to the bracket on the door, telescopes rather than turning with the door
   // out through the skin)
   const ndAct = nd.filter(c => c.box.min.y > 1.75 && c.box.max.y > 2.1 && c.center.x > -0.3);
-  const ndTurn = door(nd.filter(c => !ndAct.includes(c)), V3([-0.394, 2.021, 2.569]), V3([-0.318, 1.842, 5.271]), 95);
+  const ndTurn = door(nd.filter(c => !ndAct.includes(c)), V3([-0.394, 2.021, 2.569]), V3([-0.318, 1.842, 5.271]), 88);
   if (ndAct.length && ndTurn) { const [e0, e1] = ends(ndAct), F = e0.y > e1.y ? e0 : e1, E = e0.y > e1.y ? e1 : e0; rod(ndAct, F, E, { twist: ndTurn }); }
   {
     const nActs = pick(c => Math.abs(c.center.x) < 0.1 && (c.tris.length === 20 || c.tris.length === 12) && c.box.min.z < 1.6 && c.box.max.z > 2.4);
@@ -413,7 +413,8 @@ export async function loadSu30(url, cfg) {
       model.updateMatrixWorld(true); _mInv.copy(model.matrixWorld).invert();
       for (const r of gearRig.rods) {
         const E = _e.copy(r.eL).applyMatrix4(r.leg.twist.matrixWorld).applyMatrix4(_mInv), d = _d.subVectors(E, r.F), L = d.length();
-        r.m.quaternion.setFromUnitVectors(ZA, d.divideScalar(L || 1)); r.m.scale.set(1, 1, L / r.len); r.m.visible = gk > 0.002;
+        r.m.quaternion.setFromUnitVectors(ZA, d.divideScalar(L || 1)); r.m.scale.set(1, 1, L / r.len);
+        r.m.visible = r.leg.fold ? gk > 0.16 : gk > 0.002;   // (a leg's actuators only once it moves: folded, they'd poke through the skin)
       }
       for (const br of gearRig.braces) {
         const E = _e.copy(br.eL).applyMatrix4(br.leg.twist.matrixWorld).applyMatrix4(_mInv);
