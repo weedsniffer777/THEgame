@@ -48,7 +48,7 @@ void main() {
   gl_Position = projectionMatrix * c;
 }`;
 const BB_FS = `
-uniform float uAB; uniform float uTime; uniform float uGain; uniform vec3 uHot; uniform vec3 uCool; uniform vec3 uDia;
+uniform float uAB; uniform float uTime; uniform float uGain; uniform vec3 uHot; uniform vec3 uCool; uniform vec3 uDia; uniform float uDiaK;
 varying vec2 vUv; varying float vT; varying float vKind; varying float vSeed;
 void main() {
   float r2 = dot(vUv, vUv);
@@ -57,7 +57,7 @@ void main() {
   float fl = 0.8 + 0.2 * sin(uTime * 53.0 + vSeed * 11.0) * sin(uTime * 37.0 + vSeed * 5.0);
   vec3 col; float i;
   if (vKind < 0.5) { col = mix(uHot, uCool, smoothstep(0.0, 0.8, vT)); i = uAB * pow(1.0 - vT, 1.3) * 0.55 * uGain * fl; }
-  else { col = uDia; i = uAB * (1.0 - vT * 0.08) * 0.9 * fl; }
+  else { col = uDia; i = uAB * (1.0 - vT * 0.08) * 0.9 * uDiaK * fl; }
   gl_FragColor = vec4(col * i * soft, 1.0);
 }`;
 const NOISE = `
@@ -67,11 +67,11 @@ float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
 // the burner face deep in the nozzle: a blue-white core with turbulent flame tongues licking out to the rim,
 // where it meets the liner, so it reads as fire filling the pipe rather than a lit disc
 const CORE_FS = `
-uniform float uMil; uniform float uAB; uniform float uTime; varying vec2 vUv;
+uniform float uMil; uniform float uAB; uniform float uTime; uniform vec3 uIn; uniform vec3 uOut; varying vec2 vUv;
 ${NOISE}
 void main() {
   float r = length(vUv - 0.5) * 2.0;
-  vec3 c = mix(vec3(1.0, 0.85, 1.0) * 1.6, vec3(0.55, 0.42, 1.0) * 0.9, r * r) * uAB;   // the solid glowing disc
+  vec3 c = mix(uIn * 1.6, uOut * 0.9, r * r) * uAB;   // the solid glowing disc
   // flame tongues licking out over its rim toward the liner (they only add light, the disc stays solid)
 
   gl_FragColor = vec4(c, 1.0);
@@ -79,20 +79,26 @@ void main() {
 // the inside of the nozzle between the burner face and the lip: a smooth glow, brightest deep inside, that carries
 // the disc's light out onto the nozzle walls
 const LINER_FS = `
-uniform float uMil; uniform float uAB; uniform float uTime; varying vec2 vUv;
+uniform float uMil; uniform float uAB; uniform float uTime; uniform vec3 uIn; uniform vec3 uOut; varying vec2 vUv;
 void main() {
   float deep = vUv.y;                                                     // 1 at the burner face, 0 at the lip
-  vec3 c = mix(vec3(0.75, 0.45, 0.9), vec3(1.0, 0.82, 1.0), deep) * (0.15 + 0.85 * deep * deep) * uAB * 0.9;
+  vec3 c = mix(uOut, uIn, deep) * (0.15 + 0.85 * deep * deep) * uAB * 0.9;
   gl_FragColor = vec4(c, 1.0);
 }`;
 
 // (opts, for a bigger engine than the F-5's: width scales the plume's breadth (it is drawn in view space, so the group's
 // own scale doesn't reach it), length its length, gain its brightness)
+// (opts.tint 'blue': a hotter, bluer burner than the default lilac-white: the Su-30's)
+const TINTS = {
+  lilac: { core: [[1.0, 0.85, 1.0], [0.55, 0.42, 1.0]], liner: [[1.0, 0.82, 1.0], [0.75, 0.45, 0.9]], hot: [1.0, 0.62, 0.36], cool: [0.45, 0.42, 1.0], dia: [1.0, 0.86, 0.72] },
+  blue: { core: [[0.82, 0.93, 1.0], [0.22, 0.42, 1.0]], liner: [[0.78, 0.9, 1.0], [0.22, 0.38, 1.0]], hot: [0.42, 0.6, 1.0], cool: [0.3, 0.36, 1.0], dia: [0.78, 0.86, 1.0] },
+};
 export function afterburner(kind, opts = {}) {
-  const PW = opts.width ?? 1, PL = opts.length ?? 1, PG = opts.gain ?? 1;
+  const PW = opts.width ?? 1, PL = opts.length ?? 1, PG = opts.gain ?? 1, TI = TINTS[opts.tint || 'lilac'];
+  const C3 = (a) => new THREE.Color(...a);
   const g = new THREE.Group();
   const core = new THREE.Mesh(new THREE.CircleGeometry(0.198, 32).rotateY(Math.PI), new THREE.ShaderMaterial({
-    uniforms: { uMil: { value: 0 }, uAB: { value: 0 }, uTime: { value: 0 } },
+    uniforms: { uMil: { value: 0 }, uAB: { value: 0 }, uTime: { value: 0 }, uIn: { value: C3(TI.core[0]) }, uOut: { value: C3(TI.core[1]) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: CORE_FS,
   }));
@@ -100,17 +106,20 @@ export function afterburner(kind, opts = {}) {
   g.add(core);
   // liner from the burner face (0.198 m) out to just inside the lip (0.212 m), drawn as added light
   const liner = new THREE.Mesh(new THREE.CylinderGeometry(0.194, 0.208, 0.3, 32, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.15), new THREE.ShaderMaterial({
-    uniforms: { uMil: { value: 0 }, uAB: { value: 0 }, uTime: { value: 0 } },
+    uniforms: { uMil: { value: 0 }, uAB: { value: 0 }, uTime: { value: 0 }, uIn: { value: C3(TI.liner[0]) }, uOut: { value: C3(TI.liner[1]) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: LINER_FS, side: THREE.BackSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
   }));
   g.add(liner);
 
-  const diamonds = kind === 'diamonds';
+  // 'diamonds': a short flame, then the diamonds; opts.diamonds on another kind: its full-length flame with fainter
+  // diamonds riding inside it (the Su-30's)
+  const diamonds = kind === 'diamonds', inner = !diamonds && !!opts.diamonds;
   const inst = [], seeds = [];
   const N = diamonds ? 6 : 10;
   for (let k = 0; k < N; k++) { const t = k / (N - 1); inst.push(t, 0.3, 0.75 / (N - 1), 0); seeds.push(Math.random() * 10); }
   if (diamonds) for (let k = 0; k < 5; k++) { inst.push(1.1 + k * 0.7 + k * k * 0.05, 0.13 * (1 - k * 0.1), 0.24, 1); seeds.push(Math.random() * 10); }
+  if (inner) for (let k = 0; k < 6; k++) { inst.push(0.7 + k * 0.55 + k * k * 0.03, 0.12 * (1 - k * 0.1), 0.3, 1); seeds.push(Math.random() * 10); }
   const geo = new THREE.InstancedBufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   geo.setIndex([0, 1, 2, 0, 2, 3]);
@@ -120,8 +129,7 @@ export function afterburner(kind, opts = {}) {
   const plume = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     uniforms: {
       uLen: { value: 1 }, uWidth: { value: PW }, uGain: { value: PG }, uAB: { value: 0 }, uTime: { value: 0 },
-      uHot: { value: new THREE.Color(1.0, 0.62, 0.36) }, uCool: { value: new THREE.Color(0.45, 0.42, 1.0) },
-      uDia: { value: new THREE.Color(1.0, 0.86, 0.72) },
+      uHot: { value: C3(TI.hot) }, uCool: { value: C3(TI.cool) }, uDia: { value: C3(TI.dia) }, uDiaK: { value: inner ? 0.5 : 1 },
     },
     vertexShader: BB_VS, fragmentShader: BB_FS,
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,

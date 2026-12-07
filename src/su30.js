@@ -333,8 +333,8 @@ export async function loadSu30(url, cfg) {
   // wide as the nozzle's inside just in from its exit (~0.46 m), and widening and narrowing with it (see animate)
   const FLAME_R = 0.46 / 0.208;
   const flames = nozzles.map(n => {
-    const f = afterburner(cfg.afterburner, { width: 1.3, length: 1.2, gain: 1.5 });
-    f.group.position.set(0, 0, NOZ.z1 - NOZ.z0 + 0.05); f.group.scale.set(FLAME_R, FLAME_R, 1.3); n.pv.add(f.group);
+    const f = afterburner('spray', { width: 2.1, length: 1.3, gain: 1.6, tint: 'blue', diamonds: true });   // (the F-16's long flame, blue, with diamonds in it)
+    f.group.position.set(0, 0, NOZ.z1 - NOZ.z0 + 0.05); f.group.scale.set(FLAME_R, FLAME_R, 1.4); n.pv.add(f.group);
     return f;
   });
   model.traverse(o => { if (o.isMesh && !o.material.transparent) o.material.side = THREE.DoubleSide; });
@@ -456,7 +456,7 @@ export async function loadSu30(url, cfg) {
       const nw = 0.04 - 0.22 * mil + 0.32 * ab;
       const cur = nozK ?? 0; nozzlesTo(cur + THREE.MathUtils.clamp(nw - cur, -0.012, 0.012));
       const fr = FLAME_R * (1 + (nozK ?? 0) * 0.8);   // (the exit opens by k of its radius; the liner sits a little in from it)
-      for (const f of flames) f.group.scale.set(fr, fr, 1.3);
+      for (const f of flames) f.group.scale.set(fr, fr, 1.4);
     },
   };
 }
