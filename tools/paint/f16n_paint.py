@@ -121,12 +121,14 @@ topv = np.minimum(np.minimum(view(TOP, x, z), view(TOP, -x, z)), 1.0)   # (the t
 tone = (1 - down - side) * topv + side * view(SIDE, x, z, y, kind='side') + down * 2.0
 flat_ = np.isin(lab, (WING, STAB))
 tone = np.where(flat_, (1 - down) * topv + down * 2.0, tone)
-tone = np.where(np.isin(lab, (FIN, RADOME)), 1.0, tone)
+tone = np.where(np.isin(lab, (FIN, RADOME)) & ((lab != FIN) | (y > 2.95)), 1.0, tone)
 tone = np.where(lab == VENTRAL, 2.0, tone)
-# (the fin's root fairing: medium wherever it stands up off the spine, measured against the spine's own crown, so
-# none of it spills onto the spine beside it)
-spine = np.interp(np.abs(x), [0.0, 0.22, 0.26, 0.30, 0.34, 0.38, 0.42, 0.46, 0.50], [2.565, 2.54, 2.52, 2.505, 2.485, 2.46, 2.435, 2.40, 2.37])
-fw = ss(0.012, 0.03, y - spine) * (np.abs(x) < 0.3) * ss(-1.8, -1.95, z) * (lab == FUS)
+# (the fin's root fairing: medium wherever it stands up off the spine, measured against the spine's own crown (as it is
+# just ahead of the fairing, x from the centreline), with a crisp edge, so none of it spills onto the spine beside or
+# ahead of it; whatever of the fin's part lies down there goes by the same test)
+spine = np.interp(np.abs(x), [0.02, 0.06, 0.10, 0.14, 0.18, 0.22, 0.26, 0.30, 0.34, 0.38, 0.42, 0.46, 0.50], [2.60, 2.59, 2.59, 2.58, 2.57, 2.56, 2.54, 2.52, 2.50, 2.47, 2.44, 2.41, 2.38])
+fw = ss(0.02, 0.026, y - spine) * (np.abs(x) < 0.3) * (z < -1.9) * np.isin(lab, (FUS, FIN)) * (y <= 2.95)
+tone = np.where((lab == FIN) & (y <= 2.95), 0.0, tone)
 tone = tone * (1 - fw) + fw
 col = TONES[0] + (TONES[1] - TONES[0]) * np.clip(tone, 0, 1)[:, None] + (TONES[2] - TONES[1]) * np.clip(tone - 1, 0, 1)[:, None]
 mr = np.tile([0., 104, 75], (len(col), 1))   # (the medium and light greys' finish: roughness ~0.41, metal ~0.29)
@@ -245,6 +247,42 @@ gd = np.minimum(gd, np.abs(stroke(px, pz, lines, 0)))
 pl = np.exp(-(gd / 0.0045) ** 2) * pan * (1 - mark[:, 0])
 h -= 0.45 * pl; col *= (1 - 0.2 * pl)[:, None]
 
+# ---- underneath, after the drawing's bottom view: the forward fuselage ahead of the intake (two joints across and a
+# box), the intake duct (three joints across, a line down either side), the belly (two lines either side along the
+# wing roots, a few across, short ones aft) and the outlines of the gear doors (the shut doors' own rims)
+bel = np.isin(lab, (FUS, WING)) & (ny < -0.35) & (np.abs(x) < 1.06)
+gb = np.full(len(col), 1e9)
+lb = [((-1, 3.85), (1, 3.85)), ((-1, 4.57), (1, 4.57)),
+      ((-1.6, 0.57), (1.6, 0.57)), ((-1.6, 1.14), (1.6, 1.14)), ((-1.6, 2.16), (1.6, 2.16)),
+      ((-0.79, -2.04), (0.79, -2.04)), ((-0.79, -3.2), (0.79, -3.2)), ((-1.0, -5.0), (1.0, -5.0))]
+for sx in (1, -1):
+    lb += [((sx * 0.62, 2.16), (sx * 0.62, -0.2)), ((sx * 1.0, 0.0), (sx * 1.0, -5.0)), ((sx * 0.79, -0.75), (sx * 0.79, -4.8)),
+           ((sx * 0.5, -3.6), (sx * 0.5, -4.9))]
+gb = np.minimum(gb, np.abs(stroke(px, pz, lb, 0)))
+gb = np.minimum(gb, np.abs(rrect(px, pz, 0.015, 3.24, 0.32, 0.36, 0.03)))
+pb = np.exp(-(gb / 0.0045) ** 2) * bel
+# (the gear doors: every edge of the shut doors that borders no other face of theirs, sampled every few mm; the skin
+# within a few mm of it, all round, gets the line)
+import json, base64
+from scipy.spatial import cKDTree
+gj = json.load(open(os.path.dirname(os.path.abspath(__file__)) + '/../../public/models/jets/f16n.gltf.json'))
+gB = base64.b64decode(gj['buffers'][0]['uri'].split(',')[1])
+def gacc(k):
+    a = gj['accessors'][k]; bv = gj['bufferViews'][a['bufferView']]
+    nc = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3}[a['type']]; dt = {5126: np.float32, 5125: np.uint32, 5123: np.uint16}[a['componentType']]
+    r = np.frombuffer(gB, dt, a['count'] * nc, bv.get('byteOffset', 0) + a.get('byteOffset', 0)); return r.reshape(-1, nc) if nc > 1 else r
+dm_ = next(m for m in gj['meshes'] if m['name'] == 'LandingOff')['primitives'][0]
+DP = gacc(dm_['attributes']['POSITION']).astype(float); DI = gacc(dm_['indices']).reshape(-1, 3).astype(int)
+dk = np.unique(np.round(DP / 1e-4).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
+E = np.sort(np.concatenate([dk[DI[:, [0, 1]]], dk[DI[:, [1, 2]]], dk[DI[:, [2, 0]]]]), 1)
+Ev = np.concatenate([DI[:, [0, 1]], DI[:, [1, 2]], DI[:, [2, 0]]])
+_, inv, cnt = np.unique(E, axis=0, return_inverse=True, return_counts=True)
+rim = Ev[cnt[inv.ravel()] == 1]
+pts = np.concatenate([DP[a] + (DP[b] - DP[a]) * np.linspace(0, 1, max(2, int(np.linalg.norm(DP[b] - DP[a]) / 0.004)))[:, None] for a, b in rim])
+dd, _ = cKDTree(pts).query(pos, distance_upper_bound=0.05)
+pb = np.maximum(pb, np.exp(-(np.minimum(dd, 1) / 0.006) ** 2) * np.isin(lab, (FUS, BIT)) * (ny < 0.2))
+h -= 0.45 * pb; col *= (1 - 0.22 * pb)[:, None]
+
 # ---- the position lights on the intake's sides (the teardrop fairings under the cockpit): a red lens in front on
 # the left, green on the right, a grey band, clear behind
 for sx, lens in ((1, [200., 30, 26]), (-1, [30., 170, 70])):
@@ -306,7 +344,7 @@ mott = field(0.1, 2.0)
 streak = field(0.05, (1.0, 1.0, 14.0))
 grain = rg.standard_normal(len(x))
 belly = ss(-0.1, -0.6, ny) * np.exp(-(x / 1.6) ** 2) * (0.6 + 0.4 * ss(3.0, -3.0, z))
-w = 1 + 0.025 * mott + 0.012 * grain - 0.03 * np.clip(streak, 0, None) * (0.4 + 0.6 * ss(0.2, -0.4, ny))
+w = 1 + 0.02 * mott + 0.012 * grain - 0.022 * np.clip(streak, 0, None) * (0.4 + 0.6 * ss(0.2, -0.4, ny))
 col = np.where(skin_[:, None], col * w[:, None], col)
 dust = np.clip(belly * (0.10 + 0.04 * mott), 0, 0.16) * skin_
 col = col * (1 - dust[:, None]) + np.array([150., 140, 122]) * dust[:, None]
