@@ -314,11 +314,15 @@ export async function loadF16New(url, cfg) {
   const stabFullUp = Math.sin(SFc.stabFullAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
   const stabFullDown = Math.sin(SFc.stabFullNegAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
   const flaps = { le: 0, te: 0 };
-  // stations: the four underwing pylons' launch rails carry long-range missiles (right up under each rail), the
-  // wingtip rails heat seekers (fired from the end of the list)
-  const RAIL = { mid: { x: 3.03, y: 1.51, z: -1.58 }, out: { x: 3.97, y: 1.52, z: -2.19 }, tip: { x: 4.6, y: 1.82, z: -2.4 } };
-  const st = (r, sx, rad) => body(sx * r.x, r.y - rad - 0.004, r.z);
-  const rails = [st(RAIL.mid, 1, R_LONG), st(RAIL.mid, -1, R_LONG), st(RAIL.out, 1, R_LONG), st(RAIL.out, -1, R_LONG), st(RAIL.tip, 1, R_IR), st(RAIL.tip, -1, R_IR)];
+  // stations: the four underwing pylons' launch rails carry long-range missiles, the wingtip rails heat seekers (fired
+  // from the end of the list). Every rail slopes nose-down 3 deg (as modelled); each missile is pitched with it: under
+  // a pylon right up under the rail's two bars (their underside: yF at zF, the front end), on a wingtip rail beside its
+  // outer face, where the rail's two runners are (the axis between them: yAx at z 0)
+  const SLOPE = 0.127 / 2.415, pitch = Math.atan(SLOPE);
+  const below = (sx, x, yF, zF, z, rad) => Object.assign(body(sx * x, yF + (zF - z) * SLOPE - rad * Math.cos(pitch) - 0.003, z - rad * Math.sin(pitch)), { pitch });
+  const beside = (sx, z) => Object.assign(body(sx * (4.678 + R_IR + 0.003), 1.803 - SLOPE * z, z), { pitch });
+  const rails = [below(1, 3.026, 1.493, -0.454, -1.58, R_LONG), below(-1, 3.026, 1.493, -0.454, -1.58, R_LONG),
+    below(1, 3.968, 1.5, -1.063, -2.19, R_LONG), below(-1, 3.968, 1.5, -1.063, -2.19, R_LONG), beside(1, -2.4), beside(-1, -2.4)];
   return { gearRig, surfaces: s, leFlaps: extra, brakes, stores,   // (surfaces / leFlaps / brakes: dev probes; stores: none)
     object, model, setPaint: async () => {},
     cg: CG.clone(), nozzles: [NOZ.clone()], plumeLen: 5.5,                     // (full burner: the heat haze starts past the plume)
