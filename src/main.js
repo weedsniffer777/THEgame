@@ -310,26 +310,20 @@ function endingCamera(dt) {
   }
   if (ending.win && ending.t < hold) {                          // held with it, as placed
     ending.focus.copy(P); ending.cam.copy(P).add(ending.off); ending.cv.copy(d.vel);
-  } else if (ending.win) {
-    // let go gently: from moving exactly with it, the slowing and rising ease in over ~3 s (no sudden start)
+  } else {
+    // let go gently: from moving exactly with it, the slowing and rising ease in over ~3 s (no sudden start); the
+    // view keeps turning after it all the way (failed while still flying too: the jet flies on, watched, never lost)
     const e = THREE.MathUtils.smootherstep(t, 0, 3);
     ending.focus.lerp(P, Math.min(1, dt * (1.2 + 40 * (1 - e))));
     ending.cv.multiplyScalar(Math.exp(-dt * 0.55 * e));          // slowing...
     ending.cv.y += dt * 7 * e * (1 - THREE.MathUtils.smoothstep(t, 4, 8));   // ...and rising
-    ending.cam.addScaledVector(ending.cv, dt);
-  } else {
-    // failed while still flying: like the last kill's shot, the camera starts off moving with the jet, then lets go:
-    // it slows to a stop and stops turning after it too (where it looks settles), and the jet flies on out of the shot
-    if (t < 2.5) ending.focus.lerp(P, Math.min(1, dt * 1.2));
-    ending.cv.multiplyScalar(Math.exp(-dt * (t < 2.5 ? 0.12 : 0.9)));   // (keeps with it for a couple of seconds first)
-    ending.cv.y += dt * 4 * (1 - THREE.MathUtils.smoothstep(t, 3, 6));
     ending.cam.addScaledVector(ending.cv, dt);
   }
   ending.yaw += dt * 0.035;
   const wide = _ew.set(Math.sin(ending.yaw) * 900, 0, Math.cos(ending.yaw) * 900).add(ending.focus);
   wide.y = Math.max(ending.focus.y, terrain.heightAt(ending.focus.x, ending.focus.z)) + 420;
   const k = THREE.MathUtils.smoothstep(t, 2.5, 10);              // pulling out to the wide shot
-  if (ending.win) ending.cam.lerp(wide, Math.min(1, dt * 0.9 * k));
+  ending.cam.lerp(wide, Math.min(1, dt * 0.9 * k));
   ending.cam.y = Math.max(ending.cam.y, terrain.heightAt(ending.cam.x, ending.cam.z) + 25);
   ending.look.copy(P).lerp(ending.focus, k);
   const snap = !ending.placed; ending.placed = true;
