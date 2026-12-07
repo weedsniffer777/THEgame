@@ -577,10 +577,12 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     }
     if (d.falling) {                          // going down: flown by what's left of the airframe, burning, until it hits
       if (d.detonateAt != null && (d.age >= d.detonateAt || d.pos.y < terrain.heightAt(d.pos.x, d.pos.z) + 30)) { if (S.detonateOK(d)) detonate(d); else d.detonateAt = null; }
-      // coming apart on the way down: one or two more pieces over the next ~15 s (so nothing glides on intact)
+      // coming apart on the way down: besides what was actually done to it, one or two more pieces at random moments
+      // through the fall (never the nose): a fin, a stabiliser, the whole tail, or a wing
       d.fallT = (d.fallT || 0) + dt;
-      if ((d.extra || 0) < 2 && d.fallT > (d.extra ? 11 : 4) + (d.extraJit ??= Math.random() * 4)) {
-        const left = Object.keys(d.dmg.parts).filter(n => !d.dmg.parts[n].broken);
+      d.extraN ??= 1 + (Math.random() < 0.5 ? 1 : 0);
+      if ((d.extra || 0) < d.extraN && d.fallT > (d.extra ? 6 : 1.5) + (d.extraJit ??= Math.random() * 4)) {
+        const left = Object.keys(d.dmg.parts).filter(n => !d.dmg.parts[n].broken && /^(fin|stab|tail|wing)/.test(n));
         if (left.length) d.dmg.breakPart(left[Math.floor(Math.random() * left.length)], d.vel);
         d.extra = (d.extra || 0) + 1; d.extraJit = Math.random() * 4;
       }
