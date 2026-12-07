@@ -205,7 +205,7 @@ export async function loadSu30(url, cfg) {
   // (the nose's one long door, on the left); each leg folds whole about its solved hinge, twisting along its strut on
   // the way, so that folded everything of it lies inside the shut jet; the main legs' drag braces fold at a knee, the
   // actuators telescope between their ends. The links on the nacelle's lens below each main leg are the nacelle's.
-  const gearRig = { legs: [], doors: [], braces: [], rods: [] };
+  const gearRig = { legs: [], doors: [], braces: [], rods: [], hide: [] };
   const V3 = (a) => new THREE.Vector3(...a), XA = new THREE.Vector3(1, 0, 0), ZA = new THREE.Vector3(0, 0, 1);
   const mx = (v, sx) => new THREE.Vector3(sx * v.x, v.y, v.z);
   const door = (list, A, B, close) => {
@@ -253,8 +253,15 @@ export async function loadSu30(url, cfg) {
     let [lo, hi] = boxOf(sx, [2.0, 1.45, -4.55], [2.55, 2.35, -1.85]);
     const aft = inBoxAll(lo, hi); [lo, hi] = boxOf(sx, [1.8, 2.0, -2.25], [2.3, 2.45, -2.05]); aft.push(...pick(c => c.tris.length < 40 && new THREE.Box3(V3(lo), V3(hi)).containsBox(c.box)));
     door(aft, mx(V3([2.195, 2.169, -3.681]), sx), mx(V3([2.053, 2.300, -1.976]), sx), -79.5 * sx);
+    // (the forward one's actuator: a piston from its cylinder in the nacelle out to the door, telescoping with it; left
+    // as modelled it stuck out of the shut door)
+    const fwdAct = pick(c => mine(c) && c.tris.length === 8 && X(c) > 2.05 && X(c) < 2.35 && c.center.y > 2.1 && c.center.y < 2.4 && c.center.z > -1.75 && c.center.z < -1.5);
     [lo, hi] = boxOf(sx, [2.15, 1.35, -1.95], [2.8, 2.4, -0.4]);
-    door(inBoxAll(lo, hi), mx(V3([2.347, 2.328, -1.645]), sx), mx(V3([2.287, 2.368, -1.146]), sx), -81.5 * sx);
+    const fwd = door(inBoxAll(lo, hi), mx(V3([2.347, 2.328, -1.645]), sx), mx(V3([2.287, 2.368, -1.146]), sx), -81.5 * sx);
+    // (and its cylinder, whose end shows at the shut door's edge: put away with the gear)
+    const fwdCyl = pick(c => mine(c) && c.tris.length === 22 && X(c) > 1.85 && X(c) < 2.05 && c.center.y > 2.35 && c.center.y < 2.55 && c.center.z > -1.75 && c.center.z < -1.5);
+    if (fwdCyl.length) { const m = meshOf(fwdCyl); model.add(m); gearRig.hide.push(m); }
+    if (fwdAct.length && fwd) { const [e0, e1] = ends(fwdAct), F = Math.abs(e0.x) < Math.abs(e1.x) ? e0 : e1, E = F === e0 ? e1 : e0; rod(fwdAct, F, E, { twist: fwd }); }
     // the leg (strut, wheel, fork, links on the strut)
     const braceUp = pick(c => mine(c) && c.tris.length === 16 && X(c) > 1.7 && X(c) < 1.8 && c.center.z < -4.1 && c.center.z > -4.7);
     const braceLow = pick(c => mine(c) && c.tris.length === 28 && X(c) > 1.7 && X(c) < 1.8 && c.center.y > 1.8 && c.center.z < -3.6 && c.center.z > -4.3);
@@ -410,6 +417,7 @@ export async function loadSu30(url, cfg) {
       const doorK = THREE.MathUtils.smoothstep(gk, 0, 0.15), legK = THREE.MathUtils.smoothstep(gk, 0.15, 0.85), up = 1 - legK;
       for (const l of gearRig.legs) { l.fold.rotation.x = up * l.fold0; l.twist.rotation.x = up * l.tw0; l.base.visible = gk > 0.002; }
       for (const d of gearRig.doors) d.turn.rotation.x = d.close * (1 - doorK);
+      for (const m of gearRig.hide) m.visible = gk > 0.002;
       model.updateMatrixWorld(true); _mInv.copy(model.matrixWorld).invert();
       for (const r of gearRig.rods) {
         const E = _e.copy(r.eL).applyMatrix4(r.leg.twist.matrixWorld).applyMatrix4(_mInv), d = _d.subVectors(E, r.F), L = d.length();
