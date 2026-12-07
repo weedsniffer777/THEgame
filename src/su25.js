@@ -87,7 +87,7 @@ export async function loadSu25(url, cfg) {
   const bySide = (sx) => pylons.filter(c => Math.sign(c.center.x) === sx);
   const semis = bits.filter(c => c.tris.length >= 45 && c.tris.length <= 75 && Math.abs(c.center.x) > 4.8 && Math.abs(c.center.x) < 5.5 && c.box.max.y - c.box.min.y < 0.2 && c.box.max.z - c.box.min.z > 1.0);
   const ADAPTER = { h: 0.11, len: 1.5 };   // the launch rail adapter under each semi-rail: its depth and length (m)
-  const railPts = semis.map(c => new THREE.Vector3(c.center.x, c.box.min.y - ADAPTER.h - 0.07, c.center.z + 0.05));
+  const railPts = semis.map(c => new THREE.Vector3(c.center.x, c.box.min.y - ADAPTER.h - 0.065, c.center.z + 0.05));   // (its heat seeker, 0.06 m in radius, just under the adapter)
   const tankPts = [3].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean);
   const podPts = [0, 1, 2].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean).map(station);
   const gunPts = [2, 3].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean).map(station);   // (gun pods: the two inner pairs, 4-5 / 6-7, in the tanks' place)
@@ -297,7 +297,7 @@ export async function loadSu25(url, cfg) {
   const stabFullDown = Math.sin(SFc.stabFullNegAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
   let flapDeg = 0;
   const nozzles = [new THREE.Vector3(0.8, 1.3, -4.5), new THREE.Vector3(-0.8, 1.3, -4.5)];
-  return { gearRig, _bits: bits,   // (_bits: dev probes)
+  return { gearRig, _bits: bits, mslSet: 'east',   // (_bits: dev probes)
     object, model, setPaint: async () => {},
     cg: CG.clone(), nozzles,
     rails: railPts.map(p => p.clone().sub(CG)),                                  // stations 1 / 10: under the adapters on the semi-rails

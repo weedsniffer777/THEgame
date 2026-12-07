@@ -30,7 +30,7 @@ All licensed under [Creative Commons Attribution 4.0](http://creativecommons.org
 
 | Source model | Author | Link | Use |
 | --- | --- | --- | --- |
-| "300 followers - free aircraft missile set" | NETRUNNER_pl | https://sketchfab.com/3d-models/300-followers-free-aircraft-missile-set-2e70bc2ea0824897b2ccaea378809c9e | short-range missile (CC-BY 4.0; the set's text labels are not used) |
+| "300 followers - free aircraft missile set" | NETRUNNER_pl | https://sketchfab.com/3d-models/300-followers-free-aircraft-missile-set-2e70bc2ea0824897b2ccaea378809c9e | (CC-BY 4.0; dev kit only now: the model viewer's missile set; the game's own missiles are built in code, src/missiles.js; the set's text labels are not used) |
 
 | "Tupolev Tu-95 \"Bear\"" | helijah | https://skfb.ly/DITt | slow bomber enemy (CC-BY 4.0; gear removed, split into parts; nose name and the texture's credit line painted out; stars still to go) |
 | "Corrugated Steel 005" | ambientCG (CC0) | https://ambientcg.com/view?id=CorrugatedSteel005 | shelter arch sheets (public/textures/hangar/corrugated_*) |

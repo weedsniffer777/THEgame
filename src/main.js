@@ -34,6 +34,7 @@ import { units, settings, onSetting, applyHud } from './settings.js';
 import { jetPerf } from './flight/perf.js';
 import { createClouds } from './world/clouds.js';
 import { createWeapons, hangStores } from './weapons.js';
+import { makeMissile } from './missiles.js';
 import { loadEnemy } from './enemy.js';
 import { createModelViewer } from './modelViewer.js';
 import { createArmsHud } from './hudArms.js';
@@ -1728,6 +1729,7 @@ const viewerModels = {
   'scene: shelter': (() => { let h = null; return () => (h ||= createHangar()); })(),   // (the lobby's shelter, inside only; built when first picked)
   'scene: shelter (open)': (() => { let h = null; return () => (h ||= createHangar({ open: true })); })(),
   'weapon: our missile': () => weapons.missileProto,
+  ...Object.fromEntries(['aim9', 'aim120', 'r60', 'r77'].map(t => [`weapon: ${t}`, (() => { let m = null; return () => (m ||= makeMissile(t)); })()])),
 };
 const models = createModelViewer(renderer, canvas, scene.environment, viewerModels, { anim: viewerAnim, jet });
 // every weapon of the missile set, each as its own model viewer entry

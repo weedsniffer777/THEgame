@@ -30,7 +30,9 @@ const ICONS = {
 // the mission carousel's arrows (a bit taller than wide)
 const ARROW = (d) => `<svg viewBox="0 0 14 24" aria-hidden="true"><path d="${d < 0 ? 'M11 2 L3 12 L11 22' : 'M3 2 L11 12 L3 22'}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 // the weapon pictures' widths in metres (public/ui/weapons/, all at one scale: probe_weapon.html), so each shows at its real size
-const PIC_M = { ir: 2.93, long: 3.74, rocket: 2.82, 'gunpod-rotary': 5.19, 'gunpod-twin': 3.34 };
+const PIC_M = { aim9: 2.95, aim120: 3.73, r60: 2.17, r77: 3.68, rocket: 2.82, 'gunpod-rotary': 5.19, 'gunpod-twin': 3.34 };
+// (a jet's heat seeker / long-range missile: its side's, config.js HANGAR msl)
+const MSL = { west: { ir: 'aim9', long: 'aim120' }, east: { ir: 'r60', long: 'r77' } };
 // bare stations: a pylon seen from the side
 const PYLON = `<svg class="pylon" viewBox="0 0 160 40" aria-hidden="true"><path d="M6 4 H154 L146 22 Q144 26 138 26 H36 Q26 26 20 20 Z" fill="currentColor"/><rect x="40" y="26" width="10" height="6" fill="currentColor"/><rect x="110" y="26" width="10" height="6" fill="currentColor"/></svg>`;
 const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5 V7.5 A4.5 4.5 0 0 1 16.5 7.5 V10.5" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="4.5" y="10.5" width="15" height="11" rx="1.5" fill="currentColor"/></svg>`;
@@ -72,12 +74,12 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   // what the jet carries, under the pentagon: its fixed heat seekers (small and dim: always there), then a row per
   // special it can take (a side picture of the store, every picture at the same scale, and how many of it; bare
   // pylons: a pylon and no count), the one it has filled in; picking a row swaps it (onSpecial)
-  const pic = (k) => k === 'none' ? PYLON : `<img src="ui/weapons/${k}.png" alt="" draggable="false" style="--m:${PIC_M[k]}">`;
+  const pic = (k, p) => { if (k === 'none') return PYLON; k = MSL[p?.msl || 'west'][k] || k; return `<img src="ui/weapons/${k}.png" alt="" draggable="false" style="--m:${PIC_M[k]}">`; };
   const many = (k, n) => k === 'rocket' ? Math.round(n / 5) : n;   // (rockets: how many pods)
   function paintArms() {
     const p = planes.find(q => q.id === plane), cur = special?.(plane) ?? p.special;
-    $('.arms .fixed').innerHTML = Object.entries(p.fixed).map(([k, n]) => `<span class="w">${pic(k)}<b>×${n}</b></span>`).join('');
-    $('.arms .specials').innerHTML = p.specials.map(([k, n]) => `<button class="sp${k === cur ? ' on' : ''}" data-sp="${k}" aria-label="Weapon">${pic(k)}${n ? `<b>×${many(k, n)}</b>` : ''}</button>`).join('');
+    $('.arms .fixed').innerHTML = Object.entries(p.fixed).map(([k, n]) => `<span class="w">${pic(k, p)}<b>×${n}</b></span>`).join('');
+    $('.arms .specials').innerHTML = p.specials.map(([k, n]) => `<button class="sp${k === cur ? ' on' : ''}" data-sp="${k}" aria-label="Weapon">${pic(k, p)}${n ? `<b>×${many(k, n)}</b>` : ''}</button>`).join('');
   }
   function pick(id, quiet) {
     const p = planes.find(q => q.id === id) || planes[0]; plane = p.id;

@@ -17,7 +17,7 @@ import { pieces, subset, pivotOn, ragged } from './rig.js';
 // Model space: +Z nose, +Y up, +X left wing (wheels on y = 0).
 const CG = new THREE.Vector3(0, 2.0, -1.29);   // (ahead of the main wheels at z -1.87: it sits on its nose wheel)
 const body = (x, y, z) => new THREE.Vector3(x, y, z).sub(CG);
-const R_LONG = 0.096, R_IR = 0.064;   // the missile set's long-range missile and heat seeker: their bodies' radius (m)
+const R_LONG = 0.089, R_IR = 0.0635;   // its long-range missile and heat seeker (missiles.js aim120 / aim9): their bodies' radius (m)
 const GUN = { x: 0.74, y: 2.1, z: 2.3 };   // the cannon's port, above the left strake (modelled)
 // (no stab region: the stabilators are pieces of their own and come off alone, no fuselage with them; the outer wing
 // breaks off outboard of the middle pylon, so losing it takes only the outer pylon's missile and the wingtip one)

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { startCrippled, stepCrippled } from './flight/crippled.js';
-import { loadGltfJson } from './gltf.js';
 import { Damage, attachToPart } from './damage.js';
 import { FOG_GLSL, fogUniforms } from './world/sky.js';
 
@@ -380,23 +379,20 @@ class Trails {
 // ---------------------------------------------------------------- the weapons
 import { makePod, makeRocket, POD } from './rocketPod.js';
 import { makeGunPod, GUNPOD } from './gunPod.js';
-// the missile set (loaded once, shared by the game and the lobby)
-let missileSet = null;
-const loadMissileSet = () => (missileSet ||= loadGltfJson('models/weapons/missiles.gltf.json'));
-// a store on its own, as a model (nose +Z, centred on its middle): 'ir' / 'long' (the missile set's heat seeker and
-// long-range missile), 'rocket' (our rocket pod), 'gunpod-rotary' / 'gunpod-twin' (our gun pods)
-export async function storeModel(kind) {
+import { makeMissile, MISSILE, MSL_SET } from './missiles.js';
+// a store on its own, as a model (nose +Z, centred on its middle): 'ir' / 'long' (the heat seeker and long-range
+// missile of a jet's side: set 'west' (default) or 'east', missiles.js), or a missile by its own name ('aim9', 'r77'...),
+// 'rocket' (our rocket pod), 'gunpod-rotary' / 'gunpod-twin' (our gun pods)
+export async function storeModel(kind, set = 'west') {
   if (kind === 'rocket') return makePod();
   if (kind.startsWith('gunpod-')) return makeGunPod(kind.slice(7));
-  const gltf = await loadMissileSet(), re = kind === 'long' ? /Amraam/i : /Sidewinder/i;
-  let src = null; gltf.scene.traverse(o => { if (!src && re.test(o.name)) src = o; }); if (!src) return null;
-  src.updateMatrixWorld(true); const c = new THREE.Box3().setFromObject(src).getCenter(new THREE.Vector3());
-  const m = new THREE.Group(), holder = new THREE.Group(); holder.add(src.clone(true)); holder.children[0].position.sub(c); holder.rotation.y = Math.PI / 2; m.add(holder); return m;
+  if (MISSILE[kind]) return makeMissile(kind);
+  return makeMissile(MSL_SET[set][kind === 'long' ? 'long' : 'ir']);
 }
 // a jet's stores for show (the lobby): its missiles on their stations, its rocket and gun pods, as the game hangs them
 // (loadout.js arm sets the stations); all in one group (jet.storeGroup, named 'stores') so they can be swapped
 export async function hangStores(jet) {
-  const [ir, long] = await Promise.all([jet.missileProto ? jet.missileProto : storeModel('ir'), storeModel('long')]), JCG = jet.cg || CG;
+  const [ir, long] = await Promise.all([jet.missileProto ? jet.missileProto : storeModel('ir', jet.mslSet), storeModel('long', jet.mslSet)]), JCG = jet.cg || CG;
   const g = jet.storeGroup = new THREE.Group(); g.name = 'stores';   // (any it had before are the caller's to take off)
   (jet.rails || RAILS_F5).forEach((r, k) => { const m = (jet.railKinds?.[k] === 'long' ? long || ir : ir).clone(true); m.position.copy(r).add(JCG); m.rotation.x = r.pitch || 0; g.add(m); });   // (r.pitch: a station whose missile hangs nose-down along its rail)
   for (const p of jet.podStations || []) { const m = makePod(); m.position.copy(p).add(JCG).add(new THREE.Vector3(0, -(POD.radius - 0.075), 0)); g.add(m); }
@@ -405,21 +401,12 @@ export async function hangStores(jet) {
   return g;
 }
 export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = null) {
-  const gltf = await loadMissileSet();
-  // a missile of the set as a model: centred on its origin, nose +Z (the source's noses point -X)
-  const missileModel = (re) => {
-    let src = null;
-    gltf.scene.traverse(o => { if (!src && re.test(o.name)) src = o; });   // (the loader rewrites spaces in names)
-    if (!src) return null;
-    src.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(src), c = box.getCenter(new THREE.Vector3());
-    const m = new THREE.Group(), holder = new THREE.Group(); holder.add(src.clone(true));
-    holder.children[0].position.sub(c); holder.rotation.y = Math.PI / 2;
-    m.add(holder); m.traverse(o => { if (o.isMesh) o.material = o.material.clone(); });
-    return m;
-  };
-  const proto = missileModel(/Sidewinder/i);                 // the IR missile
-  const longProto = missileModel(/Amraam/i) || proto;        // the long-range missile (a jet's pylons, where it says so)
+  // the jet's side's missiles (missiles.js: western AIM-9 / AIM-120 style, eastern R-60 / R-77 style), each with its
+  // own copy of the materials
+  const ownCopy = (m) => { m.traverse(o => { if (o.isMesh) o.material = o.material.clone(); }); return m; };
+  const SET = MSL_SET[jet.mslSet || 'west'];
+  const proto = ownCopy(makeMissile(SET.ir));                // the heat seeker
+  const longProto = ownCopy(makeMissile(SET.long));          // the long-range missile (a jet's pylons, where it says so)
   // the jet's own stations, gun ports and missile, where it has them (the MiG-21); else the F-5's
   const RAILS = jet.rails || RAILS_F5, MUZZLES = jet.muzzles || MUZZLES_F5, JCG = jet.cg || CG, mproto = jet.missileProto || proto;
   // what each station carries: the jet's missile, or per station ('ir' / 'long': jet.railKinds)

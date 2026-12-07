@@ -17,7 +17,7 @@ import { pieces, subset, hingeOf, pivotOn, ragged } from './rig.js';
 // Model space: +Z nose, +Y up, +X left wing (wheels on y = 0).
 const CG = new THREE.Vector3(0, 2.3, -1.9);
 const body = (x, y, z) => new THREE.Vector3(x, y, z).sub(CG);
-const R_LONG = 0.096, R_IR = 0.064;   // the missile set's long-range missile and heat seeker: their bodies' radius (m)
+const R_LONG = 0.1, R_IR = 0.06;   // its long-range missile and heat seeker (missiles.js r77 / r60): their bodies' radius (m)
 const GUN = { x: -1.1, y: 2.45, z: 3.4 };   // the 30 mm cannon's port, in the right-hand wing root (-X)
 // (the twin fins are one part; the outer wing breaks between the outer two pylons, the inner at the nacelle's side)
 REGIONS.su30 = { jag: 0.18, jagWings: true, noseZ: 6.3, tail: { z: -8.0 }, fin: { y: 3.05, z: -4.0, twin: true },
@@ -357,7 +357,7 @@ export async function loadSu30(url, cfg) {
   const tips = bx(7.2, 7.5), outerP = bx(6.0, 6.5), wingP = bx(3.2, 3.6), nacP = bx(1.3, 1.6);
   const ir = [...tips, ...outerP].map(c => under(c, R_IR)), lng = [...wingP, ...nacP].map(c => under(c, R_LONG));
   const rails = [...lng, ...ir];
-  return { gearRig, surfaces: s, stores: new THREE.Group(),
+  return { gearRig, surfaces: s, stores: new THREE.Group(), mslSet: 'east',
     object, model, setPaint: async () => {},
     cg: CG.clone(), nozzles: nozzles.map(n => body(n.sx * NOZ.x, NOZ.y, NOZ.z1)), plumeLen: 5.5,
     rails, railKinds: [...lng.map(() => 'long'), ...ir.map(() => 'ir')],

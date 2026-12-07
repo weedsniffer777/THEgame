@@ -17,7 +17,7 @@ import { pieces, subset, pivotOn, ragged } from './rig.js';
 // Model space: +Z nose, +Y up, +X left wing (wheels on y = 0).
 const CG = new THREE.Vector3(0, 2.1, -1.15);   // (ahead of the main wheels at z -1.73: it sits on its nose wheel)
 const body = (x, y, z) => new THREE.Vector3(x, y, z).sub(CG);
-const R_LONG = 0.096;   // the missile set's long-range missile: its body's radius (m)
+const R_LONG = 0.089;   // its long-range missile (missiles.js aim120): its body's radius (m)
 const GUN = { x: 0.72, y: 2.28, z: 1.7 };
 // The receptacle's guide marking (the T and the oval behind it on the spine) is cut into the source mesh like a panel
 // line; on the real jet it's paint. Every vertex there lying below the spine's surface (a smooth fit through the ones

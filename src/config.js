@@ -320,7 +320,7 @@ export const SU30_WEAPONS = { muzzleVelocity: 860, gunSpread: 0.0013, gunRate: 2
 export const HANGAR = [
   { id: 'f5', img: 'ui/jets/f5.png', top: 'ui/jets/top/f5.png', fixed: { ir: 4 }, special: 'none',
     specials: [['none', 0], ['gunpod-rotary', 2]] },
-  { id: 'su25', img: 'ui/jets/su25.png', top: 'ui/jets/top/su25.png', fixed: { ir: 2 }, special: 'rocket',
+  { id: 'su25', img: 'ui/jets/su25.png', top: 'ui/jets/top/su25.png', msl: 'east', fixed: { ir: 2 }, special: 'rocket',
     specials: [['none', 0], ['rocket', 30], ['gunpod-twin', 4]] },
   { id: 'f16', img: 'ui/jets/f16.png', top: 'ui/jets/top/f16.png', fixed: { ir: 2 }, special: 'long',
     specials: [['none', 0], ['long', 4]] },
