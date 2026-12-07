@@ -282,6 +282,30 @@ export function resetGroup(group) {
   saveTuning();
 }
 
+// The Su-30 (dev kit only for now): a big twin-engine fighter, heavy but strong in burner, a big wing; flaperons
+// (inner and outer), leading-edge flaps, all-moving stabilators, twin rudders, a dorsal airbrake, and thrust-vectoring
+// nozzles that move with the controls (vector: their travel, deg, pitch together; vectorRoll / vectorYaw: against
+// each other for roll, sideways for yaw; vectorRate: deg/s)
+export const SU30 = {
+  ...JSON.parse(JSON.stringify(F16)),
+  rotateStartIAS: 62, rotateFullIAS: 68,   // (~120-132 kt)
+  mass: 22000,
+  wingArea: 62,
+  thrustMil: 150000,
+  thrustAB: 245000,       // thrust over weight ~1.15 at sea level
+  clMax: 2.3,
+  cd0: 0.021,
+  rollRate: 210,
+  turnBoost: 1.35,
+  boostDrag: 0.21,
+  afterburner: 'diamonds',
+};
+SU30.surfaces = { ...SU30.surfaces, aileron: 20, rudder: 25, stabUp: 20, stabDown: 15, stabFullAoA: 15, stabFullNegAoA: 10, stabRoll: 6, leFlap: 30, teFlap: 25,
+  vector: 15, vectorRoll: 8, vectorYaw: 5, vectorRate: 60 };
+// its weapons: the single 30 mm (heavy rounds, a slower rate), 8 missiles (4 long-range under the wings and nacelles, 4
+// heat seekers on the outer pylons and the wingtips)
+export const SU30_WEAPONS = { muzzleVelocity: 860, gunSpread: 0.0013, gunRate: 25, gunDamage: 3.0, roundLife: 3.6, missiles: 8, tracerEvery: 1, tracerWidthPx: 3.2 };
+
 // The lobby's aircraft cards, in order: the picture (public/ui/jets/, rendered by probe_thumb.html) and what it carries:
 // its fixed weapons (always: the gun and its heat seekers) and the specials it can take on its other stations instead
 // of leaving them bare ([kind, how many]; 'none' bare), the first after 'none' or 'none' itself its default
@@ -293,6 +317,10 @@ export const HANGAR = [
     specials: [['none', 0], ['rocket', 30], ['gunpod-twin', 4]] },
   { id: 'f16', img: 'ui/jets/f16.png', top: 'ui/jets/top/f16.png', fixed: { ir: 2 }, special: 'long',
     specials: [['none', 0], ['long', 4]] },
+];
+// the same for jets flown only from the dev kit (no card yet)
+export const DEV_LOADOUTS = [
+  { id: 'su30', fixed: { ir: 4 }, special: 'long', specials: [['none', 0], ['long', 4]] },
 ];
 // The specials' stores (each jet's config mass and drag are with its fixed weapons and the special stations bare):
 // mass (kg, loaded) and drag area (m^2, added to the jet's zero-lift drag over its wing area); per store (a rocket

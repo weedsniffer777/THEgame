@@ -2,9 +2,9 @@
 // (config.js HANGAR: the specials each jet can take, its default; STORES: each store's weight, drag and gun). The
 // special is picked per jet in the lobby and kept in the save (save.specials); the tutorial flies the default.
 import * as THREE from 'three';
-import { HANGAR, STORES } from './config.js';
+import { HANGAR, DEV_LOADOUTS, STORES } from './config.js';
 
-export const planeOf = (id) => HANGAR.find(p => p.id === id) || HANGAR[0];
+export const planeOf = (id) => HANGAR.find(p => p.id === id) || DEV_LOADOUTS.find(p => p.id === id) || HANGAR[0];
 // the special a jet flies with: the one picked for it, else its default (one it can't take: the default)
 export function specialOf(save, id) {
   const p = planeOf(id), k = save?.specials?.[id];
