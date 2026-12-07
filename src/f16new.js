@@ -57,9 +57,10 @@ function bySide(geo, y0) {
   return [pick(up), pick(dn)];
 }
 
-// a petal of skin closed into a solid slab: the skin offset inward by `t` along its (averaged) normals and the two
-// joined round the outline (the paint dragged along), so an open speedbrake shows no open edge, hollow or overlap
-function slab(geo, t = 0.02) {
+// a petal of skin closed into a solid slab: the skin offset inward by `t` along its (averaged) normals (less where the
+// strake thins toward its edge, never past 40 % of the way to the split plane y0, so it never pokes out through the
+// other petal's skin) and the two joined round the outline (the paint dragged along): no open edge, hollow or overlap
+function slab(geo, y0 = 1.9, t = 0.02) {
   const P = geo.attributes.position.array, N = geo.attributes.normal.array, U = geo.attributes.uv.array, n = P.length / 3;
   const key = (i) => Math.round(P[3 * i] * 1e4) + ',' + Math.round(P[3 * i + 1] * 1e4) + ',' + Math.round(P[3 * i + 2] * 1e4);
   const avg = new Map(), edges = new Map();
@@ -70,7 +71,10 @@ function slab(geo, t = 0.02) {
     const r = edges.get(e); if (r) r.n++; else edges.set(e, { a, b, n: 1 });
   }
   const pos = [], uv = [];
-  const v = (i, inner) => { const m = inner ? avg.get(key(i)) : null; pos.push(P[3 * i] - (m ? m[0] * t : 0), P[3 * i + 1] - (m ? m[1] * t : 0), P[3 * i + 2] - (m ? m[2] * t : 0)); uv.push(U[2 * i], U[2 * i + 1]); };
+  const v = (i, inner) => {
+    const m = inner ? avg.get(key(i)) : null, d = m ? Math.min(t, 0.4 * Math.abs(P[3 * i + 1] - y0)) : 0;
+    pos.push(P[3 * i] - (m ? m[0] * d : 0), P[3 * i + 1] - (m ? m[1] * d : 0), P[3 * i + 2] - (m ? m[2] * d : 0)); uv.push(U[2 * i], U[2 * i + 1]);
+  };
   for (let f = 0; f < n / 3; f++) { v(3 * f, 1); v(3 * f + 2, 1); v(3 * f + 1, 1); }   // (the inner face, wound the other way)
   for (const { a, b, n: c } of edges.values()) if (c === 1) { v(b, 0); v(a, 0); v(a, 1); v(b, 0); v(a, 1); v(b, 1); }   // (the walls)
   const g2 = new THREE.BufferGeometry();
@@ -131,7 +135,11 @@ export async function loadF16New(url, cfg) {
   const NZ = { y: 1.88, z0: -6.27, z1: -6.97 };
   const petals = bits.filter(c => { const r = Math.hypot(c.center.x, c.center.y - NZ.y); return c.box.min.z > -7.05 && c.box.max.z < -6.1 && c.box.min.z < -6.8 && r > 0.2 && r < 0.7 && c.tris.length < 300; });
   drop(petals);
-  const petalMesh = new THREE.Mesh(mergeGeometries(petals.map(c => subset(g, c.tris).toNonIndexed())), mat);
+  // (their own material: the faces turned into the engine, the petals' backs seen through the exit, drawn darker)
+  const petalMat = mat.clone();
+  petalMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb *= 0.3;'); };
+  petalMat.customProgramCacheKey = () => 'petalBack';
+  const petalMesh = new THREE.Mesh(mergeGeometries(petals.map(c => subset(g, c.tris).toNonIndexed())), petalMat);
   petalMesh.userData.noSplit = petalMesh.userData.noBulk = true; model.add(petalMesh);
   const petal0 = petalMesh.geometry.attributes.position.array.slice();
   let petalK = null;

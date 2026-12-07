@@ -62,7 +62,7 @@ tlab[sk & (ax_ > 1.37) & (ay_ > 1.75) & (ay_ < 2.25)] = WING
 tlab[sk & (ax_ < 0.35) & (ay_ > 2.95)] = FIN
 tlab[sk & (ax_ < 0.21) & (ay_ > 2.5) & (az_ < -2.8) & (np.abs(fnv[:, 0]) > 0.55)] = FIN   # (its root fairing: upright faces above the spine, no wider than the fin's root)
 tlab[sk & (ax_ < 0.22) & (ay_ > 2.615) & (az_ < -1.95)] = FIN   # (and its top, from where it rises off the spine: no dark grey on it)
-tlab[sk & (az_ > 5.6)] = RADOME
+tlab[sk & (az_ > 5.17)] = RADOME
 rr = np.hypot(fc[:, 0], ay_ - 1.88); inward = (fnv[:, 0] * fc[:, 0] + fnv[:, 1] * (ay_ - 1.88)) < 0
 tlab[sk & (az_ < -5.9) & (rr < 0.62) & inward] = LINER
 lab = tlab[T.T]
@@ -145,6 +145,13 @@ have = np.clip(cnt / 0.5, 0, 1) * np.clip(1 - tone, 0, 1) * ~np.isin(lab, (PETAL
 col = col * (1 - have[:, None]) + old[:, :3] * have[:, None]
 mr = mr * (1 - have[:, None]) + np.c_[np.zeros(len(col)), old[:, 3:]] * have[:, None]
 
+# ---- the radome all round, forward of its seam (z 5.17), in a slightly darker, warmer grey with a plain finish; the
+# pitot on its tip near black
+rad = np.isin(lab, (FUS, RADOME)) & (z > 5.17)
+col = np.where(rad[:, None], [122., 123, 119], col); mr = np.where(rad[:, None], [0., 135, 10], mr)
+pit = (z > 6.85) & (np.hypot(pos[:, 0], y - 1.72) < 0.035)
+col = np.where(pit[:, None], [50., 50, 49], col); mr = np.where(pit[:, None], [0., 100, 120], mr)
+
 # ---- the nozzle: every outer petal a piece of burnt metal of its own: its own shade, darker along its sides (a
 # bevel there in the normal map too) and toward the exit; their insides, the seals between them and the liner dark
 r = np.hypot(pos[:, 0], y - NOZ_Y)
@@ -154,7 +161,7 @@ rng = np.random.default_rng(7)
 for c in np.unique(pc[pet]):
     m = pet & (pc == c); a0 = np.angle(np.exp(1j * th[m]).mean())
     d = np.angle(np.exp(1j * (th[m] - a0))); dth[m] = d; hw[m] = max(np.abs(d).max(), 1e-3)
-    col[m] = np.array([80., 76, 72]) * rng.uniform(0.72, 1.2) * (np.array([1.0, 0.97, 0.9]) if rng.random() < 0.5 else np.array([0.94, 0.97, 1.04]))
+    col[m] = np.array([80., 76, 72]) * rng.uniform(0.9, 1.08)
 edge = ss(0.62, 0.95, np.abs(dth) / hw) * pet
 tz = np.clip((-6.27 - z) / 0.7, 0, 1)
 # (a petal's inside, or the part of its outside under the next one: a triangle with another petal further out over its
@@ -203,7 +210,7 @@ SW = 0.03                                            # (the stripes' width)
 segs = [((-0.48, -0.40), (0.48, -0.40)), ((-0.48, -0.40), (-0.48, -0.72)), ((0.48, -0.40), (0.48, -0.72)),
         ((-1.258, -0.72), (-0.48, -0.72)), ((0.48, -0.72), (1.258, -0.72))]
 for sx in (1, -1):
-    segs += [((sx * 1.258, -0.72), (sx * 4.38, -2.775)), ((sx * 1.044, -2.58), (sx * 4.38, -3.11))]
+    segs += [((sx * 1.258, -0.72), (sx * 4.75, -3.018)), ((sx * 1.044, -2.58), (sx * 4.75, -3.169))]   # (out to the tip rails)
 dm = stroke(px, pz, segs, SW)
 mk = [((-0.228, -0.836), (0.228, -0.836)), ((-0.228, -0.836), (-0.228, -0.89)), ((0.228, -0.836), (0.228, -0.89)),
       ((-0.205, -1.02), (0.205, -1.02)), ((-0.205, -1.02), (-0.205, -1.10)), ((0.205, -1.02), (0.205, -1.10)),
@@ -245,10 +252,9 @@ for sx, lens in ((1, [200., 30, 26]), (-1, [30., 170, 70])):
     mr = np.where(m[:, None], [0., 30, 0], mr)
 
 # ---- the moving surfaces' seams: a thin dark line (and a groove) along every edge src/f16new.js cuts them out along
-# (F16N_LINES: the flaperons, the leading-edge flaps and their split, the rudder, the speedbrakes and their clamshell)
+# (F16N_LINES: the flaperons, the leading-edge flaps, the rudder, the speedbrakes and their clamshell)
 import re
 LN = {k: float(v) for k, v in re.findall(r'(\w+): (-?[\d.]+)', re.search(r'F16N_LINES = \{([^}]*)\}', open(os.path.dirname(os.path.abspath(__file__)) + '/../../src/f16new.js').read()).group(1))}
-OXW = 3.3   # (REGIONS.f16n.outer.x: the leading-edge flap's split)
 fz_ = LN['FLAP0'] - LN['FLAP_SLANT'] * x; lz_ = LN['LEF0'] - LN['LEF_SWEEP'] * x; zh_ = LN['RUD0'] - LN['RUD_SLANT'] * y
 inb = lambda v, a, b: (v > a) & (v < b)
 INF = np.full(len(x), 9.0)
@@ -257,7 +263,6 @@ sd = INF.copy()
 sd = np.where(wing_ & inb(x, LN['FLAP_X0'], LN['FLAP_X1']), np.minimum(sd, np.abs(z - fz_) / np.hypot(1, LN['FLAP_SLANT'])), sd)
 sd = np.where(wing_ & (z < fz_) & (x > LN['FLAP_X0']), np.minimum(sd, np.abs(x - LN['FLAP_X1'])), sd)
 sd = np.where(wing_ & inb(x, LN['LEF_X0'], LN['LEF_X1']), np.minimum(sd, np.abs(z - lz_) / np.hypot(1, LN['LEF_SWEEP'])), sd)
-sd = np.where(wing_ & (z > lz_), np.minimum(sd, np.abs(x - OXW)), sd)
 fin_ = lab == FIN
 sd = np.where(fin_ & inb(y, LN['RUD_Y0'], LN['RUD_Y1']), np.minimum(sd, np.abs(z - zh_) / np.hypot(1, LN['RUD_SLANT'])), sd)
 sd = np.where(fin_ & (z < zh_), np.minimum(sd, np.minimum(np.abs(y - LN['RUD_Y0']), np.abs(y - LN['RUD_Y1']))), sd)
@@ -268,13 +273,14 @@ sd = np.where(brk_ & (z < LN['BRK_Z']) & inb(x, LN['BRK_X0'], LN['BRK_X1']), np.
 seam = np.exp(-(sd / 0.0075) ** 2)
 col *= (1 - 0.72 * seam)[:, None]; h -= 0.5 * seam
 
-# ---- a few of the airframe's major joints as grooves round the fuselage (no paint of their own): the nose bay's,
-# the aft fuselage's and the engine bay's; left off the spine's top, which has its panels
+# ---- a few of the airframe's major joints as fine lines round the fuselage: the radome's seam (ahead of the four
+# antennae on the nose), the nose section's (behind them, just ahead of the windscreen), the aft fuselage's and the
+# engine bay's; left off the spine's top, which has its panels
 frames = np.zeros(len(x))
-for zj in (4.8, -3.85, -5.2):
+for zj in (5.17, 4.53, -3.85, -5.2):
     frames = np.maximum(frames, np.exp(-((z - zj) / 0.006) ** 2))
-frames *= (lab == FUS) & ~((ny > 0.45) & (x < 0.62) & (z < 1.6))
-h -= 0.8 * frames; col *= (1 - 0.06 * frames)[:, None]
+frames *= np.isin(lab, (FUS, RADOME)) & ~((ny > 0.45) & (x < 0.62) & (z < 1.6))
+h -= 0.6 * frames; col *= (1 - 0.2 * frames)[:, None]
 
 def image(vals):
     img = np.zeros((SIZE, SIZE, 3)); img[ty, tx] = vals
