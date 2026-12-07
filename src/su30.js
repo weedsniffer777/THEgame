@@ -415,7 +415,8 @@ export async function loadSu30(url, cfg) {
       // gear: the doors open first, then the legs come down (the reverse going up)
       const gk = V.active ? (V.gear ?? 1) : (acReal.gear || 0);
       const doorK = THREE.MathUtils.smoothstep(gk, 0, 0.15), legK = THREE.MathUtils.smoothstep(gk, 0.15, 0.85), up = 1 - legK;
-      for (const l of gearRig.legs) { l.fold.rotation.x = up * l.fold0; l.twist.rotation.x = up * l.tw0; l.base.visible = gk > 0.002; }
+      const twK = THREE.MathUtils.smoothstep(up, 0, 0.6);   // (the wheel turns flat ahead of the fold: lagging, it hung out under the nacelle)
+      for (const l of gearRig.legs) { l.fold.rotation.x = up * l.fold0; l.twist.rotation.x = twK * l.tw0; l.base.visible = gk > 0.002; }
       for (const d of gearRig.doors) d.turn.rotation.x = d.close * (1 - doorK);
       for (const m of gearRig.hide) m.visible = gk > 0.002;
       model.updateMatrixWorld(true); _mInv.copy(model.matrixWorld).invert();

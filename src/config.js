@@ -310,6 +310,7 @@ SU30.surfaces = { ...SU30.surfaces, aileron: 20, rudder: 25, stabUp: 20, stabDow
   vector: 15, vectorRoll: 8, vectorYaw: 5, vectorRate: 60 };
 // its weapons: the single 30 mm (heavy rounds, a slower rate), 8 missiles (4 long-range under the wings and nacelles, 4
 // heat seekers on the outer pylons and the wingtips)
+// (its gun: a single-barrel 30 mm, GSh-30-1 style: ~1500 rounds a minute, 860 m/s)
 export const SU30_WEAPONS = { muzzleVelocity: 860, gunSpread: 0.0013, gunRate: 25, gunDamage: 3.0, roundLife: 3.6, missiles: 8, tracerEvery: 1, tracerWidthPx: 3.2 };
 
 // The lobby's aircraft cards, in order: the picture (public/ui/jets/, rendered by probe_thumb.html) and what it carries:
