@@ -357,10 +357,67 @@ grain = rg.standard_normal(len(x))
 belly = ss(-0.1, -0.6, ny) * np.exp(-(x / 1.6) ** 2) * (0.6 + 0.4 * ss(3.0, -3.0, z))
 w = 1 + 0.02 * mott + 0.012 * grain - 0.022 * np.clip(streak, 0, None) * (0.4 + 0.6 * ss(0.2, -0.4, ny))
 col = np.where(skin_[:, None], col * w[:, None], col)
-dust = np.clip(belly * (0.10 + 0.04 * mott), 0, 0.16) * skin_
+dust = np.clip(belly * (0.05 + 0.02 * mott), 0, 0.08) * skin_
 col = col * (1 - dust[:, None]) + np.array([150., 140, 122]) * dust[:, None]
 mr[:, 1] = np.where(skin_, np.clip(mr[:, 1] * (1 + 0.5 * dust + 0.03 * mott), 0, 255), mr[:, 1])
 
+# ---- wear, as on the Su-25 and Su-30: touch-up patches (whole panels a shade off, fresher or more faded paint, some
+# glossier), stains (soft blotches, and streaks running aft over the top and sides), a finish that varies, and grime
+# underneath in streaks running aft (thickest behind the gear bays and toward the tail), not an even film
+painted = skin_ & ~rad & ~pit & np.isin(lab, (FUS, WING, STAB, FIN, VENTRAL))
+hsh = lambda a, b, k: (np.sin(a * 12.9898 + b * 78.233 + k * 37.719) * 43758.5453) % 1.0
+def patches(u, v, su, sv, k):
+    # jittered rows of rectangles along the airframe (v: along it, u: across), each a cell's inner rectangle
+    row = np.floor(v / sv); off = hsh(row, 0.0, k) * su; cu = np.floor((u + off) / su)
+    fu, fv = (u + off) / su - cu, v / sv - row
+    a0, a1 = 0.04 + 0.25 * hsh(cu, row, k + 1), 0.7 + 0.26 * hsh(cu, row, k + 2)
+    b0, b1 = 0.04 + 0.3 * hsh(cu, row, k + 3), 0.65 + 0.31 * hsh(cu, row, k + 4)
+    e = 0.012 / su; ev = 0.012 / sv
+    inside = ss(a0, a0 + e, fu) * ss(a1, a1 - e, fu) * ss(b0, b0 + ev, fv) * ss(b1, b1 - ev, fv)
+    return inside, hsh(cu, row, k + 5), hsh(cu, row, k + 6), hsh(cu, row, k + 7)
+side = np.abs(nrm[:, 0]) > np.abs(ny)
+inA, pA, tA, gA = patches(np.where(side, y, pos[:, 0]), z, 0.42, 0.85, 3)
+inB, pB, tB, gB = patches(np.where(side, y, pos[:, 0]) + 0.2, z + 0.37, 0.27, 0.5, 11)
+pt = painted * (inA * (pA < 0.3) * (tA - 0.5) * 0.12 + inB * (pB < 0.2) * (tB - 0.5) * 0.09)
+col = col * (1 + pt)[:, None]
+gl = painted * (inA * (pA < 0.28) * (gA - 0.5) + inB * (pB < 0.18) * (gB - 0.5))
+mr[:, 1] = np.where(painted, np.clip(mr[:, 1] * (1 - 0.22 * gl), 0, 255), mr[:, 1])
+
+# the finish: blotchy roughness and a touch of metal sheen varying over ~0.3 m and finer (texture space: fine detail)
+rgt = np.random.default_rng(5)
+tn = lambda sig: (lambda f: (f / (f.std() + 1e-9))[ty, tx])(ndi.gaussian_filter(rgt.standard_normal((SIZE, SIZE)).astype(np.float32), sig))
+fine = tn(2.0)
+mr[:, 1] = np.where(painted, np.clip(mr[:, 1] * (1 + 0.1 * mott + 0.07 * fine), 0, 255), mr[:, 1])
+mr[:, 2] = np.where(painted, np.clip(mr[:, 2] * (1 + 0.12 * field(0.1, 1.5)), 0, 255), mr[:, 2])
+
+# grime underneath: streaks running aft, broken up, thickest behind the gear bays and toward the tail
+gstreak = field(0.04, (0.6, 0.6, 12.0))
+dd2, _ = cKDTree(pts).query(pos, distance_upper_bound=0.6)
+bay = np.exp(-(np.maximum(np.minimum(dd2, 1) - 0.02, 0) / 0.2) ** 2) * ss(0.0, -0.5, ny)
+under = ss(0.15, -0.5, ny) * (0.35 + 0.65 * ss(4.0, -5.0, z))
+gr = np.clip((under * (0.35 + 0.65 * ss(-0.2, 1.4, gstreak)) * ss(-1.2, 0.8, mott) + 0.8 * bay * ss(-0.6, 1.0, gstreak)) * 0.28, 0, 0.32) * painted
+col = col * (1 - gr[:, None]) + np.array([86., 82, 74]) * gr[:, None]
+mr[:, 1] = np.where(painted, np.clip(mr[:, 1] * (1 + 0.6 * gr), 0, 255), mr[:, 1])
+
+# stains: soft blotches here and there (darker, a little brown), and faint streaks running aft over the top and sides
+blot = field(0.05, 3.0)
+st = painted * (ss(1.2, 2.3, blot) * 0.13 + ss(1.0, 2.4, gstreak) * 0.07 * (1 - under))
+col = col * (1 - st[:, None]) + np.array([66., 64, 58]) * st[:, None]
+mr[:, 1] = np.where(painted, np.clip(mr[:, 1] * (1 + 0.5 * st), 0, 255), mr[:, 1])
+
+
+# photo grime over it all (CC0, ambientCG SurfaceImperfections003 / 008, in tools/paint/tex/): each texel looks itself
+# up flat in the view its surface faces (from above / below: across and along the jet; from the side: up and along),
+# the streaky one with its streaks running fore and aft
+def overlay(name, tile):
+    im = np.asarray(Image.open(os.path.dirname(os.path.abspath(__file__)) + '/tex/' + name).convert('L')).astype(np.float32)
+    im = (im - im.mean()) / (im.std() + 1e-9); H_, W_ = im.shape
+    u = np.where(side, y, pos[:, 0]) / tile; v = z / tile
+    return im[(np.floor(v * H_) % H_).astype(int), (np.floor(u * W_) % W_).astype(int)]
+smudge, grime = overlay('imperfections008.jpg', 2.4), overlay('imperfections003.jpg', 1.8)
+ph = painted * (0.024 * smudge + 0.034 * np.clip(grime, 0, None) * (0.6 + 0.4 * under))
+col = col * (1 - ph)[:, None]
+mr[:, 1] = np.where(painted, np.clip(mr[:, 1] * (1 + 0.1 * smudge + 0.06 * grime), 0, 255), mr[:, 1])
 
 def image(vals):
     img = np.zeros((SIZE, SIZE, 3)); img[ty, tx] = vals

@@ -44,7 +44,8 @@ export function createHeatHaze(renderer, model, nozzles, big = 1) {   // big: a 
   const meshes = nozzles.map(p => {
     const m = new THREE.Mesh(geo, mat);
     m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; m.frustumCulled = false;
-    m.userData.at = new THREE.Matrix4().makeTranslation(p.x, p.y, p.z);
+    // (a point in the model's space, or an object riding the nozzle (exhaust along its -Z) that the haze follows)
+    if (p.isObject3D) m.userData.obj = p; else m.userData.at = new THREE.Matrix4().makeTranslation(p.x, p.y, p.z);
     scene.add(m);
     return m;
   });
@@ -59,7 +60,9 @@ export function createHeatHaze(renderer, model, nozzles, big = 1) {   // big: a 
       renderer.copyFramebufferToTexture(fb);
       uniforms.uScene.value = fb; uniforms.uRes.value.copy(size); uniforms.uTime.value = time; uniforms.uK.value = k * big;
       uniforms.uLen.value = (5 + 4 * k) * big; uniforms.uStart.value = start;
-      for (const m of meshes) m.matrixWorld.multiplyMatrices(model.matrixWorld, m.userData.at);
+      for (const m of meshes) {
+        if (m.userData.obj) m.matrixWorld.copy(m.userData.obj.matrixWorld); else m.matrixWorld.multiplyMatrices(model.matrixWorld, m.userData.at);
+      }
       const auto = renderer.autoClear; renderer.autoClear = false;
       renderer.render(scene, camera);
       renderer.autoClear = auto;

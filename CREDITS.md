@@ -36,6 +36,7 @@ All licensed under [Creative Commons Attribution 4.0](http://creativecommons.org
 | "Corrugated Steel 005" | ambientCG (CC0) | https://ambientcg.com/view?id=CorrugatedSteel005 | shelter arch sheets (public/textures/hangar/corrugated_*) |
 | "Metal Plates 013" | ambientCG (CC0) | https://ambientcg.com/view?id=MetalPlates013 | shelter ribs and blast doors (plates_*) |
 | "Concrete 044 A" | ambientCG (CC0) | https://ambientcg.com/view?id=Concrete044A | shelter floor and apron (floor_*) |
+| "Surface Imperfections 003", "Surface Imperfections 008" | ambientCG (CC0) | https://ambientcg.com/view?id=SurfaceImperfections003 , https://ambientcg.com/view?id=SurfaceImperfections008 | the F-16's grime and smudges, baked into its paint (tools/paint/tex/imperfections*.jpg, f16n_paint.py) |
 | "Concrete 031" | ambientCG (CC0) | https://ambientcg.com/view?id=Concrete031 | shelter end walls (wall_*) |
 
 ### Pending

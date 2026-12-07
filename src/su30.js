@@ -335,6 +335,7 @@ export async function loadSu30(url, cfg) {
   const flames = nozzles.map(n => {
     const f = afterburner('spray', { width: 2.1, length: 1.3, gain: 1.6, tint: 'blue', diamonds: true });   // (the F-16's long flame, blue, with diamonds in it)
     f.group.position.set(0, 0, NOZ.z1 - NOZ.z0 + 0.05); f.group.scale.set(FLAME_R, FLAME_R, 1.4); n.pv.add(f.group);
+    n.exit = new THREE.Object3D(); n.exit.position.set(0, 0, NOZ.z1 - NOZ.z0); n.pv.add(n.exit);   // (the heat haze rides the nozzle's exit)
     return f;
   });
   model.traverse(o => { if (o.isMesh && !o.material.transparent) o.material.side = THREE.DoubleSide; });
@@ -361,7 +362,7 @@ export async function loadSu30(url, cfg) {
   const rails = [...lng, ...ir];
   return { gearRig, surfaces: s, stores: new THREE.Group(), mslSet: 'east',
     object, model, setPaint: async () => {},
-    cg: CG.clone(), nozzles: nozzles.map(n => body(n.sx * NOZ.x, NOZ.y, NOZ.z1)), plumeLen: 5.5, hazeBig: 1.4,
+    cg: CG.clone(), nozzles: nozzles.map(n => n.exit), plumeLen: 5.5, hazeBig: 1.4,
     rails, railKinds: [...lng.map(() => 'long'), ...ir.map(() => 'ir')],
     stations: { rails: ir, kinds: ir.map(() => 'ir'), special: { long: lng } },
     muzzles: [body(GUN.x, GUN.y, GUN.z), body(GUN.x, GUN.y, GUN.z)],
