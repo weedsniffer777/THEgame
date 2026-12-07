@@ -142,7 +142,12 @@ export class Aircraft {
     // rotation
     // the tail keeps real authority at low speed (full deflection for flick moves), so rotation never goes mushy
     // (the low-speed floor fades out below flying speed: no swinging the nose around at taxi speeds)
-    const qr = Math.max(dyn / (0.5 * RHO0 * c.refSpeed * c.refSpeed), c.lowSpeedAuthority * smooth(c.ctrlFadeLowIAS || 20, c.ctrlFadeFullIAS || 55, ias));
+    // a thrust-vectoring jet (cfg.vectorPitch) at low speed: its nozzles keep it manoeuvring by thrust over weight (pw),
+    // and without power the low-speed control it has from the air alone shrinks (no swinging round a stalled jet at idle)
+    const pw = Math.min(thrust / (c.mass * G), 1.2);
+    const slow = c.vectorPitch ? 1 - smooth(c.vectorSlowIAS[0], c.vectorSlowIAS[1], ias) : 0;
+    const powK = 1 - slow * Math.max(0, 1 - pw) * 0.75;
+    const qr = Math.max(dyn / (0.5 * RHO0 * c.refSpeed * c.refSpeed), c.lowSpeedAuthority * powK * smooth(c.ctrlFadeLowIAS || 20, c.ctrlFadeFullIAS || 55, ias));
     const sq = Math.sqrt(qr);
     const lockP = 1 - c.pitchLock * smooth(c.pitchLockStart, c.pitchLockEnd, ias);
     const lockR = 1 - c.rollLock * smooth(c.rollLockStart, c.rollLockEnd, ias);
@@ -154,11 +159,12 @@ export class Aircraft {
     // on the wheels the tail can't lift the nose until rotation speed
     const rot = this.onGround && inp.pitch > 0 ? smooth(c.rotateStartIAS || 68, c.rotateFullIAS || 78, ias) : 1;
     // thrust vectoring in post-stall (main.js postStall): a pitch and yaw moment from the nozzles, by thrust over weight
-    const vec = (this.postStall || 0) * thrust / (c.mass * G);
+    const vec = Math.max(this.postStall || 0, slow) * thrust / (c.mass * G);
     const qdot = (c.vectorPitch || 0) * vec * inp.pitch * pm + qr * (c.pitchControl * lockP * pm * inp.pitch * ctl * rot - c.pitchStability * Math.sin(alpha) + wob * 0.3 * Math.sin(this.time * 0.9)) - c.pitchDamping * sq * (this.q - this.wFp);
     const rdot = (c.vectorYaw || 0) * vec * inp.yaw * ym + qr * (c.yawControl * ym * inp.yaw * ctl - c.yawStability * ym * Math.sin(beta) + wob * 0.5 * Math.sin(this.time * 0.7)) - c.yawDamping * sq * this.r;
     const D = this.damageFx;
-    let pTarget = c.rollRate * DEG * inp.roll * rollAuthority(c, ias) * ctl * lockR * (1 - c.stallRoll * stall);
+    let pTarget = c.rollRate * DEG * inp.roll * rollAuthority(c, ias) * ctl * lockR * (1 - c.stallRoll * stall) * (1 - slow * (1 - powK) * stall)
+      + (c.vectorRollRate || 0) * DEG * inp.roll * slow * Math.min(pw, 1);   // (the nozzles' differential: roll by thrust)
     if (D) pTarget = pTarget * D.rollMul + D.rollBias * smooth(0, c.rollFullIAS, ias);
     const pdot = (pTarget - this.p) / (c.rollResponse / Math.min(Math.max(sq, 0.35), 2));
     this.q += qdot * dt; this.r += rdot * dt; this.p += (pdot + qr * c.dihedral * Math.sin(beta)) * dt;

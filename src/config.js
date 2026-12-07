@@ -300,9 +300,11 @@ export const SU30 = {
   boostDrag: 0.21,
   afterburner: 'diamonds',
   postStallAoA: 80,       // deg: the AoA limit while post-stall is held (thrust vectoring)
-  vectorPitch: 8,         // rad/s^2 of pitch per full stick at a thrust-to-weight of 1 (post-stall only)
+  vectorPitch: 8,         // rad/s^2 of pitch per full stick at a thrust-to-weight of 1 (post-stall, or slow: vectorSlowIAS)
   vectorYaw: 3,
   highAoADrag: 1.2,       // extra drag past the stall by sin(AoA)^2 (flat plate: post-stall bleeds speed fast)
+  vectorSlowIAS: [45, 75],   // m/s (~90-145 kt): below the first the nozzles' moments work in full whatever the AoA, gone by the second
+  vectorRollRate: 60,        // deg/s of roll from the nozzles' differential at full stick and a thrust over weight of 1 (slow only)
 };
 SU30.surfaces = { ...SU30.surfaces, aileron: 20, rudder: 25, stabUp: 20, stabDown: 15, stabFullAoA: 15, stabFullNegAoA: 10, stabRoll: 6, leFlap: 30, teFlap: 25,
   vector: 15, vectorRoll: 8, vectorYaw: 5, vectorRate: 60 };

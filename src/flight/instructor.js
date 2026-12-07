@@ -33,7 +33,13 @@ export function instruct(ac, aimPoint, cfg, keys, dt) {
   const f = ac.cfg;
   // post-stall (held, jets with thrust vectoring: f.postStallAoA): the AoA limit lifted toward it, full stick allowed and
   // the nose held on the aim point by its pitch rate (the flight path falls away beneath it)
-  const ps = f.postStallAoA ? (ac.postStall || 0) : 0;
+  // slow, a thrust-vectoring jet (f.vectorSlowIAS) gets the same freedom by its power: none at idle (a stalled jet at
+  // idle just mushes, nose held at the normal limit), all of it from a thrust over weight of ~0.9
+  const twr = (ac.t.thrust || 0) / (f.mass * 9.81);
+  const slowFree = f.vectorSlowIAS ? (1 - smooth(f.vectorSlowIAS[0], f.vectorSlowIAS[1], ac.t.ias || 0)) * smooth(0.3, 0.9, twr) : 0;
+  const ps = f.postStallAoA ? Math.max(ac.postStall || 0, slowFree) : 0;
+  // (and without power there: rolling the lift toward the aim point can't turn a jet that slow, so it rolls gently)
+  const slowIdle = f.vectorSlowIAS ? (1 - smooth(f.vectorSlowIAS[0], f.vectorSlowIAS[1], ac.t.ias || 0)) * (1 - smooth(0.3, 0.9, twr)) : 0;
   const maxAoA = cfg.maxAoA + ((f.postStallAoA || cfg.maxAoA) - cfg.maxAoA) * ps;
   const capPos = Math.min(stickFor(ac, cfg.maxG, maxAoA), 1) * (1 - ps) + ps;
   const capNeg = Math.min(-stickFor(ac, -cfg.maxNegG, cfg.maxNegAoA), 1);
@@ -124,13 +130,16 @@ export function instruct(ac, aimPoint, cfg, keys, dt) {
 
   // hard limits: never past the G or AoA limit either way
   const aoa = (ac.t.aoa || 0) * DEG;
-  if (aoa > maxAoA * DEG) pitch -= (aoa - maxAoA * DEG) * 6;
+  // (past the AoA limit the stick eases off in proportion, and harder while the nose is still rising: a firm push only
+  // when it's needed, so a slow jet sinking past the limit isn't see-sawed between push and pull)
+  if (aoa > maxAoA * DEG) pitch -= (aoa - maxAoA * DEG) * 3 + Math.max(0, ac.q || 0) * 0.6;
   if (aoa < -cfg.maxNegAoA * DEG) pitch += (-cfg.maxNegAoA * DEG - aoa) * 6;
   const g = ac.t.g || 1;
   if (g > cfg.maxG) pitch -= (g - cfg.maxG) * 0.15;
   if (g < -cfg.maxNegG) pitch += (-cfg.maxNegG - g) * 0.15;
   pitch = clamp(pitch, -capNeg, capPos);
 
+  roll *= 1 - 0.7 * slowIdle;
   // controls move at a finite speed: smooth, no jitter from instant reversals
   ac.input.pitch += (pitch - ac.input.pitch) * (1 - Math.exp(-dt / cfg.pitchLag));
   ac.input.roll += (roll - ac.input.roll) * (1 - Math.exp(-dt / cfg.rollLag));

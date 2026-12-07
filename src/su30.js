@@ -22,6 +22,8 @@ const GUN = { x: -1.1, y: 2.45, z: 3.4 };   // the 30 mm cannon's port, in the r
 // (the twin fins are one part; the outer wing breaks between the outer two pylons, the inner at the nacelle's side)
 REGIONS.su30 = { jag: 0.18, jagWings: true, noseZ: 6.3, tail: { z: -8.0 }, fin: { y: 3.05, z: -4.0 },
   outer: { x: 5.0, y: 2.95, z0: -7.0, z1: 0.6 }, inner: { x: 2.5, y: 2.95, z0: -6.4, z1: 0.6 } };
+const DEG = Math.PI / 180;
+const _mInv = new THREE.Matrix4(), _e = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _k = new THREE.Vector3(), _u = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const NOZ = { x: 1.135, y: 2.005, z0: -8.19, z1: -9.45 };   // each nozzle's axis (at |x|), its front and its exit
 
 // a geometry's triangles (a list of them) grouped by runs of shared vertex indices (not welded by position)
@@ -135,62 +137,101 @@ export async function loadSu30(url, cfg) {
     const wellGeo = brakeMesh.geometry.clone(); wellGeo.translate(0, -0.12, 0);
     const well = new THREE.Mesh(wellGeo, new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.8, metalness: 0.2 })); well.userData.noSplit = true; well.name = 'brakeWell'; model.add(well);
   }
-  // ---- gear (modelled down): the legs fold forward into their bays and hide; the doors close over the bays
-  const gearRig = { legs: [], doors: [] };
-  // a door hangs from its top edge; closed, a main door swings in until its free edge meets the nacelle's side (wall:
-  // |x| there), forming the fairing between nacelle and wing; the nose door swings up as flat as it will go
-  const door = (runsList, wall) => {
-    if (!runsList.length) return;
-    const dm = meshOf(runsList), vs = runsList.flatMap(r => vertsOf(g, r.tris));
-    // the hinge: a line fitted through the top of each slice along the door
-    const z0 = Math.min(...vs.map(v => v.z)), z1 = Math.max(...vs.map(v => v.z)), tops = [];
-    for (let k = 0; k < 8; k++) {
-      const a = z0 + (z1 - z0) * k / 8, b = z0 + (z1 - z0) * (k + 1) / 8, sl = vs.filter(v => v.z >= a && v.z <= b);
-      if (sl.length) tops.push(sl.reduce((m, v) => (v.y > m.y ? v : m)));
-    }
-    const at = tops.reduce((t, v) => t.add(v), new THREE.Vector3()).divideScalar(tops.length);
-    const czz = tops.reduce((t, v) => t + (v.z - at.z) ** 2, 0);
-    const axis = new THREE.Vector3(tops.reduce((t, v) => t + (v.x - at.x) * (v.z - at.z), 0) / czz, tops.reduce((t, v) => t + (v.y - at.y) * (v.z - at.z), 0) / czz, 1).normalize();
-    const far = vs.map(v => v.clone().sub(at)).sort((a, b) => b.y - a.y).slice(-Math.max(4, vs.length >> 3));   // the free edge
-    const q = new THREE.Quaternion(), w = new THREE.Vector3();
-    let best = 0, bestScore = -1e9;
-    for (let a = -150; a <= 150; a += 0.5) {
-      q.setFromAxisAngle(axis, a * Math.PI / 180);
-      let sx = 0, sy = 0, lo = 1e9, hi = -1e9;
-      for (const f of far) { w.copy(f).applyQuaternion(q); sx += Math.abs(at.x + w.x); sy += w.y; }
-      sx /= far.length; sy /= far.length;
-      let score;
-      if (wall !== undefined) {
-        if (sy > -0.05) continue;
-        score = -Math.abs(sx - wall) - Math.abs(a) * 0.001;
-      } else {
-        for (let k = 0; k < vs.length; k += 2) { const y = w.copy(vs[k]).sub(at).applyQuaternion(q).y; lo = Math.min(lo, y); hi = Math.max(hi, y); }
-        if (sy > 0.02) continue;
-        score = -(hi - lo) * 6 - Math.abs(at.x + sx * Math.sign(at.x)) * 0.5 - Math.abs(a) * 0.002;
-      }
-      if (score > bestScore) { bestScore = score; best = a; }
-    }
-    gearRig.doors.push({ turn: pivotOn(model, at, axis, dm), close: best * Math.PI / 180 });
+  // ---- gear (modelled down, its doors hanging open). Solved offline (tools in the scratch work, not shipped), as the
+  // F-16's: each door turns about the line where it meets the skin (the two points of it that lie on the skin), shut
+  // when its free edge lies on the nacelle's side (main doors: the fairing between nacelle and wing) or across the bay
+  // (the nose's one long door, on the left); each leg folds whole about its solved hinge, twisting along its strut on
+  // the way, so that folded everything of it lies inside the shut jet; the main legs' drag braces fold at a knee, the
+  // actuators telescope between their ends. The links on the nacelle's lens below each main leg are the nacelle's.
+  const gearRig = { legs: [], doors: [], braces: [], rods: [] };
+  const V3 = (a) => new THREE.Vector3(...a), XA = new THREE.Vector3(1, 0, 0), ZA = new THREE.Vector3(0, 0, 1);
+  const mx = (v, sx) => new THREE.Vector3(sx * v.x, v.y, v.z);
+  const door = (list, A, B, close) => {
+    if (!list.length) return;
+    const axis = B.clone().sub(A).normalize();
+    const turn = pivotOn(model, A, axis, meshOf(list));
+    gearRig.doors.push({ turn, close: close * DEG });
+    return turn;
   };
-  // (some doors are welded into the skin, some are pieces of their own)
   const inBoxAll = (lo, hi) => { const b = new THREE.Box3(new THREE.Vector3(...lo), new THREE.Vector3(...hi)); return [...inBox(lo, hi), ...pick(c => c.tris.length < 200 && b.containsBox(c.box))]; };
+  const boxOf = (sx, lo, hi) => sx > 0 ? [lo, hi] : [[-hi[0], lo[1], lo[2]], [-lo[0], hi[1], hi[2]]];
+  const ends = (list) => {   // a rod's two ends: the means of its vertices near each end of its longest extent
+    const vs = list.flatMap(c => vertsOf(g, c.tris)), c0 = vs.reduce((t, v) => t.add(v), new THREE.Vector3()).divideScalar(vs.length);
+    const far = (from) => vs.reduce((m, v) => (v.distanceTo(from) > m.distanceTo(from) ? v : m), vs[0]);
+    const A = far(c0), B = far(A), near = (P) => { const f = vs.filter(v => v.distanceTo(P) < 0.04); return f.reduce((t, v) => t.add(v), new THREE.Vector3()).divideScalar(f.length); };
+    return [near(A), near(B)];
+  };
+  // a leg: base > pivot (at P, x along the fold axis) > fold > (the strut's line through P) > twist > the leg's meshes
+  const legOf = (list, wheelC, P, axis, fold, tws) => {
+    const base = new THREE.Object3D(); model.add(base);
+    const pv = new THREE.Object3D(); pv.position.copy(P); pv.quaternion.setFromUnitVectors(XA, axis); base.add(pv);
+    const fo = new THREE.Object3D(); pv.add(fo);
+    const tw = new THREE.Object3D(); tw.position.copy(P); tw.quaternion.setFromUnitVectors(XA, wheelC.clone().sub(P).normalize()); model.add(tw); model.updateMatrixWorld(true); fo.attach(tw);
+    const twist = new THREE.Object3D(); tw.add(twist);
+    const lm = meshOf(list); model.add(lm); model.updateMatrixWorld(true); twist.attach(lm);
+    const leg = { base, fold: fo, twist, fold0: fold * DEG, tw0: tws * DEG };
+    gearRig.legs.push(leg); return leg;
+  };
+  const atLeg = (leg, P) => { model.updateMatrixWorld(true); return leg.twist.worldToLocal(model.localToWorld(P.clone())); };
+  // a rod from a fixed end F to an end E riding a leg: laid along +z from F, turned and stretched to E each frame
+  const rod = (list, F, E, leg) => {
+    const m = meshOf(list), dir = E.clone().sub(F), len = dir.length();
+    m.geometry = m.geometry.clone(); m.geometry.translate(-F.x, -F.y, -F.z);
+    m.geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(dir.normalize(), ZA));
+    m.position.copy(F); model.add(m);
+    gearRig.rods.push({ m, F, len, eL: atLeg(leg, E), leg });
+  };
+  // a drag brace: its upper half turns about its airframe end F, its lower half rides the leg's end E, the two meeting
+  // at a knee found each frame (bending toward pole)
+  const brace = (upList, lowList, pole, leg) => {
+    const [u0, u1] = ends(upList), [l0, l1] = ends(lowList);
+    const pairs = [[u0, l0, u1, l1], [u0, l1, u1, l0], [u1, l0, u0, l1], [u1, l1, u0, l0]];
+    const [ku, kl, F, E0] = pairs.reduce((b, q) => (q[0].distanceTo(q[1]) < b[0].distanceTo(b[1]) ? q : b));
+    const K0 = ku.clone().add(kl).multiplyScalar(0.5);
+    const up = meshOf(upList), low = meshOf(lowList); model.add(up); model.add(low);
+    gearRig.braces.push({ up, low, F, E0, K0, a: K0.distanceTo(F), b: K0.distanceTo(E0), pole, eL: atLeg(leg, E0), leg });
+  };
   for (const sx of [1, -1]) {
-    const bx = (a, b) => sx > 0 ? [a, b] : [-b, -a];
-    door(inBoxAll([bx(2.0, 2.55)[0], 1.45, -4.55], [bx(2.0, 2.55)[1], 2.35, -1.85]), 1.62);   // the long aft door
-    door(inBoxAll([bx(2.15, 2.8)[0], 1.35, -1.95], [bx(2.15, 2.8)[1], 2.4, -0.4]), 1.52);    // the forward one
+    const mine = (c) => Math.sign(c.center.x) === sx, X = (c) => sx * c.center.x;
+    // the main doors: the long aft one (with its actuator link) and the forward one
+    let [lo, hi] = boxOf(sx, [2.0, 1.45, -4.55], [2.55, 2.35, -1.85]);
+    const aft = inBoxAll(lo, hi); [lo, hi] = boxOf(sx, [1.8, 2.0, -2.25], [2.3, 2.45, -2.05]); aft.push(...pick(c => c.tris.length < 40 && new THREE.Box3(V3(lo), V3(hi)).containsBox(c.box)));
+    door(aft, mx(V3([2.195, 2.169, -3.681]), sx), mx(V3([2.053, 2.300, -1.976]), sx), -79.5 * sx);
+    [lo, hi] = boxOf(sx, [2.15, 1.35, -1.95], [2.8, 2.4, -0.4]);
+    door(inBoxAll(lo, hi), mx(V3([2.347, 2.328, -1.645]), sx), mx(V3([2.287, 2.368, -1.146]), sx), -81.5 * sx);
+    // the leg (strut, wheel, fork, links on the strut)
+    const braceUp = pick(c => mine(c) && c.tris.length === 16 && X(c) > 1.7 && X(c) < 1.8 && c.center.z < -4.1 && c.center.z > -4.7);
+    const braceLow = pick(c => mine(c) && c.tris.length === 28 && X(c) > 1.7 && X(c) < 1.8 && c.center.y > 1.8 && c.center.z < -3.6 && c.center.z > -4.3);
+    const act = pick(c => mine(c) && c.tris.length === 10 && sx * c.box[sx > 0 ? 'min' : 'max'].x < 1.6 && c.center.y > 1.9 && c.center.z > -3.4 && c.center.z < -3.0);
+    const legList = pick(c => mine(c) && X(c) > 1.68 && X(c) < 2.45 && c.box.max.y < 2.42 && c.center.z > -3.9 && c.center.z < -2.75 && c.tris.length < 400
+      && !(sx * c.box[sx > 0 ? 'max' : 'min'].x < 1.85 && c.center.y > 1.1 && c.center.y < 1.4));
+    if (!legList.length) continue;
+    const wheel = legList.reduce((a, c) => (c.tris.length > a.tris.length ? c : a), legList[0]).center;
+    // (solved for the left leg: hinge P, fold axis by azimuth / elevation, fold and twist; the right one its mirror:
+    // the axis' x flipped, the turns reversed)
+    const P = mx(V3([1.8785, 2.2467, -3.4286]), sx), az = 51.0367 * DEG, el = 43.303 * DEG;
+    const axis = mx(new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), -Math.cos(el) * Math.sin(az)), sx).multiply(new THREE.Vector3(sx, sx, sx));
+    const leg = legOf(legList, wheel, P, axis, -129.99 * sx, 59.28 * sx);
+    if (braceUp.length && braceLow.length) brace(braceUp, braceLow, new THREE.Vector3(sx * 0.3, 1, 0).normalize(), leg);
+    if (act.length) { const [e0, e1] = ends(act), F = e0.y > e1.y ? e0 : e1, E = e0.y > e1.y ? e1 : e0; rod(act, F, E, leg); }
   }
-  door(inBox([-0.55, 1.1, 2.4], [-0.2, 2.1, 5.35]));
-  door(inBox([0.2, 1.1, 2.4], [0.55, 2.1, 5.35]));
-  // the legs: every piece of each leg (wheels, struts, links), folding forward 90 degrees about the top of the strut
-  for (const [nm, test] of [['L', (c) => c.center.x > 1.4 && c.center.x < 2.45], ['R', (c) => c.center.x < -1.4 && c.center.x > -2.45], ['N', (c) => ax(c) < 0.35]]) {
-    const main = nm !== 'N';
-    const leg = pick(c => test(c) && (main ? c.box.max.y < 2.45 && c.center.z > -4 && c.center.z < -2.6 && c.tris.length < 400 && size(c).z < 1.2
-      : c.center.z > 2.35 && c.center.z < 3.3 && c.box.max.y < 2.3 && c.box.min.y < 1.2));
-    if (!leg.length) continue;
-    const lm = meshOf(leg), lb = new THREE.Box3(); for (const c of leg) lb.union(c.box);
-    const wheel = leg.reduce((a, c) => (c.tris.length > a.tris.length ? c : a), leg[0]).center;
-    const at = new THREE.Vector3(wheel.x, lb.max.y - 0.05, wheel.z);
-    gearRig.legs.push({ turn: pivotOn(model, at, new THREE.Vector3(1, 0, 0), lm) });
+  // the nose: one long door on the left closing across the bay (the bay's right side is its wall), with its bump and
+  // its actuator; the leg folding forward about its trunnion; its actuators back to the fuselage behind the bay
+  const nd = inBox([-0.55, 1.1, 2.4], [-0.2, 2.1, 5.35]);
+  nd.push(...pick(c => c.tris.length < 60 && c.center.x < -0.2 && c.center.x > -0.45 && c.center.z > 3.5 && c.center.z < 4.3 && c.center.y > 1.4 && c.box.max.y < 2.6));
+  // (its actuator, from the bay's roof down to the bracket on the door, telescopes rather than turning with the door
+  // out through the skin)
+  const ndAct = nd.filter(c => c.box.min.y > 1.75 && c.box.max.y > 2.1 && c.center.x > -0.3);
+  const ndTurn = door(nd.filter(c => !ndAct.includes(c)), V3([-0.394, 2.021, 2.569]), V3([-0.318, 1.842, 5.271]), 95);
+  if (ndAct.length && ndTurn) { const [e0, e1] = ends(ndAct), F = e0.y > e1.y ? e0 : e1, E = e0.y > e1.y ? e1 : e0; rod(ndAct, F, E, { twist: ndTurn }); }
+  {
+    const nActs = pick(c => Math.abs(c.center.x) < 0.1 && (c.tris.length === 20 || c.tris.length === 12) && c.box.min.z < 1.6 && c.box.max.z > 2.4);
+    const legList = pick(c => Math.abs(c.center.x) < 0.35 && c.center.z > 2.35 && c.center.z < 3.3 && c.box.max.y < 2.3 && c.box.min.y < 2.25 && c.tris.length < 500);
+    if (legList.length) {
+      const wheel = legList.reduce((a, c) => (c.tris.length > a.tris.length ? c : a), legList[0]).center;
+      const leg = legOf(legList, new THREE.Vector3(0, wheel.y, wheel.z), V3([0, 2.19, 2.642]), XA.clone(), -86.47, 0);
+      for (const c of nActs) { const [e0, e1] = ends([c]), F = e0.z < e1.z ? e0 : e1, E = e0.z < e1.z ? e1 : e0; rod([c], F, E, leg); }
+    }
   }
 
   // the skin left: ragged breaks along each damage line (rig.js)
@@ -240,7 +281,7 @@ export async function loadSu30(url, cfg) {
   const turn = (t, a) => { if (t) t.quaternion.copy(rest.get(t)).multiply(_q.setFromAxisAngle(AX, a)); };
   model.position.copy(CG).negate();
   const object = new THREE.Group().add(model);
-  const SFc = cfg.surfaces, DEG = Math.PI / 180;
+  const SFc = cfg.surfaces;
   const stabFullUp = Math.sin(SFc.stabFullAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
   const stabFullDown = Math.sin(SFc.stabFullNegAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
   const flaps = { le: 0, te: 0 };
@@ -310,9 +351,26 @@ export async function loadSu30(url, cfg) {
       });
       // gear: the doors open first, then the legs come down (the reverse going up)
       const gk = V.active ? (V.gear ?? 1) : (acReal.gear || 0);
-      const doorK = THREE.MathUtils.smoothstep(gk, 0, 0.15), legK = THREE.MathUtils.smoothstep(gk, 0.15, 0.85);
-      for (const l of gearRig.legs) { l.turn.rotation.x = -(1 - legK) * 90 * DEG; l.turn.visible = gk > 0.02; }
+      const doorK = THREE.MathUtils.smoothstep(gk, 0, 0.15), legK = THREE.MathUtils.smoothstep(gk, 0.15, 0.85), up = 1 - legK;
+      for (const l of gearRig.legs) { l.fold.rotation.x = up * l.fold0; l.twist.rotation.x = up * l.tw0; l.base.visible = gk > 0.002; }
       for (const d of gearRig.doors) d.turn.rotation.x = d.close * (1 - doorK);
+      model.updateMatrixWorld(true); _mInv.copy(model.matrixWorld).invert();
+      for (const r of gearRig.rods) {
+        const E = _e.copy(r.eL).applyMatrix4(r.leg.twist.matrixWorld).applyMatrix4(_mInv), d = _d.subVectors(E, r.F), L = d.length();
+        r.m.quaternion.setFromUnitVectors(ZA, d.divideScalar(L || 1)); r.m.scale.set(1, 1, L / r.len); r.m.visible = gk > 0.002;
+      }
+      for (const br of gearRig.braces) {
+        const E = _e.copy(br.eL).applyMatrix4(br.leg.twist.matrixWorld).applyMatrix4(_mInv);
+        const d = _d.subVectors(E, br.F), L0 = d.length(), Lk = Math.min(L0, br.a + br.b - 1e-4); d.divideScalar(L0 || 1);
+        const pole = _p.copy(br.pole).addScaledVector(d, -br.pole.dot(d)).normalize();
+        const x = (br.a * br.a - br.b * br.b + Lk * Lk) / (2 * Lk), h = Math.sqrt(Math.max(br.a * br.a - x * x, 0));
+        const K = _k.copy(br.F).addScaledVector(d, x).addScaledVector(pole, h);
+        br.up.quaternion.setFromUnitVectors(_u.subVectors(br.K0, br.F).normalize(), _v.subVectors(K, br.F).normalize());
+        br.up.position.copy(br.F).sub(_w.copy(br.F).applyQuaternion(br.up.quaternion));
+        br.low.quaternion.setFromUnitVectors(_u.subVectors(br.K0, br.E0).normalize(), _v.subVectors(K, E).normalize());
+        br.low.position.copy(E).sub(_w.copy(br.E0).applyQuaternion(br.low.quaternion));
+        br.up.visible = br.low.visible = gk > 0.002;
+      }
       airbrake.rotation.x = (ac.airbrake || 0) * 50 * DEG;
       canopy.rotation.x = -(V.active ? V.canopy || 0 : acReal.canopy || 0) * 40 * DEG;
       const ab = THREE.MathUtils.clamp(((ac.engine ?? 0) - 1) / 0.1, 0, 1), mil = THREE.MathUtils.clamp(ac.engine ?? 0, 0, 1);
