@@ -22,16 +22,19 @@ export const MISSILE = {
 export const MSL_SET = { west: { ir: 'aim9', long: 'aim120' }, east: { ir: 'r60', long: 'r77' } };
 
 let mats = null;
+const std = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
 const getMats = () => mats ||= {
-  grey: new THREE.MeshStandardMaterial({ color: 0xb4b8bb, metalness: 0.35, roughness: 0.5 }),
-  white: new THREE.MeshStandardMaterial({ color: 0xdcdedd, metalness: 0.1, roughness: 0.55 }),
-  offwhite: new THREE.MeshStandardMaterial({ color: 0xcfd0cb, metalness: 0.05, roughness: 0.6 }),
-  dark: new THREE.MeshStandardMaterial({ color: 0x222426, metalness: 0.3, roughness: 0.6, side: THREE.DoubleSide }),
-  glass: new THREE.MeshStandardMaterial({ color: 0x1c2328, metalness: 0.6, roughness: 0.08 }),
-  red: new THREE.MeshStandardMaterial({ color: 0xa3281f, metalness: 0.1, roughness: 0.45 }),
-  yellow: new THREE.MeshStandardMaterial({ color: 0xc9a227, metalness: 0.1, roughness: 0.55 }),
-  brown: new THREE.MeshStandardMaterial({ color: 0x5a4130, metalness: 0.1, roughness: 0.6 }),
-  metal: new THREE.MeshStandardMaterial({ color: 0x9a9ea2, metalness: 0.7, roughness: 0.38 }),
+  // (after the reference pictures: the AIM-120 mid grey with a paler radome and dark grey wings and fins, the AIM-9 light
+  // grey with its whole guidance section black, the R-60 and R-77 white)
+  grey120: std(0xa3a7aa, 0.25, 0.5), radome120: std(0xd9d8d0, 0.05, 0.6), fin120: std(0x5b5f63, 0.3, 0.55),
+  grey9: std(0xc3c5c7, 0.3, 0.5), black: std(0x18191a, 0.25, 0.55),
+  white: std(0xe4e5e2, 0.08, 0.55), patch: std(0x8e9296, 0.2, 0.6),
+  dark: std(0x222426, 0.3, 0.6, { side: THREE.DoubleSide }),
+  grid: std(0x60656a, 0.75, 0.35), strake: std(0xc9cbcb, 0.1, 0.55), roller: std(0x3a3d40, 0.4, 0.5),
+  glass: std(0x1c2328, 0.6, 0.08),
+  red: std(0xa3281f, 0.1, 0.45), redband: std(0x9a3324, 0.1, 0.5),
+  yellow: std(0xd0a21c, 0.1, 0.5), brown: std(0x7a5440, 0.1, 0.6),
+  wheel: std(0x3b3e41, 0.6, 0.4), hub: std(0x9a9ea2, 0.7, 0.35),
 };
 
 const X4 = [1, 3, 5, 7].map(k => k * Math.PI / 4);   // (the four fins' angles round the body: an X)
@@ -78,43 +81,61 @@ export function makeMissile(type = 'aim9') {
   const M = getMats(), D = MISSILE[type], L = D.length, R = D.radius, h = L / 2, by = new Map();
   const put = (mat, ...gs) => { if (!by.has(mat)) by.set(mat, []); by.get(mat).push(...gs.flat()); };
   if (type === 'aim9') {
-    // body: a short boat-tail at the nozzle, the long tube, the guidance section narrowing slightly to the dome
-    put(M.grey, lathe([[0.05, -h], [R - 0.004, -h + 0.03], [R, -h + 0.06], [R, h - 0.17], [R - 0.006, h - 0.07], [0.054, h - 0.06]]));
+    // body: the nozzle's short boat-tail, the light grey tube, then the black guidance section (its front fifth) up to the
+    // glass dome; bands: two yellow round the dark joint block behind the guidance section, a yellow one, a brown one
+    const gs = h - 0.6;
+    put(M.grey9, lathe([[0.05, -h], [R - 0.004, -h + 0.03], [R, -h + 0.06], [R, gs]]));
+    put(M.black, lathe([[R, gs], [R, h - 0.17], [R - 0.006, h - 0.07], [0.054, h - 0.06]]));
     put(M.glass, lathe(cap(0.054, h - 0.06, h)));
     put(M.dark, lathe([[0.001, -h + 0.002], [0.05, -h + 0.002]]), lathe([[0.045, -h + 0.002], [0.045, -h + 0.05]]));   // (the nozzle)
-    put(M.yellow, band(R, h - 0.62, h - 0.585)); put(M.brown, band(R, h - 1.02, h - 0.985));
-    // canards: double-delta, dark
-    put(M.dark, fin([[R - 0.002, h - 0.14], [R + 0.045, h - 0.22], [R + 0.14, h - 0.37], [R + 0.14, h - 0.40], [R - 0.002, h - 0.40]], 0.006));
-    // rear fins: clipped, swept leading edge; a rolleron wheel in each tip's trailing corner
-    const f0 = -h + 0.52, f1 = -h + 0.03, sp = R + 0.25;
-    put(M.grey, fin([[R - 0.002, f0], [sp, f1 + 0.17], [sp, f1 + 0.1], [sp - 0.075, f1 + 0.1], [sp - 0.075, f1], [R - 0.002, f1]], 0.007));
-    const wheel = new THREE.CylinderGeometry(0.038, 0.038, 0.014, 18);   // (axle across the fin)
-    put(M.metal, X4.map(a => wheel.clone().translate(sp - 0.038, 0, f1 + 0.05).rotateZ(a)));
+    put(M.yellow, band(R, gs - 0.035, gs - 0.008), band(R, gs - 0.16, gs - 0.133), band(R, gs - 0.42, gs - 0.385));
+    put(M.dark, band(R + 0.001, gs - 0.133, gs - 0.035));
+    put(M.brown, band(R, gs - 0.83, gs - 0.80));
+    // (the hanger collars)
+    put(M.grey9, band(R + 0.003, gs - 0.48, gs - 0.46), band(R + 0.003, gs - 1.3, gs - 1.28));
+    // canards: big double-deltas, black like the section they ride
+    put(M.black, fin([[R - 0.002, h - 0.13], [R + 0.05, h - 0.2], [R + 0.155, h - 0.33], [R + 0.155, h - 0.37], [R - 0.002, h - 0.41]], 0.006));
+    // rear fins: swept leading edge to a long tip chord, the trailing edge straight across the tail; a rolleron in
+    // each tip's trailing corner: an angular dark casing a little thicker than the fin, its front edge slanted back
+    // toward the tip
+    const f0 = -h + 0.64, f1 = -h + 0.03, sp = R + 0.235, cw = 0.075, cl = 0.13, cs = 0.035;
+    put(M.grey9, fin([[R - 0.002, f0], [sp, f1 + 0.4], [sp, f1 + cl], [sp - cw, f1 + cl + cs], [sp - cw, f1], [R - 0.002, f1]], 0.007));
+    put(M.roller, fin([[sp - cw, f1 + cl + cs], [sp, f1 + cl], [sp, f1 - 0.004], [sp - cw, f1 - 0.004]], 0.02));
   } else if (type === 'aim120') {
-    put(M.white, lathe([[0.06, -h], [R - 0.004, -h + 0.04], [R, -h + 0.08], [R, h - 0.62], ...ogive(R, h - 0.62, 0.012, h - 0.01, 14, 1.9).slice(1), [0.001, h]]));
+    // body mid grey; the long radome paler; a yellow band ahead of the wings, two red-brown ones behind them; the
+    // small mid wings and the tail fins dark grey
+    const rz = h - 0.43;
+    put(M.grey120, lathe([[0.06, -h], [R - 0.004, -h + 0.04], [R, -h + 0.08], [R, rz]]));
+    put(M.radome120, lathe([[R, rz], ...ogive(R, rz, 0.012, h - 0.01, 14, 1.9).slice(1), [0.001, h]]));
     put(M.dark, lathe([[0.001, -h + 0.002], [0.06, -h + 0.002]]), lathe([[0.052, -h + 0.002], [0.052, -h + 0.06]]));
-    put(M.yellow, band(R, h - 0.98, h - 0.945)); put(M.brown, band(R, -0.32, -0.285));
-    // mid wings (clipped deltas) and tail fins
-    put(M.white, fin([[R - 0.002, 0.32], [R + 0.13, -0.02], [R + 0.13, -0.08], [R - 0.002, -0.1]], 0.008));
-    put(M.white, fin([[R - 0.002, -h + 0.36], [R + 0.135, -h + 0.13], [R + 0.135, -h + 0.06], [R - 0.002, -h + 0.04]], 0.008));
+    put(M.yellow, band(R, 0.19, 0.225)); put(M.redband, band(R, -0.35, -0.315), band(R, -1.16, -1.125));
+    put(M.fin120, fin([[R - 0.002, 0.17], [R + 0.09, -0.04], [R + 0.09, -0.1], [R - 0.002, -0.13]], 0.008));
+    put(M.fin120, fin([[R - 0.002, -h + 0.34], [R + 0.12, -h + 0.14], [R + 0.12, -h + 0.03], [R - 0.002, -h + 0.02]], 0.008));
   } else if (type === 'r60') {
-    put(M.offwhite, lathe([[0.05, -h], [R, -h + 0.05], [R, h - 0.2], ...ogive(R, h - 0.2, 0.046, h - 0.075, 8, 1.4).slice(1)]));
-    put(M.red, lathe(cap(0.046, h - 0.075, h)));
+    // white; a red seeker cap with a white ring; two sets of small grey vanes behind the nose; grey hatches; long
+    // delta rear fins with black tips (their ailerons)
+    put(M.white, lathe([[0.05, -h], [R, -h + 0.05], [R, h - 0.2], ...ogive(R, h - 0.2, 0.048, h - 0.085, 8, 1.4).slice(1)]));
+    put(M.red, lathe([[0.048, h - 0.085], [0.047, h - 0.06]]), lathe(cap(0.044, h - 0.04, h)));
+    put(M.white, lathe([[0.047, h - 0.06], [0.045, h - 0.04], [0.044, h - 0.04]]));
     put(M.dark, lathe([[0.001, -h + 0.002], [0.05, -h + 0.002]]), lathe([[0.042, -h + 0.002], [0.042, -h + 0.045]]));
-    // the nose's tiny vanes (ahead of the canards) and the canards
-    put(M.offwhite, fin([[0.049, h - 0.09], [0.082, h - 0.125], [0.082, h - 0.135], [0.052, h - 0.14]], 0.004));
-    put(M.offwhite, fin([[R - 0.002, h - 0.22], [R + 0.075, h - 0.36], [R + 0.075, h - 0.38], [R - 0.002, h - 0.4]], 0.006));
-    // rear fins: big deltas, their tips (ailerons) dark
-    const f0 = -h + 0.5, f1 = -h + 0.02, sp = R + 0.135, k = 0.085;
-    put(M.offwhite, fin([[R - 0.002, f0], [R + k, f0 - (f0 - f1 - 0.06) * k / (sp - R)], [R + k, f1], [R - 0.002, f1]], 0.007));
-    put(M.dark, fin([[R + k, f0 - (f0 - f1 - 0.06) * k / (sp - R)], [sp, f1 + 0.06], [sp, f1], [R + k, f1]], 0.007));
+    put(M.patch, band(R, 0.12, 0.17), band(R, -0.55, -0.5), band(R, -0.78, -0.73));
+    put(M.patch, fin([[0.05, h - 0.075], [0.085, h - 0.115], [0.085, h - 0.13], [0.053, h - 0.145]], 0.004));
+    put(M.patch, fin([[R - 0.002, h - 0.29], [R + 0.07, h - 0.36], [R + 0.07, h - 0.39], [R - 0.002, h - 0.4]], 0.006));
+    // the long delta rear fins: the leading edge from mid-body out to a short tip; the aileron at each tip's trailing
+    // corner a black box
+    const f0 = -0.33, f1 = -h + 0.02, sp = R + 0.13, tipZ = f1 + 0.17, bw = 0.045, bl = 0.1;
+    put(M.white, fin([[R - 0.002, f0], [sp, tipZ], [sp, f1 + bl], [sp - bw, f1 + bl], [sp - bw, f1], [R - 0.002, f1]], 0.007));
+    put(M.black, fin([[sp - bw, f1 + bl], [sp, f1 + bl], [sp, f1], [sp - bw, f1]], 0.009));
+    put(M.patch, fin([[R + 0.012, -0.62], [R + 0.05, -0.62], [R + 0.05, -0.68], [R + 0.012, -0.68]], 0.009), fin([[R + 0.02, -0.86], [R + 0.07, -0.86], [R + 0.07, -0.92], [R + 0.02, -0.92]], 0.009));
   } else if (type === 'r77') {
-    put(M.white, lathe([[0.07, -h], [R - 0.012, -h + 0.12], [R, -h + 0.25], [R, h - 0.58], ...ogive(R, h - 0.58, 0.022, h - 0.012, 14, 1.7).slice(1), [0.001, h]]));
+    // white, an ogive radome; the long low strake aft of the middle, its ends rounded; the dark lattice fins at the tail
+    put(M.white, lathe([[0.07, -h], [R - 0.012, -h + 0.12], [R, -h + 0.25], [R, h - 0.62], ...ogive(R, h - 0.62, 0.016, h - 0.01, 14, 1.8).slice(1), [0.001, h]]));
     put(M.dark, lathe([[0.001, -h + 0.002], [0.07, -h + 0.002]]), lathe([[0.06, -h + 0.002], [0.06, -h + 0.07]]));
-    // the long low strakes along the middle
-    put(M.white, fin([[R - 0.002, 0.62], [R + 0.055, 0.34], [R + 0.055, -0.62], [R - 0.002, -0.7]], 0.007));
-    // the grid fins at the tail
-    put(M.metal, gridFin(R + 0.035, 0.19, 0.17, 0.04, -h + 0.14, 0.034, 0.007, 0.0028, R - 0.01));
+    // the strakes behind the middle: long and low, their ends chamfered, a shade greyer than the body
+    const s0 = -0.27, s1 = -0.9, sh = 0.045;
+    put(M.strake, fin([[R - 0.002, s0], [R + sh, s0 - 0.055], [R + sh, s1 + 0.04], [R - 0.002, s1]], 0.012));
+    put(M.dark, band(R + 0.0005, 0.925, 0.929), band(R + 0.0005, 0.885, 0.889));   // (the joint lines ahead)
+    put(M.grid, gridFin(R + 0.035, 0.2, 0.16, 0.04, -h + 0.13, 0.034, 0.007, 0.0028, R - 0.01));
   }
   const g = new THREE.Group();
   for (const [mat, gs] of by) g.add(new THREE.Mesh(mergeGeometries(gs.map(x => (x.index ? x.toNonIndexed() : x))), mat));
