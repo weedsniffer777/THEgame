@@ -132,7 +132,12 @@ export async function loadSu30(url, cfg) {
   }
   const canopy = pivotOn(model, new THREE.Vector3(0, 3.8, 2.86), new THREE.Vector3(1, 0, 0), canopyGroup);
   // the dorsal airbrake behind the cockpit, hinged at its front edge; a dark well under it
-  const brakeRuns = inBox([-0.56, 2.7, -2.1], [0.56, 3.62, 1.23]);
+  // (the actuator's trough down the spine under it, ending in a box at its aft end, is the fuselage's: it stays)
+  const brakeRuns = inBox([-0.56, 2.7, -2.1], [0.56, 3.62, 1.23]).filter(r => {
+    const trough = r.box.max.x - r.box.min.x < 0.2 && r.box.min.z < -2 && r.box.max.z > 0.3;
+    if (trough) for (const t of r.tris) skinTris.add(t);
+    return !trough;
+  });
   const brakeMesh = meshOf(brakeRuns);
   const airbrake = pivotOn(model, new THREE.Vector3(0, 3.56, 1.2), new THREE.Vector3(1, 0, 0), brakeMesh);
   {
@@ -145,24 +150,23 @@ export async function loadSu30(url, cfg) {
     const A = far(c0), B = far(A), near = (P) => { const f = vs.filter(v => v.distanceTo(P) < 0.04); return f.reduce((t, v) => t.add(v), new THREE.Vector3()).divideScalar(f.length); };
     return [near(A), near(B)];
   };
-  // its actuator: a telescoping piston from its mount on the spine (the red block ahead) to the box under the brake's
-  // aft end; the piece at each end keeps to its own end, both turned along the line between them, so it stands up as
-  // the brake opens
+  // its actuator: a telescoping piston from the box at the aft end of its trough on the spine (fixed) to the red
+  // fitting under the brake (riding it); the piece at each end keeps to its own end, both turned along the line
+  // between them, so it stands up as the brake opens
   const brakeAct = [];
   {
     const act = pick(c => ax(c) < 0.1 && c.tris.length <= 30 && c.center.y > 2.8 && c.center.y < 3.3 && c.center.z < -0.3 && c.center.z > -1.7);
     const mount = act.find(c => c.box.max.z - c.box.min.z < 0.3), tubes = act.filter(c => c !== mount);
     if (mount && tubes.length === 2) {
-      const F = mount.box.getCenter(new THREE.Vector3());
-      const [e0, e1] = ends(tubes), E = e0.distanceTo(F) > e1.distanceTo(F) ? e0 : e1;
-      model.updateMatrixWorld(true);
+      const E = mount.box.getCenter(new THREE.Vector3());
+      const [e0, e1] = ends(tubes), F = e0.distanceTo(E) > e1.distanceTo(E) ? e0 : e1;
+      const mm = meshOf([mount]); model.add(mm); model.updateMatrixWorld(true); airbrake.attach(mm);
       const eL = airbrake.worldToLocal(model.localToWorld(E.clone())), d0 = E.clone().sub(F).normalize();
       for (const c of tubes) {
         const atE = c.center.distanceTo(E) < c.center.distanceTo(F), P = atE ? E : F, m = meshOf([c]);
         m.geometry = m.geometry.clone(); m.geometry.translate(-P.x, -P.y, -P.z); m.position.copy(P); model.add(m);
         brakeAct.push({ m, atE, F, eL, d0 });
       }
-      const mm = meshOf([mount]); model.add(mm);
     }
   }
   // ---- gear (modelled down, its doors hanging open). Solved offline (tools in the scratch work, not shipped), as the
