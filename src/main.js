@@ -142,22 +142,25 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 // the player's aircraft: the one last chosen (the lobby's cards, or the dev kit), kept in the save; the jet-specific numbers come from the jet and its config
-const PLANE = ['su25', 'f16', 'f16n'].includes(save.plane) ? save.plane : 'f5';
-const PCFG = PLANE === 'su25' ? SU25 : PLANE === 'f16' || PLANE === 'f16n' ? F16 : F5;
+// ('f16old': the old F-16, dev kit only; it flies as an F-16 in every other way: config, loadout, special)
+if (save.plane === 'f16n') save.plane = 'f16';   // (the new F-16's dev kit name while it was being made)
 const MODE = ['free', 'lobby'].includes(WANT) ? WANT : 'mission1';
+const PLANE = ['su25', 'f16', 'f16old'].includes(save.plane) && !(MODE === 'lobby' && save.plane === 'f16old') ? save.plane : save.plane === 'f16old' ? 'f16' : 'f5';
+const KIND = PLANE === 'f16old' ? 'f16' : PLANE;
+const PCFG = KIND === 'su25' ? SU25 : KIND === 'f16' ? F16 : F5;
 const TUT_MODE = WANT === 'tutorial';
 // its special (loadout.js): the one picked for it in the lobby; the tutorial flies the default (its lessons need it)
-const SPECIAL = TUT_MODE ? planeOf(PLANE).special : specialOf(save, PLANE);
+const SPECIAL = TUT_MODE ? planeOf(KIND).special : specialOf(save, KIND);
 // (its weapons' numbers: a gun pod special's gun on top, seen through them so the tuning panel's changes still show)
-const WCFG0 = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : PLANE === 'f16' || PLANE === 'f16n' ? { ...WEAPONS, ...F16_WEAPONS } : WEAPONS;
+const WCFG0 = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : KIND === 'f16' ? { ...WEAPONS, ...F16_WEAPONS } : WEAPONS;
 const WCFG = STORES[SPECIAL]?.gun ? Object.create(WCFG0, { gunPod: { value: STORES[SPECIAL].gun } }) : WCFG0;
 // the loading screen's steps (its timings kept per kind of load: mode and jet)
 loading.begin(`${WANT}:${PLANE}`);
 window.__loadStage = 'terrain and jet';
 // (a test jet that fails to load falls back to the F-5, and the dev kit choice is cleared, so it can't keep failing)
 const loadF5 = () => loadJet('models/jets/f5.gltf.json', F5);
-const TEST_JETS = { su25: ['Su-25', () => loadSu25('models/jets/su25.gltf.json', SU25)], f16: ['F-16', () => loadF16('models/jets/f16.gltf.json', F16)],
-  f16n: ['F-16 (new)', () => loadF16New('models/jets/f16n.gltf.json', F16)] };   // (the new F-16, dev kit only while it's worked on)
+const TEST_JETS = { su25: ['Su-25', () => loadSu25('models/jets/su25.gltf.json', SU25)], f16: ['F-16', () => loadF16New('models/jets/f16n.gltf.json', F16)],
+  f16old: ['F-16 (old)', () => loadF16('models/jets/f16.gltf.json', F16)] };   // (the old F-16: dev kit only)
 const loadPlayer = () => TEST_JETS[PLANE] ? TEST_JETS[PLANE][1]().catch(e => {
   console.error(e); window.__bootErr?.(TEST_JETS[PLANE][0] + ' failed to load, flying the F-5: ' + (e?.message || e)); save.plane = 'f5'; writeSave();
   location.reload(); return new Promise(() => {});
@@ -172,7 +175,7 @@ const clouds = createClouds(WORLD.clouds, WORLD.cloudBase);
 scene.add(clouds.mesh);
 const cloudEl = document.getElementById('cloudfog');
 
-const ac = new Aircraft(armedCfg(PCFG, PLANE, SPECIAL));   // (with its special's weight and drag)
+const ac = new Aircraft(armedCfg(PCFG, KIND, SPECIAL));   // (with its special's weight and drag)
 window.__loadStage = 'enemies';
 const [enemyProto, bomberProto] = await Promise.all([loadEnemy('earlyJet'), loadEnemy('bomber')]);
 if (gone()) return;
@@ -1720,7 +1723,7 @@ const viewerModels = {
   'F-5': PLANE === 'f5' ? liveJet : lazyJet('F-5', () => loadJet('models/jets/f5.gltf.json', F5)),
   'Su-25': PLANE === 'su25' ? liveJet : lazyJet('Su-25', TEST_JETS.su25[1]),
   'F-16': PLANE === 'f16' ? liveJet : lazyJet('F-16', TEST_JETS.f16[1]),
-  'F-16 (new)': PLANE === 'f16n' ? liveJet : lazyJet('F-16 (new)', TEST_JETS.f16n[1]),
+  'F-16 (old)': PLANE === 'f16old' ? liveJet : lazyJet('F-16 (old)', TEST_JETS.f16old[1]),
   'enemy: fighter': Object.assign((paint) => paint === 'unmarked' ? unmarked.earlyJet || enemyProto : enemyProto, { paints: ['standard', 'unmarked'] }),
   'enemy: bomber': Object.assign((paint) => paint === 'unmarked' ? unmarked.bomber || bomberProto : bomberProto, { paints: ['standard', 'unmarked'] }),
   'scene: shelter': (() => { let h = null; return () => (h ||= createHangar()); })(),   // (the lobby's shelter, inside only; built when first picked)

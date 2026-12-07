@@ -6,7 +6,7 @@ import { viewerAnim, clipGeometry, afterburner } from './jet.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pieces, subset, pivotOn, ragged } from './rig.js';
 
-// The new F-16, being worked on (dev kit: F-16 NEW (TEST); the game flies the old one, f16.js) (from "FREE - Fighter Jet Collection - Low Poly" by bohmerang, CC-BY 4.0; converted by
+// The new F-16, being worked on (the game's F-16; the old one is kept in f16.js as the dev kit's F-16 OLD) (from "FREE - Fighter Jet Collection - Low Poly" by bohmerang, CC-BY 4.0; converted by
 // tools/model/f16_pack.py, painted by tools/paint/f16n_paint.py). Same interface as loadJet (jet.js).
 // Its meshes: Airframe (one welded skin: fuselage, wings, fin with the rudder, and pieces of their own: the
 // stabilators, the nozzle's petals, the wingtip rails, antennas, lights, static wicks), Canopy (the glass), Cockpit,

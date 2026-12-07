@@ -17,8 +17,8 @@ All licensed under [Creative Commons Attribution 4.0](http://creativecommons.org
 | "MiG 29" | Usman Zia | https://skfb.ly/6XBBu | main enemy fighter |
 | "VPAF Sukhoi Su-57" | Dave Love SketchFab | https://skfb.ly/pLKWt | ace / boss enemy, possible unlock |
 | "[PBR] Sukhoi Su-25" | Immersive3D | https://skfb.ly/oQMHt | second player jet (being rigged; no markings or pilot in the source) |
-| "F16 UAE" | Vojkan | https://sketchfab.com/3d-models/f16-uae-0b6fb2556a81434687066af8e65661ae | third player jet (dev kit for now; rescaled to real proportions, conformal tanks and stores left out, repainted grey with all national markings, serials and stencils painted out, our own panel lines and details; `tools/model/f16_uae.py`, `tools/paint/f16_paint.py`) |
-| "FREE - Fighter Jet Collection - Low Poly" (its F-16) | bohmerang | https://skfb.ly/oOMJr | the new F-16, being worked on (dev kit only; only its F-16 so far: `tools/model/f16_pack.py`, normals smoothed; repainted in a three-tone grey with our own panel lines, `tools/paint/f16_paint.py`) |
+| "F16 UAE" | Vojkan | https://sketchfab.com/3d-models/f16-uae-0b6fb2556a81434687066af8e65661ae | the old F-16, kept in the dev kit (rescaled to real proportions, conformal tanks and stores left out, repainted grey with all national markings, serials and stencils painted out, our own panel lines and details; `tools/model/f16_uae.py`, `tools/paint/f16_paint.py`) |
+| "FREE - Fighter Jet Collection - Low Poly" (its F-16) | bohmerang | https://skfb.ly/oOMJr | the F-16 (being finished; only its F-16 so far: `tools/model/f16_pack.py`, normals smoothed; repainted in a three-tone grey with our own panel lines, `tools/paint/f16_paint.py`) |
 | "Northrop F-5" | dimal965 | https://skfb.ly/o6FzX | starter player jet (in game: roundels, wing dots and tail/nose numbers painted out of the texture; split into parts) |
 
 ## Fonts

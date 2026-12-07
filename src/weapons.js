@@ -1335,9 +1335,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     const P = jet.damage.parts, gone = (n) => !!P[n]?.broken;
     // wing vapour: from ~5 G, thick by 8 G. Per jet (jet.fx.wing): amount (overall), span (how fast it thins out
     // toward the tip: the weight falls as (1 - t)^span from the root, so most of it is on the inner wing), peel (the share
-    // that comes off behind the wing; the rest clings to it, sliding aft at drift m/s)
+    // that comes off behind the wing; the rest clings to it, sliding aft at drift m/s), lead (how close to the leading
+    // edge it keeps: the chordwise spread is random^lead)
     const FX = jet.fx?.wing || F5_FX.wing;
-    const amt = FX.amount ?? 1, span = FX.span ?? 0, peel = FX.peel ?? 0.18, drift = FX.drift ?? 2.5;
+    const amt = FX.amount ?? 1, span = FX.span ?? 0, peel = FX.peel ?? 0.18, drift = FX.drift ?? 2.5, lead = FX.lead ?? 1.6;
     const kw = Math.pow(sm(3.2, 8, ac.t.g || 0), 1.4) * fast * humid;   // creeps in from ~3.5 G, thick by 8 G
     if (kw > 0.02) {
       const rate = (90 + 80 * kw) * kw * amt * dt, n = Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);
@@ -1346,7 +1347,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         const t = Math.random(), x = FX.x0 + t * (FX.x1 - FX.x0);
         if (span && Math.random() > Math.pow(1 - t, span)) continue;     // (thinning out toward the tip)
         if (gone('wingInner' + side) || (x > FX.outerX && gone('wingOuter' + side))) continue;
-        const le = FX.le(x), z = le - Math.pow(Math.random(), 1.6) * FX.chord;   // most of it near the leading edge
+        const le = FX.le(x), z = le - Math.pow(Math.random(), lead) * FX.chord;   // most of it near the leading edge (more so with a bigger lead)
         if (Math.random() < peel) {                                     // some of it peels off behind the wing
           toWorld(sx * x, FX.y + Math.random() * 0.16, le - FX.chord * 0.9 - Math.random() * 0.3);
           back({ kind: 'vapor', p: _vp.clone(), v: ac.vel.clone().multiplyScalar(0.93), t: 0, life: 0.3 + Math.random() * 0.25,
