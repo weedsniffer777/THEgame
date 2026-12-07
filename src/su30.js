@@ -135,7 +135,33 @@ export async function loadSu30(url, cfg) {
   const airbrake = pivotOn(model, new THREE.Vector3(0, 3.56, 1.2), new THREE.Vector3(1, 0, 0), brakeMesh);
   {
     const wellGeo = brakeMesh.geometry.clone(); wellGeo.translate(0, -0.12, 0);
-    const well = new THREE.Mesh(wellGeo, new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.8, metalness: 0.2 })); well.userData.noSplit = true; well.name = 'brakeWell'; model.add(well);
+    const well = new THREE.Mesh(wellGeo, new THREE.MeshBasicMaterial({ color: 0x0b0c0d })); well.userData.noSplit = true; well.name = 'brakeWell'; model.add(well);
+  }
+  const ends = (list) => {   // a rod's two ends: the means of its vertices near each end of its longest extent
+    const vs = list.flatMap(c => vertsOf(g, c.tris)), c0 = vs.reduce((t, v) => t.add(v), new THREE.Vector3()).divideScalar(vs.length);
+    const far = (from) => vs.reduce((m, v) => (v.distanceTo(from) > m.distanceTo(from) ? v : m), vs[0]);
+    const A = far(c0), B = far(A), near = (P) => { const f = vs.filter(v => v.distanceTo(P) < 0.04); return f.reduce((t, v) => t.add(v), new THREE.Vector3()).divideScalar(f.length); };
+    return [near(A), near(B)];
+  };
+  // its actuator: a telescoping piston from its mount on the spine (the red block ahead) to the box under the brake's
+  // aft end; the piece at each end keeps to its own end, both turned along the line between them, so it stands up as
+  // the brake opens
+  const brakeAct = [];
+  {
+    const act = pick(c => ax(c) < 0.1 && c.tris.length <= 30 && c.center.y > 2.8 && c.center.y < 3.3 && c.center.z < -0.3 && c.center.z > -1.7);
+    const mount = act.find(c => c.box.max.z - c.box.min.z < 0.3), tubes = act.filter(c => c !== mount);
+    if (mount && tubes.length === 2) {
+      const F = mount.box.getCenter(new THREE.Vector3());
+      const [e0, e1] = ends(tubes), E = e0.distanceTo(F) > e1.distanceTo(F) ? e0 : e1;
+      model.updateMatrixWorld(true);
+      const eL = airbrake.worldToLocal(model.localToWorld(E.clone())), d0 = E.clone().sub(F).normalize();
+      for (const c of tubes) {
+        const atE = c.center.distanceTo(E) < c.center.distanceTo(F), P = atE ? E : F, m = meshOf([c]);
+        m.geometry = m.geometry.clone(); m.geometry.translate(-P.x, -P.y, -P.z); m.position.copy(P); model.add(m);
+        brakeAct.push({ m, atE, F, eL, d0 });
+      }
+      const mm = meshOf([mount]); model.add(mm);
+    }
   }
   // ---- gear (modelled down, its doors hanging open). Solved offline (tools in the scratch work, not shipped), as the
   // F-16's: each door turns about the line where it meets the skin (the two points of it that lie on the skin), shut
@@ -155,12 +181,6 @@ export async function loadSu30(url, cfg) {
   };
   const inBoxAll = (lo, hi) => { const b = new THREE.Box3(new THREE.Vector3(...lo), new THREE.Vector3(...hi)); return [...inBox(lo, hi), ...pick(c => c.tris.length < 200 && b.containsBox(c.box))]; };
   const boxOf = (sx, lo, hi) => sx > 0 ? [lo, hi] : [[-hi[0], lo[1], lo[2]], [-lo[0], hi[1], hi[2]]];
-  const ends = (list) => {   // a rod's two ends: the means of its vertices near each end of its longest extent
-    const vs = list.flatMap(c => vertsOf(g, c.tris)), c0 = vs.reduce((t, v) => t.add(v), new THREE.Vector3()).divideScalar(vs.length);
-    const far = (from) => vs.reduce((m, v) => (v.distanceTo(from) > m.distanceTo(from) ? v : m), vs[0]);
-    const A = far(c0), B = far(A), near = (P) => { const f = vs.filter(v => v.distanceTo(P) < 0.04); return f.reduce((t, v) => t.add(v), new THREE.Vector3()).divideScalar(f.length); };
-    return [near(A), near(B)];
-  };
   // a leg: base > pivot (at P, x along the fold axis) > fold > (the strut's line through P) > twist > the leg's meshes
   const legOf = (list, wheelC, P, axis, fold, tws) => {
     const base = new THREE.Object3D(); model.add(base);
@@ -372,6 +392,14 @@ export async function loadSu30(url, cfg) {
         br.up.visible = br.low.visible = gk > 0.002;
       }
       airbrake.rotation.x = (ac.airbrake || 0) * 50 * DEG;
+      if (brakeAct.length) {
+        airbrake.updateMatrixWorld(true);
+        for (const a of brakeAct) {
+          const E = _e.copy(a.eL).applyMatrix4(airbrake.matrixWorld); a.m.parent.worldToLocal(E);
+          a.m.quaternion.setFromUnitVectors(a.d0, _d.subVectors(E, a.F).normalize());
+          if (a.atE) a.m.position.copy(E);
+        }
+      }
       canopy.rotation.x = -(V.active ? V.canopy || 0 : acReal.canopy || 0) * 40 * DEG;
       const ab = THREE.MathUtils.clamp(((ac.engine ?? 0) - 1) / 0.1, 0, 1), mil = THREE.MathUtils.clamp(ac.engine ?? 0, 0, 1);
       for (const f of flames) f.update(mil, ab, time);
