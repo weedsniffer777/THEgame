@@ -369,7 +369,7 @@ export async function loadF16New(url, cfg) {
       const ab = THREE.MathUtils.clamp(((ac.engine ?? 0) - 1) / 0.1, 0, 1), mil = THREE.MathUtils.clamp(ac.engine ?? 0, 0, 1);
       for (const f of flames) f.update(mil, ab, time);
       // the nozzle: wide open at idle and in burner, closed well down at full dry power (moving over about a second)
-      const want = -0.17 - 0.20 * mil + 0.31 * ab;   // (as modelled the exit is at its widest: idle ~-17 %, dry full power ~-37 %, full burner ~-6 %)
+      const want = -0.12 - 0.20 * mil + 0.50 * ab;   // (idle ~-12 %, dry full power ~-32 %, full burner ~+18 %: opened past the exit as modelled)
       nozK += THREE.MathUtils.clamp(want - nozK, -0.012, 0.012);
       petalsTo(nozK);
       for (const f of flames) { const sc = 2.1 * (1 + 0.85 * nozK); f.group.scale.x = f.group.scale.y = sc; f.group.children[0].scale.setScalar(CORE.r * (1 + nozK * CORE_T) / (0.198 * sc)); }   // (the disc as wide as the petals round it)
