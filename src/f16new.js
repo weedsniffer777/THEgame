@@ -268,7 +268,15 @@ export async function loadF16New(url, cfg) {
     const R = REGIONS.f16n, byPart = new Map();
     const put = (k, geo, material) => { const key = k + '|' + material.uuid; if (!byPart.has(key)) byPart.set(key, { k, material, geos: [] }); byPart.get(key).geos.push(geo); };
     const partOf = (p) => { const n = classify(p, R); return model.getObjectByName('part:' + n) ? n : ''; };
-    for (const c of bits) put(partOf(c.center), subset(g, c.tris).toNonIndexed(), mat);
+    // (the static wicks off the stabilators' and the rudder's trailing edges ride their surface: they turn with it)
+    const zh = (y) => L.RUD0 - L.RUD_SLANT * y, onSurf = new Map();
+    for (const c of bits) {
+      const { x, y, z } = c.center, t = c.tris.length < 100 && (Math.abs(x) > 1.9 && z < -6.6 && y < 1.8 ? s['stab' + side(c)]
+        : Math.abs(x) < 0.05 && y > L.RUD_Y0 && y < L.RUD_Y1 && z < zh(y) - 0.2 ? s.rudder : null);
+      if (t) { if (!onSurf.has(t)) onSurf.set(t, []); onSurf.get(t).push(subset(g, c.tris).toNonIndexed()); }
+      else put(partOf(c.center), subset(g, c.tris).toNonIndexed(), mat);
+    }
+    for (const [t, geos] of onSurf) { const m = new THREE.Mesh(merge(geos), mat); m.userData.noSplit = m.userData.noBulk = true; m.name = 'wicks'; model.add(m); model.updateMatrixWorld(true); t.attach(m); }
     for (const name of ['WeaponRails', 'Cockpit', 'InstrGlass']) {
       const o = M[name], og = o.geometry;
       for (const c of pieces(og)) put(partOf(c.center), subset(og, c.tris).toNonIndexed(), o.material);
@@ -290,6 +298,9 @@ export async function loadF16New(url, cfg) {
   const flames = [afterburner(cfg.afterburner, { width: 2.1, length: 1.3, gain: 1.6 })];   // (a plume as broad as the nozzle)
   for (const f of flames) { f.group.position.copy(NOZ); f.group.scale.set(2.1, 2.1, 1.4); f.group.children[0].position.z = (CORE.z - NOZ.z) / 1.4; model.add(f.group); model.updateMatrixWorld(true); model.getObjectByName('part:tail')?.attach(f.group); }
   model.updateMatrixWorld(true); model.getObjectByName('part:tail')?.attach(petalMesh);
+  // every surface drawn from both sides (the source is a shell of single-sided pieces: thin edges, the speedbrakes'
+  // insides, the bays): back faces lit with their normal turned toward the viewer
+  model.traverse(o => { if (o.isMesh && !o.material.transparent) o.material.side = THREE.DoubleSide; });
   let nozK = 0;
 
   // (the damage split hangs the surfaces' hinges straight onto their parts, which leaves each with its hinge's tilt as
