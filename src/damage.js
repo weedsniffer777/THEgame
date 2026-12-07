@@ -275,16 +275,17 @@ export class Damage {
     const name = classify(local, this.model.userData.regions);
     const part = this.parts[name];
     if (part && !part.broken) {
-      if ((part.hp -= dmg) <= 0) { this.breakPart(name, vel); return { part: name, broke: true }; }
+      if ((part.hp -= dmg) <= 0) { this.breakPart(name, vel); if (part.broken) return { part: name, broke: true }; }
       return { part: name };
     }
     this.bodyHp -= dmg;
     return { part: 'body' };
   }
 
-  breakPart(name, vel = new THREE.Vector3(), fling = 0) {   // fling: extra outward speed (m/s), e.g. blown apart
+  breakPart(name, vel = new THREE.Vector3(), fling = 0, force = false) {   // fling: extra outward speed (m/s), e.g. blown apart
     const part = this.parts[name];
     if (!part || part.broken) return;
+    if (!force && this.keep?.has(name)) { part.hp = Math.max(part.hp, 1); return; }   // (a part that must stay on: the last enemy's nose)
     part.broken = true;
     if (part.obj.userData.capMesh) part.obj.userData.capMesh.visible = true;
     // tail surfaces and the nose come off in a spray of white paint flakes and dust
@@ -331,7 +332,20 @@ export class Damage {
   // doused (the aircraft went into water): nothing on it or flying off it burns or smokes any more
   quench() { this.quenched = true; for (const d of this.debris) d.burns = false; }
 
-  breakAll(vel) { for (const n of Object.keys(this.parts)) this.breakPart(n, vel); }
+  breakAll(vel) { for (const n of Object.keys(this.parts)) this.breakPart(n, vel, 0, true); }
+
+  // one broken-off part put back on, whole (its flying or landed piece taken back; the cap over its torn edge hidden)
+  restore(name) {
+    const p = this.parts[name];
+    if (!p?.broken) return;
+    p.broken = false; p.hp = (PART_HP[p.obj.userData.part] || 5) * (this.model.userData.toughness || 1);
+    this.debris = this.debris.filter(d => d.obj !== p.obj);
+    this.fires = this.fires.filter(f => !f.at.equals(p.breakAt));   // (the fire laid where it tore off)
+    p.obj.removeFromParent(); p.parent.add(p.obj);
+    p.local.decompose(p.obj.position, p.obj.quaternion, p.obj.scale);
+    p.obj.visible = true;
+    if (p.obj.userData.capMesh) p.obj.userData.capMesh.visible = false;
+  }
 
   repair() {
     for (const [, p] of Object.entries(this.parts)) {
