@@ -37,6 +37,17 @@ function runs(g, tris) {
   return [...groups.values()].map(tl => { const box = new THREE.Box3(); for (const t of tl) for (let k = 0; k < 3; k++) box.expandByPoint(v.fromBufferAttribute(pos, idx[3 * t + k])); return { tris: tl, box }; });
 }
 const vertsOf = (g, tris) => { const pos = g.attributes.position, idx = g.index.array, out = []; for (const t of tris) for (let k = 0; k < 3; k++) out.push(new THREE.Vector3().fromBufferAttribute(pos, idx[3 * t + k])); return out; };
+// a surface's hinge through the centre of its rounded nose: at each end, the front 0.15 m of it, half way up, as far
+// back from the tip as it is half thick
+function noseHinge(vs) {
+  const xs = vs.map(v => Math.abs(v.x)), lo = Math.min(...xs), hi = Math.max(...xs), band = (hi - lo) * 0.15;
+  const end = (near) => { const sel = vs.filter(v => Math.abs(Math.abs(v.x) - near) <= band), zMax = Math.max(...sel.map(v => v.z)), f = sel.filter(v => v.z > zMax - 0.15);
+    const y0 = Math.min(...f.map(v => v.y)), y1 = Math.max(...f.map(v => v.y)), x = f.reduce((t, v) => t + v.x, 0) / f.length;
+    return new THREE.Vector3(x, (y0 + y1) / 2, zMax - (y1 - y0) / 2); };
+  const A = end(lo), axis = end(hi).sub(A).normalize();
+  if (axis.x < 0) axis.negate();
+  return { at: A, axis };
+}
 const merge = (list) => { const l = list.filter(x => x.attributes.position.count).map(x => x.index ? x.toNonIndexed() : x); return l.length > 1 ? mergeGeometries(l) : l[0]; };
 
 export async function loadSu30(url, cfg) {
@@ -75,19 +86,33 @@ export async function loadSu30(url, cfg) {
     const rides = pick(r => r.tris.length <= 70 && Math.sign(r.center.x) === sx && ax(r) > x0 + 0.1 && ax(r) < Math.max(Math.abs(c.box.min.x), Math.abs(c.box.max.x)) + 0.1 && r.box.min.z > c.box.min.z - 0.2 && r.box.max.z < c.box.max.z + 0.1 && r.center.y > 1.8 && r.center.y < 2.45);
     s['stab' + side(c)] = pivotOn(model, at, axis, meshOf([c, ...rides]));
   }
+  // ---- canards: all-moving, turning about a line across the jet at ~half their root chord, along their dihedral
+  for (const c of pick(c => c.tris.length >= 30 && c.tris.length <= 45 && ax(c) > 2.3 && ax(c) < 3.0 && c.center.z > 0 && c.center.z < 2.5 && c.center.y > 2.2 && c.center.y < 2.6 && size(c).x > 1.0)) {
+    const vs = vertsOf(g, c.tris), sx = Math.sign(c.center.x), x0 = Math.min(Math.abs(c.box.min.x), Math.abs(c.box.max.x));
+    const n = vs.length, mx = vs.reduce((t, v) => t + Math.abs(v.x), 0) / n, my = vs.reduce((t, v) => t + v.y, 0) / n;
+    const b = vs.reduce((t, v) => t + (Math.abs(v.x) - mx) * (v.y - my), 0) / vs.reduce((t, v) => t + (Math.abs(v.x) - mx) ** 2, 0);
+    const root = vs.filter(v => Math.abs(v.x) < x0 + 0.25), zf = Math.max(...root.map(v => v.z)), za = Math.min(...root.map(v => v.z));
+    const at = new THREE.Vector3(sx * x0, my + b * (x0 - mx), zf - 0.5 * (zf - za)), axis = new THREE.Vector3(1, sx * b, 0).normalize();
+    s['canard' + side(c)] = pivotOn(model, at, axis, meshOf([c]));
+  }
   // ---- flaperons: inner (with the piece ahead of it, under the wing's trailing edge) and outer, hung on their front edges
   for (const sd of ['L', 'R']) {
     const mine = (c) => side(c) === sd;
     const inner = pick(c => mine(c) && c.tris.length > 100 && c.tris.length < 135 && ax(c) > 3 && ax(c) < 4.5 && c.center.z < -4.8 && c.center.z > -6 && size(c).x > 2.5)[0];
     const cove = pick(c => mine(c) && c.tris.length > 60 && c.tris.length < 90 && ax(c) > 3 && ax(c) < 4.5 && c.center.z < -4.5 && c.center.z > -5.5 && size(c).x > 2.5);
     const outer = pick(c => mine(c) && c.tris.length > 130 && c.tris.length < 160 && ax(c) > 5.5 && ax(c) < 7 && c.center.z < -5.5 && size(c).y < 0.15)[0];
-    if (inner) { const h = hingeOf(g, inner.tris, 'x'); s['flap' + sd] = pivotOn(model, h.at, h.axis, meshOf([inner, ...cove])); }
+    // (the inner one turns about the centre of its rounded nose (the cove piece's), which sits in the wing's hollow
+    // trailing edge: about its tip, the nose swung out of the wing and opened a gap)
+    if (inner) { const h = cove.length ? noseHinge(vertsOf(g, cove.flatMap(c => c.tris))) : hingeOf(g, inner.tris, 'x'); s['flap' + sd] = pivotOn(model, h.at, h.axis, meshOf([inner, ...cove])); }
     if (outer) { const h = hingeOf(g, outer.tris, 'x'); s['aileron' + sd] = pivotOn(model, h.at, h.axis, meshOf([outer])); }
     // leading-edge flaps: hinged along their back edges, drooping
     for (const [nm, test] of [['leInner', (c) => c.tris.length >= 30 && c.tris.length <= 40 && ax(c) > 3 && ax(c) < 4], ['leOuter', (c) => c.tris.length >= 20 && c.tris.length <= 28 && ax(c) > 5.5 && ax(c) < 6.2 && c.center.z > -4 && size(c).x > 1.2]]) {
       const c = pick(c => mine(c) && c.center.y > 2.3 && test(c))[0]; if (!c) continue;
       const vs = vertsOf(g, c.tris), lo = Math.min(...vs.map(v => Math.abs(v.x))), hi = Math.max(...vs.map(v => Math.abs(v.x))), band = (hi - lo) * 0.12;
-      const end = (near) => { const sel = vs.filter(v => Math.abs(Math.abs(v.x) - near) <= band), zMin = Math.min(...sel.map(v => v.z)), f = sel.filter(v => v.z < zMin + 0.03); return f.reduce((t, v) => t.add(v), new THREE.Vector3()).divideScalar(f.length); };
+      // (on its back edge, half way through its thickness: the inner end is thick, and hinged at its bottom corner the
+      // flap's top swung forward as it drooped)
+      const end = (near) => { const sel = vs.filter(v => Math.abs(Math.abs(v.x) - near) <= band), zMin = Math.min(...sel.map(v => v.z)), f = sel.filter(v => v.z < zMin + 0.05);
+        const ys = f.map(v => v.y), c = f.reduce((t, v) => t.add(v), new THREE.Vector3()).divideScalar(f.length); c.y = (Math.min(...ys) + Math.max(...ys)) / 2; return c; };
       const A = end(lo), B = end(hi), axis = B.clone().sub(A).normalize();
       if (axis.x < 0) axis.negate();
       extra.push([(nm === 'leInner' ? 'wingInner' : 'wingOuter') + sd, pivotOn(model, A, axis, meshOf([c])), nm]);
@@ -351,13 +376,20 @@ export async function loadSu30(url, cfg) {
   const stabFullUp = Math.sin(SFc.stabFullAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
   const stabFullDown = Math.sin(SFc.stabFullNegAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
   const flaps = { le: 0, te: 0 };
-  const vec = { p: [0, 0], y: [0, 0] };   // the nozzles' pitch and yaw now (deg), eased toward what the controls ask
+  // every all-moving surface and nozzle moves at an actuator's pace: eased toward what the controls ask (critically
+  // damped at w rad/s) and never faster than rate deg/s, so nothing snaps from one stick input to the next
+  const eased = {}; let lastT = null;
+  const ease = (k, want, dt, w, rate) => {
+    const x = eased[k] ?? want, v = eased[k + 'v'] ?? 0;
+    const nv = THREE.MathUtils.clamp(v + (w * w * (want - x) - 2 * w * v) * dt, -rate, rate);
+    eased[k + 'v'] = nv; return (eased[k] = x + nv * dt);
+  };
 
   // stations, each a missile hung under its pylon or rail: the wingtip rails and the outermost pylons carry heat
   // seekers (fixed); the four inner pylons (under the wings and the nacelles) take long-range missiles
   const under = (c, rad) => body(c.center.x, c.box.min.y - rad - 0.01, c.center.z + 0.1);
   const bx = (lo, hi) => pylons.filter(c => ax(c) > lo && ax(c) < hi).sort((a, b) => b.center.x - a.center.x);
-  const tips = bx(7.2, 7.5), outerP = bx(6.0, 6.5), wingP = bx(3.2, 3.6), nacP = bx(1.3, 1.6);
+  const tips = bx(7.2, 7.5), outerP = bx(6.0, 6.5), wingP = bx(3.2, 3.6), nacP = bx(1.1, 1.3);   // (nacP: the pylons under the intakes, not the strakes on the nacelles' sides at ~1.45)
   const ir = [...tips, ...outerP].map(c => under(c, R_IR)), lng = [...wingP, ...nacP].map(c => under(c, R_LONG));
   const rails = [...lng, ...ir];
   return { gearRig, surfaces: s, stores: new THREE.Group(), mslSet: 'east',
@@ -388,9 +420,14 @@ export async function loadSu30(url, cfg) {
       const ac = V.active ? { input: V, airbrake: V.airbrake, t: { aoa: V.aoa, ias: 100 }, gear: V.gear, engine: V.engine ?? acReal.engine } : acReal;
       const i = ac.input, SF = cfg.surfaces;
       const sp = V.active ? i.pitch : i.pitch > 0 ? i.pitch / stabFullUp : i.pitch / stabFullDown;
+      const dt = lastT === null ? 1 / 60 : THREE.MathUtils.clamp(time - lastT, 0, 0.05); lastT = time;
       const sv = THREE.MathUtils.clamp(sp, -1, 1) * (sp > 0 ? SF.stabUp : SF.stabDown), sr = (SF.stabRoll ?? 4) * i.roll;
-      turn(s.stabL, THREE.MathUtils.clamp(sv - sr, -SF.stabDown, SF.stabUp) * DEG);
-      turn(s.stabR, THREE.MathUtils.clamp(sv + sr, -SF.stabDown, SF.stabUp) * DEG);
+      turn(s.stabL, ease('stabL', THREE.MathUtils.clamp(sv - sr, -SF.stabDown, SF.stabUp), dt, 16, 70) * DEG);
+      turn(s.stabR, ease('stabR', THREE.MathUtils.clamp(sv + sr, -SF.stabDown, SF.stabUp), dt, 16, 70) * DEG);
+      // canards: leading edge up with the stick (nose up), and down with the angle of attack, staying into the airflow
+      const aoaC = V.active ? 0 : (ac.t?.aoa || 0);
+      const cn = ease('canard', THREE.MathUtils.clamp(THREE.MathUtils.clamp(sp, -1, 1) * SF.canard - aoaC * 0.6, -SF.canardDown, SF.canard), dt, 12, 60);
+      turn(s.canardL, -cn * DEG); turn(s.canardR, -cn * DEG);
       for (const r of rudders) turn(r, i.yaw * SF.rudder * DEG);
       // flaps (the F-5's schedule): out with angle of attack at lower speeds, and to their landing notches with the gear down
       const kt = (ac.t?.ias || 0) * 1.944, aoa = ac.t?.aoa || 0, gear = ac.gear || 0;
@@ -408,12 +445,11 @@ export async function loadSu30(url, cfg) {
       }
       // the nozzles: thrust vectoring with the controls (pitch together, roll against each other, a little yaw)
       const want = [[sp * SF.vector - i.roll * SF.vectorRoll, sp * SF.vector + i.roll * SF.vectorRoll], [i.yaw * SF.vectorYaw, i.yaw * SF.vectorYaw]];
-      const vr = SF.vectorRate / 60;
       nozzles.forEach((n, j) => {
         const sj = n.sx > 0 ? 0 : 1;
-        vec.p[j] += THREE.MathUtils.clamp(THREE.MathUtils.clamp(want[0][sj], -SF.vector, SF.vector) - vec.p[j], -vr, vr);
-        vec.y[j] += THREE.MathUtils.clamp(want[1][sj] - vec.y[j], -vr, vr);
-        n.d = THREE.MathUtils.clamp(vec.p[j] + n.sx * vec.y[j], -SF.vector, SF.vector) * DEG;   // (in its canted plane: yaw differential)
+        const p = ease('np' + j, THREE.MathUtils.clamp(want[0][sj], -SF.vector, SF.vector), dt, SF.vectorW, SF.vectorRate);
+        const y = ease('ny' + j, want[1][sj], dt, SF.vectorW, SF.vectorRate);
+        n.d = THREE.MathUtils.clamp(p + n.sx * y, -SF.vector, SF.vector) * DEG;   // (in its canted plane: yaw differential)
       });
       // gear: the doors open first, then the legs come down (the reverse going up)
       const gk = V.active ? (V.gear ?? 1) : (acReal.gear || 0);

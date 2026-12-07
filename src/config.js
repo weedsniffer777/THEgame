@@ -306,8 +306,10 @@ export const SU30 = {
   vectorSlowIAS: [45, 75],   // m/s (~90-145 kt): below the first the nozzles' moments work in full whatever the AoA, gone by the second
   vectorRollRate: 60,        // deg/s of roll from the nozzles' differential at full stick and a thrust over weight of 1 (slow only)
 };
-SU30.surfaces = { ...SU30.surfaces, aileron: 20, rudder: 25, stabUp: 20, stabDown: 15, stabFullAoA: 15, stabFullNegAoA: 10, stabRoll: 6, leFlap: 30, teFlap: 25,
-  vector: 15, vectorRoll: 8, vectorYaw: 5, vectorRate: 60 };
+SU30.surfaces = { ...SU30.surfaces, aileron: 20, rudder: 25, stabUp: 25, stabDown: 20, stabFullAoA: 12, stabFullNegAoA: 8, stabRoll: 10, leFlap: 30, teFlap: 25,
+  canard: 20, canardDown: 30,   // (deg, leading edge up / down: up with the stick, down with the angle of attack)
+  vector: 15, vectorRoll: 8, vectorYaw: 5, vectorRate: 45, vectorW: 7 };   // (the nozzles eased at vectorW rad/s, at most vectorRate deg/s)
+SU30.vectorW = 7; SU30.vectorSlew = 3;   // (the flight model's nozzles: the same pace, in stick travel a second)
 // its weapons: the single 30 mm (heavy rounds, a slower rate), 8 missiles (4 long-range under the wings and nacelles, 4
 // heat seekers on the outer pylons and the wingtips)
 // (its gun: a single-barrel 30 mm, GSh-30-1 style: ~1500 rounds a minute, 860 m/s)

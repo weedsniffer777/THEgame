@@ -160,11 +160,20 @@ export class Aircraft {
     const rot = this.onGround && inp.pitch > 0 ? smooth(c.rotateStartIAS || 68, c.rotateFullIAS || 78, ias) : 1;
     // thrust vectoring in post-stall (main.js postStall): a pitch and yaw moment from the nozzles, by thrust over weight
     const vec = Math.max(this.postStall || 0, slow) * thrust / (c.mass * G);
-    const qdot = (c.vectorPitch || 0) * vec * inp.pitch * pm + qr * (c.pitchControl * lockP * pm * inp.pitch * ctl * rot - c.pitchStability * Math.sin(alpha) + wob * 0.3 * Math.sin(this.time * 0.9)) - c.pitchDamping * sq * (this.q - this.wFp);
-    const rdot = (c.vectorYaw || 0) * vec * inp.yaw * ym + qr * (c.yawControl * ym * inp.yaw * ctl - c.yawStability * ym * Math.sin(beta) + wob * 0.5 * Math.sin(this.time * 0.7)) - c.yawDamping * sq * this.r;
+    // (the nozzles move at an actuator's pace, not the stick's: each follows its command eased in and out (critically
+    // damped, c.vectorW rad/s) and at most c.vectorSlew of full travel a second, so the jet swings round smoothly
+    // instead of flicking; src/su30.js shows the same motion)
+    const tv = this.tv || (this.tv = { p: 0, y: 0, r: 0, pv: 0, yv: 0, rv: 0 });
+    if (c.vectorPitch) for (const [k, cmd] of [['p', inp.pitch], ['y', inp.yaw], ['r', inp.roll]]) {
+      const w = c.vectorW || 7, sl = c.vectorSlew || 3;
+      tv[k + 'v'] = Math.max(-sl, Math.min(sl, tv[k + 'v'] + (w * w * (cmd - tv[k]) - 2 * w * tv[k + 'v']) * dt));
+      tv[k] += tv[k + 'v'] * dt;
+    }
+    const qdot = (c.vectorPitch || 0) * vec * tv.p * pm + qr * (c.pitchControl * lockP * pm * inp.pitch * ctl * rot - c.pitchStability * Math.sin(alpha) + wob * 0.3 * Math.sin(this.time * 0.9)) - c.pitchDamping * sq * (this.q - this.wFp);
+    const rdot = (c.vectorYaw || 0) * vec * tv.y * ym + qr * (c.yawControl * ym * inp.yaw * ctl - c.yawStability * ym * Math.sin(beta) + wob * 0.5 * Math.sin(this.time * 0.7)) - c.yawDamping * sq * this.r;
     const D = this.damageFx;
     let pTarget = c.rollRate * DEG * inp.roll * rollAuthority(c, ias) * ctl * lockR * (1 - c.stallRoll * stall) * (1 - slow * (1 - powK) * stall)
-      + (c.vectorRollRate || 0) * DEG * inp.roll * slow * Math.min(pw, 1);   // (the nozzles' differential: roll by thrust)
+      + (c.vectorRollRate || 0) * DEG * tv.r * slow * Math.min(pw, 1);   // (the nozzles' differential: roll by thrust)
     if (D) pTarget = pTarget * D.rollMul + D.rollBias * smooth(0, c.rollFullIAS, ias);
     const pdot = (pTarget - this.p) / (c.rollResponse / Math.min(Math.max(sq, 0.35), 2));
     this.q += qdot * dt; this.r += rdot * dt; this.p += (pdot + qr * c.dihedral * Math.sin(beta)) * dt;

@@ -388,20 +388,23 @@ rgt = np.random.default_rng(5)
 tn = lambda sig: (lambda f: (f / (f.std() + 1e-9))[ty, tx])(ndi.gaussian_filter(rgt.standard_normal((SIZE, SIZE)).astype(np.float32), sig))
 fine = tn(2.0)
 mr[:, 1] = np.where(painted, np.clip(mr[:, 1] * (1 + 0.1 * mott + 0.07 * fine), 0, 255), mr[:, 1])
-mr[:, 2] = np.where(painted, np.clip(mr[:, 2] * (1 + 0.12 * field(0.1, 1.5)), 0, 255), mr[:, 2])
+mr[:, 2] = np.where(painted, np.clip(mr[:, 2] * (1.4 + 0.15 * field(0.1, 1.5)), 0, 255), mr[:, 2])   # (more metallic all over)
+
+# where the wear goes: big soft areas (~1.5 m) of it with clean paint between (about half the skin left clean)
+wf = ss(-0.35, 0.8, field(0.15, 4.0))
 
 # grime underneath: streaks running aft, broken up, thickest behind the gear bays and toward the tail
 gstreak = field(0.04, (0.6, 0.6, 12.0))
 dd2, _ = cKDTree(pts).query(pos, distance_upper_bound=0.6)
 bay = np.exp(-(np.maximum(np.minimum(dd2, 1) - 0.02, 0) / 0.2) ** 2) * ss(0.0, -0.5, ny)
 under = ss(0.15, -0.5, ny) * (0.35 + 0.65 * ss(4.0, -5.0, z))
-gr = np.clip((under * (0.35 + 0.65 * ss(-0.2, 1.4, gstreak)) * ss(-1.2, 0.8, mott) + 0.8 * bay * ss(-0.6, 1.0, gstreak)) * 0.28, 0, 0.32) * painted
+gr = np.clip((under * (0.35 + 0.65 * ss(-0.2, 1.4, gstreak)) * ss(-1.2, 0.8, mott) * wf + 0.8 * bay * ss(-0.6, 1.0, gstreak)) * 0.22, 0, 0.26) * painted
 col = col * (1 - gr[:, None]) + np.array([86., 82, 74]) * gr[:, None]
 mr[:, 1] = np.where(painted, np.clip(mr[:, 1] * (1 + 0.6 * gr), 0, 255), mr[:, 1])
 
 # stains: soft blotches here and there (darker, a little brown), and faint streaks running aft over the top and sides
 blot = field(0.05, 3.0)
-st = painted * (ss(1.2, 2.3, blot) * 0.13 + ss(1.0, 2.4, gstreak) * 0.07 * (1 - under))
+st = painted * wf * (ss(1.2, 2.3, blot) * 0.11 + ss(1.0, 2.4, gstreak) * 0.05 * (1 - under))
 col = col * (1 - st[:, None]) + np.array([66., 64, 58]) * st[:, None]
 mr[:, 1] = np.where(painted, np.clip(mr[:, 1] * (1 + 0.5 * st), 0, 255), mr[:, 1])
 
@@ -415,9 +418,9 @@ def overlay(name, tile):
     u = np.where(side, y, pos[:, 0]) / tile; v = z / tile
     return im[(np.floor(v * H_) % H_).astype(int), (np.floor(u * W_) % W_).astype(int)]
 smudge, grime = overlay('imperfections008.jpg', 2.4), overlay('imperfections003.jpg', 1.8)
-ph = painted * (0.024 * smudge + 0.034 * np.clip(grime, 0, None) * (0.6 + 0.4 * under))
+ph = painted * wf * (0.018 * smudge + 0.026 * np.clip(grime, 0, None) * (0.6 + 0.4 * under))
 col = col * (1 - ph)[:, None]
-mr[:, 1] = np.where(painted, np.clip(mr[:, 1] * (1 + 0.1 * smudge + 0.06 * grime), 0, 255), mr[:, 1])
+mr[:, 1] = np.where(painted, np.clip(mr[:, 1] * (1 + wf * (0.1 * smudge + 0.06 * grime)), 0, 255), mr[:, 1])
 
 def image(vals):
     img = np.zeros((SIZE, SIZE, 3)); img[ty, tx] = vals

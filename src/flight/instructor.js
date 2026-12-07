@@ -111,7 +111,7 @@ export function instruct(ac, aimPoint, cfg, keys, dt) {
     const boost = f.turnBoost || 1;
     const gNeed = (qDes * V / G + upY) / boost;
     pitch = stickFor(ac, clamp(gNeed, push ? -cfg.maxNegG : -1, cfg.maxG), gNeed >= 0 ? maxAoA : cfg.maxNegAoA);   // (outside push mode, at most -1 G)
-    pitch += cfg.rateGain * (1 + 3 * ps) * (qDes - (ac.q || 0));                                  // small trim on the actual pitch rate
+    pitch += cfg.rateGain * (1 + 1.5 * ps) * (qDes - (ac.q || 0));                                  // small trim on the actual pitch rate
 
     // rudder: fine sideways trim near the aim point, fading out in real turns
     yaw = clamp(cfg.yawGain * (1 + gk) * yawErr - cfg.yawDamp * (ac.r || 0), -1, 1) * (1 - turnW * (1 - 0.75 * gk));
