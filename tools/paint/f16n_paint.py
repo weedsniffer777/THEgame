@@ -130,11 +130,13 @@ spine = np.interp(np.abs(x), [0.02, 0.06, 0.10, 0.14, 0.18, 0.22, 0.26, 0.30, 0.
 fw = ss(0.02, 0.026, y - spine) * (np.abs(x) < 0.3) * (z < -1.9) * np.isin(lab, (FUS, FIN)) * (y <= 2.95)
 tone = np.where((lab == FIN) & (y <= 2.95), 0.0, tone)
 tone = tone * (1 - fw) + fw
-# (the fin medium: its blade only, from the line where it rises off the top of its root fairing up; everything
-# below that line (the fairing's walls and top, the chute housing and the overhang under it) and the fuselage's top
-# round it, beside the fin and over the nozzle, dark as on the top view: a clean straight edge along the fin's root)
-blade = (lab == FIN) & ((y > 3.03) | ((y > 2.97) & (np.abs(ny) < 0.5)))
-tone = np.where(blade, 1.0, np.where(lab == FIN, 0.0, tone))
+# (the fin medium all of it: the blade and its thick root fairing (with the chute housing aft), everywhere it stands up
+# off the spine; the fuselage's top round it, beside the fin and over the nozzle, all dark as on the top view: a clean
+# edge where the fairing meets the spine, none of the medium on the fuselage)
+zb = np.round(z / 0.05).astype(int); top = np.full(zb.max() - zb.min() + 1, -9.0)
+np.maximum.at(top, zb[lab == FIN] - zb.min(), y[lab == FIN])
+fairing = top[zb - zb.min()] > 2.93      # (the fairing from where it stands full height under the fin: the low taper ahead of it is spine)
+tone = np.where(lab == FIN, np.where((y > spine + 0.015) & fairing, 1.0, 0.0), tone)
 tone = np.where((lab == FUS) & (z < -2.8) & (y > 2.3) & (np.abs(x) < 0.6) & (tone < 1.5), 0.0, tone)
 col = TONES[0] + (TONES[1] - TONES[0]) * np.clip(tone, 0, 1)[:, None] + (TONES[2] - TONES[1]) * np.clip(tone - 1, 0, 1)[:, None]
 mr = np.tile([0., 104, 75], (len(col), 1))   # (the medium and light greys' finish: roughness ~0.41, metal ~0.29)
