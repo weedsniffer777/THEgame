@@ -57,32 +57,78 @@ function bySide(geo, y0) {
   return [pick(up), pick(dn)];
 }
 
-// a petal of skin closed into a solid slab: the skin offset inward by `t` along its (averaged) normals (less where the
-// strake thins toward its edge, never past 40 % of the way to the split plane y0, so it never pokes out through the
-// other petal's skin) and the two joined round the outline (the paint dragged along): no open edge, hollow or overlap
-function slab(geo, y0 = 1.9, t = 0.02) {
-  const P = geo.attributes.position.array, N = geo.attributes.normal.array, U = geo.attributes.uv.array, n = P.length / 3;
-  const key = (i) => Math.round(P[3 * i] * 1e4) + ',' + Math.round(P[3 * i + 1] * 1e4) + ',' + Math.round(P[3 * i + 2] * 1e4);
-  const avg = new Map(), edges = new Map();
-  for (let i = 0; i < n; i++) { const k = key(i), a = avg.get(k) || [0, 0, 0]; a[0] += N[3 * i]; a[1] += N[3 * i + 1]; a[2] += N[3 * i + 2]; avg.set(k, a); }
-  for (const a of avg.values()) { const l = Math.hypot(...a) || 1; a[0] /= l; a[1] /= l; a[2] /= l; }
-  for (let f = 0; f < n / 3; f++) for (let k = 0; k < 3; k++) {
-    const a = 3 * f + k, b = 3 * f + (k + 1) % 3, ka = key(a), kb = key(b), e = ka < kb ? ka + '|' + kb : kb + '|' + ka;
-    const r = edges.get(e); if (r) r.n++; else edges.set(e, { a, b, n: 1 });
-  }
-  const pos = [], uv = [];
-  const v = (i, inner) => {
-    const m = inner ? avg.get(key(i)) : null, d = m ? Math.min(t, 0.4 * Math.abs(P[3 * i + 1] - y0)) : 0;
-    pos.push(P[3 * i] - (m ? m[0] * d : 0), P[3 * i + 1] - (m ? m[1] * d : 0), P[3 * i + 2] - (m ? m[2] * d : 0)); uv.push(U[2 * i], U[2 * i + 1]);
+// a speedbrake rebuilt as two clean solids (the source's strake ends are a tangle of faces at odd heights): over a grid
+// on its planform (front edge z0, trailing edge from (x0, za0) to (x1, za1)) the envelope of the cut-out skin (`whole`:
+// highest and lowest face over each point) gives its top and bottom; split halfway between them, so the upper and
+// lower petals are equal, each walled all round. Paint: every vertex takes the texture coordinates of the strake's
+// skin just ahead of the cut (`skin`, at za) at its own x, its top for the upper petal's outside, its underside for the
+// lower one's and for both insides (one texel each, from its middle): plain dark grey above, light grey below and inside
+function brakeSolids(whole, skin, sx, x0, x1, z0, za0, za1, zs) {
+  const hits = (geo, x, z, sign) => {   // [y, u, v] of every face over (x, z) facing up (sign 1) / down (-1) / either (0)
+    const P = geo.attributes.position.array, U = geo.attributes.uv.array, out = [];
+    for (let f = 0; f < P.length / 9; f++) {
+      const i = 9 * f, ax = P[i], az = P[i + 2], bx = P[i + 3], bz = P[i + 5], cx = P[i + 6], cz = P[i + 8];
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-12) continue;
+      const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, l3 = 1 - l1 - l2;
+      if (l1 < 0 || l2 < 0 || l3 < 0) continue;
+      const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);   // (y of the face normal, up to scale)
+      if (sign && ny * sign <= 0) continue;
+      const j = 6 * f;
+      out.push([l1 * P[i + 1] + l2 * P[i + 4] + l3 * P[i + 7], l1 * U[j] + l2 * U[j + 2] + l3 * U[j + 4], l1 * U[j + 1] + l2 * U[j + 3] + l3 * U[j + 5]]);
+    }
+    return out;
   };
-  for (let f = 0; f < n / 3; f++) { v(3 * f, 1); v(3 * f + 2, 1); v(3 * f + 1, 1); }   // (the inner face, wound the other way)
-  for (const { a, b, n: c } of edges.values()) if (c === 1) { v(b, 0); v(a, 0); v(a, 1); v(b, 0); v(a, 1); v(b, 1); }   // (the walls)
-  const g2 = new THREE.BufferGeometry();
-  g2.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g2.computeVertexNormals();
-  const out = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal', 'uv']) out.setAttribute(name, geo.attributes[name]);
-  return mergeGeometries([out, g2]);
+  const NX = 7, NZ = 11, top = [], bot = [], uvT = [], uvB = [];
+  for (let i = 0; i <= NX; i++) {
+    const xa = x0 + (x1 - x0) * i / NX, x = sx * xa, ze = za0 + (za1 - za0) * i / NX;
+    const up = hits(skin, x, zs, 1).sort((p, q) => q[0] - p[0])[0], dn = hits(skin, x, zs, -1).sort((p, q) => p[0] - q[0])[0];
+    for (let k = 0; k <= NZ; k++) {
+      const z = z0 + (ze - z0) * k / NZ, h = hits(whole, x, z, 0).map(q => q[0]);
+      top.push(h.length ? Math.max(...h) : NaN); bot.push(h.length ? Math.min(...h) : NaN);
+      uvT.push(up ? [up[1], up[2]] : null); uvB.push(dn ? [dn[1], dn[2]] : null);
+    }
+  }
+  const id = (i, k) => i * (NZ + 1) + k, n = top.length;
+  for (const arr of [top, bot]) for (let pass = 0; pass < 8; pass++) for (let i = 0; i <= NX; i++) for (let k = 0; k <= NZ; k++) {   // (holes filled from their neighbours)
+    if (!isNaN(arr[id(i, k)])) continue;
+    const nb = [[i - 1, k], [i + 1, k], [i, k - 1], [i, k + 1]].filter(([a, b]) => a >= 0 && a <= NX && b >= 0 && b <= NZ).map(([a, b]) => arr[id(a, b)]).filter(v => !isNaN(v));
+    if (nb.length) arr[id(i, k)] = nb.reduce((p, q) => p + q, 0) / nb.length;
+  }
+  const fill = (arr) => {   // (one texel for the whole petal, from the middle column: plain paint, no lines dragged along)
+    const c = arr.slice(Math.floor(NX / 2) * (NZ + 1)).find(v => v) || arr.find(v => v) || [0, 0]; for (let j = 0; j < arr.length; j++) arr[j] = c; };
+  fill(uvT); fill(uvB);
+  const mid = top.map((t, j) => { if (t - bot[j] < 0.012) { const m = (t + bot[j]) / 2; top[j] = m + 0.006; bot[j] = m - 0.006; } return (top[j] + bot[j]) / 2; });
+  const xyz = (j, y) => { const i = Math.floor(j / (NZ + 1)), k = j % (NZ + 1), xa = x0 + (x1 - x0) * i / NX, ze = za0 + (za1 - za0) * i / NX; return [sx * xa, y, z0 + (ze - z0) * k / NZ]; };
+  const solid = (outY, outUV, inUV, dir) => {   // dir 1: the upper petal (outside up), -1: the lower
+    const pos = [], uv = [];
+    const tri = (A, B, C, want) => {   // (wound to face `want`)
+      const e1 = [B.p[0] - A.p[0], B.p[1] - A.p[1], B.p[2] - A.p[2]], e2 = [C.p[0] - A.p[0], C.p[1] - A.p[1], C.p[2] - A.p[2]];
+      const nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      if (nn[0] * want[0] + nn[1] * want[1] + nn[2] * want[2] < 0) [B, C] = [C, B];
+      for (const V of [A, B, C]) { pos.push(...V.p); uv.push(...V.uv); }
+    };
+    const O = (j) => ({ p: xyz(j, outY[j]), uv: outUV[j] }), Iv = (j) => ({ p: xyz(j, mid[j]), uv: inUV[j] });
+    for (let i = 0; i < NX; i++) for (let k = 0; k < NZ; k++) {
+      const a = id(i, k), b = id(i + 1, k), c = id(i + 1, k + 1), d = id(i, k + 1);
+      tri(O(a), O(b), O(c), [0, dir, 0]); tri(O(a), O(c), O(d), [0, dir, 0]);
+      tri(Iv(a), Iv(b), Iv(c), [0, -dir, 0]); tri(Iv(a), Iv(c), Iv(d), [0, -dir, 0]);
+    }
+    const rim = [];   // (round the outline: front edge, outboard side, trailing edge, inboard side)
+    for (let i = 0; i <= NX; i++) rim.push(id(i, 0));
+    for (let k = 1; k <= NZ; k++) rim.push(id(NX, k));
+    for (let i = NX - 1; i >= 0; i--) rim.push(id(i, NZ));
+    for (let k = NZ - 1; k >= 1; k--) rim.push(id(0, k));
+    const cx = sx * (x0 + x1) / 2, cz = (z0 + (za0 + za1) / 2) / 2;
+    for (let r = 0; r < rim.length; r++) {
+      const a = rim[r], b = rim[(r + 1) % rim.length], pa = xyz(a, 0), pb = xyz(b, 0);
+      const want = [(pa[0] + pb[0]) / 2 - cx, 0, (pa[2] + pb[2]) / 2 - cz];
+      tri(O(a), O(b), { p: xyz(b, mid[b]), uv: outUV[b] }, want); tri(O(a), { p: xyz(b, mid[b]), uv: outUV[b] }, { p: xyz(a, mid[a]), uv: outUV[a] }, want);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals(); return g;
+  };
+  return { up: solid(top, uvT, uvB, 1), lo: solid(bot, uvB, uvB, -1), hingeY: mid[id(Math.round(NX / 2), 0)] };
 }
 
 export async function loadF16New(url, cfg) {
@@ -135,11 +181,25 @@ export async function loadF16New(url, cfg) {
   const NZ = { y: 1.88, z0: -6.27, z1: -6.97 };
   const petals = bits.filter(c => { const r = Math.hypot(c.center.x, c.center.y - NZ.y); return c.box.min.z > -7.05 && c.box.max.z < -6.1 && c.box.min.z < -6.8 && r > 0.2 && r < 0.7 && c.tris.length < 300; });
   drop(petals);
-  // (their own material: the faces turned into the engine, the petals' backs seen through the exit, drawn darker)
+  // (their own material: whatever faces into the engine, the inner strips and the petals' insides seen through the
+  // exit, drawn much darker, reflections and all: a face turned toward the axis seen from its front, or one turned
+  // outward seen from behind)
+  const petalGeo = mergeGeometries(petals.map(c => { const s = subset(g, c.tris).toNonIndexed(), p = s.attributes.position, n = p.count, inner = new Float32Array(n);
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3();
+    for (let i = 0; i < n; i += 3) {
+      a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); d.fromBufferAttribute(p, i + 2).sub(a); b.cross(d);
+      const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, cy = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3 - NZ.y;
+      inner[i] = inner[i + 1] = inner[i + 2] = (c.tris.length < 20 || b.x * cx + b.y * cy < 0) ? 1 : 0;
+    }
+    s.setAttribute('inner', new THREE.BufferAttribute(inner, 1)); return s; }));
   const petalMat = mat.clone();
-  petalMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb *= 0.3;'); };
-  petalMat.customProgramCacheKey = () => 'petalBack';
-  const petalMesh = new THREE.Mesh(mergeGeometries(petals.map(c => subset(g, c.tris).toNonIndexed())), petalMat);
+  petalMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float inner;\nvarying float vInner;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vInner = inner;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vInner;')
+      .replace('#include <opaque_fragment>', '  if ((vInner > 0.5) == gl_FrontFacing) outgoingLight *= 0.3;\n#include <opaque_fragment>');
+  };
+  petalMat.customProgramCacheKey = () => 'petalInner';
+  const petalMesh = new THREE.Mesh(petalGeo, petalMat);
   petalMesh.userData.noSplit = petalMesh.userData.noBulk = true; model.add(petalMesh);
   const petal0 = petalMesh.geometry.attributes.position.array.slice();
   let petalK = null;
@@ -180,15 +240,15 @@ export async function loadF16New(url, cfg) {
     const leAxis = new THREE.Vector3(1, 0, -L.LEF_SWEEP * sx).normalize(), leAt = (x) => new THREE.Vector3(sx * x, WY, lz(x));
     extra.push(['wingInner' + sd, hung(lin, leAt(2), leAxis)], ['wingOuter' + sd, hung(lout, leAt(3.5), leAxis)]);
   }
-  // speedbrakes: the back ends of the strakes either side of the nozzle, aft of the seam across them (BRK_Z), each
-  // split into an upper petal (its top skin) and a lower one (its bottom skin): they open like a clamshell, each closed
-  // into a solid slab (slab)
+  // speedbrakes: the back ends of the strakes either side of the nozzle, aft of the seam across them (BRK_Z), cut
+  // out and rebuilt as an upper and a lower petal of equal thickness (brakeSolids): they open like a clamshell
   const brakes = [];
   for (const sx of [1, -1]) {
     const box = [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -L.BRK_X0), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), L.BRK_X1), keep('z', L.BRK_Z, -1), keep('z', -7.15), keep('y', 1.6), keep('y', 2.2, -1)];
-    const whole = take(box), [up, lo] = bySide(whole, 1.9);
-    const at = new THREE.Vector3(sx * (L.BRK_X0 + L.BRK_X1) / 2, 1.9, L.BRK_Z);
-    brakes.push({ t: hung(slab(up), at, new THREE.Vector3(1, 0, 0)), up: 1 }, { t: hung(slab(lo), at, new THREE.Vector3(1, 0, 0)), up: -1 });
+    const whole = take(box);
+    const B = brakeSolids(whole, skinGeo, sx, L.BRK_X0 + 0.005, L.BRK_X1 - 0.005, L.BRK_Z, -6.84, -7.06, L.BRK_Z + 0.14);
+    const at = new THREE.Vector3(sx * (L.BRK_X0 + L.BRK_X1) / 2, B.hingeY, L.BRK_Z);
+    brakes.push({ t: hung(B.up, at, new THREE.Vector3(1, 0, 0)), up: 1 }, { t: hung(B.lo, at, new THREE.Vector3(1, 0, 0)), up: -1 });
   }
   // rudder: cut out of the fin, behind its hinge line, between the root and the cap
   {
@@ -446,7 +506,7 @@ export async function loadF16New(url, cfg) {
       const ab = THREE.MathUtils.clamp(((ac.engine ?? 0) - 1) / 0.1, 0, 1), mil = THREE.MathUtils.clamp(ac.engine ?? 0, 0, 1);
       for (const f of flames) f.update(mil, ab, time);
       // the nozzle: wide open at idle and in burner, closed well down at full dry power (moving over about a second)
-      const want = -0.12 - 0.20 * mil + 0.50 * ab;   // (idle ~-12 %, dry full power ~-32 %, full burner ~+18 %: opened past the exit as modelled)
+      const want = 0.06 - 0.38 * mil + 0.50 * ab;   // (idle ~+6 %: wide open, as on the real engine; dry full power ~-32 %, full burner ~+18 %: opened past the exit as modelled)
       nozK += THREE.MathUtils.clamp(want - nozK, -0.012, 0.012);
       petalsTo(nozK);
       for (const f of flames) { const sc = 2.1 * (1 + 0.85 * nozK); f.group.scale.x = f.group.scale.y = sc; f.group.children[0].scale.setScalar(CORE.r * (1 + nozK * CORE_T) / (0.198 * sc)); }   // (the disc as wide as the petals round it)

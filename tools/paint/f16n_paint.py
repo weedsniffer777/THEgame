@@ -123,7 +123,10 @@ flat_ = np.isin(lab, (WING, STAB))
 tone = np.where(flat_, (1 - down) * topv + down * 2.0, tone)
 tone = np.where(np.isin(lab, (FIN, RADOME)), 1.0, tone)
 tone = np.where(lab == VENTRAL, 2.0, tone)
-fw = ss(0.25, 0.19, x) * ss(2.53, 2.59, y) * ss(-1.85, -2.05, z) * (lab == FUS)   # (the fin's root fairing, smoothly: no dark on it)
+# (the fin's root fairing: medium wherever it stands up off the spine, measured against the spine's own crown, so
+# none of it spills onto the spine beside it)
+spine = np.interp(np.abs(x), [0.0, 0.22, 0.26, 0.30, 0.34, 0.38, 0.42, 0.46, 0.50], [2.565, 2.54, 2.52, 2.505, 2.485, 2.46, 2.435, 2.40, 2.37])
+fw = ss(0.012, 0.03, y - spine) * (np.abs(x) < 0.3) * ss(-1.8, -1.95, z) * (lab == FUS)
 tone = tone * (1 - fw) + fw
 col = TONES[0] + (TONES[1] - TONES[0]) * np.clip(tone, 0, 1)[:, None] + (TONES[2] - TONES[1]) * np.clip(tone - 1, 0, 1)[:, None]
 mr = np.tile([0., 104, 75], (len(col), 1))   # (the medium and light greys' finish: roughness ~0.41, metal ~0.29)
@@ -145,10 +148,10 @@ have = np.clip(cnt / 0.5, 0, 1) * np.clip(1 - tone, 0, 1) * ~np.isin(lab, (PETAL
 col = col * (1 - have[:, None]) + old[:, :3] * have[:, None]
 mr = mr * (1 - have[:, None]) + np.c_[np.zeros(len(col)), old[:, 3:]] * have[:, None]
 
-# ---- the radome all round, forward of its seam (z 5.17), in a slightly darker, warmer grey with a plain finish; the
+# ---- the radome all round, forward of its seam (z 5.17), in a slightly darker, cool grey with a plain finish; the
 # pitot on its tip near black
 rad = np.isin(lab, (FUS, RADOME)) & (z > 5.17)
-col = np.where(rad[:, None], [122., 123, 119], col); mr = np.where(rad[:, None], [0., 135, 10], mr)
+col = np.where(rad[:, None], [108., 112, 116], col); mr = np.where(rad[:, None], [0., 135, 10], mr)
 pit = (z > 6.85) & (np.hypot(pos[:, 0], y - 1.72) < 0.035)
 col = np.where(pit[:, None], [50., 50, 49], col); mr = np.where(pit[:, None], [0., 100, 120], mr)
 
@@ -161,7 +164,7 @@ rng = np.random.default_rng(7)
 for c in np.unique(pc[pet]):
     m = pet & (pc == c); a0 = np.angle(np.exp(1j * th[m]).mean())
     d = np.angle(np.exp(1j * (th[m] - a0))); dth[m] = d; hw[m] = max(np.abs(d).max(), 1e-3)
-    col[m] = np.array([80., 76, 72]) * rng.uniform(0.9, 1.08)
+    col[m] = np.array([80., 76, 72]) * rng.uniform(0.86, 1.1) * (np.array([1.0, 0.98, 0.94]) if rng.random() < 0.5 else np.array([0.97, 0.985, 1.02]))
 edge = ss(0.62, 0.95, np.abs(dth) / hw) * pet
 tz = np.clip((-6.27 - z) / 0.7, 0, 1)
 # (a petal's inside, or the part of its outside under the next one: a triangle with another petal further out over its
@@ -207,17 +210,18 @@ TEX = 1 / 111   # (a texel, m)
 px, pz = pos[:, 0], z
 topf = np.isin(lab, (FUS, WING)) & (ny > 0.3)
 SW = 0.03                                            # (the stripes' width)
+RZ = 0.10                                            # (the whole marking moved this far forward of where it was first drawn)
 segs = [((-0.48, -0.40), (0.48, -0.40)), ((-0.48, -0.40), (-0.48, -0.72)), ((0.48, -0.40), (0.48, -0.72)),
         ((-1.258, -0.72), (-0.48, -0.72)), ((0.48, -0.72), (1.258, -0.72))]
 for sx in (1, -1):
     segs += [((sx * 1.258, -0.72), (sx * 4.75, -3.018)), ((sx * 1.044, -2.58), (sx * 4.75, -3.169))]   # (out to the tip rails)
-dm = stroke(px, pz, segs, SW)
+dm = stroke(px, pz - RZ, segs, SW)
 mk = [((-0.228, -0.836), (0.228, -0.836)), ((-0.228, -0.836), (-0.228, -0.89)), ((0.228, -0.836), (0.228, -0.89)),
       ((-0.205, -1.02), (0.205, -1.02)), ((-0.205, -1.02), (-0.205, -1.10)), ((0.205, -1.02), (0.205, -1.10)),
       ((0, -0.836), (0, -1.25)), ((-0.128, -1.25), (0.128, -1.25)), ((-0.164, -1.93), (0.164, -1.93))]
 arc = [(0.10 * np.cos(a_), -1.75 - 0.10 * np.sin(a_)) for a_ in np.linspace(0, np.pi, 13)]
 mk += [((-0.186, -1.29), (-0.10, -1.75)), ((0.186, -1.29), (0.10, -1.75))] + list(zip(arc[:-1], arc[1:]))
-dm = np.minimum(dm, stroke(px, pz, mk, SW))
+dm = np.minimum(dm, stroke(px, pz - RZ, mk, SW))
 mark = (np.clip(0.5 - dm / TEX, 0, 1) * topf)[:, None]
 col = col * (1 - mark) + np.array([176., 180, 183]) * mark
 
@@ -260,7 +264,7 @@ inb = lambda v, a, b: (v > a) & (v < b)
 INF = np.full(len(x), 9.0)
 wing_ = np.isin(lab, (WING, FUS)) & inb(y, 1.75, 2.2)
 sd = INF.copy()
-sd = np.where(wing_ & inb(x, LN['FLAP_X0'], LN['FLAP_X1']), np.minimum(sd, np.abs(z - fz_) / np.hypot(1, LN['FLAP_SLANT'])), sd)
+sd = np.where(wing_ & inb(x, 1.02, LN['FLAP_X1']), np.minimum(sd, np.abs(z - fz_) / np.hypot(1, LN['FLAP_SLANT'])), sd)   # (the hinge line from the wing root, as the walkway line ahead of it)
 sd = np.where(wing_ & (z < fz_) & (x > LN['FLAP_X0']), np.minimum(sd, np.abs(x - LN['FLAP_X1'])), sd)
 sd = np.where(wing_ & inb(x, LN['LEF_X0'], LN['LEF_X1']), np.minimum(sd, np.abs(z - lz_) / np.hypot(1, LN['LEF_SWEEP'])), sd)
 fin_ = lab == FIN
@@ -281,6 +285,33 @@ for zj in (5.17, 4.53, -3.85, -5.2):
     frames = np.maximum(frames, np.exp(-((z - zj) / 0.006) ** 2))
 frames *= np.isin(lab, (FUS, RADOME)) & ~((ny > 0.45) & (x < 0.62) & (z < 1.6))
 h -= 0.6 * frames; col *= (1 - 0.2 * frames)[:, None]
+
+# ---- the squadron band across the fin: dark blue with a thin pale line under it, its top at the top of the rudder
+# (RUD_Y1), so the cap above the rudder stays grey
+Y1 = LN['RUD_Y1']; fin_ = (lab == FIN) & (y < Y1)
+fb = fin_ * ss(Y1 - 0.345, Y1 - 0.335, y)
+fl = fin_ * ss(Y1 - 0.375, Y1 - 0.365, y) * (1 - fb)
+col = col * (1 - fb - fl)[:, None] + np.array([52., 66, 98]) * fb[:, None] + np.array([150., 158, 170]) * fl[:, None]
+
+# ---- weathering, faint and nowhere placed by hand: a soft mottle over the paint (~0.5 m), a fine grain, streaks running
+# aft, and dust on the belly, thickest toward the middle and aft; the finish a little rougher where it is dirtier
+skin_ = ~np.isin(lab, (PETAL, SEAL, LINER))
+rg = np.random.default_rng(11)
+def field(vox, sig):
+    lo, hi = pos.min(0) - 0.2, pos.max(0) + 0.2
+    gsz = np.ceil((hi - lo) / vox).astype(int) + 1
+    f = ndi.gaussian_filter(rg.standard_normal(tuple(gsz)), sig); f /= f.std() + 1e-9
+    return ndi.map_coordinates(f, ((pos - lo) / vox).T, order=1, mode='nearest')
+mott = field(0.1, 2.0)
+streak = field(0.05, (1.0, 1.0, 14.0))
+grain = rg.standard_normal(len(x))
+belly = ss(-0.1, -0.6, ny) * np.exp(-(x / 1.6) ** 2) * (0.6 + 0.4 * ss(3.0, -3.0, z))
+w = 1 + 0.025 * mott + 0.012 * grain - 0.03 * np.clip(streak, 0, None) * (0.4 + 0.6 * ss(0.2, -0.4, ny))
+col = np.where(skin_[:, None], col * w[:, None], col)
+dust = np.clip(belly * (0.10 + 0.04 * mott), 0, 0.16) * skin_
+col = col * (1 - dust[:, None]) + np.array([150., 140, 122]) * dust[:, None]
+mr[:, 1] = np.where(skin_, np.clip(mr[:, 1] * (1 + 0.5 * dust + 0.03 * mott), 0, 255), mr[:, 1])
+
 
 def image(vals):
     img = np.zeros((SIZE, SIZE, 3)); img[ty, tx] = vals
