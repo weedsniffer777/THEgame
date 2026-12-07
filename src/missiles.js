@@ -30,7 +30,7 @@ const getMats = () => mats ||= {
   grey9: std(0xc3c5c7, 0.3, 0.5), black: std(0x18191a, 0.25, 0.55),
   white: std(0xe4e5e2, 0.08, 0.55), patch: std(0x8e9296, 0.2, 0.6),
   dark: std(0x222426, 0.3, 0.6, { side: THREE.DoubleSide }),
-  grid: std(0x868b90, 0.6, 0.38), strake: std(0xc9cbcb, 0.1, 0.55), line: std(0x6e7276, 0.2, 0.6), roller: std(0x3a3d40, 0.4, 0.5),
+  grid: std(0x868b90, 0.6, 0.38, { side: THREE.DoubleSide }), strake: std(0xc9cbcb, 0.1, 0.55), line: std(0x6e7276, 0.2, 0.6), roller: std(0x3a3d40, 0.4, 0.5),
   glass: std(0x1c2328, 0.6, 0.08),
   red: std(0xa3281f, 0.1, 0.45), redband: std(0x9a3324, 0.1, 0.5),
   yellow: std(0xd0a21c, 0.1, 0.5), brown: std(0x7a5440, 0.1, 0.6),
@@ -39,15 +39,21 @@ const getMats = () => mats ||= {
 
 const X4 = [1, 3, 5, 7].map(k => k * Math.PI / 4);   // (the four fins' angles round the body: an X)
 // a lathed body: the profile [[r, z]...] tail to nose, turned round the Z axis
-const lathe = (pts, seg = 28) => new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(Math.max(r, 1e-4), z)), seg).rotateX(Math.PI / 2);
+const lathe = (pts, seg = 12) => new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(Math.max(r, 1e-4), z)), seg).rotateX(Math.PI / 2);
 // (an ogive from radius r0 at z0 to r1 at z1, n points)
 const ogive = (r0, z0, r1, z1, n = 12, p = 2) => Array.from({ length: n + 1 }, (_, k) => { const t = k / n; return [r1 + (r0 - r1) * (1 - Math.pow(t, p)), z0 + (z1 - z0) * t]; });
 // (a round cap from radius r at z0 to a point at z1)
 const cap = (r, z0, z1, n = 8) => Array.from({ length: n + 1 }, (_, k) => { const a = k / n * Math.PI / 2; return [r * Math.cos(a), z0 + (z1 - z0) * Math.sin(a)]; });
 // a band round the body (markings)
-const band = (r, z0, z1) => lathe([[r + 0.0008, z0], [r + 0.0008, z1]]);
+const band = (r, z0, z1) => lathe([[r + 0.0008, z0], [r + 0.0008, z1]], 12);
 // a stretch of a joint line, part way round the body (from angle a0, through da)
-const arc = (r, z0, z1, a0, da) => new THREE.LatheGeometry([new THREE.Vector2(r + 0.0008, z0), new THREE.Vector2(r + 0.0008, z1)], 10, a0, da).rotateX(Math.PI / 2);
+const arc = (r, z0, z1, a0, da) => new THREE.LatheGeometry([new THREE.Vector2(r + 0.0008, z0), new THREE.Vector2(r + 0.0008, z1)], 3, a0, da).rotateX(Math.PI / 2);
+// the motor's nozzle at the tail (z0): a bright lip from the body's end (rOut) in to the nozzle's mouth (rn), then a dark
+// hole narrowing inward to its throat, depth d deep
+const nozzle = (M, put, rOut, rn, z0, d) => {
+  put(M.hub, lathe([[rn, z0], [rOut, z0]], 12));
+  put(M.dark, lathe([[rn * 0.62, z0 + d], [rn * 0.9, z0 + d * 0.45], [rn, z0 + 0.003]], 12), lathe([[0.001, z0 + d], [rn * 0.62, z0 + d]], 8));
+};
 const BELLY = [235, 305].map(d => d * Math.PI / 180);   // (a pair of strakes along the underside, either side of the bottom)
 // a flat fin from its planform [[r (from the axis), z]...], thickness t, copied round the body at each angle
 const fin = (pts, t, angles = X4) => {
@@ -72,7 +78,7 @@ const gridFin = (r0, h, w, d, z, s, frameT, webT, rBody, angles = X4) => {
     u0 = Math.max(u0, Math.min(ua, ub)); u1 = Math.min(u1, Math.max(ua, ub));
     if (u1 - u0 < 0.004) continue;
     const len = (u1 - u0) * Math.SQRT2, um = (u0 + u1) / 2, vm = sgn * um + c;
-    bar(len, webT, r0 + um, vm, sgn * Math.PI / 4);
+    parts.push(new THREE.PlaneGeometry(len, d).rotateX(Math.PI / 2).rotateZ(sgn * Math.PI / 4).translate(r0 + um, vm, z));   // (a web: a thin sheet, both faces drawn)
   }
   // (the stub from the body to the frame's root, and a hinge block)
   parts.push(new THREE.BoxGeometry(r0 - rBody + 0.01, 0.012, d * 1.6).translate((r0 + rBody) / 2, 0, z));
@@ -89,8 +95,8 @@ export function makeMissile(type = 'aim9') {
     const gs = h - 0.6;
     put(M.grey9, lathe([[0.05, -h], [R - 0.004, -h + 0.03], [R, -h + 0.06], [R, gs]]));
     put(M.black, lathe([[R, gs], [R, h - 0.17], [R - 0.006, h - 0.07], [0.054, h - 0.06]]));
-    put(M.glass, lathe(cap(0.054, h - 0.06, h)));
-    put(M.dark, lathe([[0.001, -h + 0.002], [0.05, -h + 0.002]]), lathe([[0.045, -h + 0.002], [0.045, -h + 0.05]]));   // (the nozzle)
+    put(M.glass, lathe(cap(0.054, h - 0.06, h, 3)));
+    nozzle(M, put, 0.05, 0.04, -h, 0.09);   // (the nozzle)
     put(M.yellow, band(R, gs - 0.035, gs - 0.008), band(R, gs - 0.16, gs - 0.133), band(R, gs - 0.42, gs - 0.385));
     put(M.dark, band(R + 0.001, gs - 0.133, gs - 0.035));
     put(M.brown, band(R, gs - 0.83, gs - 0.80));
@@ -109,18 +115,18 @@ export function makeMissile(type = 'aim9') {
     // small mid wings and the tail fins dark grey
     const rz = h - 0.43;
     put(M.grey120, lathe([[0.06, -h], [R - 0.004, -h + 0.04], [R, -h + 0.08], [R, rz]]));
-    put(M.radome120, lathe([[R, rz], ...ogive(R, rz, 0.012, h - 0.01, 14, 1.9).slice(1), [0.001, h]]));
-    put(M.dark, lathe([[0.001, -h + 0.002], [0.06, -h + 0.002]]), lathe([[0.052, -h + 0.002], [0.052, -h + 0.06]]));
+    put(M.radome120, lathe([[R, rz], ...ogive(R, rz, 0.012, h - 0.01, 6, 1.9).slice(1), [0.001, h]]));
+    nozzle(M, put, 0.06, 0.05, -h, 0.11);
     put(M.yellow, band(R, 0.19, 0.225)); put(M.redband, band(R, -0.35, -0.315), band(R, -1.16, -1.125));
     put(M.fin120, fin([[R - 0.002, 0.17], [R + 0.09, -0.04], [R + 0.09, -0.1], [R - 0.002, -0.13]], 0.008));
     put(M.fin120, fin([[R - 0.002, -h + 0.34], [R + 0.12, -h + 0.14], [R + 0.12, -h + 0.03], [R - 0.002, -h + 0.02]], 0.008));
   } else if (type === 'r60') {
     // white; a red seeker cap with a white ring; two sets of small grey vanes behind the nose; grey hatches; long
     // delta rear fins with black tips (their ailerons)
-    put(M.white, lathe([[0.05, -h], [R, -h + 0.05], [R, h - 0.2], ...ogive(R, h - 0.2, 0.048, h - 0.085, 8, 1.4).slice(1)]));
-    put(M.red, lathe([[0.048, h - 0.085], [0.047, h - 0.06]]), lathe(cap(0.044, h - 0.04, h)));
+    put(M.white, lathe([[0.05, -h], [R, -h + 0.05], [R, h - 0.2], ...ogive(R, h - 0.2, 0.048, h - 0.085, 4, 1.4).slice(1)]));
+    put(M.red, lathe([[0.048, h - 0.085], [0.047, h - 0.06]]), lathe(cap(0.044, h - 0.04, h, 3)));
     put(M.white, lathe([[0.047, h - 0.06], [0.045, h - 0.04], [0.044, h - 0.04]]));
-    put(M.dark, lathe([[0.001, -h + 0.002], [0.05, -h + 0.002]]), lathe([[0.042, -h + 0.002], [0.042, -h + 0.045]]));
+    nozzle(M, put, 0.05, 0.04, -h, 0.09);   // (the nozzle)
     put(M.patch, band(R, 0.12, 0.17), band(R, -0.55, -0.5), band(R, -0.78, -0.73));
     put(M.patch, fin([[0.05, h - 0.075], [0.085, h - 0.115], [0.085, h - 0.13], [0.053, h - 0.145]], 0.004));
     put(M.patch, fin([[R - 0.002, h - 0.29], [R + 0.07, h - 0.36], [R + 0.07, h - 0.39], [R - 0.002, h - 0.4]], 0.006));
@@ -133,8 +139,8 @@ export function makeMissile(type = 'aim9') {
     put(M.white, fin([[R - 0.002, -0.26], [R + 0.016, -0.24], [R + 0.016, 0.42], [R - 0.002, 0.46]], 0.008, BELLY));
   } else if (type === 'r77') {
     // white, an ogive radome; the long low strake aft of the middle, its ends rounded; the dark lattice fins at the tail
-    put(M.white, lathe([[0.07, -h], [R - 0.012, -h + 0.12], [R, -h + 0.25], [R, h - 0.62], ...ogive(R, h - 0.62, 0.016, h - 0.01, 14, 1.8).slice(1), [0.001, h]]));
-    put(M.dark, lathe([[0.001, -h + 0.002], [0.07, -h + 0.002]]), lathe([[0.06, -h + 0.002], [0.06, -h + 0.07]]));
+    put(M.white, lathe([[0.07, -h], [R - 0.012, -h + 0.12], [R, -h + 0.25], [R, h - 0.62], ...ogive(R, h - 0.62, 0.016, h - 0.01, 6, 1.8).slice(1), [0.001, h]]));
+    nozzle(M, put, 0.07, 0.058, -h, 0.13);
     // the wings behind the middle: long, low-aspect trapezoids, the leading edge raked, a shade greyer than the body
     const s0 = -0.26, s1 = -0.86, sh = 0.1;
     put(M.strake, fin([[R - 0.002, s0], [R + sh, s0 - 0.1], [R + sh, s1 + 0.05], [R - 0.002, s1]], 0.012));
