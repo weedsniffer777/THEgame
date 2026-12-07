@@ -242,7 +242,15 @@ export async function loadF16New(url, cfg) {
       const tw = new THREE.Object3D(); tw.position.copy(P); tw.quaternion.setFromUnitVectors(X, la); model.add(tw); model.updateMatrixWorld(true); fold.attach(tw);
       const twist = new THREE.Object3D(); tw.add(twist);
       const legGrp = new THREE.Group(); const lw = leg.filter(c => wheels.includes(c)), lo = leg.filter(c => !wheels.includes(c));
-      if (lo.length) legGrp.add(gMesh(lo, gearMat)); if (lw.length) legGrp.add(gMesh(lw, tyreMat));
+      if (lo.length) legGrp.add(gMesh(lo, gearMat));
+      // each wheel: a metal hub in a black tyre (the hub's vertices lie within 0.6 of its radius, the tyre's from 0.8 out)
+      for (const c of lw) {
+        const ax = ['x', 'y', 'z'].reduce((a, k) => (lsize(c)[k] < lsize(c)[a] ? k : a), 'x'), [k1, k2] = ['x', 'y', 'z'].filter(k => k !== ax);
+        const vs = vertsOf(lg, c.tris), rr = (v) => Math.hypot(v[k1] - c.center[k1], v[k2] - c.center[k2]), R = Math.max(...vs.map(rr));
+        const hub = c.tris.filter((t, i) => [0, 1, 2].every(j => rr(vs[3 * i + j]) < 0.7 * R));
+        const tyre = c.tris.filter(t => !hub.includes(t));
+        legGrp.add(gMesh([{ tris: tyre }], tyreMat)); if (hub.length) legGrp.add(gMesh([{ tris: hub }], gearMat));
+      }
       model.add(legGrp); model.updateMatrixWorld(true); twist.attach(legGrp);
       gearRig.legs.push({ base, fold, twist, grp: legGrp, fold0: sg * G.fold * Math.PI / 180, twist0: sg * G.twist * Math.PI / 180, lift: G.lift });
       // the drag brace: cut in two at its middle; the upper half turns about its fuselage end, the lower rides the leg's
