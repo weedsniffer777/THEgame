@@ -19,6 +19,7 @@ All licensed under [Creative Commons Attribution 4.0](http://creativecommons.org
 | "[PBR] Sukhoi Su-25" | Immersive3D | https://skfb.ly/oQMHt | second player jet (being rigged; no markings or pilot in the source) |
 | "F16 UAE" | Vojkan | https://sketchfab.com/3d-models/f16-uae-0b6fb2556a81434687066af8e65661ae | the old F-16, kept in the dev kit (rescaled to real proportions, conformal tanks and stores left out, repainted grey with all national markings, serials and stencils painted out, our own panel lines and details; `tools/model/f16_uae.py`, `tools/paint/f16_paint.py`) |
 | "FREE - Fighter Jet Collection - Low Poly" (its F-16) | bohmerang | https://skfb.ly/oOMJr | the F-16 (being finished; only its F-16 so far: `tools/model/f16_pack.py`, normals smoothed; repainted in a three-tone grey with our own panel lines, `tools/paint/f16_paint.py`) |
+| "[PBR] Sukhoi Su-30" | Immersive3D | https://skfb.ly/oRpUE | fourth player jet (being rigged; `tools/model/su30_pack.py`; its small yellow marks painted out and its grime and panel detail toned down, `tools/paint/su30_tone.py`) |
 | "Northrop F-5" | dimal965 | https://skfb.ly/o6FzX | starter player jet (in game: roundels, wing dots and tail/nose numbers painted out of the texture; split into parts) |
 
 ## Fonts
