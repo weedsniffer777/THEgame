@@ -24,7 +24,7 @@ REGIONS.su30 = { jag: 0.18, jagWings: true, noseZ: 6.3, tail: { z: -8.0 }, fin: 
   outer: { x: 5.0, y: 2.95, z0: -7.0, z1: 0.6 }, inner: { x: 2.5, y: 2.95, z0: -6.4, z1: 0.6 } };
 const DEG = Math.PI / 180;
 const _mInv = new THREE.Matrix4(), _e = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _k = new THREE.Vector3(), _u = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
-const NOZ = { x: 1.135, y: 2.005, z0: -8.19, z1: -9.45 };   // each nozzle's axis (at |x|), its front and its exit
+const NOZ = { x: 1.135, y: 2.005, z0: -8.19, z1: -9.45, cant: 32 };   // each nozzle's axis (at |x|), its front and its exit
 
 // a geometry's triangles (a list of them) grouped by runs of shared vertex indices (not welded by position)
 function runs(g, tris) {
@@ -97,22 +97,37 @@ export async function loadSu30(url, cfg) {
   const rudders = pick(c => c.tris.length >= 30 && c.tris.length <= 50 && ax(c) > 2 && ax(c) < 2.3 && c.center.y > 3 && size(c).y > 1.8)
     .map(c => { const h = hingeOf(g, c.tris, 'y'); return pivotOn(model, h.at, h.axis, meshOf([c])); });
   s.rudder = rudders[0];
-  // ---- the nozzles: each turns about its front (thrust vectoring, with the controls) and opens and shuts with the throttle
+  // ---- the nozzles: thrust vectoring with the controls, each in its own plane canted outward (NOZ.cant from upright,
+  // so differential deflection yaws as well as rolls), and opening and shutting with the throttle. A nozzle doesn't turn
+  // as one rigid piece about its front ring (that opened a gap at the joint): it bends, the turn growing from nothing at
+  // the ring to the full deflection at the exit, so the joint stays closed. pv carries the full turn (for the flame).
   const nozzles = [];
   for (const c of pick(c => c.tris.length > 200 && c.tris.length < 300 && ax(c) > 0.8 && ax(c) < 1.5 && c.center.z < -8)) {
     const sx = Math.sign(c.center.x), m = meshOf([c]);
     m.geometry = m.geometry.clone(); m.geometry.translate(-sx * NOZ.x, -NOZ.y, -NOZ.z0);
-    const pv = new THREE.Object3D(); pv.position.set(sx * NOZ.x, NOZ.y, NOZ.z0); pv.add(m); model.add(pv);
-    nozzles.push({ pv, m, sx, p0: m.geometry.attributes.position.array.slice() });
+    const hold = new THREE.Object3D(); hold.position.set(sx * NOZ.x, NOZ.y, NOZ.z0); hold.add(m); model.add(hold);
+    const pv = new THREE.Object3D(); pv.position.copy(hold.position); model.add(pv);
+    const axis = new THREE.Vector3(Math.cos(NOZ.cant * DEG), -sx * Math.sin(NOZ.cant * DEG), 0);   // (its bend axis: across its canted plane)
+    nozzles.push({ hold, pv, m, sx, axis, d: 0, p0: m.geometry.attributes.position.array.slice() });
   }
   let nozK = null;
+  const _nq = new THREE.Quaternion(), _nv = new THREE.Vector3();
   const nozzlesTo = (k) => {   // k: how far the exit is opened (+) or closed (-) as a fraction of its radius, nothing at the front
-    if (nozK !== null && Math.abs(k - nozK) < 0.002) return;
+    const moved = nozzles.some(n => Math.abs(n.d - (n.d0 ?? 1e9)) > 0.0005);
+    if (!moved && nozK !== null && Math.abs(k - nozK) < 0.002) return;
     nozK = k;
     for (const n of nozzles) {
+      n.d0 = n.d;
       const a = n.m.geometry.attributes.position, P = a.array, L = NOZ.z0 - NOZ.z1;
-      for (let i = 0; i < P.length; i += 3) { const t = THREE.MathUtils.clamp((-n.p0[i + 2] - 0.25) / (L - 0.25), 0, 1), f = 1 + k * t; P[i] = n.p0[i] * f; P[i + 1] = n.p0[i + 1] * f; }
+      for (let i = 0; i < P.length; i += 3) {
+        const z = -n.p0[i + 2], t = THREE.MathUtils.clamp((z - 0.25) / (L - 0.25), 0, 1), f = 1 + k * t;
+        _nv.set(n.p0[i] * f, n.p0[i + 1] * f, n.p0[i + 2]);
+        const b = THREE.MathUtils.clamp(z / L, 0, 1);
+        if (n.d) _nv.applyQuaternion(_nq.setFromAxisAngle(n.axis, n.d * b * b * (3 - 2 * b) * 0.5 + n.d * b * 0.5));
+        P[i] = _nv.x; P[i + 1] = _nv.y; P[i + 2] = _nv.z;
+      }
       a.needsUpdate = true;
+      n.pv.quaternion.setFromAxisAngle(n.axis, n.d);
     }
   };
 
@@ -132,9 +147,24 @@ export async function loadSu30(url, cfg) {
   }
   const canopy = pivotOn(model, new THREE.Vector3(0, 3.8, 2.86), new THREE.Vector3(1, 0, 0), canopyGroup);
   // the dorsal airbrake behind the cockpit, hinged at its front edge; a dark well under it
-  // (the actuator's trough down the spine under it, ending in a box at its aft end, is the fuselage's: it stays)
+  // (the actuator's trough down the spine under it, ending in a box at its aft end, is the fuselage's: it stays; so does
+  // the red base under the brake, the one run of the brake's inside painted red (its texture's red, sampled at its
+  // corners), left bare when the brake lifts)
+  const uvA = g.attributes.uv, img = mat.map?.image;
+  let px = null;
+  if (img?.width) { const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0); px = cx.getImageData(0, 0, img.width, img.height); }
+  const base = (r) => {
+    if (!px || r.tris.length < 10) return false;
+    let R = 0, G = 0, n = 0;
+    for (const t of r.tris) for (let j = 0; j < 3; j++) {
+      const v = g.index.array[3 * t + j], u = ((uvA.getX(v) % 1) + 1) % 1, w = ((uvA.getY(v) % 1) + 1) % 1;
+      const o = 4 * (Math.floor((mat.map.flipY ? 1 - w : w) * (px.height - 1)) * px.width + Math.floor(u * (px.width - 1)));
+      R += px.data[o]; G += px.data[o + 1]; n++;
+    }
+    return R / n > 90 && R > 1.8 * G;
+  };
   const brakeRuns = inBox([-0.56, 2.7, -2.1], [0.56, 3.62, 1.23]).filter(r => {
-    const trough = r.box.max.x - r.box.min.x < 0.2 && r.box.min.z < -2 && r.box.max.z > 0.3;
+    const trough = (r.box.max.x - r.box.min.x < 0.2 && r.box.min.z < -2 && r.box.max.z > 0.3) || base(r);
     if (trough) for (const t of r.tris) skinTris.add(t);
     return !trough;
   });
@@ -291,7 +321,7 @@ export async function loadSu30(url, cfg) {
   for (const [part, t] of extra) partObj(part)?.attach(t.parent);
   for (const r of rudders) partObj(r.parent.getWorldPosition(new THREE.Vector3()).x > 0 ? 'finL' : 'finR')?.attach(r.parent);   // (each rudder on its own fin)
   model.updateMatrixWorld(true);
-  for (const n of nozzles) partObj('tail')?.attach(n.pv) || model.attach(n.pv);
+  for (const n of nozzles) for (const o of [n.hold, n.pv]) partObj('tail')?.attach(o);
   // afterburners (the F-5's flames, scaled up to these nozzles), riding the nozzles
   const flames = nozzles.map(n => {
     const f = afterburner(cfg.afterburner, { width: 1.6, length: 1.2, gain: 1.5 });
@@ -373,7 +403,7 @@ export async function loadSu30(url, cfg) {
         const sj = n.sx > 0 ? 0 : 1;
         vec.p[j] += THREE.MathUtils.clamp(THREE.MathUtils.clamp(want[0][sj], -SF.vector, SF.vector) - vec.p[j], -vr, vr);
         vec.y[j] += THREE.MathUtils.clamp(want[1][sj] - vec.y[j], -vr, vr);
-        n.pv.rotation.set(vec.p[j] * DEG, vec.y[j] * DEG, 0, 'YXZ');
+        n.d = THREE.MathUtils.clamp(vec.p[j] + n.sx * vec.y[j], -SF.vector, SF.vector) * DEG;   // (in its canted plane: yaw differential)
       });
       // gear: the doors open first, then the legs come down (the reverse going up)
       const gk = V.active ? (V.gear ?? 1) : (acReal.gear || 0);
@@ -399,9 +429,10 @@ export async function loadSu30(url, cfg) {
       }
       airbrake.rotation.x = (ac.airbrake || 0) * 50 * DEG;
       if (brakeAct.length) {
-        airbrake.updateMatrixWorld(true);
+        // (in the frame of the actuator's own parent, from local matrices only: the world ones are a frame behind)
         for (const a of brakeAct) {
-          const E = _e.copy(a.eL).applyMatrix4(airbrake.matrixWorld); a.m.parent.worldToLocal(E);
+          const E = _e.copy(a.eL);
+          for (let o = airbrake; o && o !== a.m.parent; o = o.parent) { o.updateMatrix(); E.applyMatrix4(o.matrix); }
           a.m.quaternion.setFromUnitVectors(a.d0, _d.subVectors(E, a.F).normalize());
           if (a.atE) a.m.position.copy(E);
         }
