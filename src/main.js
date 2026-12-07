@@ -1486,7 +1486,7 @@ if (MODE === 'lobby') {
     for (const c of [...j.model.children]) if (c.name === 'stores' && c !== g) c.removeFromParent();   // (the stores it had: off once these are ready)
     g.visible = true; showTanks(j); shadowDirty = 3;
   };
-  const LOADERS = { f5: loadF5, su25: TEST_JETS.su25[1], f16: TEST_JETS.f16[1] };
+  const LOADERS = { f5: loadF5, su25: TEST_JETS.su25[1], f16: TEST_JETS.f16[1], su30: TEST_JETS.su30[1] };
   let shown = jet, want = PLANE;
   // a jet made ready to show: loaded, stores hung, parked, its shaders compiled (off the scene, so nothing shows while
   // they compile), then put in the scene hidden. The marks only count while a cover is up for it (showJet)
@@ -1586,7 +1586,7 @@ if (MODE === 'lobby') {
   // axes, each against the best of the jets on offer: SPEED (top speed, with a little of the acceleration), AGILITY
   // (turn rate), ARMOR (toughness), AIR-TO-GROUND and AIR-TO-AIR (armament: the gun's damage per second as a baseline, plus
   // rockets for the one, missiles for the other: long-range ones counting 1.5)
-  const JCFG = { f5: [F5, WEAPONS, 1], su25: [SU25, { ...WEAPONS, ...SU25_WEAPONS }, 2.2], f16: [F16, { ...WEAPONS, ...F16_WEAPONS }, 1.4] };   // (toughness: as su25.js / f16.js set it)
+  const JCFG = { f5: [F5, WEAPONS, 1], su25: [SU25, { ...WEAPONS, ...SU25_WEAPONS }, 2.2], f16: [F16, { ...WEAPONS, ...F16_WEAPONS }, 1.4], su30: [SU30, { ...WEAPONS, ...SU30_WEAPONS }, 1.8] };   // (toughness: as su25.js / f16.js set it)
   // (per jet and special: its stores' weight and drag in the flight model, its weapons in the armament: the jet's gun
   // and its gun pods', its fixed heat seekers and the special's missiles or rockets)
   const perfOf = {};
@@ -1616,10 +1616,10 @@ if (MODE === 'lobby') {
     // (what each mission recommends is set by hand: Mission 1 wants air-to-air jets, not the ground-attack one)
     modes: [
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
-        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they exit the area', foes: [BOMBERS], suits: ['f5', 'f16'], done: save.beaten.includes('mission1') },
+        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they exit the area', foes: [BOMBERS], suits: ['f5', 'f16', 'su30'], done: save.beaten.includes('mission1') },
         { num: 2, locked: true }, { num: 3, locked: true }] },
       { id: 'free', name: 'FREE FLIGHT', missions: [{ id: 'free', title: 'FREE FLIGHT' }] },
-      { id: 'tutorial', name: 'TUTORIAL', ask: 'Replay tutorial?', missions: [{ id: 'tutorial', title: 'TUTORIAL', brief: 'Learn to fly and fight', foes: [BOMBERS], suits: ['f5', 'f16'] }] }],
+      { id: 'tutorial', name: 'TUTORIAL', ask: 'Replay tutorial?', missions: [{ id: 'tutorial', title: 'TUTORIAL', brief: 'Learn to fly and fight', foes: [BOMBERS], suits: ['f5', 'f16', 'su30'] }] }],
     onPick: showJet,
     special: (id) => specialOf(save, id), onSpecial: setSpecial,
     onScreen: (sc) => {
