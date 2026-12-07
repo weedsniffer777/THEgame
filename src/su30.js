@@ -71,7 +71,9 @@ export async function loadSu30(url, cfg) {
     const b = vs.reduce((t, v) => t + (Math.abs(v.x) - mx) * (v.y - my), 0) / vs.reduce((t, v) => t + (Math.abs(v.x) - mx) ** 2, 0);
     const root = vs.filter(v => Math.abs(v.x) < x0 + 0.3), zf = Math.max(...root.map(v => v.z)), za = Math.min(...root.map(v => v.z));
     const at = new THREE.Vector3(sx * x0, my + b * (x0 - mx), zf - 0.4 * (zf - za)), axis = new THREE.Vector3(1, sx * b, 0).normalize();
-    s['stab' + side(c)] = pivotOn(model, at, axis, meshOf([c]));
+    // (riding it: the static wicks on its trailing edge and the small fence on its root)
+    const rides = pick(r => r.tris.length <= 70 && Math.sign(r.center.x) === sx && ax(r) > x0 + 0.1 && ax(r) < Math.max(Math.abs(c.box.min.x), Math.abs(c.box.max.x)) + 0.1 && r.box.min.z > c.box.min.z - 0.2 && r.box.max.z < c.box.max.z + 0.1 && r.center.y > 1.8 && r.center.y < 2.45);
+    s['stab' + side(c)] = pivotOn(model, at, axis, meshOf([c, ...rides]));
   }
   // ---- flaperons: inner (with the piece ahead of it, under the wing's trailing edge) and outer, hung on their front edges
   for (const sd of ['L', 'R']) {
@@ -228,9 +230,9 @@ export async function loadSu30(url, cfg) {
     if (!legList.length) continue;
     const wheel = legList.reduce((a, c) => (c.tris.length > a.tris.length ? c : a), legList[0]).center;
     // (solved for the left leg: hinge P, fold axis by azimuth / elevation, fold and twist; the right one its mirror:
-    // the axis' x flipped, the turns reversed)
+    // the axis' x flipped and the turns reversed (a mirrored turn: flipping the whole axis as well would undo it))
     const P = mx(V3([1.8785, 2.2467, -3.4286]), sx), az = 51.0367 * DEG, el = 43.303 * DEG;
-    const axis = mx(new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), -Math.cos(el) * Math.sin(az)), sx).multiply(new THREE.Vector3(sx, sx, sx));
+    const axis = mx(new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), -Math.cos(el) * Math.sin(az)), sx);
     const leg = legOf(legList, wheel, P, axis, -129.99 * sx, 59.28 * sx);
     if (braceUp.length && braceLow.length) brace(braceUp, braceLow, new THREE.Vector3(sx * 0.3, 1, 0).normalize(), leg);
     if (act.length) { const [e0, e1] = ends(act), F = e0.y > e1.y ? e0 : e1, E = e0.y > e1.y ? e1 : e0; rod(act, F, E, leg); }
