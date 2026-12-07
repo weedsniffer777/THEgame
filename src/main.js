@@ -4,6 +4,7 @@ import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WE
 import { arm, armedCfg, specialOf, planeOf, countOf, showTanks } from './loadout.js';
 import { loadSu25 } from './su25.js';
 import { loadF16 } from './f16.js';
+import { loadF16New } from './f16new.js';
 import { createHangar, reachInside, SHELTER } from './hangar.js';
 import { bakeRigid } from './bake.js';
 import { Aircraft } from './flight/aircraft.js';
@@ -141,21 +142,22 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 // the player's aircraft: the one last chosen (the lobby's cards, or the dev kit), kept in the save; the jet-specific numbers come from the jet and its config
-const PLANE = ['su25', 'f16'].includes(save.plane) ? save.plane : 'f5';
-const PCFG = PLANE === 'su25' ? SU25 : PLANE === 'f16' ? F16 : F5;
+const PLANE = ['su25', 'f16', 'f16n'].includes(save.plane) ? save.plane : 'f5';
+const PCFG = PLANE === 'su25' ? SU25 : PLANE === 'f16' || PLANE === 'f16n' ? F16 : F5;
 const MODE = ['free', 'lobby'].includes(WANT) ? WANT : 'mission1';
 const TUT_MODE = WANT === 'tutorial';
 // its special (loadout.js): the one picked for it in the lobby; the tutorial flies the default (its lessons need it)
 const SPECIAL = TUT_MODE ? planeOf(PLANE).special : specialOf(save, PLANE);
 // (its weapons' numbers: a gun pod special's gun on top, seen through them so the tuning panel's changes still show)
-const WCFG0 = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : PLANE === 'f16' ? { ...WEAPONS, ...F16_WEAPONS } : WEAPONS;
+const WCFG0 = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : PLANE === 'f16' || PLANE === 'f16n' ? { ...WEAPONS, ...F16_WEAPONS } : WEAPONS;
 const WCFG = STORES[SPECIAL]?.gun ? Object.create(WCFG0, { gunPod: { value: STORES[SPECIAL].gun } }) : WCFG0;
 // the loading screen's steps (its timings kept per kind of load: mode and jet)
 loading.begin(`${WANT}:${PLANE}`);
 window.__loadStage = 'terrain and jet';
 // (a test jet that fails to load falls back to the F-5, and the dev kit choice is cleared, so it can't keep failing)
 const loadF5 = () => loadJet('models/jets/f5.gltf.json', F5);
-const TEST_JETS = { su25: ['Su-25', () => loadSu25('models/jets/su25.gltf.json', SU25)], f16: ['F-16', () => loadF16('models/jets/f16.gltf.json', F16)] };
+const TEST_JETS = { su25: ['Su-25', () => loadSu25('models/jets/su25.gltf.json', SU25)], f16: ['F-16', () => loadF16('models/jets/f16.gltf.json', F16)],
+  f16n: ['F-16 (new)', () => loadF16New('models/jets/f16n.gltf.json', F16)] };   // (the new F-16, dev kit only while it's worked on)
 const loadPlayer = () => TEST_JETS[PLANE] ? TEST_JETS[PLANE][1]().catch(e => {
   console.error(e); window.__bootErr?.(TEST_JETS[PLANE][0] + ' failed to load, flying the F-5: ' + (e?.message || e)); save.plane = 'f5'; writeSave();
   location.reload(); return new Promise(() => {});
@@ -239,7 +241,7 @@ function endingStep(dt) {
     if (document.pointerLockElement) document.exitPointerLock();
   }
   // the last kill always burns, whatever took it down, laid down as it falls (until it hits the ground): the whole
-  // fuselage ablaze, big fires along it from its very front (the nose, or where the nose tore off) back to the tail
+  // fuselage ablaze, big fires along it from the fuselage section's front (where the nose joins it) back to the tail
   // joint; and a fire on each inner wing while that wing is still on (none left floating where a wing was)
   if (ending.win && ending.d?.alive && ending.d.obj.visible) {
     const d = ending.d, m = d.model || d.obj, P = d.dmg.parts, R = m.userData.regions;
@@ -247,10 +249,22 @@ function endingStep(dt) {
       // (in the model's own space: boxes of the nose and the inner wings as they're hung on it)
       m.updateMatrixWorld(true);
       const inv = new THREE.Matrix4().copy(m.matrixWorld).invert(), box = (o) => { const b = new THREE.Box3(); o.traverse(q => { if (!q.isMesh) return; q.geometry.computeBoundingBox(); b.union(q.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, q.matrixWorld))); }); return b; };
-      const nose = P.nose && !P.nose.broken ? box(P.nose.obj).max.z : R?.noseZ ?? 5, tail = R?.tail?.z ?? -5;
-      const n = Math.max(3, Math.round((nose - tail) / 4));
+      // from the fuselage section's own front (where the nose joins it, nose on or not) back to the tail joint, each
+      // fire on the fuselage's centre line at that point (half way between its top and bottom there)
+      const nose = R?.noseZ ?? 5, tail = R?.tail?.z ?? -5, xIn = R?.inner?.x ?? 1.5;
+      const parts = new Set(Object.values(P).map(q => q.obj).filter(Boolean)), skin = [];
+      m.traverse(q => { if (!q.isMesh || !q.geometry.attributes.position) return; for (let o = q; o && o !== m; o = o.parent) if (parts.has(o)) return; skin.push(q); });
+      const n = Math.max(3, Math.round((nose - tail) / 4)), v = new THREE.Vector3(), M = new THREE.Matrix4();
+      const zs = Array.from({ length: n }, (_, k) => nose - (nose - tail) * k / (n - 1)), lo = zs.map(() => 1e9), hi = zs.map(() => -1e9);
+      for (const q of skin) {
+        M.multiplyMatrices(inv, q.matrixWorld); const a = q.geometry.attributes.position;
+        for (let i = 0; i < a.count; i++) {
+          v.fromBufferAttribute(a, i).applyMatrix4(M); if (Math.abs(v.x) > xIn) continue;
+          zs.forEach((z, k) => { if (Math.abs(v.z - z) < 1.2) { lo[k] = Math.min(lo[k], v.y); hi[k] = Math.max(hi[k], v.y); } });
+        }
+      }
       ending.fire = {
-        body: Array.from({ length: n }, (_, k) => ({ at: new THREE.Vector3(0, 0, nose - (nose - tail) * k / (n - 1)), key: { scale: k === 0 ? 2.4 : 2.0 } })),
+        body: zs.map((z, k) => ({ at: new THREE.Vector3(0, hi[k] > lo[k] ? (lo[k] + hi[k]) / 2 : 0, z), key: { scale: k === 0 ? 2.4 : 2.0 } })),
         wings: ['wingInnerL', 'wingInnerR'].filter(w => P[w] && !P[w].broken).map(w => { const b = box(P[w].obj), c = b.getCenter(new THREE.Vector3()); return { w, at: new THREE.Vector3(Math.sign(c.x) * (R?.inner?.x ?? 0), c.y, c.z).lerp(c, 0.55), key: {} }; }),
       };
     }
@@ -294,9 +308,11 @@ function endingCamera(dt) {
   if (ending.win && ending.t < hold) {                          // held with it, as placed
     ending.focus.copy(P); ending.cam.copy(P).add(ending.off); ending.cv.copy(d.vel);
   } else if (ending.win) {
-    ending.focus.lerp(P, Math.min(1, dt * 1.2));
-    ending.cv.multiplyScalar(Math.exp(-dt * 0.55));              // let go: slowing...
-    ending.cv.y += dt * 7 * (1 - THREE.MathUtils.smoothstep(t, 4, 8));   // ...and rising
+    // let go gently: from moving exactly with it, the slowing and rising ease in over ~3 s (no sudden start)
+    const e = THREE.MathUtils.smootherstep(t, 0, 3);
+    ending.focus.lerp(P, Math.min(1, dt * (1.2 + 40 * (1 - e))));
+    ending.cv.multiplyScalar(Math.exp(-dt * 0.55 * e));          // slowing...
+    ending.cv.y += dt * 7 * e * (1 - THREE.MathUtils.smoothstep(t, 4, 8));   // ...and rising
     ending.cam.addScaledVector(ending.cv, dt);
   } else {
     // failed while still flying: like the last kill's shot, the camera starts off moving with the jet, then lets go:
@@ -1704,6 +1720,7 @@ const viewerModels = {
   'F-5': PLANE === 'f5' ? liveJet : lazyJet('F-5', () => loadJet('models/jets/f5.gltf.json', F5)),
   'Su-25': PLANE === 'su25' ? liveJet : lazyJet('Su-25', TEST_JETS.su25[1]),
   'F-16': PLANE === 'f16' ? liveJet : lazyJet('F-16', TEST_JETS.f16[1]),
+  'F-16 (new)': PLANE === 'f16n' ? liveJet : lazyJet('F-16 (new)', TEST_JETS.f16n[1]),
   'enemy: fighter': Object.assign((paint) => paint === 'unmarked' ? unmarked.earlyJet || enemyProto : enemyProto, { paints: ['standard', 'unmarked'] }),
   'enemy: bomber': Object.assign((paint) => paint === 'unmarked' ? unmarked.bomber || bomberProto : bomberProto, { paints: ['standard', 'unmarked'] }),
   'scene: shelter': (() => { let h = null; return () => (h ||= createHangar()); })(),   // (the lobby's shelter, inside only; built when first picked)

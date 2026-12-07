@@ -1,0 +1,378 @@
+import * as THREE from 'three';
+import { loadGltfJson } from './gltf.js';
+import { splitAirframe, REGIONS, classify } from './damage.js';
+import { tagTextures } from './paint.js';
+import { viewerAnim, clipGeometry, afterburner } from './jet.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { pieces, subset, pivotOn, ragged } from './rig.js';
+
+// The new F-16, being worked on (dev kit: F-16 NEW (TEST); the game flies the old one, f16.js) (from "FREE - Fighter Jet Collection - Low Poly" by bohmerang, CC-BY 4.0; converted by
+// tools/model/f16_pack.py, painted by tools/paint/f16n_paint.py). Same interface as loadJet (jet.js).
+// Its meshes: Airframe (one welded skin: fuselage, wings, fin with the rudder, and pieces of their own: the
+// stabilators, the nozzle's petals, the wingtip rails, antennas, lights, static wicks), Canopy (the glass), Cockpit,
+// InstrGlass (the lights' and instruments' glass), LandingOn (the gear down: legs, wheels, struts, the bays' walls and
+// the doors hanging open), LandingOff (the doors shut) and WeaponRails (the four underwing pylons with their launch
+// rails). The surfaces are cut out of the skin along lines set here (the mesh has edges along every one of them; the
+// paint tool draws its panel lines from the same numbers) and hung on hinges.
+// Model space: +Z nose, +Y up, +X left wing (wheels on y = 0).
+const CG = new THREE.Vector3(0, 2.0, -1.29);   // (ahead of the main wheels at z -1.87: it sits on its nose wheel)
+const body = (x, y, z) => new THREE.Vector3(x, y, z).sub(CG);
+const R_LONG = 0.096, R_IR = 0.064;   // the missile set's long-range missile and heat seeker: their bodies' radius (m)
+const GUN = { x: 0.74, y: 2.1, z: 2.3 };   // the cannon's port, above the left strake (modelled)
+REGIONS.f16n = { jag: 0.18, jagWings: true, noseZ: 4.8, tail: { z: -6.25 }, stab: { x: 1.0, y: 1.4, z: -4.6, yMax: 2.3 }, fin: { y: 2.98, z: -3.9 },
+  outer: { x: 2.9, y: 2.3, z0: -3.8, z1: 0.6 }, inner: { x: 1.36, y: 2.3, z0: -3.8, z1: 0.6 } };
+// the lines the surfaces are cut along (model space, at |x| or y); the paint tool draws its panel lines from these too
+// wing: leading edge z = LE0 - LE_SWEEP * |x|, trailing edge z = TE (unswept)
+// leading-edge flaps: hinge z = LEF0 - LEF_SWEEP * |x|, from LEF_X0 out to the tip
+// flaperons: hinge z = FLAP0 - FLAP_SLANT * |x|, from FLAP_X0 out to FLAP_X1
+// rudder: hinge z = RUD0 - RUD_SLANT * y, between RUD_Y0 and RUD_Y1
+// speedbrakes: the strakes' back ends beside the nozzle, aft of BRK_Z, between BRK_X0 and BRK_X1
+export const F16N_LINES = { LE0: 1.464, LE_SWEEP: 0.857, TE: -3.52, LEF0: 0.552, LEF_SWEEP: 0.731, LEF_X0: 1.37, LEF_X1: 4.51,
+  FLAP0: -2.570, FLAP_SLANT: 0.1618, FLAP_X0: 1.36, FLAP_X1: 3.46, RUD0: -3.679, RUD_SLANT: 0.6925, RUD_Y0: 3.02, RUD_Y1: 4.92,
+  BRK_Z: -6.02, BRK_X0: 0.66, BRK_X1: 1.08 };
+const L = F16N_LINES;
+
+// a plane keeping v[axis] * sign >= at * sign
+const keep = (axis, at, sign = 1) => { const n = new THREE.Vector3(); n[axis] = sign; return new THREE.Plane(n, -sign * at); };
+const merge = (list) => { const l = list.filter(x => x.attributes.position.count); return l.length > 1 ? mergeGeometries(l) : l[0] || list[0]; };
+// what of a (non-indexed) geometry lies inside all the planes, and the rest
+function cutOut(geo, planes) {
+  let inside = geo; const rest = [];
+  for (const pl of planes) { rest.push(clipGeometry(inside, pl.clone().negate())); inside = clipGeometry(inside, pl); }
+  return [inside, merge(rest)];
+}
+const vertsOf = (g, tris) => { const pos = g.attributes.position, idx = g.index.array, out = []; for (const t of tris) for (let k = 0; k < 3; k++) out.push(new THREE.Vector3().fromBufferAttribute(pos, idx[3 * t + k])); return out; };
+// a (non-indexed) geometry's triangles: those facing up (or, standing, above y0) and those facing down
+function bySide(geo, y0) {
+  const P = geo.attributes.position.array, up = [], dn = [];
+  for (let t = 0; t < P.length / 9; t++) {
+    const ax = P[t * 9 + 3] - P[t * 9], ay = P[t * 9 + 4] - P[t * 9 + 1], az = P[t * 9 + 5] - P[t * 9 + 2], bx = P[t * 9 + 6] - P[t * 9], by = P[t * 9 + 7] - P[t * 9 + 1], bz = P[t * 9 + 8] - P[t * 9 + 2];
+    const cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx, ny = cy / (Math.hypot(cx, cy, cz) || 1);
+    const cyM = (P[t * 9 + 1] + P[t * 9 + 4] + P[t * 9 + 7]) / 3;
+    (ny > 0.3 || (ny >= -0.3 && cyM >= y0) ? up : dn).push(t);
+  }
+  const pick = (list) => { const g2 = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(geo.attributes)) { const sz = a.itemSize, arr = new a.array.constructor(list.length * 3 * sz); list.forEach((t, i) => arr.set(a.array.subarray(t * 3 * sz, t * 3 * sz + 3 * sz), i * 3 * sz)); g2.setAttribute(n, new THREE.BufferAttribute(arr, sz)); } return g2; };
+  return [pick(up), pick(dn)];
+}
+
+export async function loadF16New(url, cfg) {
+  const gltf = await loadGltfJson(url);
+  tagTextures(gltf);
+  const model = new THREE.Group();
+  model.add(gltf.scene); model.updateMatrixWorld(true);
+  const M = {}, all = [];
+  model.traverse(o => { if (o.isMesh) all.push(o); });
+  for (const o of all) {
+    o.removeFromParent(); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); model.add(o); M[o.name] = o;
+    if (o.material.map) o.material.map.anisotropy = 4;
+  }
+  model.remove(gltf.scene);
+  const hull = M.Airframe, mat = hull.material;
+  for (const o of all) if (o !== hull) o.userData.noSplit = true;
+  // the other meshes' own materials (their atlas places are colour swatches, shared between pieces: flat colours)
+  const under = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(112 / 255, 113 / 255, 115 / 255, THREE.SRGBColorSpace), metalness: 0.3, roughness: 0.45 });
+  const gearMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.72, 0.73, 0.74, THREE.SRGBColorSpace), metalness: 0.35, roughness: 0.5 });
+  const tyreMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0, roughness: 0.85 });
+  const pitMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.16, 0.17, 0.18, THREE.SRGBColorSpace), metalness: 0.2, roughness: 0.7 });
+  // the canopy's gold tint (its coating): a smoky amber, its reflections gilded (a touch of metal tints them with the colour)
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x86651c, metalness: 0.4, roughness: 0.05, transparent: true, opacity: 0.36, envMapIntensity: 2.0, depthWrite: false });
+  const lightMat = new THREE.MeshStandardMaterial({ color: 0x9fb3c4, metalness: 0, roughness: 0.1, transparent: true, opacity: 0.6, depthWrite: false });
+  M.Canopy.material = glassMat; M.InstrGlass.material = lightMat; M.Cockpit.material = pitMat;
+  M.WeaponRails.material = under; M.LandingOff.material = under;
+
+  const g = hull.geometry, comps = pieces(g).sort((a, b) => b.tris.length - a.tris.length);
+  const skin = comps[0], s = {}, extra = [];
+  let bits = comps.slice(1);
+  const side = (c) => c.center.x > 0 ? 'L' : 'R';
+  const size = (c) => c.box.getSize(new THREE.Vector3());
+  const bitMesh = (c, m = mat) => { const ms = new THREE.Mesh(subset(g, c.tris), m); ms.userData.noSplit = ms.userData.noBulk = true; return ms; };
+  const drop = (list) => { bits = bits.filter(c => !list.includes(c)); };
+  const stores = new THREE.Group(); stores.name = 'stores';   // (the source carried none)
+
+  // ---- stabilators (pieces of their own): turning about a line across the jet at the pivot, along their anhedral
+  for (const c of bits.filter(c => Math.abs(c.center.x) > 1.3 && c.center.z < -4.5 && c.center.y > 1.5 && c.center.y < 2.0 && size(c).x > 1.2)) {
+    const vs = vertsOf(g, c.tris), sx = Math.sign(c.center.x);
+    // (height against span: a line fitted through its vertices)
+    const n = vs.length, mx = vs.reduce((t, v) => t + Math.abs(v.x), 0) / n, my = vs.reduce((t, v) => t + v.y, 0) / n;
+    const b = vs.reduce((t, v) => t + (Math.abs(v.x) - mx) * (v.y - my), 0) / vs.reduce((t, v) => t + (Math.abs(v.x) - mx) ** 2, 0);
+    const x0 = Math.min(Math.abs(c.box.min.x), Math.abs(c.box.max.x));
+    const at = new THREE.Vector3(sx * x0, my + b * (x0 - mx), -6.0), axis = new THREE.Vector3(1, sx * b, 0).normalize();
+    s['stab' + side(c)] = pivotOn(model, at, axis, bitMesh(c));
+    drop([c]);
+  }
+
+  // ---- the nozzle's petals (pieces of their own round the exit): they open and close with the throttle (petalsTo)
+  const NZ = { y: 1.88, z0: -6.27, z1: -6.97 };
+  const petals = bits.filter(c => { const r = Math.hypot(c.center.x, c.center.y - NZ.y); return c.box.min.z > -7.05 && c.box.max.z < -6.1 && c.box.min.z < -6.8 && r > 0.2 && r < 0.7 && c.tris.length < 300; });
+  drop(petals);
+  const petalMesh = new THREE.Mesh(mergeGeometries(petals.map(c => subset(g, c.tris).toNonIndexed())), mat);
+  petalMesh.userData.noSplit = petalMesh.userData.noBulk = true; model.add(petalMesh);
+  const petal0 = petalMesh.geometry.attributes.position.array.slice();
+  let petalK = null;
+  // k: how far the exit is opened (+) or closed (-), as a fraction of its radius (0: as modelled); 0 at the petals' roots
+  const petalsTo = (k) => {
+    if (petalK !== null && Math.abs(k - petalK) < 0.002) return;
+    petalK = k;
+    const a = petalMesh.geometry.attributes.position, P = a.array;
+    for (let i = 0; i < P.length; i += 3) {
+      const t = THREE.MathUtils.clamp((NZ.z0 - petal0[i + 2]) / (NZ.z0 - NZ.z1), 0, 1), f = 1 + k * t;
+      P[i] = petal0[i] * f; P[i + 1] = NZ.y + (petal0[i + 1] - NZ.y) * f;
+    }
+    a.needsUpdate = true;
+  };
+
+  // ---- the surfaces cut out of the skin
+  let skinGeo = subset(g, skin.tris).toNonIndexed();
+  const take = (planes) => { const [inside, rest] = cutOut(skinGeo, planes); skinGeo = rest; return inside; };
+  const hung = (geo, at, axis) => { const m = new THREE.Mesh(geo, mat); m.userData.noSplit = true; return pivotOn(model, at, axis, m); };
+  const OX = REGIONS.f16n.outer.x, WY = 1.96;   // (the wing's mid-plane)
+  for (const sx of [1, -1]) {
+    const sd = sx > 0 ? 'L' : 'R', span = (a, b) => [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -a), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), b)];
+    // flaperons: the trailing edge from the root out to FLAP_X1, behind their slanted hinge line; cut at the outer
+    // wing's line (the inner piece rides the inner wing as its flap, the outer one the outer wing as its aileron, on the same hinge)
+    const fz = (x) => L.FLAP0 - L.FLAP_SLANT * x;
+    const flap = [new THREE.Plane(new THREE.Vector3(-L.FLAP_SLANT * sx, 0, -1), L.FLAP0), keep('y', 1.8), keep('y', 2.2, -1)];
+    const fin_ = take([...span(L.FLAP_X0 - 0.01, OX), ...flap]), fout = take([...span(OX, L.FLAP_X1 + 0.005), ...flap]);
+    const fAxis = new THREE.Vector3(1, 0, -L.FLAP_SLANT * sx).normalize();
+    s['flap' + sd] = hung(fin_, new THREE.Vector3(sx * L.FLAP_X0, WY, fz(L.FLAP_X0)), fAxis);
+    s['aileron' + sd] = hung(fout, new THREE.Vector3(sx * OX, WY, fz(OX)), fAxis);
+    // leading-edge flaps: from the root out to the tip, ahead of their hinge line; cut in two the same way
+    const lz = (x) => L.LEF0 - L.LEF_SWEEP * x;
+    const le = [new THREE.Plane(new THREE.Vector3(L.LEF_SWEEP * sx, 0, 1), -L.LEF0), keep('y', 1.8), keep('y', 2.2, -1)];
+    let lin = take([...span(L.LEF_X0 - 0.01, OX), ...le]), lout = take([...span(OX, L.LEF_X1 + 0.05), ...le]);
+    // (the small fairing under each leading edge, ~3.85 m out, a piece of its own lying wholly on the flap: it droops with it)
+    const onFlap = bits.filter(c => { const x = Math.abs(c.center.x); return x > L.LEF_X0 && x < L.LEF_X1 - 0.1 && Math.sign(c.center.x) === sx && c.tris.length < 1000 && size(c).z < 1 && c.box.min.y > 1.8 && c.box.max.y < 2.1 && c.box.min.z > lz(x) - 0.05; });
+    drop(onFlap);
+    const add = (geo, list) => list.length ? merge([geo.index ? geo.toNonIndexed() : geo, ...list.map(c => subset(g, c.tris).toNonIndexed())]) : geo;
+    lin = add(lin, onFlap.filter(c => Math.abs(c.center.x) < OX)); lout = add(lout, onFlap.filter(c => Math.abs(c.center.x) >= OX));
+    const leAxis = new THREE.Vector3(1, 0, -L.LEF_SWEEP * sx).normalize(), leAt = (x) => new THREE.Vector3(sx * x, WY, lz(x));
+    extra.push(['wingInner' + sd, hung(lin, leAt(2), leAxis)], ['wingOuter' + sd, hung(lout, leAt(3.5), leAxis)]);
+  }
+  // speedbrakes: the back ends of the strakes either side of the nozzle, aft of the seam across them (BRK_Z), each
+  // split into an upper petal (its top skin) and a lower one (its bottom skin): they open like a clamshell
+  const brakes = [];
+  for (const sx of [1, -1]) {
+    const box = [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -L.BRK_X0), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), L.BRK_X1), keep('z', L.BRK_Z, -1), keep('z', -7.15), keep('y', 1.6), keep('y', 2.2, -1)];
+    const whole = take(box), [up, lo] = bySide(whole, 1.9);
+    const at = new THREE.Vector3(sx * (L.BRK_X0 + L.BRK_X1) / 2, 1.9, L.BRK_Z);
+    brakes.push({ t: hung(up, at, new THREE.Vector3(1, 0, 0)), up: 1 }, { t: hung(lo, at, new THREE.Vector3(1, 0, 0)), up: -1 });
+  }
+  // rudder: cut out of the fin, behind its hinge line, between the root and the cap
+  {
+    const zh = (y) => L.RUD0 - L.RUD_SLANT * y;
+    const rud = take([keep('y', L.RUD_Y0), keep('y', L.RUD_Y1, -1), keep('x', -0.3), keep('x', 0.3, -1), new THREE.Plane(new THREE.Vector3(0, -L.RUD_SLANT, -1), L.RUD0)]);
+    s.rudder = hung(rud, new THREE.Vector3(0, L.RUD_Y0, zh(L.RUD_Y0)), new THREE.Vector3(0, 1, -L.RUD_SLANT).normalize());
+  }
+  // ragged breaks along each damage line (rig.js)
+  {
+    const R = REGIONS.f16n;
+    for (const sx of [1, -1]) for (const X of [R.outer.x, R.inner.x]) skinGeo = ragged(skinGeo, 'x', sx * X, [['z', -3.8, 0.6, 0.28]]);
+    for (const Z of [R.noseZ, R.tail.z]) skinGeo = ragged(skinGeo, 'z', Z, [['x', -1.4, 1.4, 0.25], ['y', 0.6, 3.2, 0.25]]);
+    skinGeo = ragged(skinGeo, 'y', R.fin.y, [['z', -7.6, -3.9, 0.28]]);
+  }
+  hull.geometry = skinGeo;
+
+  // ---- canopy: the glass, hinged at its back end, lifting up
+  const canopyGroup = new THREE.Group(); M.Canopy.removeFromParent(); canopyGroup.add(M.Canopy);
+  const canopy = pivotOn(model, new THREE.Vector3(0, 2.62, 1.38), new THREE.Vector3(-1, 0, 0), canopyGroup);
+
+  // ---- gear (modelled down, its doors open; the doors shut are a mesh of their own): the main legs fold forward
+  // into the fuselage, the nose leg back under the intake; each door swings shut about its outboard edge, and once
+  // shut the modelled shut door takes its place
+  const gearRig = { legs: [], doors: [], bay: [], clips: [], shut: [] };
+  {
+    const lg = M.LandingOn.geometry, lc = pieces(lg), lsize = (c) => c.box.getSize(new THREE.Vector3());
+    const gMesh = (list, material) => { const m = new THREE.Mesh(merge(list.map(c => subset(lg, c.tris).toNonIndexed())), material); m.userData.noSplit = m.userData.noBulk = true; return m; };
+    const og = M.LandingOff.geometry, oc = pieces(og);
+    const shutMesh = (c) => { const m = new THREE.Mesh(subset(og, c.tris).toNonIndexed(), under); m.userData.noSplit = true; model.add(m); gearRig.shut.push(m); return m; };
+    M.LandingOff.removeFromParent(); M.LandingOn.removeFromParent();
+    const wheels = lc.filter(c => c.tris.length >= 400);
+    const isDoor = (c) => (lsize(c).z > 1.3 && Math.abs(c.center.x) > 0.6 && lsize(c).y > 0.4) || (lsize(c).z > 1.0 && lsize(c).x < 0.16 && Math.abs(c.center.x + 0.24) < 0.06);
+    const doors = lc.filter(isDoor), rest = lc.filter(c => !isDoor(c));
+    for (const [nm, test] of [['L', (c) => c.center.x > 0.1 && c.center.z < 0.3], ['R', (c) => c.center.x < -0.1 && c.center.z < 0.3], ['N', (c) => c.center.z >= 0.3]]) {
+      const main = nm !== 'N', sx = nm === 'L' ? 1 : nm === 'R' ? -1 : 0;
+      const myDoor = doors.filter(test), mine = rest.filter(test);
+      const shutC = oc.find(c => main ? Math.sign(c.center.x) === sx && Math.abs(c.center.x) > 0.1 : Math.abs(c.center.x) < 0.1);
+      // the door: hinged along its top edge, outboard (main: at the bay's outer edge; nose: its right edge), swung
+      // down to hang open; shut, it lies where the modelled shut door is
+      let bayPlane = null;
+      if (myDoor.length && shutC) {
+        const dv = myDoor.flatMap(c => vertsOf(lg, c.tris)), sv = vertsOf(og, shutC.tris);
+        const top = dv.reduce((b, v) => (v.y > b.y ? v : b), dv[0]).y;
+        const hv = dv.filter(v => v.y > top - 0.03), zs = hv.map(v => v.z);
+        const A = hv[zs.indexOf(Math.min(...zs))], B = hv[zs.indexOf(Math.max(...zs))];
+        const at = A.clone().add(B).multiplyScalar(0.5), dir = B.clone().sub(A).normalize();
+        // the shut angle: the one that brings the open door's far edge onto the shut door's far edge (about the hinge)
+        const far = (vs) => { const r = vs.map(v => v.clone().sub(at).addScaledVector(dir, -v.clone().sub(at).dot(dir))); return r.reduce((b, v) => (v.length() > b.length() ? v : b), r[0]); };
+        const fo = far(dv), fs = far(sv);
+        let ang = Math.acos(THREE.MathUtils.clamp(fo.clone().normalize().dot(fs.clone().normalize()), -1, 1));
+        if (new THREE.Vector3().crossVectors(fo, fs).dot(dir) < 0) ang = -ang;
+        const dm = gMesh(myDoor, under), turn = pivotOn(model, at, dir, dm);
+        const shut = shutMesh(shutC);
+        gearRig.doors.push({ name: main ? `main door ${nm === 'L' ? 'left' : 'right'}` : 'nose door', turn, close: ang, shut, open: dm });
+        // the surface the door shuts into, as a plane facing out: the legs are clipped by it (what has swung up past it is inside the bay, unseen)
+        const c = sv.reduce((a, v) => a.add(v), new THREE.Vector3()).divideScalar(sv.length);
+        bayPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(main ? sx * 0.15 : 0, -1, 0).normalize(), c);
+      }
+      // the bay's own walls and fittings (high in the bay, or across its front end) stay put
+      const fixed = mine.filter(c => !wheels.includes(c) && (main ? (c.center.z > -0.45 || c.box.min.y > 1.25) : (c.box.min.y > 0.95 && lsize(c).y < 0.3)));
+      const legs = mine.filter(c => !fixed.includes(c));
+      if (fixed.length) { const fm = gMesh(fixed, gearMat); model.add(fm); gearRig.bay.push(fm); }
+      if (!legs.length) continue;
+      // the leg: folds 90 degrees about a hinge chosen (searched) so the wheel comes to rest at a spot inside (main:
+      // forward and in, lying flat, the lower leg turning about its own axis; nose: back under the intake)
+      const wheelC = (wheels.find(test) || legs[0]).center;
+      const target = main ? new THREE.Vector3(sx * 0.42, 1.7, -0.75) : new THREE.Vector3(0, 1.35, 1.2);
+      const foldSign = main ? -1 : 1, R90 = Math.PI / 2;
+      let best = null;
+      for (let hy = 0.9; hy <= 1.6; hy += 0.05) for (let hz = wheelC.z - 1.0; hz <= wheelC.z + 1.0; hz += 0.05) for (let hx = main ? 0.2 : 0; hx <= (main ? 1.1 : 0); hx += 0.1)
+        for (let yaw = main ? -40 : 0; yaw <= (main ? 40 : 0); yaw += 5) for (const sg of main ? [1, -1] : [0]) {
+          const H = new THREE.Vector3(sx * hx, hy, hz), legAxis = wheelC.clone().sub(H).normalize(), fold = new THREE.Vector3(Math.cos(yaw * Math.PI / 180), 0, Math.sin(yaw * Math.PI / 180));
+          const F = wheelC.clone().sub(H).applyAxisAngle(legAxis, sg * R90).applyAxisAngle(fold, foldSign * R90).add(H), d = F.distanceTo(target);
+          if (!best || d < best.d) best = { d, H, legAxis, fold, sg };
+        }
+      const { H: hinge, legAxis, fold, sg } = best, X = new THREE.Vector3(1, 0, 0);
+      // (the legs' own materials, clipped at the bay's opening and at a level cut above it: what has swung up past
+      // them is inside the airframe)
+      const clips = [bayPlane, new THREE.Plane(new THREE.Vector3(0, -1, 0), main ? 1.55 : 1.4)].filter(Boolean).map(pl => ({ model: pl, world: pl.clone() }));
+      gearRig.clips.push(...clips);
+      const clipped = (m) => { const c = m.clone(); c.clippingPlanes = clips.map(x => x.world); return c; };
+      const legMat = clipped(gearMat), tyre = clipped(tyreMat);
+      const legMesh = (list) => { const grp = new THREE.Group(); const w = list.filter(c => wheels.includes(c)), o = list.filter(c => !wheels.includes(c)); if (o.length) grp.add(gMesh(o, legMat)); if (w.length) grp.add(gMesh(w, tyre)); return grp; };
+      if (!main) gearRig.legs.push({ turn: pivotOn(model, hinge, fold, legMesh(legs)), max: -90 });
+      else {
+        const low = legs.filter(c => c.center.y < 0.75), up = legs.filter(c => c.center.y >= 0.75);
+        const tw = new THREE.Object3D(); tw.position.copy(hinge); tw.quaternion.setFromUnitVectors(X, legAxis);
+        const twist = new THREE.Object3D(); tw.add(twist); const lm = legMesh(low); model.add(tw); model.add(lm); model.updateMatrixWorld(true); twist.attach(lm);
+        const turn = pivotOn(model, hinge, fold, tw);
+        if (up.length) { const um = legMesh(up); model.add(um); model.updateMatrixWorld(true); turn.attach(um); }
+        gearRig.legs.push({ turn, max: 90, twist, twistMax: sg * 90 });
+      }
+    }
+  }
+
+  // ---- damage parts
+  model.userData.toughness = 1.4;                   // (parts and fuselage take 1.4x the F-5's hits: weapons.js, ground.js)
+  splitAirframe(model, s, REGIONS.f16n);
+  model.updateMatrixWorld(true);
+  // the small pieces of the airframe (rails, antennas, lights, wicks...), the pylons, the cockpit, the lights' glass:
+  // each onto the part it sits on
+  {
+    const R = REGIONS.f16n, byPart = new Map();
+    const put = (k, geo, material) => { const key = k + '|' + material.uuid; if (!byPart.has(key)) byPart.set(key, { k, material, geos: [] }); byPart.get(key).geos.push(geo); };
+    const partOf = (p) => { const n = classify(p, R); return model.getObjectByName('part:' + n) ? n : ''; };
+    for (const c of bits) put(partOf(c.center), subset(g, c.tris).toNonIndexed(), mat);
+    for (const name of ['WeaponRails', 'Cockpit', 'InstrGlass']) {
+      const o = M[name], og = o.geometry;
+      for (const c of pieces(og)) put(partOf(c.center), subset(og, c.tris).toNonIndexed(), o.material);
+      o.removeFromParent();
+    }
+    for (const { k, material, geos } of byPart.values()) {
+      const m = new THREE.Mesh(geos.length > 1 ? mergeGeometries(geos) : geos[0], material); m.userData.noSplit = true; m.name = 'bits' + (k ? ':' + k : '');
+      if (material.transparent) m.userData.noBulk = true;
+      model.add(m); model.updateMatrixWorld(true);
+      if (k) model.getObjectByName('part:' + k).attach(m);
+    }
+  }
+  for (const [part, t] of extra) model.getObjectByName('part:' + part)?.attach(t.parent);
+  for (const b of brakes) model.getObjectByName('part:tail')?.attach(b.t.parent);
+  // afterburner (the F-5's flames, scaled up to this nozzle), riding the tail
+  const NOZ = new THREE.Vector3(0, NZ.y, NZ.z1);
+  const CORE = { z: -6.62, r: 0.42 };    // the glowing disc: inside the petals, where the flame's liner starts; as wide as the petals there
+  const CORE_T = (NZ.z0 - CORE.z) / (NZ.z0 - NZ.z1);   // (how far along the petals it sits: they narrow it with the nozzle)
+  const flames = [afterburner(cfg.afterburner, { width: 2.1, length: 1.3, gain: 1.6 })];   // (a plume as broad as the nozzle)
+  for (const f of flames) { f.group.position.copy(NOZ); f.group.scale.set(2.1, 2.1, 1.4); f.group.children[0].position.z = (CORE.z - NOZ.z) / 1.4; model.add(f.group); model.updateMatrixWorld(true); model.getObjectByName('part:tail')?.attach(f.group); }
+  model.updateMatrixWorld(true); model.getObjectByName('part:tail')?.attach(petalMesh);
+  let nozK = 0;
+
+  // (the damage split hangs the surfaces' hinges straight onto their parts, which leaves each with its hinge's tilt as
+  // its resting orientation: they're turned from that, about their own hinge axis)
+  const rest = new Map(Object.values(s).map(t => [t, t.quaternion.clone()])), _q = new THREE.Quaternion(), AX = new THREE.Vector3(1, 0, 0);
+  const turn = (t, a) => { if (t) t.quaternion.copy(rest.get(t)).multiply(_q.setFromAxisAngle(AX, a)); };
+  model.position.copy(CG).negate();
+  const object = new THREE.Group().add(model);
+  const SFc = cfg.surfaces, DEG = Math.PI / 180;
+  const stabFullUp = Math.sin(SFc.stabFullAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
+  const stabFullDown = Math.sin(SFc.stabFullNegAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
+  const flaps = { le: 0, te: 0 };
+  // stations: the four underwing pylons' launch rails carry long-range missiles (right up under each rail), the
+  // wingtip rails heat seekers (fired from the end of the list)
+  const RAIL = { mid: { x: 3.03, y: 1.51, z: -1.58 }, out: { x: 3.97, y: 1.52, z: -2.19 }, tip: { x: 4.6, y: 1.82, z: -2.4 } };
+  const st = (r, sx, rad) => body(sx * r.x, r.y - rad - 0.004, r.z);
+  const rails = [st(RAIL.mid, 1, R_LONG), st(RAIL.mid, -1, R_LONG), st(RAIL.out, 1, R_LONG), st(RAIL.out, -1, R_LONG), st(RAIL.tip, 1, R_IR), st(RAIL.tip, -1, R_IR)];
+  return { gearRig, surfaces: s, leFlaps: extra, brakes, stores,   // (surfaces / leFlaps / brakes: dev probes; stores: none)
+    object, model, setPaint: async () => {},
+    cg: CG.clone(), nozzles: [NOZ.clone()], plumeLen: 5.5,                     // (full burner: the heat haze starts past the plume)
+    rails, railKinds: ['long', 'long', 'long', 'long', 'ir', 'ir'],
+    // what it carries (loadout.js arm): its fixed heat seekers on the wingtip rails; a special on the four underwing
+    // pylons: long-range missiles
+    stations: { rails: rails.slice(4), kinds: ['ir', 'ir'],
+      special: { long: rails.slice(0, 4) } },
+    muzzles: [body(GUN.x, GUN.y, GUN.z), body(GUN.x, GUN.y, GUN.z)],                      // the rotary cannon, above the left strake (one port: both 'sides' fire from it)
+    contacts: {
+      wheels: [body(1.10, 0.05, -1.87), body(-1.10, 0.05, -1.87), body(0, 0.05, 2.16)],
+      airframe: [[body(0, 1.95, 7.3), 'nose'], [body(0, 0.85, 1.0)], [body(0, 0.75, -2.5)], [body(0, 1.5, -6.2)], [body(0, 1.88, -7.0), 'tail'], [body(0, 3.0, 3.0), 'canopy'],
+        [body(0, 5.0, -7.3), 'fin'], [body(4.5, 1.95, -3.0), 'wingOuterL'], [body(-4.5, 1.95, -3.0), 'wingOuterR'], [body(2.6, 1.7, -6.6), 'stabL'], [body(-2.6, 1.7, -6.6), 'stabR']],
+      wreck: [[body(0, 1.95, 7.3), 'nose'], [body(0, 1.4, 4.0)], [body(0, 0.85, 1.0)], [body(0, 0.75, -2.5)], [body(0, 1.5, -6.2)], [body(0, 1.88, -7.0), 'tail'], [body(0, 2.8, -4.0)],
+        [body(0, 3.0, 3.0)], [body(0, 5.0, -7.3), 'fin'], [body(4.5, 1.95, -3.0), 'wingOuterL'], [body(-4.5, 1.95, -3.0), 'wingOuterR'],
+        [body(2.2, 1.96, -2.0), 'wingInnerL'], [body(-2.2, 1.96, -2.0), 'wingInnerR'], [body(2.6, 1.7, -6.6), 'stabL'], [body(-2.6, 1.7, -6.6), 'stabR']],
+    },
+    // where the effects come from (model space): wing vapour over the wing, vortices off the wingtip rails, the collar, the contrail
+    fx: { wing: { x0: 1.5, x1: 4.3, y: 2.02, le: (x) => L.LE0 - L.LE_SWEEP * x, chord: 1.6, outerX: OX, amount: 1, span: 0.6, peel: 0.16 },
+      // (the forebody strakes' outer edge, front to back: their own dense stream, back over the wing root)
+      lerx: { pts: [[0.68, 1.96, 4.0], [0.79, 1.97, 3.0], [0.98, 1.98, 2.0], [1.12, 1.98, 1.5], [1.3, 1.99, 1.0], [1.37, 2.0, 0.5]], rate: 150, len: 3.0, peel: 0.06 }, tips: [[4.6, 1.93, -3.6], [-4.6, 1.93, -3.6]],
+      collar: { y: 2.2, z0: 1.8 }, contrail: [0, NZ.y, -7.3] },
+    animate(acReal, time = performance.now() / 1000) {
+      const V = viewerAnim;
+      if (V.active && V.cycle) {
+        const t = performance.now() / 1000;
+        V.pitch = Math.sin(t * 1.3); V.roll = Math.sin(t * 0.9 + 1); V.yaw = Math.sin(t * 1.1 + 2); V.airbrake = 0.5 + 0.5 * Math.sin(t * 0.5);
+      }
+      const ac = V.active ? { input: V, airbrake: V.airbrake, t: { aoa: V.aoa, ias: 100 }, gear: V.gear, engine: V.engine ?? acReal.engine } : acReal;
+      const i = ac.input, SF = cfg.surfaces;
+      const sp = V.active ? i.pitch : i.pitch > 0 ? i.pitch / stabFullUp : i.pitch / stabFullDown;
+      // the stabilators also roll the jet a little (differential), as the real ones do
+      const sv = THREE.MathUtils.clamp(sp, -1, 1) * (sp > 0 ? SF.stabUp : SF.stabDown);
+      const sr = (SF.stabRoll ?? 4) * i.roll;
+      turn(s.stabL, THREE.MathUtils.clamp(sv - sr, -SF.stabDown, SF.stabUp) * DEG);
+      turn(s.stabR, THREE.MathUtils.clamp(sv + sr, -SF.stabDown, SF.stabUp) * DEG);
+      turn(s.rudder, i.yaw * SF.rudder * DEG);
+      // flaps (the F-5's schedule): out with angle of attack at lower speeds, and to their landing notches with the gear down
+      const kt = (ac.t?.ias || 0) * 1.944, aoa = ac.t?.aoa || 0, gear = ac.gear || 0;
+      let k = THREE.MathUtils.smoothstep(aoa, SF.flapAoA[0], SF.flapAoA[1]) * (1 - THREE.MathUtils.smoothstep(kt, SF.flapKt[0], SF.flapKt[1]));
+      if (gear > 0.5) k = Math.max(k, kt < SF.landFlapKt[0] ? 1 : kt < SF.landFlapKt[1] ? 0.5 : 0);
+      if (V.active) k = V.flaps ?? k;
+      const rate = SF.flapRate / 60;
+      flaps.le += THREE.MathUtils.clamp(SF.leFlap * k - flaps.le, -rate, rate);
+      flaps.te += THREE.MathUtils.clamp(SF.teFlap * k - flaps.te, -rate, rate);
+      for (const [, t] of extra) t.rotation.x = flaps.le * DEG;
+      // flaperons: flap and aileron together (an aileron going up takes the flap back with it)
+      for (const [sd, sgn] of [['L', -1], ['R', 1]]) {
+        const a = THREE.MathUtils.clamp(-flaps.te + sgn * i.roll * SF.aileron, -SF.aileron - 2, SF.teFlap + 2) * DEG;
+        turn(s['flap' + sd], a); turn(s['aileron' + sd], a);
+      }
+      // gear: the doors open first, then the legs come down (the reverse going up)
+      model.updateMatrixWorld(true); for (const c of gearRig.clips) c.world.copy(c.model).applyMatrix4(model.matrixWorld);
+      const gk = V.active ? (V.gear ?? 1) : (acReal.gear || 0);
+      const doorK = THREE.MathUtils.smoothstep(gk, 0, 0.15), legK = THREE.MathUtils.smoothstep(gk, 0.15, 0.85);
+      for (const l of gearRig.legs) {
+        l.turn.rotation.x = -(1 - legK) * l.max * DEG; l.turn.visible = doorK > 0.6;   // (once the doors are well open; and cut at the bay's opening: gearRig.clips)
+        if (l.twist) l.twist.rotation.x = (1 - THREE.MathUtils.smoothstep(legK, 0.25, 0.9)) * l.twistMax * DEG;
+      }
+      for (const d of gearRig.doors) {
+        d.turn.rotation.x = d.close * (1 - doorK);
+        const shut = doorK < 0.002; d.open.visible = !shut; d.shut.visible = shut;   // (shut: the modelled shut door)
+      }
+      for (const m of gearRig.bay) m.visible = gk > 0.005;
+      for (const b of brakes) b.t.rotation.x = b.up * (ac.airbrake || 0) * 60 * DEG;
+      canopy.rotation.x = (V.active ? V.canopy || 0 : acReal.canopy || 0) * 35 * DEG;
+      const ab = THREE.MathUtils.clamp(((ac.engine ?? 0) - 1) / 0.1, 0, 1), mil = THREE.MathUtils.clamp(ac.engine ?? 0, 0, 1);
+      for (const f of flames) f.update(mil, ab, time);
+      // the nozzle: wide open at idle and in burner, closed well down at full dry power (moving over about a second)
+      const want = -0.17 - 0.20 * mil + 0.31 * ab;   // (as modelled the exit is at its widest: idle ~-17 %, dry full power ~-37 %, full burner ~-6 %)
+      nozK += THREE.MathUtils.clamp(want - nozK, -0.012, 0.012);
+      petalsTo(nozK);
+      for (const f of flames) { const sc = 2.1 * (1 + 0.85 * nozK); f.group.scale.x = f.group.scale.y = sc; f.group.children[0].scale.setScalar(CORE.r * (1 + nozK * CORE_T) / (0.198 * sc)); }   // (the disc as wide as the petals round it)
+    },
+  };
+}

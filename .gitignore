@@ -2,3 +2,4 @@ terrain-raw/
 node_modules/
 dist/
 __pycache__/
+tools/paint/ref/

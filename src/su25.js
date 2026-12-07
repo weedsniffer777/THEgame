@@ -317,7 +317,7 @@ export async function loadSu25(url, cfg) {
         [body(2.6, 1.9, -1.5), 'wingInnerL'], [body(-2.6, 1.9, -1.5), 'wingInnerR'], [body(2.3, 2.3, -6.3), 'stabL'], [body(-2.3, 2.3, -6.3), 'stabR']],
     },
     // where the effects come from (model space): wing vapour over the wing, vortices off the wingtip pods, the collar, the contrail
-    fx: { wing: { x0: 1.7, x1: 6.5, y: 2.04, le: (x) => 0.25 - 0.3 * (x - 1.6), chord: 1.5, outerX: 3.6 }, tips: [[7.0, 1.87, -3.1], [-7.0, 1.87, -3.1]],
+    fx: { wing: { x0: 1.7, x1: 6.5, y: 2.04, le: (x) => 0.25 - 0.3 * (x - 1.6), chord: 1.5, outerX: 3.6, amount: 0.6, span: 2.0, peel: 0.18 }, lerx: null, tips: [[7.0, 1.87, -3.1], [-7.0, 1.87, -3.1]],
       collar: { y: 2.0, z0: 3.0 }, contrail: [0, 1.3, -4.8] },
     animate(acReal, time = performance.now() / 1000) {
       const V = viewerAnim;

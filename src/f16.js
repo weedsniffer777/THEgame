@@ -770,7 +770,9 @@ export async function loadF16(url, cfg) {
         [body(2.2, 2.06, -2.0), 'wingInnerL'], [body(-2.2, 2.06, -2.0), 'wingInnerR'], [body(2.6, 1.8, -6.9), 'stabL'], [body(-2.6, 1.8, -6.9), 'stabR']],
     },
     // where the effects come from (model space): wing vapour over the wing, vortices off the wingtip rails, the collar, the contrail
-    fx: { wing: { x0: 1.5, x1: 4.4, y: 2.12, le: (x) => L.LE0 - L.LE_SWEEP * x, chord: 1.6, outerX: OX }, tips: [[4.78, 2.04, -3.7], [-4.78, 2.04, -3.7]],
+    fx: { wing: { x0: 1.5, x1: 4.4, y: 2.12, le: (x) => L.LE0 - L.LE_SWEEP * x, chord: 1.6, outerX: OX, amount: 1, span: 0.6, peel: 0.16 },
+      // (the forebody strakes' outer edge, front to back: their own dense stream, back over the wing root)
+      lerx: { pts: [[0.62, 2.0, 5.0], [0.76, 2.05, 3.5], [0.89, 2.07, 3.0], [1.08, 2.08, 2.0], [1.18, 2.08, 1.5], [1.34, 2.09, 1.0], [1.41, 2.1, 0.4]], rate: 150, len: 3.0, peel: 0.06 }, tips: [[4.78, 2.04, -3.7], [-4.78, 2.04, -3.7]],
       collar: { y: 2.3, z0: 1.9 }, contrail: [0, 2.0, -7.8] },
     animate(acReal, time = performance.now() / 1000) {
       const V = viewerAnim;

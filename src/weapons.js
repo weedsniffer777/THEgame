@@ -1315,6 +1315,12 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   jet.model.add(machShell);
   // (spawned once per rendered frame at the drawn jet; the render step then moves every puff on by v*dt, so each is
   // placed that much back to land exactly on the airframe)
+  // the F-5's vapour (jets with their own give jet.fx): a little less over the wing, thinning out toward the tips, and a
+  // dense clinging stream off each LERX (its outer edge, front to back)
+  const F5_FX = {
+    wing: { x0: 1.3, x1: 3.9, y: 1.6, le: (x) => -0.22 - 0.46 * (x - 1.6), chord: 1.1, outerX: 2.45, amount: 0.9, span: 0.7, peel: 0.14 },
+    lerx: { pts: [[0.92, 1.62, 2.3], [1.03, 1.52, 1.8], [1.17, 1.47, 1.4], [1.34, 1.47, 1.0], [1.36, 1.5, 0.4]], rate: 120, len: 2.4, peel: 0.05 },
+  };
   let _bp = ac.pos, _bq = ac.quat, _bdt = 0;
   const toWorld = (x, y, z) => _vp.set(x, y, z).sub(jet.cg || CG).applyQuaternion(_bq).add(_bp);   // (model space -> world, about the jet's CG)
   const sm = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
@@ -1327,24 +1333,54 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     const alt = ac.pos.y, humid = 1 - 0.6 * sm(3000, 9000, alt);            // more moisture low down
     const fast = sm(90, 150, ac.t.ias || 0);
     const P = jet.damage.parts, gone = (n) => !!P[n]?.broken;
-    // wing vapour: from ~5 G, thick by 8 G
-    const FX = jet.fx?.wing || { x0: 1.3, x1: 3.9, y: 1.6, le: (x) => -0.22 - 0.46 * (x - 1.6), chord: 1.1, outerX: 2.45 };
+    // wing vapour: from ~5 G, thick by 8 G. Per jet (jet.fx.wing): amount (overall), span (how fast it thins out
+    // toward the tip: the weight falls as (1 - t)^span from the root, so most of it is on the inner wing), peel (the share
+    // that comes off behind the wing; the rest clings to it, sliding aft at drift m/s)
+    const FX = jet.fx?.wing || F5_FX.wing;
+    const amt = FX.amount ?? 1, span = FX.span ?? 0, peel = FX.peel ?? 0.18, drift = FX.drift ?? 2.5;
     const kw = Math.pow(sm(3.2, 8, ac.t.g || 0), 1.4) * fast * humid;   // creeps in from ~3.5 G, thick by 8 G
     if (kw > 0.02) {
-      const rate = (90 + 80 * kw) * kw * dt, n = Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);   // up to ~170 small puffs/s at full
+      const rate = (90 + 80 * kw) * kw * amt * dt, n = Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);
       for (let i = 0; i < n; i++) {
         const sx = Math.random() < 0.5 ? 1 : -1, side = sx > 0 ? 'L' : 'R';
-        const x = FX.x0 + Math.random() * (FX.x1 - FX.x0);
+        const t = Math.random(), x = FX.x0 + t * (FX.x1 - FX.x0);
+        if (span && Math.random() > Math.pow(1 - t, span)) continue;     // (thinning out toward the tip)
         if (gone('wingInner' + side) || (x > FX.outerX && gone('wingOuter' + side))) continue;
         const le = FX.le(x), z = le - Math.pow(Math.random(), 1.6) * FX.chord;   // most of it near the leading edge
-        if (Math.random() < 0.18) {                                     // some of it peels off behind the wing
+        if (Math.random() < peel) {                                     // some of it peels off behind the wing
           toWorld(sx * x, FX.y + Math.random() * 0.16, le - FX.chord * 0.9 - Math.random() * 0.3);
           back({ kind: 'vapor', p: _vp.clone(), v: ac.vel.clone().multiplyScalar(0.93), t: 0, life: 0.3 + Math.random() * 0.25,
             s: 0.5 + Math.random() * 0.35, seed: Math.random(), op: 0.3 * kw, grow: 1.6 });
           continue;
         }
-        ride(sx * x, FX.y + Math.random() * 0.16, z, { life: 0.28 + Math.random() * 0.14, drift: 2.5,     // just over the skin: it wraps the wing
+        ride(sx * x, FX.y + Math.random() * 0.16, z, { life: 0.28 + Math.random() * 0.14, drift,     // just over the skin: it wraps the wing
           s: 0.42 + Math.random() * 0.2, seed: Math.random(), op: Math.min(0.42, 0.36 * kw + 0.06), grow: 1.1 });
+      }
+    }
+    // the LERX / strake vortices (jet.fx.lerx: its outer edge, front to back): a dense stream along each edge that
+    // starts at lower G than the wing's, clings (riding the airframe, sliding aft over the wing root) into a long
+    // segment, and only a little of it comes away at its end
+    const LX = jet.fx ? jet.fx.lerx : F5_FX.lerx;
+    const kl = LX ? Math.pow(sm(2.6, 7.5, ac.t.g || 0), 1.2) * fast * humid : 0;
+    if (kl > 0.02 && !gone('nose')) {
+      const pts = LX.pts, segs = LX.segs ||= pts.slice(1).map((q, i) => Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1], q[2] - pts[i][2]));
+      const total = LX.total ||= segs.reduce((a, b) => a + b, 0);
+      const rate = (LX.rate ?? 110) * kl * dt, n = Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);
+      for (let i = 0; i < n; i++) {
+        const sx = Math.random() < 0.5 ? 1 : -1;
+        if (gone('wingInner' + (sx > 0 ? 'L' : 'R'))) continue;
+        let u = Math.pow(Math.random(), 0.8) * total, k = 0;                 // (a little more toward the back, where it's grown)
+        while (k < segs.length - 1 && u > segs[k]) u -= segs[k++];
+        const a = pts[k], b = pts[k + 1], f = Math.min(1, u / segs[k]);
+        const x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f + 0.03 + Math.random() * 0.1, z = a[2] + (b[2] - a[2]) * f;
+        if (Math.random() < (LX.peel ?? 0.05)) {
+          const e = pts[pts.length - 1]; toWorld(sx * e[0], e[1] + 0.1 + Math.random() * 0.15, e[2] - (LX.len ?? 2.5) - Math.random() * 0.4);
+          back({ kind: 'vapor', p: _vp.clone(), v: ac.vel.clone().multiplyScalar(0.95), t: 0, life: 0.3 + Math.random() * 0.2,
+            s: 0.45 + Math.random() * 0.3, seed: Math.random(), op: 0.3 * kl, grow: 1.5 });
+          continue;
+        }
+        ride(sx * x, y, z, { life: 0.4 + Math.random() * 0.3, drift: (LX.len ?? 2.5) / 0.6,
+          s: 0.34 + Math.random() * 0.18, seed: Math.random(), op: Math.min(0.5, 0.42 * kl + 0.08), grow: 1.25 });
       }
     }
     // wingtip vortices: thin ribbons from each intact wingtip at high G (none from a tip that has broken off)
