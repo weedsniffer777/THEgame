@@ -130,6 +130,10 @@ spine = np.interp(np.abs(x), [0.02, 0.06, 0.10, 0.14, 0.18, 0.22, 0.26, 0.30, 0.
 fw = ss(0.02, 0.026, y - spine) * (np.abs(x) < 0.3) * (z < -1.9) * np.isin(lab, (FUS, FIN)) * (y <= 2.95)
 tone = np.where((lab == FIN) & (y <= 2.95), 0.0, tone)
 tone = tone * (1 - fw) + fw
+# (aft of where the spine starts to fall away, the fin's part is all fairing: medium, its underside too, and the
+# underside of the overhang it carries back over the nozzle with it)
+aft = ((lab == FIN) & (z < -4.6)) | ((lab == FUS) & (z < -5.4) & (np.abs(x) < 0.18) & (y > 2.5) & (ny < -0.3))
+tone = np.where(aft, 1.0, tone)
 col = TONES[0] + (TONES[1] - TONES[0]) * np.clip(tone, 0, 1)[:, None] + (TONES[2] - TONES[1]) * np.clip(tone - 1, 0, 1)[:, None]
 mr = np.tile([0., 104, 75], (len(col), 1))   # (the medium and light greys' finish: roughness ~0.41, metal ~0.29)
 nm = np.tile([0., 0, 1], (len(col), 1))
