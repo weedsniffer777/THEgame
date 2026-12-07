@@ -19,8 +19,10 @@ const CG = new THREE.Vector3(0, 2.0, -1.29);   // (ahead of the main wheels at z
 const body = (x, y, z) => new THREE.Vector3(x, y, z).sub(CG);
 const R_LONG = 0.096, R_IR = 0.064;   // the missile set's long-range missile and heat seeker: their bodies' radius (m)
 const GUN = { x: 0.74, y: 2.1, z: 2.3 };   // the cannon's port, above the left strake (modelled)
-REGIONS.f16n = { jag: 0.18, jagWings: true, noseZ: 4.8, tail: { z: -6.25 }, stab: { x: 1.0, y: 1.4, z: -4.6, yMax: 2.3 }, fin: { y: 2.98, z: -3.9 },
-  outer: { x: 2.9, y: 2.3, z0: -3.8, z1: 0.6 }, inner: { x: 1.36, y: 2.3, z0: -3.8, z1: 0.6 } };
+// (no stab region: the stabilators are pieces of their own and come off alone, no fuselage with them; the outer wing
+// breaks off outboard of the middle pylon, so losing it takes only the outer pylon's missile and the wingtip one)
+REGIONS.f16n = { bulkheads: true, wingCaps: { y: 1.96 }, jag: 0.18, jagWings: true, noseZ: 4.8, tail: { z: -6.25 }, fin: { y: 2.98, z: -3.9 },
+  outer: { x: 3.3, y: 2.3, z0: -3.8, z1: 0.6 }, inner: { x: 1.36, y: 2.3, z0: -3.8, z1: 0.6 } };
 // the lines the surfaces are cut along (model space, at |x| or y); the paint tool draws its panel lines from these too
 // wing: leading edge z = LE0 - LE_SWEEP * |x|, trailing edge z = TE (unswept)
 // leading-edge flaps: hinge z = LEF0 - LEF_SWEEP * |x|, from LEF_X0 out to the tip
@@ -128,14 +130,12 @@ export async function loadF16New(url, cfg) {
   const OX = REGIONS.f16n.outer.x, WY = 1.96;   // (the wing's mid-plane)
   for (const sx of [1, -1]) {
     const sd = sx > 0 ? 'L' : 'R', span = (a, b) => [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -a), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), b)];
-    // flaperons: the trailing edge from the root out to FLAP_X1, behind their slanted hinge line; cut at the outer
-    // wing's line (the inner piece rides the inner wing as its flap, the outer one the outer wing as its aileron, on the same hinge)
+    // flaperons: the trailing edge from the root out to FLAP_X1, behind their slanted hinge line: one piece each,
+    // riding the inner wing (the outer wing's line is just short of their outer end)
     const fz = (x) => L.FLAP0 - L.FLAP_SLANT * x;
     const flap = [new THREE.Plane(new THREE.Vector3(-L.FLAP_SLANT * sx, 0, -1), L.FLAP0), keep('y', 1.8), keep('y', 2.2, -1)];
-    const fin_ = take([...span(L.FLAP_X0 - 0.01, OX), ...flap]), fout = take([...span(OX, L.FLAP_X1 + 0.005), ...flap]);
     const fAxis = new THREE.Vector3(1, 0, -L.FLAP_SLANT * sx).normalize();
-    s['flap' + sd] = hung(fin_, new THREE.Vector3(sx * L.FLAP_X0, WY, fz(L.FLAP_X0)), fAxis);
-    s['aileron' + sd] = hung(fout, new THREE.Vector3(sx * OX, WY, fz(OX)), fAxis);
+    s['flap' + sd] = hung(take([...span(L.FLAP_X0 - 0.01, L.FLAP_X1 + 0.005), ...flap]), new THREE.Vector3(sx * L.FLAP_X0, WY, fz(L.FLAP_X0)), fAxis);
     // leading-edge flaps: from the root out to the tip, ahead of their hinge line; cut in two the same way
     const lz = (x) => L.LEF0 - L.LEF_SWEEP * x;
     const le = [new THREE.Plane(new THREE.Vector3(L.LEF_SWEEP * sx, 0, 1), -L.LEF0), keep('y', 1.8), keep('y', 2.2, -1)];

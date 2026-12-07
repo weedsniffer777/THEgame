@@ -115,7 +115,7 @@ export function splitAirframe(model, surfaces = {}, R = REGIONS.lightFighter, dr
     if (!surfaces[k]) continue;
     if (parts[name]) { ride(surfaces[k], name); } else { surfaces[k].userData.part = name; surfaces[k].name = 'part:' + name; }
   }
-  if (R.bulkheads) addBulkheads(model, parts, R);       // (the F-5's plates only: fitted to its cross-sections, never reused on other airframes)
+  if (R.bulkheads) addBulkheads(model, parts, R);       // (the F-5's and the F-16's: each checked against its cross-sections)
   return parts;
 }
 
@@ -130,6 +130,8 @@ function cutPlane(name, R) {
   if (name === 'tail' && R.tail) return { n: new THREE.Vector3(0, 0, -1), d: -R.tail.z, keep: fus };
   if (name === 'fin') return { n: new THREE.Vector3(0, 1, 0), d: R.fin.y, keep: (p) => p.z < R.fin.z + 0.5 && Math.abs(p.x) < R.inner.x * 0.14 };   // the fin's own stub
   if (name.startsWith('stab') && R.stab) return { n: new THREE.Vector3(s, 0, 0), d: R.stab.x, keep: (p) => p.z < R.stab.z + 0.5 && p.y > R.stab.y - 0.5 };
+  // (an outer wing's: across the inner wing it leaves, within the wing's thickness: R.wingCaps.y its mid-plane)
+  if (name.startsWith('wingOuter') && R.wingCaps) return { n: new THREE.Vector3(s, 0, 0), d: s * R.outer.x, keep: (p) => Math.abs(p.y - R.wingCaps.y) < 0.25 && p.z > R.outer.z0 && p.z < R.outer.z1 };
   return null;
 }
 function addBulkheads(model, parts, R) {
@@ -140,9 +142,11 @@ function addBulkheads(model, parts, R) {
   const band = 0.15, v = new THREE.Vector3();
   for (const [name, pivot] of Object.entries(parts)) {
     const cp = cutPlane(name, R); if (!cp) continue;
-    const depth = name === 'nose' || name === 'tail' ? (R.jag || 0) + 0.15 : 0.05;   // (only the fuselage cuts are jagged)
-    // structure that stays: everything outside this part (and outside anything hung on it)
-    const inPart = new Set(); for (const P of Object.values(parts)) P.traverse(o => inPart.add(o));   // (body only)
+    const depth = name === 'nose' || name === 'tail' || (R.jagWings && name.startsWith('wing')) ? (R.jag || 0) + 0.15 : 0.05;   // (the jagged cuts: the fuselage's, and the wings' where they're ragged too)
+    // structure that stays: everything outside this part (and outside anything hung on it): the body, or for an outer
+    // wing the inner wing that holds it (its plate rides that wing)
+    const host = name.startsWith('wingOuter') ? parts['wingInner' + name.slice(-1)] : null;
+    const inPart = new Set(); for (const P of Object.values(parts)) if (P !== host) P.traverse(o => inPart.add(o));
     let zr = null;
     if (name === 'fin') {                                         // the fin's footprint along the spine
       zr = [1e9, -1e9]; const M0 = new THREE.Matrix4();
@@ -201,8 +205,7 @@ function addBulkheads(model, parts, R) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); g.computeVertexNormals();
     const cap = new THREE.Mesh(g, capMat);
     cap.visible = false; cap.userData.noSplit = true; cap.userData.cap = true;
-    const host = model;
-    model.add(cap); model.updateMatrixWorld(true); host.attach(cap);
+    model.add(cap); model.updateMatrixWorld(true); (host || model).attach(cap);
     pivot.userData.capMesh = cap;
   }
 }
