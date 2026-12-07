@@ -127,9 +127,15 @@ spine = np.interp(np.abs(x), [0.02, 0.06, 0.10, 0.14, 0.18, 0.22, 0.26, 0.30, 0.
 # (the fin medium all of it: the blade and its thick root fairing (with the chute housing aft), everywhere it stands up
 # off the spine; the fuselage's top round it, beside the fin and over the nozzle, all dark as on the top view: a clean
 # edge where the fairing meets the spine, none of the medium on the fuselage)
-# (the fin's part ends where the blade's leading edge meets its fairing (z -3.45): below the blade's root, a straight
-# line across, tested texel by texel so the edge is clean; ahead of it the low taper is spine, dark)
-lab = np.where((lab == FIN) & (y < 2.95) & (z > -3.45), FUS, lab)
+# (the fin's part runs forward to where its fairing's low taper rises off the spine (z -1.95); below the blade's root, any
+# stray fin labels further forward (behind the canopy) are fuselage, dark; every edge tested texel by texel)
+lab = np.where((lab == FIN) & (y < 2.95) & (z > -1.9), FUS, lab)
+# (the fairing's low taper, ahead of where it reaches full width: fin inside its own planform, a smooth outline measured
+# off the mesh (half-width by z, from its tip at z -1.95), texel by texel, so the edge runs clean instead of along triangles)
+tap = np.isin(lab, (FUS, FIN)) & (z > -3.8) & (z < -1.9) & (y > 2.45)
+halfw = np.interp(-z, [1.95, 2.125, 2.275, 2.425, 2.575, 2.725, 2.875, 3.8], [0.0, 0.051, 0.105, 0.127, 0.145, 0.159, 0.169, 0.169])
+tc = fc[T.T]; tcx, tcz = np.abs(tc[:, 0]), tc[:, 2]   # (by the triangle each texel lies on: the taper's walls stand on a crease of the mesh, so its edge follows that crease)
+lab = np.where(tap, np.where((tcx < np.interp(-tcz, [1.95, 2.125, 2.275, 2.425, 2.575, 2.725, 2.875, 3.8], [0.0, 0.051, 0.105, 0.127, 0.145, 0.159, 0.169, 0.169]) + 0.01) & (tc[:, 1] > 2.45), FIN, FUS), lab)
 tone = np.where(lab == FIN, 1.0, tone)          # (the fin all medium, blade, fairing and chute housing alike, down to where it meets the spine)
 tone = np.where((lab == FUS) & (z < -2.8) & (y > 2.3) & (np.abs(x) < 0.6) & (tone < 1.5), 0.0, tone)
 # (the fuselage's aft end dark all round the nozzle: the ring facing back round it and the sides just ahead of it, above
