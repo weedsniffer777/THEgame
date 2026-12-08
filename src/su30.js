@@ -363,9 +363,7 @@ export async function loadSu30(url, cfg) {
   // wide as the nozzle's inside just in from its exit (~0.46 m), and widening and narrowing with it (see animate)
   const FLAME_R = 0.46 / 0.208;
   const flames = nozzles.map(n => {
-    // (the F-16's long flame, blue, with diamonds in it; the disc ~0.42 m in, as wide as the wall there, its rim the
-    // liner's colour, the liner along the wall lit to the lip, and the flame starting inside over the disc's rim: no ring)
-    const f = afterburner('spray', { width: 2.1, length: 1.3, gain: 1.6, tint: 'blue', diamonds: true, coreAt: 0.3, coreR: 0.206, rim: 0.5, plumeIn: 0.22 });
+    const f = afterburner('spray', { width: 2.1, length: 1.3, gain: 1.6, tint: 'blue', diamonds: true });   // (the F-16's long flame, blue, with diamonds in it)
     f.group.position.set(0, 0, NOZ.z1 - NOZ.z0 + 0.05); f.group.scale.set(FLAME_R, FLAME_R, 1.4); n.pv.add(f.group);
     n.exit = new THREE.Object3D(); n.exit.position.set(0, 0, NOZ.z1 - NOZ.z0); n.pv.add(n.exit);   // (the heat haze rides the nozzle's exit)
     return f;
