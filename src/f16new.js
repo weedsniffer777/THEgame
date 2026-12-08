@@ -88,26 +88,58 @@ function brakeSolids(whole, skin, sx, x0, x1, z0, za0, za1, zs) {
       uvT.push(up ? [up[1], up[2]] : null); uvB.push(dn ? [dn[1], dn[2]] : null);
     }
   }
-  const id = (i, k) => i * (NZ + 1) + k, n = top.length;
-  for (const arr of [top, bot]) for (let pass = 0; pass < 8; pass++) for (let i = 0; i <= NX; i++) for (let k = 0; k <= NZ; k++) {   // (holes filled from their neighbours)
-    if (!isNaN(arr[id(i, k)])) continue;
-    const nb = [[i - 1, k], [i + 1, k], [i, k - 1], [i, k + 1]].filter(([a, b]) => a >= 0 && a <= NX && b >= 0 && b <= NZ).map(([a, b]) => arr[id(a, b)]).filter(v => !isNaN(v));
-    if (nb.length) arr[id(i, k)] = nb.reduce((p, q) => p + q, 0) / nb.length;
-  }
+  const id = (i, k) => i * (NZ + 1) + k;
+  // the samples are noisy (the source's stray faces stick up and down by centimetres): each side is replaced by a smooth
+  // surface fitted to them (flat across, curving gently along the chord: 1, s, t, t^2, st over the grid's own s, t in
+  // 0..1), the worst outliers dropped and fitted again, so the petals come out clean slabs, square at every edge
+  const smooth = (arr) => {
+    const basis = (s, t) => [1, s, t, t * t, s * t], m = basis(0, 0).length;
+    let use = arr.map(v => !isNaN(v)), co = null;
+    for (let pass = 0; pass < 4; pass++) {
+      const A = Array.from({ length: m }, () => new Array(m + 1).fill(0));
+      for (let i = 0; i <= NX; i++) for (let k = 0; k <= NZ; k++) {
+        const j = id(i, k); if (!use[j]) continue;
+        const b = basis(i / NX, k / NZ); for (let r = 0; r < m; r++) { for (let c = 0; c < m; c++) A[r][c] += b[r] * b[c]; A[r][m] += b[r] * arr[j]; }
+      }
+      for (let r = 0; r < m; r++) A[r][r] += 1e-9;
+      for (let c = 0; c < m; c++) {   // (Gauss-Jordan)
+        let p = c; for (let r = c + 1; r < m; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r; [A[c], A[p]] = [A[p], A[c]];
+        for (let r = 0; r < m; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let cc = c; cc <= m; cc++) A[r][cc] -= f * A[c][cc]; }
+      }
+      co = A.map((row, r) => row[m] / row[r]);
+      const fit = (j) => basis(Math.floor(j / (NZ + 1)) / NX, (j % (NZ + 1)) / NZ).reduce((a, b, r) => a + b * co[r], 0);
+      const res = arr.map((v, j) => use[j] ? Math.abs(v - fit(j)) : 0), lim = Math.max(0.006, 2.5 * Math.sqrt(res.reduce((a, b) => a + b * b, 0) / Math.max(1, use.filter(Boolean).length)));
+      use = use.map((u, j) => u && res[j] <= lim);
+    }
+    for (let j = 0; j < arr.length; j++) arr[j] = basis(Math.floor(j / (NZ + 1)) / NX, (j % (NZ + 1)) / NZ).reduce((a, b, r) => a + b * co[r], 0);
+  };
+  smooth(top); smooth(bot);
   const fill = (arr) => {   // (one texel for the whole petal, from the middle column: plain paint, no lines dragged along)
     const c = arr.slice(Math.floor(NX / 2) * (NZ + 1)).find(v => v) || arr.find(v => v) || [0, 0]; for (let j = 0; j < arr.length; j++) arr[j] = c; };
   fill(uvT); fill(uvB);
-  const mid = top.map((t, j) => { if (t - bot[j] < 0.012) { const m = (t + bot[j]) / 2; top[j] = m + 0.006; bot[j] = m - 0.006; } return (top[j] + bot[j]) / 2; });
+  // (at least ~12 mm thick, eased in: a hard clamp per point kinked the thin trailing edge into a sawtooth)
+  const mid = top.map((t, j) => { const m = (t + bot[j]) / 2, h = Math.hypot(Math.max(0, t - bot[j]) / 2, 0.006); top[j] = m + h; bot[j] = m - h; return m; });
   const xyz = (j, y) => { const i = Math.floor(j / (NZ + 1)), k = j % (NZ + 1), xa = x0 + (x1 - x0) * i / NX, ze = za0 + (za1 - za0) * i / NX; return [sx * xa, y, z0 + (ze - z0) * k / NZ]; };
   const solid = (outY, outUV, inUV, dir) => {   // dir 1: the upper petal (outside up), -1: the lower
-    const pos = [], uv = [];
-    const tri = (A, B, C, want) => {   // (wound to face `want`)
+    const pos = [], uv = [], nrm = [];
+    const tri = (A, B, C, want) => {   // (wound to face `want`; smooth normals where the vertices bring them, else the face's)
       const e1 = [B.p[0] - A.p[0], B.p[1] - A.p[1], B.p[2] - A.p[2]], e2 = [C.p[0] - A.p[0], C.p[1] - A.p[1], C.p[2] - A.p[2]];
       const nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-      if (nn[0] * want[0] + nn[1] * want[1] + nn[2] * want[2] < 0) [B, C] = [C, B];
-      for (const V of [A, B, C]) { pos.push(...V.p); uv.push(...V.uv); }
+      if (nn[0] * want[0] + nn[1] * want[1] + nn[2] * want[2] < 0) { [B, C] = [C, B]; nn[0] = -nn[0]; nn[1] = -nn[1]; nn[2] = -nn[2]; }
+      const l = Math.hypot(...nn) || 1;
+      for (const V of [A, B, C]) { pos.push(...V.p); uv.push(...V.uv); nrm.push(...(V.n && !want[0] && !want[2] ? V.n : nn.map(v => v / l))); }
     };
-    const O = (j) => ({ p: xyz(j, outY[j]), uv: outUV[j] }), Iv = (j) => ({ p: xyz(j, mid[j]), uv: inUV[j] });
+    // a surface's normal at a grid point (the grid's own slopes, so the curved top and bottom shade smoothly: flat faces
+    // on the glossy paint showed every triangle, a sawtooth)
+    const normal = (Y, j, sgn) => {
+      const i = Math.floor(j / (NZ + 1)), k = j % (NZ + 1), P = (a, b) => xyz(id(a, b), Y[id(a, b)]);
+      const a = P(Math.min(NX, i + 1), k), b = P(Math.max(0, i - 1), k), c = P(i, Math.min(NZ, k + 1)), d = P(i, Math.max(0, k - 1));
+      const ti = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], tk = [c[0] - d[0], c[1] - d[1], c[2] - d[2]];
+      let n = [ti[1] * tk[2] - ti[2] * tk[1], ti[2] * tk[0] - ti[0] * tk[2], ti[0] * tk[1] - ti[1] * tk[0]];
+      if (n[1] * sgn < 0) n = n.map(v => -v);
+      const l = Math.hypot(...n) || 1; return n.map(v => v / l);
+    };
+    const O = (j) => ({ p: xyz(j, outY[j]), uv: outUV[j], n: normal(outY, j, dir) }), Iv = (j) => ({ p: xyz(j, mid[j]), uv: inUV[j], n: normal(mid, j, -dir) });
     for (let i = 0; i < NX; i++) for (let k = 0; k < NZ; k++) {
       const a = id(i, k), b = id(i + 1, k), c = id(i + 1, k + 1), d = id(i, k + 1);
       tri(O(a), O(b), O(c), [0, dir, 0]); tri(O(a), O(c), O(d), [0, dir, 0]);
@@ -126,7 +158,7 @@ function brakeSolids(whole, skin, sx, x0, x1, z0, za0, za1, zs) {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.computeVertexNormals(); return g;
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); return g;
   };
   return { up: solid(top, uvT, uvB, 1), lo: solid(bot, uvB, uvB, -1), hingeY: mid[id(Math.round(NX / 2), 0)] };
 }
