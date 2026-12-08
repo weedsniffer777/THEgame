@@ -1,4 +1,4 @@
-import { realm, begin, end, onEnd } from './realm.js';
+import { realm, begin, end, onEnd, rawTimeout } from './realm.js';
 import * as THREE from 'three';
 import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, loadTuning } from './config.js';
 import { arm, armedCfg, specialOf, planeOf, countOf, storesOf, showTanks } from './loadout.js';
@@ -199,7 +199,7 @@ for (const p of [enemyProto, bomberProto]) bakeRigid(p);
 const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES, jet.hazeBig || 1);
 // another mode: this run ends and that one starts, in this page (lock: a click asked for it, the mouse is captured now)
 function relaunch(mode, lock = false) { boot(mode, lock); }
-const roster = MODE === 'mission2' ? [{ proto: enemyProto, count: 4 }] :   // (Mission 2: four fighters over the enemy base)
+const roster = MODE === 'mission2' ? [{ proto: enemyProto, count: 3 }] :   // (Mission 2: two fighters over the enemy bases, a third sent in later)
   MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, count: BASIC ? 2 : 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
   [{ proto: enemyProto, count: WEAPONS.drones - 1 }, { proto: bomberProto, count: 1 }];
 window.__loadStage = 'weapons';
@@ -239,10 +239,20 @@ const mission = MODE === 'mission1' ? createMission1({ weapons, ac, rig, terrain
 const bases = [];
 if (mission && !BASIC) for (const spot of mission.baseSpots || (mission.baseSpot ? [mission.baseSpot] : [])) {
   const foe = MODE === 'mission2', b = await createBase({ terrain, x: spot.x, z: spot.z, heading: spot.heading,
-    layout: foe ? 'enemy' : 'friendly', side: foe ? 'foe' : 'friend', weapons, hostile });
+    layout: foe ? 'enemy' : 'friendly', side: foe ? 'foe' : 'friend', weapons, hostile, aa: spot.aa, aaPick: spot.aaPick, patrols: foe ? [] : null });
   if (gone()) return;
   scene.add(b.group); bases.push(b);
   if (foe) mission.bases.push(b); else mission.base = b;
+}
+// Mission 2's convoys: vehicles driving the loop between the bases (a 'base' of their own with no layout: on the maps
+// and boxed like the rest, not part of the bases to destroy)
+if (MODE === 'mission2' && mission.route) {
+  const R = mission.route, cx = R.reduce((n, p) => n + p[0], 0) / R.length, cz = R.reduce((n, p) => n + p[1], 0) / R.length;
+  const len = R.reduce((n, p, i) => n + Math.hypot(R[(i + 1) % R.length][0] - p[0], R[(i + 1) % R.length][1] - p[1]), 0);
+  const patrols = MISSION2.convoys.flatMap(c => c.types.map((type, k) => ({ type, route: R, v: c.v, at: c.at - k * 22 / len })));
+  const b = await createBase({ terrain, x: cx, z: cz, layout: [], side: 'foe', weapons, hostile, patrols });
+  if (gone()) return;
+  b.convoy = true; scene.add(b.group); bases.push(b);
 }
 let missionEnded = false;
 const prevPos = new THREE.Vector3(), prevQuat = new THREE.Quaternion();
@@ -744,6 +754,13 @@ function trackTarget() {
   const ok = (d) => d && d.alive && !d.falling && !d.hidden;
   if (isMsl(weapons.S.sel) && ok(weapons.S.seeker)) return weapons.S.seeker;
   if (ok(weapons.S.target)) return weapons.S.target;
+  // else whatever is nearest the middle of the screen, aircraft or ground target (a boxed one: in sight), within a
+  // third of the screen's height of it; else the nearest aircraft
+  let mid = null, mp = innerHeight / 3;
+  const consider = (t, p) => { const q = screenOf(p); if (!q) return; const px = Math.hypot(q[0] - innerWidth / 2, q[1] - innerHeight / 2); if (px < mp) { mp = px; mid = t; } };
+  for (const d of weapons.drones) if (ok(d)) consider(d, d.obj.position);
+  for (const b of bases) if (b.side === 'foe') for (const it of b.items) if (it.alive && it.seen) consider(it, it.pos);
+  if (mid) return mid;
   let best = null, bd = Infinity;
   for (const d of weapons.drones) if (ok(d)) { const dd = d.pos.distanceToSquared(ac.pos); if (dd < bd) { bd = dd; best = d; } }
   return best;
@@ -1132,6 +1149,7 @@ const ringHud = createRing(document.getElementById('hud'));
 // the bases' markers: from afar (fading out inside ~2.5 km, where the base itself is plain to see) a circle with a star
 // in the middle, ours in the HUD's colour and theirs red; the circle is its strength, emptying clockwise into grey
 const baseEls = bases.map(b => {
+  if (b.convoy) return null;   // (the convoys: their vehicles are boxed, no base marker)
   const el = document.createElement('div');
   el.className = 'bmark' + (b.side === 'foe' ? ' foe' : '');
   el.innerHTML = `<svg viewBox="-20 -20 40 40"><circle class="bg" r="15"/><circle class="hp" r="15" transform="rotate(-90)"/><path class="star" d="${starPath(8.5, 3.6)}"/></svg>`;
@@ -1141,14 +1159,17 @@ const baseEls = bases.map(b => {
 });
 function starPath(R, r) { let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r : R; d += `${i ? 'L' : 'M'}${(Math.cos(a) * q).toFixed(2)} ${(Math.sin(a) * q).toFixed(2)}`; } return d + 'Z'; }
 const _bm = new THREE.Vector3();
-const gboxEls = [], GBOX_R = 3000;   // (ground targets' boxes: hud below)
+const gboxEls = [], _gb = new THREE.Vector3();   // (ground targets' boxes: hud below)
 function baseMarks() {
   bases.forEach((b, i) => {
-    const el = baseEls[i], show = running && !dead && !ending.on;
+    const el = baseEls[i], show = running && !dead && !ending.on; if (!el) return;
     _bm.copy(b.centre).setY(b.centre.y + 40);
     const dist = _bm.distanceTo(ac.pos), op = show ? THREE.MathUtils.clamp((dist - 2000) / 1000, 0, 1) : 0;
     if (!op) { el.style.display = 'none'; return; }
     place(el, _bm); el.style.opacity = op.toFixed(2);
+    // (smaller the further it is: ~1.3x at 3 km down to ~0.55x at 20 km and beyond)
+    const sc = THREE.MathUtils.clamp(Math.sqrt(5000 / dist), 0.55, 1.3).toFixed(2);
+    if (el._sc !== sc) { el._sc = sc; el.style.setProperty('--bs', sc); }
     const k = mission?.shown ? mission.shown(b) : b.frac(), C = 2 * Math.PI * 15;
     if (Math.abs(k - el._k) > 1e-3) { el._k = k; el._hp.style.strokeDasharray = `${(k * C).toFixed(2)} ${C.toFixed(2)}`; el._hp.style.strokeDashoffset = (-(1 - k) * C).toFixed(2); }
   });
@@ -1242,18 +1263,24 @@ function hud(dt = 1 / 60) {
     if (txt !== el._txt) { el._b.innerHTML = txt; el._txt = txt; }
     el.classList.toggle('sel', d === W.target);
   });
-  // ground targets (an enemy base's buildings, vehicles and guns): a red box on each still standing, from ~3 km in
+  // ground targets (an enemy base's buildings, vehicles and guns, the convoys): a red box on each still standing, at
+  // any distance, unless the ground hides it (looked at again every ~0.3 s each, in turn); bigger the closer
   {
     let n = 0;
+    const now = performance.now();
     if (running && !dead && !ending.on) for (const b of bases) {
-      if (b.side !== 'foe' || b.centre.distanceTo(ac.pos) > GBOX_R + 400) continue;
+      if (b.side !== 'foe') continue;
       for (const it of b.items) {
-        if (!it.alive || n >= 60 || it.pos.distanceTo(ac.pos) > GBOX_R) continue;
+        it.seen = false;
+        if (!it.alive || n >= 150) continue;
         const q = screenOf(it.pos); if (!q || q[0] < -20 || q[1] < -20 || q[0] > innerWidth + 20 || q[1] > innerHeight + 20) continue;
+        if (!(now < it.losT)) { it.losT = now + 250 + Math.random() * 150; _gb.copy(it.pos).y += Math.min(it.r * 0.5, 4); it.los = weapons.clearLine(_gb, camera.position); }
+        if (!it.los) continue;
+        it.seen = true;
         let el = gboxEls[n];
         if (!el) { el = gboxEls[n] = document.createElement('div'); el.className = 'gbox'; tgtEl.parentNode.appendChild(el); }
         el.hidden = false; el.style.transform = `translate(${q[0].toFixed(1)}px, ${q[1].toFixed(1)}px)`;
-        const s2 = Math.round(THREE.MathUtils.clamp(it.r * 900 / Math.max(1, it.pos.distanceTo(ac.pos)), 10, 40));
+        const s2 = Math.round(THREE.MathUtils.clamp(it.r * 1400 / Math.max(1, it.pos.distanceTo(camera.position)), 12, 56));
         if (el._s !== s2) { el._s = s2; el.style.width = el.style.height = s2 + 'px'; el.style.margin = `${-s2 / 2}px 0 0 ${-s2 / 2}px`; }
         n++;
       }
@@ -1725,7 +1752,7 @@ if (MODE === 'lobby') {
       const L = mission2Briefing ??= mission2Layout(terrain), B = [L.baseSpot.x, L.baseSpot.z], BS = L.baseSpots.map(b => [b.x, b.z]), hd = MISSION2.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)];
       const foes = [[B[0] + 1400 * Math.cos(0.6), B[1] + 1400 * Math.sin(0.6)], [B[0] - 1400 * Math.cos(0.6), B[1] - 1400 * Math.sin(0.6)]];
       mapHud.drawBriefing(cv, w, h, { area: L.area, heading: MISSION2.heading, start: L.start,
-        pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], bases: L.baseSpots.map(b => ({ p: [b.x, b.z], foe: true, guns: baseMarkers(b.x, b.z, b.heading) })), foes,
+        pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], bases: L.baseSpots.map(b => ({ p: [b.x, b.z], foe: true, guns: baseMarkers(b.x, b.z, b.heading, 'enemy', { aa: b.aa, aaPick: b.aaPick, patrols: [] }) })), foes,
         fit: [L.start, ...BS, ...foes], startUp: 0.2, res });
       return;
     }
@@ -1799,7 +1826,9 @@ if (MODE === 'lobby') {
     return { name: S.name, desc: S.desc, axes: axes.map(a => ({ ...a, k: c01(a.k) })) };
   };
   const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
-  const FIGHTERS = { img: 'ui/enemies/fighter.png', name: 'Fighter', n: 4 }, AAGUN = { img: 'ui/enemies/aagun.png', name: 'AA gun', n: 18 }, APC = { img: 'ui/enemies/apc.png', name: 'APC', n: 3 }, TRUCK = { img: 'ui/enemies/truck.png', name: 'Truck', n: 18 };
+  const M2 = MISSION2, nAA = M2.bases.reduce((n, b) => n + b.aa, 0), nConv = (t) => M2.convoys.reduce((n, c) => n + c.types.filter(x => x === t).length, 0);
+  const FIGHTERS = { img: 'ui/enemies/fighter.png', name: 'Fighter', n: 3 }, AAGUN = { img: 'ui/enemies/aagun.png', name: 'AA gun', n: nAA },
+    APC = { img: 'ui/enemies/apc.png', name: 'APC', n: nConv('car') }, TRUCK = { img: 'ui/enemies/truck.png', name: 'Truck', n: nConv('truck') + 5 * M2.bases.length };
   const ui = createLobby({
     stats,
     // (each jet's gun with its rate of fire, every barrel together)
@@ -2018,15 +2047,20 @@ window.__game = { haze, ac, rig, terrain, camera, jet, renderer, scene, weapons,
 async function warm(root, cam = camera) {
   const hidden = [];
   root.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
-  try { await (renderer.compileAsync ? renderer.compileAsync(root, cam, scene) : renderer.compile(root, cam, scene)); } catch { /* not fatal: they compile on first use */ }
+  // (never waits for ever: a driver that never reports a program ready must not hold the loading screen; whatever
+  // isn't compiled by then compiles on first use)
+  try { await within(renderer.compileAsync ? renderer.compileAsync(root, cam, scene) : renderer.compile(root, cam, scene), 12000); } catch { /* not fatal: they compile on first use */ }
   for (const o of hidden) o.visible = false;
   const seen = new Set();
   root.traverse(o => { for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isTexture && !seen.has(v)) { seen.add(v); try { renderer.initTexture(v); } catch { /* */ } } });
 }
-function frames(n) { return new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }); }
+function frames(n) { return within(new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), 3000); }
+// a wait with a limit: done when it's done or after ms, whichever is first (the loading screen never sticks on one)
+function within(p, ms) { return Promise.race([Promise.resolve(p), new Promise(r => rawTimeout(r, ms))]); }
 loading.mark('build');
 await loading.quiet(); if (gone()) return;
-await Promise.all([document.fonts?.ready, ...[...document.images].map(i => i.decode?.().catch(() => {}))]);
+window.__loadStage = 'decode';
+await within(Promise.all([document.fonts?.ready, ...[...document.images].map(i => i.decode?.().catch(() => {}))]), 4000);
 loading.mark('quiet'); await loading.frame();
 lobby?.capture();
 window.__loadStage = 'shaders';

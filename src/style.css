@@ -181,7 +181,7 @@ body.clean #perf { display: none; }
 #hud .bmark { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; --bc: #ffffff; }
 #hud .bmark.foe { --bc: #ff4b3e; }
 body.hud-green #hud .bmark:not(.foe) { --bc: var(--hg); }
-#hud .bmark svg { position: absolute; left: calc(-17px * var(--hk, 1)); top: calc(-17px * var(--hk, 1)); width: calc(34px * var(--hk, 1)); height: calc(34px * var(--hk, 1)); overflow: visible; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.7)); }
+#hud .bmark svg { position: absolute; left: calc(-17px * var(--hk, 1) * var(--bs, 1)); top: calc(-17px * var(--hk, 1) * var(--bs, 1)); width: calc(34px * var(--hk, 1) * var(--bs, 1)); height: calc(34px * var(--hk, 1) * var(--bs, 1)); overflow: visible; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.7)); }
 #hud .bmark .bg { fill: rgba(0,0,0,0.25); stroke: rgba(150,150,150,0.85); stroke-width: 3.2; }
 #hud .bmark .hp { fill: none; stroke: var(--bc); stroke-width: 3.2; }
 #hud .bmark .star { fill: var(--bc); }

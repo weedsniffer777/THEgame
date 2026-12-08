@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { edgeDistance } from './area.js';
 
-export const ENEMY_FIGHTER = { g: 5.2, rollRate: 1.5, react: [0.8, 1.6], loopChance: 0.12, evadeRange: 2600, g0: 6.5, speed: [190, 250], accel: 12, spot: 9000, gunRange: 900, gunCone: 0.06, rate: 11, mv: 700, dmg: 1.1,
+export const ENEMY_FIGHTER = { g: 7, rollRate: 3.2, react: [0.45, 0.9], loopChance: 0.12, evadeRange: 2600, g0: 8, vMax: 270, edge: 3500, speed: [190, 250], accel: 12, spot: 9000, gunRange: 900, gunCone: 0.06, rate: 11, mv: 700, dmg: 0.8,
   burst: [0.5, 1.1], burstGap: [0.6, 1.4], missiles: 2, mslRange: [1000, 3000], mslCone: 0.2, mslGap: 12, floor: 220, look: 4, lay: 0.8, scatter: 0.016 };
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -53,7 +53,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null }) {
         // a loop or an over-the-top now and then just to fly at us from above (BFM: trading speed for height)
         else if (s.mode === 'attack' && live && dist > 900 && dist < 3500 && s.speed > 230 && Math.random() < F.loopChance && d.pos.y - terrain.heightAt(d.pos.x, d.pos.z) > 900) { s.mode = 'loop'; s.t = 0; s.loopR.copy(right0); }
         if (s.mode === 'attack' && dist < 250) { s.mode = 'extend'; s.t = 0; }
-        if ((s.mode === 'defend' && s.t > 3 + Math.random() * 3) || (s.mode === 'extend' && s.t > 4)) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
+        if ((s.mode === 'defend' && s.t > 3 + Math.random() * 3) || (s.mode === 'extend' && s.t > 2.5)) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
         if (!live && s.mode !== 'patrol' && s.mode !== 'evade') s.mode = 'patrol';
       }
       // a loop ends once it's come round and down to level flight heading back (or it's slow at the top: it gives up)
@@ -88,7 +88,11 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null }) {
         if (clear < F.floor) { want.y = Math.max(want.y, 0.35 + (F.floor - clear) / 300); want.normalize(); break; }
       }
       if (d.pos.y - g0 < F.floor * 0.6) { want.y = Math.max(want.y, 0.6); want.normalize(); }
-      if (area && edgeDistance(area, d.pos.x, d.pos.z) < 1500) { _b.set(mid[0] - d.pos.x, 0, mid[1] - d.pos.z).normalize(); want.lerp(_b, 0.6).normalize(); }
+      // the area: from F.edge in, more and more of its way turned back toward the middle; outside, straight back in
+      if (area) {
+        const e = edgeDistance(area, d.pos.x, d.pos.z);
+        if (e < F.edge) { _b.set(mid[0] - d.pos.x, 0, mid[1] - d.pos.z).normalize(); const k = e < 0 ? 1 : 1 - e / F.edge; if (_b.dot(want) < 0.6) { want.lerp(_b, 0.35 + 0.65 * k).normalize(); } }
+      }
       // turn toward it at most at its G (less what gravity takes), banked for the turn
       const fx = d.dmg.effects();
       const v = s.speed, maxW = (s.mode === 'loop' || s.mode === 'evade' ? F.g0 : F.g) * 9.81 / Math.max(v, 50) * (1 - 0.4 * (fx.wobble || 0));
@@ -100,9 +104,9 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null }) {
       if (s.mode !== 'loop') { s.fwd.y = THREE.MathUtils.clamp(s.fwd.y, -0.6, 0.75); s.fwd.normalize(); }
       s.bank += THREE.MathUtils.clamp((s.mode === 'loop' ? 0 : wantBank) - s.bank, -F.rollRate * dt, F.rollRate * dt);
       // its speed: faster in a dive, slower climbing, toward its fighting speed
-      const target = s.mode === 'patrol' ? F.speed[0] + 20 : s.mode === 'attack' && dist > 1200 ? F.speed[1] + 40 : F.speed[1];   // (running in: faster)
+      const target = s.mode === 'patrol' ? F.speed[0] + 20 : s.mode === 'attack' && dist > 2500 ? F.vMax : s.mode === 'attack' ? Math.min(F.speed[1], Math.max(F.speed[0], ac.vel.length() + 15)) : F.speed[1];   // (running in: fast; closing in: just faster than us, so it turns tight enough to stay on us)
       s.speed += THREE.MathUtils.clamp(target - s.speed, -F.accel * dt, F.accel * dt) - 9.81 * s.fwd.y * dt * 0.5;
-      s.speed = THREE.MathUtils.clamp(s.speed, 140, 310);
+      s.speed = THREE.MathUtils.clamp(s.speed, 140, F.vMax + (s.fwd.y < -0.2 ? 30 : 0));
       d.vel.copy(s.fwd).multiplyScalar(s.speed);
       d.pos.addScaledVector(d.vel, dt);
       // facing its way, banked (+ right)

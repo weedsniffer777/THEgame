@@ -122,13 +122,14 @@ export function createMap(root, terrain) {
     // bases (a ring with a star: theirs red, ours white) and, on theirs, what's still standing to shoot at: anti-aircraft
     // guns a red dot, vehicles a small red square
     for (const b of bases) {
-      const [bx, by] = P(b.centre.x, b.centre.z); if (bx < -20 || by < -20 || bx > px + 20 || by > px + 20) continue;
+      const [bx, by] = P(b.centre.x, b.centre.z); if (!b.convoy && (bx < -20 || by < -20 || bx > px + 20 || by > px + 20)) continue;
       const foe = b.side === 'foe', col = foe ? '#ff4b3e' : '#ffffff', r = 6.5 * dpr;
       if (foe) for (const it of b.items) {
         if (!it.alive || (it.type !== 'spaag' && it.type !== 'car' && it.type !== 'truck')) continue;
-        const [ix, iy] = spreadOut(bx, by, ...P(it.x, it.z), r), q = 1.6 * dpr;
+        const [ix, iy] = b.convoy ? P(it.x, it.z) : spreadOut(bx, by, ...P(it.x, it.z), r), q = 1.6 * dpr;
         g.fillStyle = col; if (it.type === 'spaag') { g.beginPath(); g.arc(ix, iy, q, 0, Math.PI * 2); g.fill(); } else g.fillRect(ix - q, iy - q, q * 2, q * 2);
       }
+      if (b.convoy) continue;
       g.save(); g.translate(bx, by); g.shadowColor = foe ? 'rgba(255,70,55,0.8)' : 'rgba(255,255,255,0.6)'; g.shadowBlur = 4 * dpr;
       g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.strokeStyle = col; g.lineWidth = 1.5 * dpr; g.stroke();
       g.beginPath(); for (let i = 0; i < 10; i++) { const a2 = -Math.PI / 2 + i * Math.PI / 5, q = (i % 2 ? 0.42 : 1) * r * 0.62; g.lineTo(Math.cos(a2) * q, Math.sin(a2) * q); } g.closePath();

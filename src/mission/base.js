@@ -38,24 +38,32 @@ export const LAYOUTS = {
 // hit points per kind (a round of ours does 0.9-3; a rocket's or missile's burst ~27 at the middle: weapons.js groundBlast)
 export const BASE_HP = { hangar: 90, tower: 22, tent: 14, truck: 22, car: 16, spaag: 30 };
 // the anti-aircraft guns: reach, rounds a second (both barrels), bursts on and off, their scatter
-export const AA = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6], spread: 0.014, walk: 0.05, speed: 1000, dmg: 0.8 };
+export const AA = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6], spread: 0.014, walk: 0.05, speed: 1000, dmg: 0.55 };
+// beyond these (m) a ground thing isn't drawn: hangars, everything else
+export const LOD = { big: 16000, small: 6500 };
 // how far the enemy layout reaches from its middle (for findFlat)
 export const BASE_SIZE = { x0: -100, x1: 140, z0: -110, z1: 65 };
-const SIZE = { 0: 26, hangar: 18, tower: 5, tent: 5, truck: 5, car: 4, spaag: 5 };   // (a target's reach: its sphere's radius)
+const SIZE = { 0: 26, hangar: 22, tower: 7, tent: 7, truck: 8, car: 7, spaag: 8 };   // (a target's reach: its sphere's radius; generous, so hits count)
 
 // where a base's anti-aircraft guns (sq false) and patrol vehicles (at their start, sq true) stand, without building it
 // (the lobby's briefing map): [x, z, sq]
-export function baseMarkers(x, z, heading = 0, layout = 'enemy') {
+export function baseMarkers(x, z, heading = 0, layout = 'enemy', { aa = null, aaPick = null, patrols = null } = {}) {
   const hd = heading * Math.PI / 180, c = Math.cos(hd), s = Math.sin(hd);
-  return [...LAYOUTS[layout].filter(t => t[0] === 'spaag').map(([, lx, lz]) => [x + lx * c + lz * s, z - lx * s + lz * c, false]),
-    ...(PATROLS[layout] || []).map(([, R, , a0]) => [x + Math.cos(a0) * R, z + Math.sin(a0) * R, true])];
+  let guns = LAYOUTS[layout].filter(t => t[0] === 'spaag');
+  if (aa != null) guns = (aaPick || guns.map((_, k) => k)).slice(0, aa).map(k => guns[k]);
+  return [...guns.map(([, lx, lz]) => [x + lx * c + lz * s, z - lx * s + lz * c, false]),
+    ...(patrols ?? PATROLS[layout] ?? []).map(([, R, , a0]) => [x + Math.cos(a0) * R, z + Math.sin(a0) * R, true])];
 }
 // patrols: vehicles driving round the base (an APC and a truck on an enemy base): [type, loop radius (m), speed (m/s), start angle]
 export const PATROLS = { enemy: [['car', 230, 9, 0], ['truck', 300, 7, Math.PI]] };
-export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null } = {}) {
-  const L0 = typeof layout === 'string' ? LAYOUTS[layout] : layout;
+// patrols may also be routes: { type, route: [[x, z], ...] (a closed loop, world metres), v (m/s), at (0..1 of the way
+// round to start) } (Mission 2's convoys driving between the bases). aa: how many of the layout's anti-aircraft guns
+// to keep (taken from `aaPick`, else the first ones)
+export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null, aa = null, aaPick = null } = {}) {
+  let L0 = typeof layout === 'string' ? LAYOUTS[layout] : layout;
+  if (aa != null) { const gi = L0.map((t, i) => t[0] === 'spaag' ? i : -1).filter(i => i >= 0), keep = new Set((aaPick || gi.map((_, k) => k)).slice(0, aa).map(k => gi[k])); L0 = L0.filter((t, i) => t[0] !== 'spaag' || keep.has(i)); }
   const P = patrols ?? (typeof layout === 'string' ? PATROLS[layout] || [] : []);
-  const L = [...L0, ...P.map(([type]) => [type, 0, 0, 0])];   // (the patrols' vehicles, placed on their loops below)
+  const L = [...L0, ...P.map(q => [q.type || q[0], 0, 0, 0])];   // (the patrols' vehicles, placed on their loops below)
   const group = new THREE.Group(), hd = heading * Math.PI / 180, c = Math.cos(hd), s = Math.sin(hd);
   group.name = 'base';
   const objs = await Promise.all(L.map(([type]) => loadGround(type)));
@@ -75,6 +83,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     const it = { type, object: o, x: wx, z: wz, hp: BASE_HP[type] || 20, hp0: BASE_HP[type] || 20, alive: true, side,
       pos: new THREE.Vector3(wx, y + Math.min(sz.y * 0.45, 6), wz), r: SIZE[type] || Math.max(sz.x, sz.z) * 0.5 };
     it.hit = (dmg, at, by) => hitItem(it, dmg, at, by);
+    it.obj = { position: it.pos };   // (what the camera's tracking looks at, as for an aircraft)
     if (o.userData.rig) {
       o.userData.rig.aim((Math.random() - 0.5) * 2, 0.3 + Math.random() * 0.5); o.userData.rig.spin = Math.random() * 7;
       guns.push({ it, rig: o.userData.rig, t: Math.random() * 2, on: false, yaw: 0, pitch: 0.3, acc: 0, bias: new THREE.Vector2() });
@@ -83,11 +92,29 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   });
   // the patrols: each the last items, driving its loop round the middle (a wobbly circle, so it doesn't look drawn
   // with compasses), on the ground, facing its way
-  const movers = P.map(([, R, v, a0], k) => ({ it: items[L0.length + k], R, v, a: a0, a0, w: 0.15 + Math.random() * 0.1 }));
+  const movers = P.map((q, k) => {
+    const it = items[L0.length + k];
+    if (!q.route) { const [, R, v, a0] = q; return { it, R, v, a: a0, a0, w: 0.15 + Math.random() * 0.1 }; }
+    // a route: its length so far at each point (closed: back to the first)
+    const pts = q.route, cum = [0];
+    for (let i = 1; i <= pts.length; i++) { const a = pts[i - 1], b = pts[i % pts.length]; cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+    const len = cum[pts.length], d0 = (q.at || 0) * len;
+    return { it, route: pts, cum, len, v: q.v, d: d0, d0 };
+  });
+  const along = (m, d) => {   // (a point on a route, d metres round it)
+    d = ((d % m.len) + m.len) % m.len;
+    let i = 1; while (m.cum[i] < d) i++;
+    const a = m.route[i - 1], b = m.route[i % m.route.length], t = (d - m.cum[i - 1]) / Math.max(1e-6, m.cum[i] - m.cum[i - 1]);
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  };
   const drive = (m, dt) => {
-    m.a += m.v / m.R * dt;
-    const r = (a) => m.R * (1 + m.w * Math.sin(3 * a + m.a0));
-    const px = x + Math.cos(m.a) * r(m.a), pz = z + Math.sin(m.a) * r(m.a), a2 = m.a + 0.02, qx = x + Math.cos(a2) * r(a2), qz = z + Math.sin(a2) * r(a2);
+    let px, pz, qx, qz;
+    if (m.route) { m.d += m.v * dt; [px, pz] = along(m, m.d); [qx, qz] = along(m, m.d + 6); }
+    else {
+      m.a += m.v / m.R * dt;
+      const r = (a) => m.R * (1 + m.w * Math.sin(3 * a + m.a0));
+      px = x + Math.cos(m.a) * r(m.a); pz = z + Math.sin(m.a) * r(m.a); const a2 = m.a + 0.02; qx = x + Math.cos(a2) * r(a2); qz = z + Math.sin(a2) * r(a2);
+    }
     const it = m.it, o = it.object, y = terrain ? terrain.heightAt(px, pz) : 0;
     it.x = px; it.z = pz; o.position.set(px, y, pz); o.rotation.y = Math.atan2(qx - px, qz - pz);
     it.pos.set(px, y + Math.min(o.userData.ground.size.y * 0.45, 6), pz);
@@ -123,7 +150,17 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   // the guns: when our jet is within reach and in sight, the turret swings onto where it will be (its lead, and the
   // drop of the rounds) and fires bursts, each starting off a little wide and walking in
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _m = new THREE.Vector3(), _up = new THREE.Vector3();
+  // far away the small things aren't drawn at all (a few pixels at most; the HUD's boxes still show them): the
+  // cheap stand-in for a lower detail level. Looked at every ~0.5 s
+  let lodT = 0;
+  function lod(at) {
+    for (const it of items) {
+      const far = it.type === 'hangar' ? LOD.big : LOD.small, dx = it.x - at.x, dz = it.z - at.z, vis = dx * dx + dz * dz < far * far;
+      if (it.object.visible !== vis) it.object.visible = vis;
+    }
+  }
   function tick(dt) {
+    if (hostile && (lodT -= dt) <= 0) { lodT = 0.5; lod(hostile.PLAYER.pos); }
     for (const m of movers) if (m.it.alive) drive(m, dt);
     for (const g of guns) {
       g.rig.tick(dt);
@@ -174,7 +211,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       it.object.position.y = it.pos.y - Math.min(it.object.userData.ground.size.y * 0.45, 6);
     }
     for (const g of guns) { g.on = false; g.t = Math.random() * 2; }
-    for (const m of movers) { m.a = m.a0; drive(m, 0); }
+    for (const m of movers) { m.a = m.a0; m.d = m.d0; drive(m, 0); }
   }
   const hp = () => items.reduce((n, it) => n + Math.max(0, it.hp), 0);
   return { group, items, guns, movers, centre, side, hpMax, hp, frac: () => hp() / hpMax, tick, reset, set onDestroyed(f) { onDestroyed = f; } };

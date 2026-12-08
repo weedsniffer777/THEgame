@@ -12,12 +12,17 @@ import { fighterAI } from './fighters.js';
 // once the base is destroyed (its strength down to `lost`); failed if the player is shot down or stays out of the area.
 export const MISSION2 = {
   heading: 221,                                   // deg, down the valley
-  start: { s: 31000, alt: 3900, speed: 230 },     // where we start: this far along Mission 1's line (m), height, speed
-  bases: [{ s: 21000, side: 600 }, { s: 14500, side: -900 }, { s: 9500, side: 900 }],   // the three enemy bases: the flattest spots near these (Mission 1's line, m; side + right), nearest first
-  radius: 2000,
-  area: { from: -3000, to: 33000, half: 8000, lim: 19600 },   // a band down the valley from our start
-  patrol: { up: 2300, out: 1400 },                // the first two fighters: over the base, this high, this far out
-  late: { after: 60, back: 9000, up: 2600 },      // the other two: sent in after this many s (or the first thing destroyed), from this far beyond the base
+  start: { s: 27500, alt: 3600, speed: 220 },     // where we start: this far along Mission 1's line (m), height, speed
+  // the three enemy bases, close together and not in a line: the flattest spots near these (Mission 1's line, m;
+  // side + right), nearest first; each with its own few anti-aircraft guns (aa: how many, aaPick: which of the layout's)
+  bases: [{ s: 23500, side: 900, aa: 2, aaPick: [0, 2] }, { s: 20500, side: -1500, aa: 3, aaPick: [1, 3, 5] }, { s: 18000, side: 1300, aa: 2, aaPick: [4, 2] }],
+  radius: 1400,
+  area: { from: -2500, to: 13500, half: 7000, lim: 19600 },   // a rough square round them, from our start
+  // convoys driving the loop between the bases (along the valley floor between them): each a column of vehicles,
+  // its own place round the loop
+  convoys: [{ at: 0, v: 9, types: ['car', 'truck', 'truck'] }, { at: 0.34, v: 8, types: ['truck', 'car', 'truck'] }, { at: 0.67, v: 10, types: ['car', 'truck'] }],
+  patrol: { up: 2000, out: 1400 },                // the first two fighters: over the furthest base, this high, this far out
+  late: { after: 75, back: 7000, up: 2400 },      // the third: sent in after this many s (or the first thing destroyed), from this far beyond the base
   lost: 0.1,                                      // the base counts as destroyed at this share of its strength
 };
 
@@ -34,32 +39,54 @@ export function mission2Layout(terrain) {
     return b;
   });
   const baseSpot = baseSpots[baseSpots.length - 1];   // (the last, furthest down: where the fighters are)
+  baseSpots.forEach((b, i) => { b.aa = M.bases[i].aa; b.aaPick = M.bases[i].aaPick; });
   const area = bandArea([sx, sz], M.heading, M.area.from, M.area.to, M.area.half, M.area.lim);
-  return { start: [sx, sz], baseSpot, baseSpots, area };
+  return { start: [sx, sz], baseSpot, baseSpots, area, route: convoyRoute(terrain, baseSpots) };
+}
+
+// the convoys' loop: base to base and back to the first, each leg kept to the low ground (every ~600 m along it, the
+// lowest point within 700 m either side: the valley floor, where the roads are), smoothed, passing ~260 m beside each base
+export function convoyRoute(terrain, spots) {
+  const pts = [];
+  for (let i = 0; i < spots.length; i++) {
+    const a = spots[i], b = spots[(i + 1) % spots.length], dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz), n = Math.max(2, Math.round(L / 600));
+    const ux = dx / L, uz = dz / L, px = -uz, pz = ux;
+    pts.push([a.x + px * 260, a.z + pz * 260]);
+    for (let k = 1; k < n; k++) {
+      const cx = a.x + dx * k / n, cz = a.z + dz * k / n;
+      let best = [cx, cz], low = terrain.heightAt(cx, cz) - 30;   // (a slight pull to the straight line)
+      for (let o = -700; o <= 700; o += 100) { const x = cx + px * o, z = cz + pz * o, h = terrain.heightAt(x, z) + Math.abs(o) * 0.02; if (h < low) { low = h; best = [x, z]; } }
+      pts.push(best);
+    }
+  }
+  // (smoothed twice: no zigzags)
+  let P = pts;
+  for (let it = 0; it < 2; it++) P = P.map((p, i) => { const a = P[(i - 1 + P.length) % P.length], b = P[(i + 1) % P.length]; return [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4]; });
+  return P;
 }
 
 export function createMission2({ weapons, ac, rig, terrain, hostile }) {
   const M = MISSION2;
-  const { start: [sx, sz], baseSpot, baseSpots, area } = mission2Layout(terrain);
+  const { start: [sx, sz], baseSpot, baseSpots, area, route } = mission2Layout(terrain);
   const fighters = weapons.drones;
   const ai = fighterAI({ ac, terrain, hostile, area, S: weapons.S });
   const state = { t: 0, done: false, doneT: 0, escaped: false, sent: false };
   const down = new THREE.Vector3(Math.sin(M.heading * Math.PI / 180), 0, -Math.cos(M.heading * Math.PI / 180));
 
   return {
-    area, state, baseSpots, bases: [], fighters, start: { x: sx, z: sz }, heading: M.heading,
+    area, state, baseSpots, route, bases: [], fighters, start: { x: sx, z: sz }, heading: M.heading,
     start() {
       const gy = terrain.heightAt(baseSpot.x, baseSpot.z);
       fighters.forEach((d, i) => {
         d.ai = ai;
-        const late = i >= 2;
+        const late = i >= 2;   // (the third: sent in later)
         if (!late) {
           const a = i * Math.PI + 0.6;
           d.post = { x: baseSpot.x + Math.cos(a) * M.patrol.out, y: gy + M.patrol.up + i * 250, z: baseSpot.z + Math.sin(a) * M.patrol.out };
           d.sent = false; d.wait = false;
         } else {
           // (beyond the base, down the valley: they come up it toward us when sent)
-          const off = (i === 2 ? -1 : 1) * 500;
+          const off = (i % 2 ? 1 : -1) * 500;
           d.post = { x: baseSpot.x + down.x * M.late.back + down.z * off, y: gy + M.late.up, z: baseSpot.z + down.z * M.late.back - down.x * off };
           d.sent = false; d.wait = true;
         }
