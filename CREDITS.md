@@ -39,6 +39,17 @@ All licensed under [Creative Commons Attribution 4.0](http://creativecommons.org
 | "Surface Imperfections 003", "Surface Imperfections 008" | ambientCG (CC0) | https://ambientcg.com/view?id=SurfaceImperfections003 , https://ambientcg.com/view?id=SurfaceImperfections008 | the F-16's grime and smudges, baked into its paint (tools/paint/tex/imperfections*.jpg, f16n_paint.py) |
 | "Concrete 031" | ambientCG (CC0) | https://ambientcg.com/view?id=Concrete031 | shelter end walls (wall_*) |
 
+## Ground models
+All CC-BY 4.0, converted by `tools/model/ground_pack.py` (textures shrunk to 1024 at most), sized and set on the ground by `src/ground.js`.
+
+| Source model | Author | Link | Use |
+| --- | --- | --- | --- |
+| "Guard Tower [Free Asset]" | Lex713 | https://skfb.ly/oz97Y | enemy base: guard tower |
+| "Sci Fi Hangar" | GetDeadEntertainment | https://skfb.ly/onXTD | enemy base: arched hangar |
+| "Jungle Tent" | SyntheticMN | https://skfb.ly/onZII | enemy base: tent |
+| "Ural 4320" | Brout | https://skfb.ly/o8L7U | enemy truck (base and convoys) |
+| "Flakpanzer Gepard — Animated Low Poly" | xFORTUNAx | https://skfb.ly/pPtBG | enemy anti-aircraft gun (its turret, guns and radar turn) |
+
 ### Pending
 
 - "Free Fighter Jet Collection (low poly)", https://sketchfab.com/3d-models/free-fighter-jet-collection-low-poly-cb5966c988d9403895be89b364c2252f (six player jets). Author and license still to be confirmed from its `license.txt`.

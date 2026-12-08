@@ -25,6 +25,7 @@ import { held, press, release, releaseAll, actionsOf, isBound, codeOfMouse, capO
 import { paintEnemy } from './enemy.js';
 import { createMission1, MISSION1, FULL_SLOTS } from './mission/mission1.js';
 import { createLobby } from './ui/lobby.js';
+import { loadGround } from './ground.js';
 import { createRing, ringPointer } from './hudRing.js';
 import { edgeDistance, bandArea } from './mission/area.js';
 import { confirmBox } from './ui/confirm.js';
@@ -152,6 +153,11 @@ const PLANE = ['su25', 'f16', 'f16old', 'su30'].includes(save.plane) && !(MODE =
 const KIND = PLANE === 'f16old' ? 'f16' : PLANE;
 const PCFG = KIND === 'su25' ? SU25 : KIND === 'f16' ? F16 : KIND === 'su30' ? SU30 : F5;
 const TUT_MODE = WANT === 'tutorial' || WANT === 'basic';
+// the map (public/terrain/<map>/, tools/terrain): the missions and the lobby are on the Engadin; free flight flies the
+// dev kit's MAP choice (dev only, kept in localStorage 'thegame.devmap')
+const MAPS = ['engadin', 'jungfrau', 'zermatt', 'rhone', 'lucerne', 'ticino', 'jura'];
+const devMap = () => { try { return localStorage.getItem('thegame.devmap'); } catch { return null; } };
+const MAP = MODE === 'free' && MAPS.includes(devMap()) ? devMap() : 'engadin';
 const BASIC = WANT === 'basic';   // (the lobby's Basic tutorial: the two lesson bombers only, done once both are down)
 // its special (loadout.js): the one picked for it in the lobby; the tutorial flies the default (its lessons need it)
 const SPECIAL = TUT_MODE ? planeOf(KIND).special : specialOf(save, KIND);
@@ -169,7 +175,7 @@ const loadPlayer = () => TEST_JETS[PLANE] ? TEST_JETS[PLANE][1]().catch(e => {
   console.error(e); window.__bootErr?.(TEST_JETS[PLANE][0] + ' failed to load, flying the F-5: ' + (e?.message || e)); save.plane = 'f5'; writeSave();
   location.reload(); return new Promise(() => {});
 }) : loadF5();
-const [terrain, jet] = await Promise.all([loadTerrain('terrain/engadin/'), loadPlayer()]);
+const [terrain, jet] = await Promise.all([loadTerrain(`terrain/${MAP}/`), loadPlayer()]);
 if (gone()) return;
 loading.mark('files'); await loading.frame();
 if (jet.contacts) setContacts(jet.contacts);
@@ -355,8 +361,15 @@ function areaCheck(dt) {
   if (want !== areaShown) { areaShown = want; if (want) showBanner(want, 'warn'); else if (bannerEl?.classList.contains('warn')) hideBanner(); }
 }
 let crit = null;   // critically damaged: the spin and the time left (physics)
+// where free flight starts: the Engadin's spot, else over the middle of the map, 600 m above the highest ground within 4 km
+function mapSpawn() {
+  if (MAP === 'engadin') return WORLD.spawn;
+  const t = terrain, cx = t.ox + t.w * t.s / 2, cz = t.oz + t.h * t.s / 2; let top = 0;
+  for (let x = -4000; x <= 4000; x += 200) for (let z = -4000; z <= 4000; z += 200) top = Math.max(top, t.heightAt(cx + x, cz + z));
+  return { x: cx, y: top + 600, z: cz, heading: 0, speed: 230 };
+}
 function spawn() {
-  const s = WORLD.spawn;
+  const s = mapSpawn();
   weapons.rearm(); jet.damage.repair();
   if (mission && BASIC) tutFinished = false;   // (the Basic tutorial replays its lessons)
   if (mission) { mission.start(weapons.S.simT || 0, !!tutActive()); tutReset(); missionEnded = false; overlay.hideEnd(); }   // (a restart replays the whole mission)
@@ -1724,14 +1737,13 @@ const viewerExtras = () => {
 };
 const liveJet = () => jet.object; liveJet.live = true;   // (shown live: animations, afterburner, gear, doors)
 // the list, in order: player aircraft (the one being flown shown live; the other loaded, rigged, when picked), enemy
-// aircraft, (enemy vehicles to come), munitions
+// aircraft, enemy vehicles, the enemy base's buildings (ground.js; loaded when picked), scenes, munitions
 const lazyJet = (name, load) => {
   let o = null, loading = null;
   return () => {
     if (!o && !loading) loading = load().then(j => {
       o = j.object;
-      const sel = [...document.querySelectorAll('.lil-gui select')].find(s => s.value === name);
-      if (sel) sel.dispatchEvent(new Event('change'));                              // (it's being viewed: show it now)
+      models.loaded(name);                                                          // (it's being viewed: show it now)
     }).catch(e => console.warn('model viewer', name, e));
     return o || new THREE.Group();
   };
@@ -1744,6 +1756,8 @@ const viewerModels = {
   'Su-30': PLANE === 'su30' ? liveJet : lazyJet('Su-30', TEST_JETS.su30[1]),
   'enemy: fighter': Object.assign((paint) => paint === 'unmarked' ? unmarked.earlyJet || enemyProto : enemyProto, { paints: ['standard', 'unmarked'] }),
   'enemy: bomber': Object.assign((paint) => paint === 'unmarked' ? unmarked.bomber || bomberProto : bomberProto, { paints: ['standard', 'unmarked'] }),
+  ...Object.fromEntries([['vehicle: truck', 'truck'], ['vehicle: anti-aircraft gun', 'spaag'], ['base: guard tower', 'tower'], ['base: hangar', 'hangar'], ['base: tent', 'tent']]
+    .map(([label, type]) => [label, lazyJet(label, () => loadGround(type).then(object => ({ object })))])),
   'scene: shelter': (() => { let h = null; return () => (h ||= createHangar()); })(),   // (the lobby's shelter, inside only; built when first picked)
   'scene: shelter (open)': (() => { let h = null; return () => (h ||= createHangar({ open: true })); })(),
   'weapon: our missile': () => weapons.missileProto,
@@ -1785,6 +1799,9 @@ const kitBtn = document.getElementById('devkit'), kitMenu = document.getElementB
   lv.value = TUT_MODE ? 'tutorial' : MODE;
   lv.addEventListener('change', () => relaunch(lv.value));
   pl.value = PLANE;
+  const mp = document.getElementById('kit-map'); mp.value = MAP;
+  mp.addEventListener('change', () => { try { localStorage.setItem('thegame.devmap', mp.value); } catch { /* */ } relaunch('free'); });
+  mp.addEventListener('click', (e) => e.stopPropagation());
   pl.addEventListener('change', () => { save.plane = pl.value; writeSave(); relaunch(WANT); });
   // (two clicks: the browser's confirm dialog is blocked inside the page's frame)
   const clr = document.getElementById('kit-clear'); let armedClear = 0;

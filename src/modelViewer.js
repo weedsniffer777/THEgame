@@ -92,6 +92,8 @@ export function createModelViewer(renderer, canvas, environment, models, { anim,
 
   return {
     get on() { return st.on; },
+    // a model that has just finished loading: shown again if it's the one being viewed
+    loaded(name) { if (st.on && st.name === name) show(name); },
     open(onExit) {
       st.on = true;
       if (!gui) {
