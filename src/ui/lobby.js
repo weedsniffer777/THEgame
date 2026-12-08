@@ -279,8 +279,13 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   // 560 px of height: the compact layout's 620 x 300), never smaller than it can be read nor bigger than it needs
   function fit() {
     const W = innerWidth, H = innerHeight;
-    zoom = H < 560 ? Math.min(1.35, Math.max(0.8, Math.min(H / 300, W / 620))) : Math.min(1.6, Math.max(0.78, Math.min(W / 1280, H / 720)));
-    root.style.zoom = zoom.toFixed(3);
+    // (one layout, never reflowed: a box of the size it was drawn for, scaled to fit the screen and centred on it, so
+    // every box keeps its proportions whatever the screen's shape; short screens take the compact layout's box)
+    const bw = H < 560 ? 620 : 1280, bh = H < 560 ? 300 : 720;
+    zoom = Math.min(W / bw, H / bh);
+    root.style.zoom = zoom.toFixed(4);
+    Object.assign(root.style, { inset: 'auto', width: bw + 'px', height: bh + 'px',
+      left: ((W - bw * zoom) / 2 / zoom).toFixed(2) + 'px', top: ((H - bh * zoom) / 2 / zoom).toFixed(2) + 'px' });
   }
   fit(); addEventListener('resize', fit);
   // (the map redrawn whenever its box changes size: the window, or the rows below it settling as their pictures load)

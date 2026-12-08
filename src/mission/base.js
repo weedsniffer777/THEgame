@@ -60,11 +60,11 @@ const SIZE = { 0: 26, hangar: 26, tower: 9, tent: 10, truck: 11, car: 10, spaag:
 
 // where a base's anti-aircraft guns (sq false) and patrol vehicles (at their start, sq true) stand, without building it
 // (the lobby's briefing map): [x, z, sq]
-export function baseMarkers(x, z, heading = 0, layout = 'enemy', { aa = null, aaPick = null, patrols = null } = {}) {
+export function baseMarkers(x, z, heading = 0, layout = 'enemy', { aa = null, aaPick = null, patrols = null, extra = [] } = {}) {
   const hd = heading * Math.PI / 180, c = Math.cos(hd), s = Math.sin(hd);
   let guns = LAYOUTS[layout].filter(t => t[0] === 'spaag');
   if (aa != null) guns = (aaPick || guns.map((_, k) => k)).slice(0, aa).map(k => guns[k]);
-  return [...guns.map(([, lx, lz]) => [x + lx * c + lz * s, z - lx * s + lz * c, false]),
+  return [...guns.map(([, lx, lz]) => [x + lx * c + lz * s, z - lx * s + lz * c, false]), ...extra.map(([, wx, wz]) => [wx, wz, false]),
     ...(patrols ?? PATROLS[layout] ?? []).map(([, R, , a0]) => [x + Math.cos(a0) * R, z + Math.sin(a0) * R, true])];
 }
 // patrols: vehicles driving round the base (an APC and a truck on an enemy base): [type, loop radius (m), speed (m/s), start angle]
@@ -72,13 +72,29 @@ export const PATROLS = { enemy: [['car', 230, 9, 0], ['truck', 300, 7, Math.PI]]
 // patrols may also be routes: { type, route: [[x, z], ...] (a closed loop, world metres), v (m/s), at (0..1 of the way
 // round to start) } (Mission 2's convoys driving between the bases). aa: how many of the layout's anti-aircraft guns
 // to keep (taken from `aaPick`, else the first ones)
-export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null, aa = null, aaPick = null, aaTune = null } = {}) {
+// extra: things of the base's standing apart from it, in world metres ([type, x, z]: guns on a ridge); keepOut: strips
+// nothing may stand on (an airfield's runway: { a: [x, z], b: [x, z], half (m) }): anything of the layout that would,
+// moved straight out to the side it's on, clear of it
+export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null, aa = null, aaPick = null, aaTune = null, extra = [], keepOut = [] } = {}) {
   const AA = { ...AA0, ...aaTune };   // (a mission may make its guns easier: shorter bursts, a worse lead)
   let L0 = typeof layout === 'string' ? LAYOUTS[layout] : layout;
   if (aa != null) { const gi = L0.map((t, i) => t[0] === 'spaag' ? i : -1).filter(i => i >= 0), keep = new Set((aaPick || gi.map((_, k) => k)).slice(0, aa).map(k => gi[k])); L0 = L0.filter((t, i) => t[0] !== 'spaag' || keep.has(i)); }
   const P = patrols ?? (typeof layout === 'string' ? PATROLS[layout] || [] : []);
+  const hd = heading * Math.PI / 180, c = Math.cos(hd), s = Math.sin(hd);
+  const local = (wx, wz) => { const dx = wx - x, dz = wz - z; return [dx * c - dz * s, dx * s + dz * c]; };
+  L0 = [...L0, ...extra.map(([type, wx, wz]) => [type, ...local(wx, wz), Math.random() * 360, 1])];
+  if (keepOut.length) L0 = L0.map(t => {
+    let [type, lx, lz] = t, wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
+    for (const K of keepOut) {
+      const ax = K.b[0] - K.a[0], az = K.b[1] - K.a[1], L = Math.hypot(ax, az), ux = ax / L, uz = az / L;
+      const along = (wx - K.a[0]) * ux + (wz - K.a[1]) * uz; if (along < -60 || along > L + 60) continue;
+      const side = (wx - K.a[0]) * -uz + (wz - K.a[1]) * ux, need = K.half + (SIZE[type] || 15) + 10;
+      if (Math.abs(side) < need) { const sg = side < 0 ? -1 : 1, push = sg * need - side; wx += -uz * push; wz += ux * push; }
+    }
+    return [type, ...local(wx, wz), ...t.slice(3)];
+  });
   const L = [...L0, ...P.map(q => [q.type || q[0], 0, 0, 0])];   // (the patrols' vehicles, placed on their loops below)
-  const group = new THREE.Group(), hd = heading * Math.PI / 180, c = Math.cos(hd), s = Math.sin(hd);
+  const group = new THREE.Group();
   group.name = 'base';
   const objs = await Promise.all(L.map(([type]) => loadGround(type)));
   const items = [], guns = [];

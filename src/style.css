@@ -447,6 +447,9 @@ body[data-tut-w="1"] #arms .col:not([data-w="1"]), body[data-tut-w="2"] #arms .c
 #ring .ptr { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 #ring .ptr svg { position: absolute; left: 0; top: 0; overflow: visible; filter: drop-shadow(0 0 1.5px rgba(0,0,0,0.7)); }
 #ring .ptr.foe svg path { fill: #ff5a4a; }
+#ring .ptr.foebase > svg path, #ring .ptr.foebase i svg path { fill: #ff4b3e; }
+#ring .ptr.friend > svg path, #ring .ptr.friend i svg path { fill: #3d8bff; }
+#ring .ptr i svg { position: static; display: block; filter: none; }
 #ring .ptr b { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; text-shadow: 0 1px 2px rgba(0,0,0,0.85); }
 #ring .ptr b i { font: 600 9px/1 ui-monospace, monospace; font-style: normal; color: #ff5a4a; }
 #ring .ptr b span { font: 700 10px/1 ui-monospace, monospace; color: #fff; font-variant-numeric: tabular-nums; }
@@ -623,20 +626,14 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .info { grid-area: info; align-self: start; }
 #lobby .ours { grid-area: ours; }
 #lobby .start { grid-area: start; }
-/* (wide screens: the box only as tall as the column beside the map, ending under START, so the map comes out about square) */
-@media (min-aspect-ratio: 5/4) and (min-height: 560px) { #lobby .detail { bottom: auto; } }
+/* (the box only as tall as the column beside the map, ending under START, so the map comes out about square) */
+@media (min-height: 560px) { #lobby .detail { bottom: auto; } }
 #lobby .detail[data-kind="list"] .map, #lobby .detail:not([data-kind="list"]) .list { display: none; }
 /* (free flight's maps: the picked one's picture in the column beside the list, under the jet we have) */
 #lobby .mpic { grid-area: 5 / 2 / 6 / 4; position: relative; min-height: 0; display: none; }
 #lobby .detail.haspic .mpic { display: block; }
 /* (laid over its cell, never sizing it: as big as the room the list leaves) */
 #lobby .mpic img { position: absolute; inset: 0; margin: 0 auto; display: block; max-width: 100%; max-height: 100%; aspect-ratio: 1; object-fit: contain; border: 1.5px solid rgba(236,246,238,0.3); box-sizing: border-box; }
-/* (squarish screens: too narrow for the map and the column side by side, so stacked; the box still fills the space) */
-@media (max-aspect-ratio: 5/4) and (min-height: 560px) {
-  #lobby .detail { grid-template-columns: minmax(0, 1fr) minmax(0, 0.5fr); grid-template-rows: auto auto auto auto 1fr auto; grid-template-areas: "car car" "head head" "info info" "ours ours" "map map" "start start"; }
-  #lobby .detail.haspic { grid-template-areas: "car car" "head head" "info info" "ours ours" "map mpic" "start start"; }
-  #lobby .detail.haspic .mpic { grid-area: mpic; }
-}
 /* the missions as small numbered squares in a carousel, as many in view as fit (the one picked filled in; the ones to come dim, with a
    lock), white arrows either side; the strip drags */
 #lobby .carousel { display: flex; align-items: center; gap: 8px; flex: none; }

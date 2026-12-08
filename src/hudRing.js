@@ -44,8 +44,12 @@ export function createRing(root) {
         // the label sits just outside the ring, kept upright
         const lx = Math.sin(ang) * 30, ly = -Math.cos(ang) * 22;
         p.lastChild.style.transform = `translate(calc(${lx.toFixed(1)}px - 50%), calc(${ly.toFixed(1)}px - 50%))`;
-        const txt = it.type + '|' + it.dist;
-        if (txt !== p._txt) { p._t.textContent = it.type; p._d.innerHTML = it.dist; p._txt = txt; }
+        const txt = (it.star ? '*' : it.type) + '|' + it.dist;
+        if (txt !== p._txt) {
+          if (it.star) p._t.innerHTML = '<svg width="11" height="11" viewBox="-1 -1 2 2"><path d="M0 -1 L0.235 -0.324 L0.951 -0.309 L0.38 0.124 L0.588 0.809 L0 0.4 L-0.588 0.809 L-0.38 0.124 L-0.951 -0.309 L-0.235 -0.324 Z"/></svg>';
+          else p._t.textContent = it.type;
+          p._d.innerHTML = it.dist; p._txt = txt;
+        }
         p._at = [center[0] + x, center[1] + y];
       }
     }

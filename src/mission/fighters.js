@@ -68,6 +68,8 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       }
       // a loop ends once it's come round and down to level flight heading back (or it's slow at the top: it gives up)
       if (s.mode === 'loop' && ((s.t > 4 && s.fwd.y < 0.1 && s.fwd.y > -0.5 && _c.crossVectors(s.loopR, UP).dot(s.fwd) > 0.2) || s.t > 14 || (s.speed < 150 && s.fwd.y > 0))) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
+      // just off a runway: climbing out straight ahead until it's well up (or a while has passed), then after us
+      if (s.mode === 'climb' && (s.t > 12 || d.pos.y - terrain.heightAt(d.pos.x, d.pos.z) > 700)) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
       // where it wants to go
       const want = _c;
       if (s.mode === 'attack') {
@@ -90,6 +92,8 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
         want.subVectors(slot, d.pos); const gap = want.length(); want.divideScalar(Math.max(gap, 1));
         if (gap < 300) want.lerp(gf, 1 - gap / 300).normalize();             // (there: fly along with it)
         s.gap2 = gap;
+      } else if (s.mode === 'climb') {
+        want.set(s.fwd.x, 0, s.fwd.z).normalize().setY(0.32).normalize();
       } else if (s.mode === 'extend') {
         want.copy(s.fwd).setY(Math.max(s.fwd.y, 0.05)).normalize();
       } else {                                                                  // patrol: a wide circle round its post

@@ -134,11 +134,13 @@ document.addEventListener('visibilitychange', haltSync);
 portraitQuery.addEventListener('change', haltSync);
 const haltCheck = (on) => {
   redraw = 3;
-  if (on && running && !halt.has('menu')) { if (document.pointerLockElement) document.exitPointerLock(); setRunning(false); }
+  // (the mission over: halted without the pause menu, and back to the ending by itself)
+  if (on && running && !halt.has('menu')) { if (document.pointerLockElement) document.exitPointerLock(); setRunning(false, !ending.on); }
+  else if (!on && !running && started && ending.on) setRunning(true);
 };
 onEnd(onHalt(haltCheck));
 function togglePause() {                                                 // the pause binding (P): pause / resume
-  if (viewer.on) return;
+  if (viewer.on || (ending.on && running)) return;                        // (no pausing once the mission is over)
   if (running) { if (document.pointerLockElement) document.exitPointerLock(); else setRunning(false); }
   else if (started) resume();
 }
@@ -146,7 +148,7 @@ document.addEventListener('pointerlockchange', () => {
   const was = locked;
   locked = !!document.pointerLockElement;
   if (!ready) return;   // (still loading: at the end it starts if the mouse is still captured, else asks for a click)
-  if (was && !locked && !isTouch && !overlay?.open && !overlay?.endOpen) setRunning(false);   // (the end card frees the mouse without pausing)
+  if (was && !locked && !isTouch && !overlay?.open && !overlay?.endOpen && !ending.on) setRunning(false);   // (the end card frees the mouse without pausing)
 });
 
 // the player's aircraft: the one last chosen (the lobby's cards, or the dev kit), kept in the save; the jet-specific numbers come from the jet and its config
@@ -269,14 +271,14 @@ const mission = MODE === 'mission1' ? createMission1({ weapons, ac, rig, terrain
 const bases = [];
 if (mission && !BASIC) for (const spot of mission.baseSpots || (mission.baseSpot ? [mission.baseSpot] : [])) {
   const foe = !!GM, b = await createBase({ terrain, x: spot.x, z: spot.z, heading: spot.heading,
-    layout: foe ? GM.layout : 'friendly', side: foe ? 'foe' : 'friend', weapons, hostile, aa: spot.aa, aaPick: spot.aaPick, aaTune: GM?.aaTune, patrols: foe ? [] : null });
+    layout: foe ? GM.layout : 'friendly', side: foe ? 'foe' : 'friend', weapons, hostile, aa: spot.aa, aaPick: spot.aaPick, aaTune: GM?.aaTune, patrols: foe ? [] : null, extra: spot.extra || [], keepOut: spot.keepOut || [] });
   if (gone()) return;
   scene.add(b.group); bases.push(b);
   if (foe) mission.bases.push(b); else mission.base = b;
 }
 // Mission 3's airfield: ours, round the runway we start on, with its own anti-aircraft guns (they shoot at the enemy)
 if (DEF) {
-  const b = await createBase({ terrain, x: mission.centre[0], z: mission.centre[1], layout: mission.layout, side: 'friend', weapons, hostile });
+  const b = await createBase({ terrain, x: mission.centre[0], z: mission.centre[1], layout: mission.layout, side: 'friend', weapons, hostile, keepOut: [{ a: DEFEND.runway.a, b: DEFEND.runway.b, half: 40 }] });
   if (gone()) return;
   scene.add(b.group); bases.push(b); mission.base = b;
 }
@@ -307,16 +309,32 @@ function startEnding(win = true) {
   const lastK = weapons.S.kills[weapons.S.kills.length - 1]?.d;
   const kill = win && !BASIC && (MODE === 'mission1' || DEF) && !!lastK?.alive;   // (Mission 2's win is the base: the camera lets go of our jet)
   const d = kill ? (weapons.S.kills[weapons.S.kills.length - 1]?.d || weapons.drones[0]) : { obj: jet.object, vel: ac.vel };
-  Object.assign(ending, { on: true, win, kill, t: 0, d, card: false, placed: false, banner: false, fire: null });
+  // (a ground-attack mission won: first a shot of the base that just fell, low over the ground, as it goes up in one big
+  // blast; then back behind our jet, and from there as ever)
+  let bs = null;
+  if (win && GM && !BASIC) {
+    let nd = Infinity;
+    for (const b of bases) { if (b.side !== 'foe' || b.convoy) continue; const dd = b.centre.distanceToSquared(ac.pos); if (dd < nd) { nd = dd; bs = { b, T: BASE_SHOT, booms: 0, placed: false }; } }
+  }
+  Object.assign(ending, { on: true, win, kill, t: 0, d, card: false, placed: false, banner: false, fire: null, bs });
   const away = _ew.subVectors(camera.position, d.obj.position); ending.yaw = Math.atan2(away.x, away.z);
   weapons.setFiring(false); rig.zooming = false;
   if (BASIC && win) { tut.step = 'off'; overlay.clear(); tutFinished = true; save.tutorialDone = true; writeSave(); }   // (the Basic tutorial done, wherever its lessons were)
   document.body.classList.add('ending');
 }
+// the mission over, our jet flies on by itself: on along its heading, wings level, and clear of the ground: the ground
+// along its path over the next ~10 s looked at, it levels out, or climbs away from anything within ~450 m under it
+function endingFly(dt) {
+  const v = ac.vel, sp = Math.max(80, v.length()), h = Math.hypot(v.x, v.z) || 1, fx = v.x / h, fz = v.z / h;
+  let lo = -Infinity;
+  for (const s of [0, 1, 2, 3.5, 5, 7, 10]) lo = Math.max(lo, terrain.heightAt(ac.pos.x + fx * sp * s, ac.pos.z + fz * sp * s));
+  const p = THREE.MathUtils.clamp((450 - (ac.pos.y - lo)) / 500, 0, 0.5);
+  rig.recenter(_n.set(fx * Math.cos(p), Math.sin(p), fz * Math.cos(p)), Math.min(1, dt * 2.5));
+}
 function endingStep(dt) {
   ending.t += dt;
   if (ending.t > (ending.win ? 0.3 : 0.1) && !ending.banner) { ending.banner = true; showBanner(ending.win ? 'Mission complete' : 'Mission failed', ending.win ? 'win' : 'fail', 4.2); }
-  if (ending.t > (ending.win ? 5.5 + (ending.kill ? END_HOLD - 1 : 1.5) : 5.5) && !ending.card) {   // the results (or retry), over a softened picture (after the last kill's shot: as long after its hold as ever)
+  if (ending.t > (ending.win ? 5.5 + (ending.kill ? END_HOLD - 1 : 1.5) + (ending.bs ? ending.bs.T : 0) : 5.5) && !ending.card) {   // the results (or retry), over a softened picture (after the last kill's shot: as long after its hold as ever)
     ending.card = true; missionEnded = true;
     document.body.classList.add('ending-blur');
     // (won for good by now: kept, so the lobby opens on the next mission not yet beaten)
@@ -382,8 +400,39 @@ function hideBanner() { if (bannerEl) bannerEl.className = ''; bannerT = 0; }
 // pulls out to a slow, wide shot from high up, drifting round (a helicopter shot)
 const END_HOLD = 1.6;
 const END_VY = 0.35;   // (the share of its climb or descent the held camera follows, eased back toward its place at 0.6 /s)
+// the base shot: from ~420 m off the base, ~30 m over the ground (on the side we came from, or the first side round it
+// with a clear view), drifting slowly round it; the blast: one huge burst in its middle and more across what's left of
+// it over the next second, with a jolt
+const BASE_SHOT = 3.4;
+function baseShot(dt) {
+  const B = ending.bs, C = B.b.centre, tt = ending.t;
+  if (!B.placed) {
+    B.placed = true;
+    const a0 = Math.atan2(ac.pos.z - C.z, ac.pos.x - C.x);
+    B.a = a0;
+    for (let k = 0; k < 12; k++) {
+      const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 6, cx = C.x + Math.cos(a) * 420, cz = C.z + Math.sin(a) * 420;
+      const cy = Math.max(terrain.heightAt(cx, cz), C.y) + 30;
+      let clear = true;
+      for (let f = 0.1; f < 0.95; f += 0.1) if (terrain.heightAt(cx + (C.x - cx) * f, cz + (C.z - cz) * f) > cy + (C.y + 15 - cy) * f - 4) { clear = false; break; }
+      if (clear) { B.a = a; break; }
+    }
+    camera.fov = 48; camera.updateProjectionMatrix();
+  }
+  B.a += dt * 0.05;
+  const cx = C.x + Math.cos(B.a) * 420, cz = C.z + Math.sin(B.a) * 420;
+  camera.position.set(cx, Math.max(terrain.heightAt(cx, cz), C.y) + 30, cz); camera.up.set(0, 1, 0);
+  camera.lookAt(_el.set(C.x, C.y + 25, C.z));
+  if (tt > 0.35 && B.booms === 0) { B.booms = 1; weapons.explode(new THREE.Vector3(C.x, C.y + 8, C.z), new THREE.Vector3(), 6, true); shake = Math.max(shake, 0.9); }
+  if (tt > 0.35 && B.booms < 9 && tt > 0.35 + B.booms * 0.13) {
+    const its = B.b.items.filter(it => it.core !== false); const it = its[Math.floor(Math.random() * its.length)];
+    if (it) weapons.explode(it.pos.clone(), new THREE.Vector3(), 2.6 + Math.random() * 1.6, true);
+    B.booms++;
+  }
+}
 function endingCamera(dt) {
-  const d = ending.d, P = d.obj.position, hold = ending.kill ? END_HOLD : 0, t = Math.max(0, ending.t - hold);
+  if (ending.bs && ending.t < ending.bs.T) { baseShot(dt); return; }
+  const d = ending.d, P = d.obj.position, hold = (ending.kill ? END_HOLD : 0) + (ending.bs ? ending.bs.T : 0), t = Math.max(0, ending.t - hold);
   if (!ending.placed) {
     ending.focus.copy(P);
     const n = _ew.set(0, 0, 1).applyQuaternion(d.obj.quaternion), fl = Math.hypot(n.x, n.z) > 0.2;
@@ -742,7 +791,7 @@ function tutorialStep(dt) {
         for (const d of weapons.drones) { d.hidden = false; d.noLock = false; }
         W.allow.gun = W.allow.missile = true; tutUnlock(); W.lockOverride = null;
         document.body.classList.remove('tut-noarms', 'tut-nomap', 'tut-nobrake', 'tut-nozoom', 'tut-nothr', 'tut-noflare'); tutArms(null); if (!W.selected) weapons.select(1);
-        mission.toLoop();
+        mission.toBase();
         weapons.setFiring(false);
         overlay.say('Destroy the remaining enemies!');
         // no spotlight while any of them is in view; if none is, the map and the ring's pointer to the nearest
@@ -780,6 +829,13 @@ function toggleGear() {
   ac.gearCmd = ac.gearCmd ? 0 : 1;
 }
 let trackLock = null;   // the aircraft right click is tracking
+// a base as a camera target: its middle, a little over the ground; there while it stands
+const baseTgts = new Map();
+function baseTarget(b) {
+  let t = baseTgts.get(b);
+  if (!t) baseTgts.set(b, t = { base: b, falling: false, pos: b.centre.clone().setY(b.centre.y + 25), get alive() { return b.frac() > (GM?.lost ?? 0); } });
+  return t;
+}
 function trackTarget() {
   const ok = (d) => d && d.alive && !d.falling && !d.hidden;
   if (isMsl(weapons.S.sel) && ok(weapons.S.seeker)) return weapons.S.seeker;
@@ -789,7 +845,8 @@ function trackTarget() {
   let mid = null, mp = innerHeight / 3;
   const consider = (t, p) => { const q = screenOf(p); if (!q) return; const px = Math.hypot(q[0] - innerWidth / 2, q[1] - innerHeight / 2); if (px < mp) { mp = px; mid = t; } };
   for (const d of weapons.drones) if (ok(d)) consider(d, d.obj.position);
-  for (const b of bases) if (b.side === 'foe') for (const it of b.items) if (it.alive && it.seen) consider(it, it.pos);
+  // (a ground target in the middle: the view turns to its base as a whole, centred a little over it; a convoy's vehicle itself)
+  for (const b of bases) if (b.side === 'foe') for (const it of b.items) if (it.alive && it.seen) consider(b.convoy ? it : baseTarget(b), it.pos);
   if (mid) return mid;
   let best = null, bd = Infinity;
   for (const d of weapons.drones) if (ok(d)) { const dd = d.pos.distanceToSquared(ac.pos); if (dd < bd) { bd = dd; best = d; } }
@@ -839,7 +896,7 @@ addEventListener('mousemove', e => {
   cursorX = e.clientX; cursorY = e.clientY;
   if (running && locked) { const k = settings.mouseSens || 1; mouseDX += e.movementX * k; mouseDY += e.movementY * k; }
 });
-addEventListener('keydown', e => { if (e.code === 'Escape' && !locked) setRunning(false); });
+addEventListener('keydown', e => { if (e.code === 'Escape' && !locked && !ending.on) setRunning(false); });   // (no pausing once the mission is over)
 function cursorSteer(dt) {
   if (locked || cursorX === null || isTouch) return;   // phones fake mouse moves on taps: never steer from those
   const s = Math.min(innerWidth, innerHeight) / 2;
@@ -859,13 +916,12 @@ const wreck = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new TH
 const deathCam = { yaw: 0, pitch: 0, dist: 0, far: 85 };
 function crash(ditched = false, airborne = false) {   // ditched: worn out after a water landing (sinks whole); airborne: broke up in the air
   if (dead) return;
-  // the last enemy went down: if the player dies too in those first moments, it's a loss after all; once the ending is
-  // under way the jet flying on by itself can't die
-  if (ending.on) { if (ending.t >= 3) return; ending.on = false; document.body.classList.remove('ending', 'ending-blur'); }
+  // (the mission already over, won or lost: the result stands; the jet may still come down, but nothing more follows
+  // from it: no banner, no death screen, no tutorial revival: the ending runs on)
   weapons.setFiring(false); document.body.classList.add('dead');   // dead: no shooting, no HUD
   deathCam.far = airborne ? 190 : 85;                                   // broken up: pull right back over the spreading debris
   wreck.airborne = airborne;                                          // (the fuselage still has to hit the ground)
-  dead = 1e-6; tut.revive = !!tutActive() && tut.step !== 'off'; tut.deadAt = weapons.S.simT || 0;
+  dead = 1e-6; tut.revive = !ending.on && !!tutActive() && tut.step !== 'off'; tut.deadAt = weapons.S.simT || 0;
   {
     const o = _wv.subVectors(camera.position, ac.pos), L = Math.max(o.length(), 1);
     deathCam.yaw = Math.atan2(o.x, o.z); deathCam.pitch = Math.asin(THREE.MathUtils.clamp(o.y / L, -1, 1)); deathCam.dist = L;
@@ -1205,8 +1261,8 @@ function baseMarks() {
     const dist = _bm.distanceTo(ac.pos);
     if (!show) { el.style.display = 'none'; return; }
     place(el, _bm);
-    // (smaller the further it is: ~0.55x at 20 km and beyond, growing as it nears up to BMARK.max)
-    const sc = THREE.MathUtils.clamp(Math.sqrt(5000 / dist), 0.55, BMARK.max).toFixed(2);
+    // (smaller the further it is: ~0.85x from ~7 km out, growing as it nears up to BMARK.max)
+    const sc = THREE.MathUtils.clamp(Math.sqrt(5000 / dist), 0.85, BMARK.max).toFixed(2);
     if (el._sc !== sc) { el._sc = sc; el.style.setProperty('--bs', sc); }
     const k = mission?.shown ? mission.shown(b) : b.frac(), C = 2 * Math.PI * 15;
     if (Math.abs(k - el._k) > 1e-3) { el._k = k; el._hp.style.strokeDasharray = `${(k * C).toFixed(2)} ${C.toFixed(2)}`; el._hp.style.strokeDashoffset = (-(1 - k) * C).toFixed(2); }
@@ -1338,6 +1394,23 @@ function hud(dt = 1 / 60) {
     const items = [];
     if (near && !seen) {
       items.push({ pos: near.obj.position, kind: 'foe', type: near.def.label || 'Fighter', dist: distText(Math.sqrt(nd)) });
+    }
+    // our base, and the nearest enemy base still standing, whenever its marker is off screen: a pointer with a star
+    if (running && !dead && !ending.on) {
+      let ours = null, foe = null, fd = Infinity;
+      for (const b of bases) {
+        if (b.convoy) continue;
+        if (b.side !== 'foe') { ours ??= b; continue; }
+        if (b.frac() <= (GM?.lost ?? 0)) continue;
+        const dd = b.centre.distanceToSquared(ac.pos); if (dd < fd) { fd = dd; foe = b; }
+      }
+      for (const [b, kind] of [[ours, 'friend'], [foe, 'foebase']]) {
+        if (!b) continue;
+        const at = b.centre.clone().setY(b.centre.y + THREE.MathUtils.clamp(ac.pos.y - b.centre.y, BMARK.lo, BMARK.hi));
+        const q = screenOf(at);
+        if (q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight) continue;
+        items.push({ pos: at, kind, star: true, type: '', dist: distText(at.distanceTo(ac.pos)) });
+      }
     }
     ringHud(screenOf(_n.copy(camera.position).addScaledVector(rig.fwd, D)), items, camera);
   }
@@ -1514,7 +1587,7 @@ function frameBody(now) {
     cursorSteer(dt);
     if (recentre > 0 && !manual) rig.recenter(_n.set(0, 0, 1).applyQuaternion(ac.quat), Math.min(1, dt * 12));
     rig.look(mouseDX, mouseDY);
-    }
+    } else if (!dead) endingFly(dt);
     if (!ending.on && isTouch && weapons.S.lead && weapons.S.sel === 'gun') {          // aim assist on touch screens
       const toLead = _n.subVectors(weapons.S.lead, camera.position).normalize();
       const off = toLead.angleTo(rig.fwd);
@@ -1569,7 +1642,7 @@ function frameBody(now) {
     if (trackLock && (!trackLock.alive || trackLock.falling)) { rig.zooming = false; trackLock = null; }
     // (the tutorial's forced view only zooms in: it doesn't turn to follow the enemy)
     const want = running && !dead ? (rig.zooming || tut.camT > 0 ? (tut.camT > 0 ? tut.camD : trackLock) : null) : null;
-    if (want) rig.trackPt = want.obj.position;
+    if (want) rig.trackPt = want.obj ? want.obj.position : want.pos;   // (a ground thing or a base: its point)
     rig.trackK += ((want ? 1 : 0) - rig.trackK) * Math.min(1, dt * 4);
   }
   if (viewer.on) viewer.place(); else if (ending.on) endingCamera(dt); else if (dead) {
@@ -1803,9 +1876,9 @@ if (MODE === 'lobby') {
       // (its map isn't the lobby's: drawn over that map's plain picture, redrawn once it's in)
       const m2Pic = gmPic[id] ??= Object.assign(new Image(), { onload: () => lobbyRedraw?.(), src: `ui/maps/${GC.map}_plain.jpg` });
       const L = gmBrief[id] ??= mission2Layout(GC), B = [L.baseSpot.x, L.baseSpot.z], BS = L.baseSpots.map(b => [b.x, b.z]), hd = GC.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)];
-      const foes = L.posts.map(p => [...p.at, ...p.dir]);   // (each where it starts, facing its way: circling its post, or the late ones toward us)
+      const foes = L.posts.filter(p => p.at).map(p => [...p.at, ...p.dir]);   // (each where it starts, facing its way: circling its post, the late ones toward us or off the runway; those from a random side not shown)
       mapHud.drawBriefing(cv, w, h, { area: L.area, heading: GC.heading, start: L.start,
-        pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], bases: L.baseSpots.map(b => ({ p: [b.x, b.z], foe: true, guns: baseMarkers(b.x, b.z, b.heading, GC.layout, { aa: b.aa, aaPick: b.aaPick, patrols: [] }) })), foes,
+        pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], bases: L.baseSpots.map(b => ({ p: [b.x, b.z], foe: true, guns: baseMarkers(b.x, b.z, b.heading, GC.layout, { aa: b.aa, aaPick: b.aaPick, patrols: [], extra: b.extra }) })), foes,
         fit: [...L.area, L.start, ...BS, ...foes.map(f => f.slice(0, 2))], pad: 1300, res, bg: m2Pic.complete && m2Pic.naturalWidth ? { img: m2Pic, ox: -20000, oz: -20000, extent: 40000 } : 'blank' });   // (the whole area in view, a margin round it)
       return;
     }
@@ -1881,7 +1954,7 @@ if (MODE === 'lobby') {
   const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
   // (a ground-attack mission's enemies, counted from its config: fighters, guns, the convoys' APCs, every truck)
   const foesOf = (M2) => { const nConv = (t) => M2.convoys.reduce((n, c) => n + c.types.filter(x => x === t).length, 0);
-    return [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: M2.fighters.length }, { img: 'ui/enemies/aagun.png', name: 'AA gun', n: M2.bases.reduce((n, b) => n + b.aa, 0) },
+    return [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: M2.fighters.length }, { img: 'ui/enemies/aagun.png', name: 'AA gun', n: M2.bases.reduce((n, b) => n + b.aa, 0) + (M2.hillAA?.length || 0) },
       { img: 'ui/enemies/apc.png', name: 'APC', n: nConv('car') + LAYOUTS[M2.layout].filter(t => t[0] === 'car').length * M2.bases.length }, { img: 'ui/enemies/truck.png', name: 'Truck', n: nConv('truck') + LAYOUTS[M2.layout].filter(t => t[0] === 'truck').length * M2.bases.length }]; };
   // (Mission 3's waves: fighters (escorts and plain), bombers, ground-attack jets)
   const DN3 = defendRoster(DEFEND), DEF_FOES = [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: DN3.escort + DN3.fighter }, { img: 'ui/enemies/bomber.png', name: 'Bomber', n: DN3.bomber }, { img: 'ui/enemies/attacker.png', name: 'Attacker', n: DN3.attacker }];
@@ -2095,7 +2168,7 @@ if (isTouch) {
     onFlare: (on) => { touchFlare = on; },
     onZoom: (on) => { rig.zooming = on; },
     onGear: () => { if (running && !dead) toggleGear(); },
-    onPause: () => { if (running) { if (document.pointerLockElement) document.exitPointerLock(); else setRunning(false); } },   // (freeing the mouse pauses too)
+    onPause: () => { if (running && !ending.on) { if (document.pointerLockElement) document.exitPointerLock(); else setRunning(false); } },   // (freeing the mouse pauses too)
   });
   applyLayout();                                         // (the player's own button positions, if moved)
 }

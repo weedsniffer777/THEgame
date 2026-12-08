@@ -82,7 +82,7 @@ export function createMission1({ weapons, ac, rig, terrain, scene }) {
       this.noBreak = true;
       // AI (every bomber but the tutorial's two lesson stragglers): each is on its own and on alert; one that is hit but still flying may peel
       // off: a slow banked turn away from the formation, sinking as it goes (no orders, no word to the others)
-      this.tutorial = tutorial;
+      this.tutorial = tutorial; this.raid = false;
       const A = M.area; this.area = bandArea([M.start.x, M.start.z], M.heading, A.from, A.to, A.half, A.lim);
       weapons.S.onHit = (d) => {
         if (!this.thinks(d) || d.track.free || Math.random() > PEEL.chance) return;
@@ -142,9 +142,15 @@ export function createMission1({ weapons, ac, rig, terrain, scene }) {
       if (!this.noBreak && B.track && !B.track.turn && (A.pos.distanceTo(ac.pos) < 3000 || !A.alive || A.falling)) this.breakAway();
       // the bombing (not in the tutorial run): the base destroyed, the mission is lost; a bomber past it that gets out of
       // the area is gone
-      if (!this.tutorial && this.base) {
+      if ((!this.tutorial || this.raid) && this.base) {
         this.bombing(dt);
         if (this.base.frac() <= BOMBING.lost) state.escaped = true;
+        // the base still standing: a bomber well past it comes round for another go (turns about and runs in again)
+        else for (const d of bombers) {
+          if (!d.alive || d.falling || d.gone || !d.track || d.track.free) continue;
+          const C = this.base.centre, vh = Math.hypot(d.vel.x, d.vel.z); if (vh < 1) continue;
+          if ((C.x - d.pos.x) * d.vel.x / vh + (C.z - d.pos.z) * d.vel.z / vh < -2500) this.runIn([d]);
+        }
         for (const d of bombers) if (d.alive && !d.falling && !d.gone && d.bombed && edgeDistance(this.area, d.pos.x, d.pos.z) < 0) { d.gone = d.hidden = d.noLock = true; d.obj.visible = false; }
       }
       const left = weapons.drones.filter(d => d.alive && !d.falling && !d.gone).length;
@@ -168,7 +174,7 @@ export function createMission1({ weapons, ac, rig, terrain, scene }) {
         if (d.bay !== want) { d.bay = THREE.MathUtils.clamp(d.bay + Math.sign(want - d.bay) * dt * 0.35, 0, 1); setBombBay(d.obj, d.bay); }
         if (d.bombed || Math.abs(cross) > BOMBING.cross) continue;
         if (along > R + half) continue;
-        if (along < R - half - 400) { d.bombed = true; continue; }        // (too late: past it)
+        if (along < R - half - 400) { if (!d.track?.free) d.bombed = true; continue; }        // (too late: past it; not while still turning about for another go)
         d.stickT = (d.stickT ?? 0) - dt;
         if (d.stickT > 0) continue;
         this.drop(d, C, fx, fz, cross, tf);
@@ -224,7 +230,29 @@ export function createMission1({ weapons, ac, rig, terrain, scene }) {
       if (ahead < min) for (const b of bombers.slice(2)) this.shiftOne(b, min - ahead);
     },
     shiftOne(b, d) { if (b.track) { b.track.t0 -= d / b.track.speed; if (b.track.turn) b.track.turn.t0 -= d / b.track.speed; } },
-    // the tutorial's over: whoever is left flies the rounded square too
+    // the first run's tutorial is over: whoever is left of the formation turns for our base and bombs it, as in the
+    // mission (it can be lost): a new straight track from about where they are, at the base, each flying back into its
+    // slot on it (the rejoin of a broken-off bomber: flown, never snapped)
+    toBase() {
+      const live = bombers.filter(d => d.alive && !d.falling && d.track);
+      if (!this.base?.centre || !live.length) return this.toLoop();
+      this.runIn(live); this.raid = true;
+    },
+    // these bombers: a new straight track at the base from about where they are, each flown back into its slot on it
+    runIn(live) {
+      const C = this.base.centre;
+      const simT = weapons.S.simT || 0, P = new THREE.Vector3();
+      for (const d of live) P.add(d.pos); P.divideScalar(live.length);
+      const D = new THREE.Vector3(C.x - P.x, 0, C.z - P.z).normalize();
+      const origin = new THREE.Vector3(P.x, M.formationAlt, P.z).addScaledVector(D, 1500);
+      for (const d of live) {
+        const T = d.track, F = T.free, H = Math.hypot(d.vel.x, d.vel.z) || 1, V = F?.V ?? M.speed;   // (its speed from its own flight, never the velocity: x5 enemies inflate that)
+        d.track = { origin, dir: D.clone(), speed: M.speed, off: T.off.clone(), t0: simT, w0: simT };
+        d.track.free = { dir: F ? F.dir.clone() : new THREE.Vector3(d.vel.x / H, 0, d.vel.z / H), rate: F ? F.rate : 0, rateT: 0, ang: 0, turned: 0, sink: 0, sinkT: 0, V, rejoin: true };
+        d.bombed = false; d.stick = 0;
+      }
+    },
+    // whoever is left flies the rounded square
     toLoop() { weapons.toLoop(bombers.filter(d => d.alive && !d.falling), weapons.S.simT || 0, (x, z) => edgeDistance(this.area, x, z) > 1200); },
     breakAway() { const B = bombers[1]; if (B.track && !B.track.turn) B.track.turn = { ...STRAGGLER_TURN, t0: weapons.S.simT || 0 }; },
     // seconds until the formation's foremost bomber leaves the area at its speed (Infinity in the tutorial run)

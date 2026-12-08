@@ -23,9 +23,12 @@ export const DEFEND = {
   // with escorts (esc: how many F-5s stay with them)
   waves: [
     { at: 0, groups: [{ type: 'attacker', n: 2, from: 'sw', esc: 1 }] },
-    { at: 75, groups: [{ type: 'bomber', n: 3, from: 'ne', esc: 2 }] },
-    { at: 150, groups: [{ type: 'attacker', n: 3, from: 'ne', esc: 2 }, { type: 'fighter', n: 2, from: 'sw' }] },
-    { at: 225, groups: [{ type: 'bomber', n: 2, from: 'sw', esc: 1 }, { type: 'attacker', n: 2, from: 'nw', esc: 1 }] },
+    { at: 60, groups: [{ type: 'bomber', n: 3, from: 'ne', esc: 2 }] },
+    { at: 120, groups: [{ type: 'attacker', n: 2, from: 'nw', esc: 1 }, { type: 'fighter', n: 2, from: 'sw' }] },
+    { at: 180, groups: [{ type: 'attacker', n: 3, from: 'ne', esc: 2 }, { type: 'bomber', n: 2, from: 'sw', esc: 1 }] },
+    { at: 240, groups: [{ type: 'fighter', n: 2, from: 'ne' }, { type: 'fighter', n: 2, from: 'nw' }] },
+    { at: 300, groups: [{ type: 'bomber', n: 2, from: 'sw', esc: 1 }, { type: 'attacker', n: 2, from: 'ne', esc: 1 }] },
+    { at: 360, groups: [{ type: 'attacker', n: 3, from: 'sw', esc: 2 }, { type: 'bomber', n: 2, from: 'ne', esc: 1 }] },
   ],
   bomberAlt: 9500,       // m (~31,000 ft: contrails)
   attackerAgl: 260,      // m over the ground, running in

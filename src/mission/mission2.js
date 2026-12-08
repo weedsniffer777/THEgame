@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bandArea } from './area.js';
+import { bandArea, edgeDistance } from './area.js';
 import { fighterAI } from './fighters.js';
 
 // The ground-attack missions (one module, a config each): Mission 2 (MISSION2: one small base on the LAKE's shore,
@@ -15,18 +15,21 @@ export const MISSION2 = {
   heading: 115,
   start: { x: -10863, z: 2424, alt: 1500, speed: 210 },        // (~10 km short of the base)
   layout: 'lake',
-  bases: [{ x: -1800, z: 6650, aa: 3 }],
+  // (on the airfield's north side, clear of its runway: nothing of the base is placed on it, base.js keepOut)
+  bases: [{ x: -1878, z: 6486, aa: 3 }],
+  runway: { a: [-2962, 7362], b: [-1025, 6450], half: 45 },    // (its two ends, from the aerial photo; the fighters take off from it)
+  // two more guns on the ridge between our start and the base (its two highest points on our way in)
+  hillAA: [[-4519, 5382], [-3159, 6016]],
   area: { from: -3000, to: 16000, half: 8000, lim: 19600 },     // (~19 x 16 km)
-  // the shore road between the two (found on the lake's heights with probe_m2.html: the lowest dry ground near the line)
-  route: [[-401, 6965], [-251, 6957], [102, 6935], [502, 6942], [898, 6972], [1290, 7048], [1676, 7171], [2065, 7265], [2463, 7286], [2816, 7260], [2968, 7242],
-    [2816, 7260], [2463, 7286], [2065, 7265], [1676, 7171], [1290, 7048], [898, 6972], [502, 6936], [105, 6910], [-247, 6926]],
-  convoys: [{ at: 0.2, v: 8, types: ['truck', 'car', 'truck'] }],
+  route: null, convoys: [],
   fighters: [
     { base: 0, out: 1200, a: 0.6, r: 1400, up: 1400 },                               // two circling over the base
     { base: 0, out: 1200, a: 0.6 + Math.PI, r: 1400, up: 1700 },
     { mid: true, out: 0, a: 2, r: 2600, up: 2600 },                                   // one high over it and the lake
-    { late: true, along: 17000, side: 2000, up: 1500, after: 90, by: 'hit' },         // from beyond the base: 90 s, or the first thing destroyed
-    { late: true, along: 4000, side: -6000, up: 1300, after: 150, by: 'base' },       // round from the lake's north shore after 150 s
+    // more through the mission: taking off from the airfield's runway (from either end), and flying in from beyond
+    // the area from a random side, each at its time
+    ...[40, 100, 160, 220].map(after => ({ late: true, from: 'runway', after })),
+    ...[70, 150, 230].map(after => ({ late: true, from: 'edge', up: 1500, after })),
   ],
   aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.018 },
   fighterTune: { react: [0.8, 1.4], g: 6, dmg: 0.6, spot: 5000 },   // (slower to decide, softer, and only sees us from 5 km)
@@ -77,13 +80,20 @@ export const MISSION4 = {
 export function mission2Layout(M, terrain = null) {
   const hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
   const sx = M.start.x, sz = M.start.z, H = (x, z) => terrain ? terrain.heightAt(x, z) : 0;
-  const baseSpots = M.bases.map(b => ({ x: b.x, z: b.z, heading: M.heading + 180, aa: b.aa, aaPick: b.aaPick }));   // (their fronts, the hangars' doors, toward where we come from)
+  const baseSpots = M.bases.map((b, i) => ({ x: b.x, z: b.z, heading: M.heading + 180, aa: b.aa, aaPick: b.aaPick, extra: i === 0 ? (M.hillAA || []).map(([x, z]) => ['spaag', x, z]) : [], keepOut: M.runway ? [M.runway] : [] }));   // (their fronts, the hangars' doors, toward where we come from)
   const baseSpot = baseSpots[baseSpots.length - 1];
   const area = bandArea([sx, sz], M.heading, M.area.from, M.area.to, M.area.half, M.area.lim);
   // the fighters' posts: { x, y, z, r, a (patrols: where on its circle it starts, flying round it the way the angle
   // grows), late, after, by } and where each faces at the start (dir: [x, z]; the late ones toward where we start)
   const mid = [baseSpots.reduce((n, b) => n + b.x, 0) / baseSpots.length, baseSpots.reduce((n, b) => n + b.z, 0) / baseSpots.length];
+  const RW = M.runway;
   const posts = M.fighters.map(F => {
+    // (these two wait parked high out of sight, never near the ground: placed for real when sent)
+    if (F.late && F.from === 'runway') {          // (the runway's ends: which one is picked when it's sent)
+      const [a, b] = [RW.a, RW.b], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      return { x: a[0], z: a[1], y: 12000, late: true, after: F.after, from: 'runway', at: a, dir: [(b[0] - a[0]) / L, (b[1] - a[1]) / L] };
+    }
+    if (F.late && F.from === 'edge') return { x: sx, z: sz, y: 12000, up: F.up, late: true, after: F.after, from: 'edge', at: null };
     if (F.late) {
       const x = sx + f[0] * F.along + r[0] * F.side, z = sz + f[1] * F.along + r[1] * F.side, L = Math.hypot(sx - x, sz - z) || 1;
       return { x, z, y: H(x, z) + F.up, late: true, after: F.after, by: F.by, at: [x, z], dir: [(sx - x) / L, (sz - z) / L] };
@@ -138,17 +148,32 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M }) {
       for (const b of this.bases) b.reset();
       Object.assign(state, { t: 0, done: false, doneT: 0, escaped: false });
     },
-    // a late one sent in: from its spot, straight at us
+    // a late one sent in: from its spot, straight at us; off the runway (lifting off over one end or the other, climbing
+    // out along it before it turns on us); or from beyond the area on a random side
     send(d) {
       d.wait = false; d.sent = true; d.hidden = d.noLock = false; d.obj.visible = true;
-      d.pos.set(d.post.x, d.post.y, d.post.z);
-      if (d.fs) { d.fs.mode = 'attack'; d.fs.t = 0; d.fs.fwd.set(ac.pos.x - d.pos.x, 0, ac.pos.z - d.pos.z).normalize(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); }
+      const P = d.post;
+      if (P.from === 'runway') {
+        const [a, b] = Math.random() < 0.5 ? [M.runway.a, M.runway.b] : [M.runway.b, M.runway.a], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const fx = (b[0] - a[0]) / L, fz = (b[1] - a[1]) / L, x = a[0] + fx * 150, z = a[1] + fz * 150;
+        d.pos.set(x, terrain.heightAt(x, z) + 12, z);
+        if (d.fs) { d.fs.mode = 'climb'; d.fs.t = 0; d.fs.speed = 95; d.fs.fwd.set(fx, 0.18, fz).normalize(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); }
+      } else if (P.from === 'edge') {
+        const C = baseSpots[0], th = Math.random() * Math.PI * 2, ux = Math.cos(th), uz = Math.sin(th);
+        let R = 3000; while (R < 16000 && edgeDistance(area, C.x + ux * R, C.z + uz * R) > -600) R += 250;
+        const x = THREE.MathUtils.clamp(C.x + ux * R, -M.area.lim, M.area.lim), z = THREE.MathUtils.clamp(C.z + uz * R, -M.area.lim, M.area.lim);
+        d.pos.set(x, Math.max(terrain.heightAt(x, z), terrain.heightAt(C.x, C.z)) + P.up, z);
+        if (d.fs) { d.fs.mode = 'attack'; d.fs.t = 0; d.fs.fwd.set(ac.pos.x - x, 0, ac.pos.z - z).normalize(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); }
+      } else {
+        d.pos.set(P.x, P.y, P.z);
+        if (d.fs) { d.fs.mode = 'attack'; d.fs.t = 0; d.fs.fwd.set(ac.pos.x - d.pos.x, 0, ac.pos.z - d.pos.z).normalize(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); }
+      }
       d.obj.position.copy(d.pos);
     },
     update(dt) {
       state.t += dt;
       const hit = this.bases.some(b => b.items.some(it => !it.alive)), baseDown = this.bases.some(b => b.frac() <= M.lost);
-      for (const d of fighters) if (d.wait && (state.t > d.post.after || (d.post.by === 'hit' ? hit : baseDown))) this.send(d);
+      for (const d of fighters) if (d.wait && (state.t > d.post.after || (d.post.by === 'hit' ? hit : d.post.by === 'base' ? baseDown : false))) this.send(d);
       if (this.bases.length && !state.done && this.bases.every(b => b.frac() <= M.lost)) { state.done = true; state.doneT = 0; }
       if (state.done) state.doneT += dt;
       return state.done && state.doneT > 2;
