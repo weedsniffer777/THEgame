@@ -163,6 +163,43 @@ function brakeSolids(whole, skin, sx, x0, x1, z0, za0, za1, zs) {
   return { up: solid(top, uvT, uvB, 1), lo: solid(bot, uvB, uvB, -1), hingeY: mid[id(Math.round(NX / 2), 0)] };
 }
 
+// the cockpit's colours (the source has it all in one flat grey), as vertex colours on its one material: by piece (where
+// each lies: the tub and consoles a gull grey, the instrument panel, glareshield and consoles' panels black, the
+// displays a dark glass, the stick black, the canopy's frame and the bulkhead behind the seat dark), and on the seat by
+// face (an ejection seat after photos: a near-black frame, olive cushions on the pan and back, a dark headrest, the
+// two loop handles at the front of the pan yellow with black stripes)
+const PIT = Object.fromEntries(Object.entries({ tub: [92, 96, 100], panel: [36, 37, 39], screen: [18, 24, 22], frame: [44, 45, 47],
+  seat: [34, 34, 36], cushion: [84, 88, 58], head: [48, 49, 46], yellow: [222, 176, 30], black: [22, 22, 22] })
+  .map(([k, [r, g, b]]) => [k, new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace)]));
+function pitColours(c, geo) {
+  const P = geo.attributes.position, n = P.count, col = new Float32Array(n * 3);
+  const { x, y, z } = c.center, b = c.box, ax = Math.abs(x), tall = b.max.y - b.min.y;
+  const inSeat = Math.abs(b.min.x + b.max.x) / 2 < 0.27 && z > 2.66 && z < 3.5 && b.min.y > 1.6 && b.max.x - b.min.x < 0.5;
+  let each = null, one;
+  if (inSeat && c.tris.length >= 200) each = 'seat';
+  else if (inSeat && ax > 0.17 && ax < 0.24 && tall > 0.4 && c.tris.length > 80) each = 'handle';
+  else if (inSeat) one = y > 2.65 ? PIT.head : PIT.seat;
+  else if (x < -0.24 && x > -0.35 && z > 3.45 && z < 3.62) one = PIT.black;                             // (the side stick)
+  else if (z > 3.75 && z < 3.95 && y > 2.6 && y < 2.68 && ax > 0.09 && ax < 0.3 && c.tris.length <= 22) one = PIT.screen;
+  else if (z > 3.6 && y > 2.0 && ax < 0.4 || (ax > 0.3 && ax < 0.37 && y > 2.39 && y < 2.53)) one = PIT.panel;   // (the panel, glareshield, consoles' tops)
+  else if (z < 2.8 || c.tris.length > 300) one = PIT.frame;                                             // (the bulkhead, what's on it, the canopy's frame)
+  else one = PIT.tub;
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
+  for (let t = 0; t < n / 3; t++) {
+    let k = one;
+    if (each) {
+      A.fromBufferAttribute(P, 3 * t); B.fromBufferAttribute(P, 3 * t + 1); C.fromBufferAttribute(P, 3 * t + 2);
+      N.subVectors(C, B).cross(A.clone().sub(B)).normalize();
+      const cx = (A.x + B.x + C.x) / 3, cy = (A.y + B.y + C.y) / 3, cz = (A.z + B.z + C.z) / 3;
+      if (each === 'handle') k = Math.floor((cy + cz) / 0.03) % 2 ? PIT.yellow : PIT.black;
+      else k = Math.abs(cx) < 0.165 && ((Math.abs(N.y) > 0.6 && cy < 2.25) || (Math.abs(N.z) > 0.55 && cy > 2.15 && cy < 2.78)) ? PIT.cushion
+        : cy > 2.78 ? PIT.head : PIT.seat;
+    }
+    for (let j = 0; j < 3; j++) col.set([k.r, k.g, k.b], (3 * t + j) * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+
 export async function loadF16New(url, cfg) {
   const gltf = await loadGltfJson(url);
   tagTextures(gltf);
@@ -181,10 +218,12 @@ export async function loadF16New(url, cfg) {
   const under = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(168 / 255, 172 / 255, 175 / 255, THREE.SRGBColorSpace), metalness: 0.29, roughness: 0.41 });   // (the paint's light underside grey and finish)
   const gearMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.72, 0.73, 0.74, THREE.SRGBColorSpace), metalness: 0.35, roughness: 0.5 });
   const tyreMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0, roughness: 0.85 });
-  const pitMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.16, 0.17, 0.18, THREE.SRGBColorSpace), metalness: 0.2, roughness: 0.7 });
-  // the canopy's gold tint (its coating): a smoky amber, its reflections gilded (a touch of metal tints them with the colour)
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x86651c, metalness: 0.4, roughness: 0.05, transparent: true, opacity: 0.36, envMapIntensity: 2.0, depthWrite: false });
+  const pitMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.2, roughness: 0.7 });   // (its colours per piece: pitColours)
+  // the canopy's gold tint (its coating): a smoky, muted gold, its reflections gilded (a touch of metal tints them with the colour)
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x7a6a42, metalness: 0.3, roughness: 0.05, transparent: true, opacity: 0.34, envMapIntensity: 2.0, depthWrite: false });
   const lightMat = new THREE.MeshStandardMaterial({ color: 0x9fb3c4, metalness: 0, roughness: 0.1, transparent: true, opacity: 0.6, depthWrite: false });
+  // the HUD's combiner: clear glass with a faint green cast, mostly reflection
+  const hudMat = new THREE.MeshStandardMaterial({ color: 0xa8d8b4, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.2, envMapIntensity: 1.6, depthWrite: false });
   M.Canopy.material = glassMat; M.InstrGlass.material = lightMat; M.Cockpit.material = pitMat;
   M.WeaponRails.material = under; M.LandingOff.material = under;
 
@@ -412,7 +451,11 @@ export async function loadF16New(url, cfg) {
     for (const [t, geos] of onSurf) { const m = new THREE.Mesh(merge(geos), mat); m.userData.noSplit = m.userData.noBulk = true; m.name = 'wicks'; model.add(m); model.updateMatrixWorld(true); t.attach(m); }
     for (const name of ['WeaponRails', 'Cockpit', 'InstrGlass']) {
       const o = M[name], og = o.geometry;
-      for (const c of pieces(og)) put(partOf(c.center), subset(og, c.tris).toNonIndexed(), o.material);
+      for (const c of pieces(og)) {
+        const geo = subset(og, c.tris).toNonIndexed(), hud = name === 'InstrGlass' && Math.abs(c.center.x) < 0.1 && c.center.z > 3.6 && c.center.z < 4;
+        if (name === 'Cockpit') pitColours(c, geo);
+        put(partOf(c.center), geo, hud ? hudMat : o.material);
+      }
       o.removeFromParent();
     }
     for (const { k, material, geos } of byPart.values()) {
