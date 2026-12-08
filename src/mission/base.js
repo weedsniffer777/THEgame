@@ -51,7 +51,7 @@ export const LAYOUTS = {
 // hit points per kind (a round of ours does 0.9-3; a rocket's or missile's burst ~27 at the middle: weapons.js groundBlast)
 export const BASE_HP = { hangar: 50, tower: 12, tent: 8, truck: 12, car: 9, spaag: 16 };
 // the anti-aircraft guns: reach, rounds a second (both barrels), bursts on and off, their scatter
-export const AA0 = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6], spread: 0.014, walk: 0.05, speed: 1000, dmg: 0.55, lead: [0.5, 0.95] };   // (lead: the share of the lead it takes, per burst)
+export const AA0 = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6], spread: 0.014, walk: 0.05, speed: 1000, dmg: 0.55, lead: [0.5, 0.95], friendDmg: 0.5 };   // (lead: the share of the lead it takes, per burst)
 // beyond these (m) a ground thing isn't drawn: hangars, everything else
 export const LOD = { big: 16000, small: 6500 };
 // how far the enemy layout's core reaches from its middle (for findFlat)
@@ -182,9 +182,20 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     for (const m of movers) if (m.it.alive) drive(m, dt);
     for (const g of guns) {
       g.rig.tick(dt);
-      if (!g.it.alive || side !== 'foe' || !hostile || !hostile.PLAYER.alive) { g.on = false; continue; }
-      const ac = hostile.PLAYER, o = g.it.object;
+      if (!g.it.alive || !hostile || (side === 'foe' && !hostile.PLAYER.alive)) { g.on = false; continue; }
+      const o = g.it.object;
       _m.copy(o.position).add(_a.set(0, 2.6, 0));
+      // what it shoots at: an enemy gun at us; one of ours at the nearest enemy aircraft in reach (looked for again every ~1 s)
+      let ac = hostile.PLAYER;
+      if (side !== 'foe') {
+        if ((g.pick = (g.pick || 0) - dt) <= 0 || !g.foe?.alive || g.foe.falling || g.foe.hidden) {
+          g.pick = 0.8 + Math.random() * 0.4; g.foe = null; let best = AA.reach * AA.reach * 1.44;
+          for (const d of weapons?.drones || []) { if (!d.alive || d.falling || d.hidden) continue; const q = d.pos.distanceToSquared(_m); if (q < best) { best = q; g.foe = d; } }
+          if (g.foe !== g.was) { g.was = g.foe; g.v = null; }
+        }
+        if (!g.foe) { g.on = false; continue; }
+        ac = g.foe;
+      }
       const dist = _m.distanceTo(ac.pos);
       if (dist > AA.reach * 1.2) { g.on = false; continue; }
       // lead: where it will be when the rounds get there (twice round), and their drop; a poor gunner: our velocity as it
@@ -217,7 +228,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       const up = _up.crossVectors(shoot, lat).normalize();
       shoot.addScaledVector(lat, (g.bias.x * g.walk * AA.walk) + (Math.random() - 0.5) * 2 * AA.spread).addScaledVector(up, (g.bias.y * g.walk * AA.walk) + (Math.random() - 0.5) * 2 * AA.spread).normalize();
       g.acc += dt * AA.rate;
-      while (g.acc >= 1) { g.acc -= 1; hostile.fire(_m.clone().addScaledVector(shoot, 3), shoot, new THREE.Vector3(), AA.dmg, AA.speed); }
+      while (g.acc >= 1) { g.acc -= 1; hostile.fire(_m.clone().addScaledVector(shoot, 3), shoot, new THREE.Vector3(), side === 'foe' ? AA.dmg : AA.friendDmg, AA.speed, side !== 'foe'); }
     }
   }
   // everything whole again (a restart)

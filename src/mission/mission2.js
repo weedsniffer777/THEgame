@@ -3,7 +3,7 @@ import { bandArea } from './area.js';
 import { fighterAI } from './fighters.js';
 
 // The ground-attack missions (one module, a config each): Mission 2 (MISSION2: one small base on the LAKE's shore,
-// easy) and Mission 3 (MISSION3, below: the PLAINS' three bases, the hardest so far).
+// easy) and Mission 4 (MISSION4, below: the PLAINS' three bases, the hardest so far).
 //
 // Mission 2: destroy the enemy base: one, spread out (base.js LAYOUTS.lake: two hangars, trucks and APCs, tents, two
 // towers, three anti-aircraft guns right next to it) on the flat south shore of the LAKE map's middle basin
@@ -41,7 +41,7 @@ export const MISSION2 = {
 // stays out of the area. Its layout is fixed (world metres; found on that map's heights with probe_m2.html: findFlat
 // for the bases, convoyRoute for the loop), so the lobby's briefing needs no terrain but its plain map picture
 // (public/ui/maps/rhone_plain.jpg, drawContours of the map).
-export const MISSION3 = {
+export const MISSION4 = {
   map: 'rhone',
   layout: 'enemy',
   heading: 61,                                     // deg, up the valley

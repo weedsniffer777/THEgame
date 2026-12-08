@@ -119,18 +119,18 @@ export function createMap(root, terrain) {
       const [x, y] = P(d.pos.x, d.pos.z); if (x < -8 || y < -8 || x > px + 8 || y > px + 8) continue;
       glowDart(x, y, Math.atan2(d.vel.x, -d.vel.z), 5.5 * dpr, '#ff4b3e', 'rgba(255,70,55,0.9)', d.priority ? 'rgba(255,255,255,0.9)' : null);   // (white rim: priority targets only)
     }
-    // bases (a ring with a star: theirs red, ours white) and, on theirs, what's still standing to shoot at: anti-aircraft
+    // bases (a ring with a star: theirs red, ours blue) and, on theirs, what's still standing to shoot at: anti-aircraft
     // guns a red dot, vehicles a small red square
     for (const b of bases) {
       const [bx, by] = P(b.centre.x, b.centre.z); if (!b.convoy && (bx < -20 || by < -20 || bx > px + 20 || by > px + 20)) continue;
-      const foe = b.side === 'foe', col = foe ? '#ff4b3e' : '#ffffff', r = 6.5 * dpr;
-      if (foe) for (const it of b.items) {
-        if (!it.alive || (it.type !== 'spaag' && it.type !== 'car' && it.type !== 'truck')) continue;
+      const foe = b.side === 'foe', col = foe ? '#ff4b3e' : '#3d8bff', r = 6.5 * dpr;   // (theirs red, ours blue)
+      for (const it of b.items) {
+        if (!it.alive || (it.type !== 'spaag' && (!foe || (it.type !== 'car' && it.type !== 'truck')))) continue;   // (ours: only its anti-aircraft guns)
         const [ix, iy] = b.convoy ? P(it.x, it.z) : spreadOut(bx, by, ...P(it.x, it.z), r), q = 1.6 * dpr;
         g.fillStyle = col; if (it.type === 'spaag') { g.beginPath(); g.arc(ix, iy, q, 0, Math.PI * 2); g.fill(); } else g.fillRect(ix - q, iy - q, q * 2, q * 2);
       }
       if (b.convoy) continue;
-      g.save(); g.translate(bx, by); g.shadowColor = foe ? 'rgba(255,70,55,0.8)' : 'rgba(255,255,255,0.6)'; g.shadowBlur = 4 * dpr;
+      g.save(); g.translate(bx, by); g.shadowColor = foe ? 'rgba(255,70,55,0.8)' : 'rgba(61,139,255,0.8)'; g.shadowBlur = 4 * dpr;
       g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.strokeStyle = col; g.lineWidth = 1.5 * dpr; g.stroke();
       g.beginPath(); for (let i = 0; i < 10; i++) { const a2 = -Math.PI / 2 + i * Math.PI / 5, q = (i % 2 ? 0.42 : 1) * r * 0.62; g.lineTo(Math.cos(a2) * q, Math.sin(a2) * q); } g.closePath();
       g.fillStyle = col; g.fill(); g.restore();
@@ -217,10 +217,10 @@ export function createMap(root, terrain) {
       g.beginPath(); g.moveTo(0, -L); g.lineTo(L * 0.62, L * 0.7); g.lineTo(0, L * 0.35); g.lineTo(-L * 0.62, L * 0.7); g.closePath();
       g.shadowColor = glow; g.shadowBlur = 7 * dpr; g.fillStyle = glow; g.fill(); g.shadowBlur = 0; g.fillStyle = col; g.fill(); g.restore();
     };
-    // bases: a ring with a star in it (as the flight HUD marks them), theirs red, ours white
+    // bases: a ring with a star in it (as the flight HUD marks them), theirs red, ours blue
     for (const b of bases) {
-      const [u, v] = Q(b.p), col = b.foe ? '#ff4b3e' : '#ffffff', r = 9 * dpr;
-      g.save(); g.translate(u, v); g.shadowColor = b.foe ? 'rgba(255,70,55,0.8)' : 'rgba(255,255,255,0.6)'; g.shadowBlur = 5 * dpr;
+      const [u, v] = Q(b.p), col = b.foe ? '#ff4b3e' : '#3d8bff', r = 9 * dpr;
+      g.save(); g.translate(u, v); g.shadowColor = b.foe ? 'rgba(255,70,55,0.8)' : 'rgba(61,139,255,0.8)'; g.shadowBlur = 5 * dpr;
       g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.strokeStyle = col; g.lineWidth = 2 * dpr; g.stroke();
       g.beginPath(); for (let i = 0; i < 10; i++) { const a2 = -Math.PI / 2 + i * Math.PI / 5, q = (i % 2 ? 0.42 : 1) * r * 0.62; g.lineTo(Math.cos(a2) * q, Math.sin(a2) * q); } g.closePath();
       g.fillStyle = col; g.fill(); g.restore();

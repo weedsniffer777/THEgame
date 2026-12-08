@@ -167,6 +167,7 @@ body.clean #devkit, body.clean #devmenu, body.clean .lil-gui, body.clean #hud, b
 #hud .mark.sel i { color: #ff7a6c; }
 #hud .gbox { position: absolute; left: 0; top: 0; border: 1.2px solid #ff5541; opacity: 0.85; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); pointer-events: none; }
 #hud .gbox[hidden] { display: none; }
+#hud .gbox.friend { border-color: #3d8bff; }   /* (our own anti-aircraft guns) */
 /* the gun-solution target: a square around the aircraft itself */
 #selbox { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -12.6px 0 0 -12.6px; border: 1.6px solid #ff5541; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); }
 #hud .mark b small { font-size: 8px; margin-left: 2px; opacity: 0.85; }
@@ -178,9 +179,8 @@ body.clean #perf { display: none; }
 /* missiles in flight: a hollow diamond (thick edge, see-through tinted middle) on each, blue = ours, red = the enemy's */
 /* a base from afar: a ring (its strength, emptying clockwise into grey from the top) round a star; ours in the HUD's
    colour, theirs red */
-#hud .bmark { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; --bc: #ffffff; }
+#hud .bmark { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; --bc: #3d8bff; }   /* (ours blue, theirs red) */
 #hud .bmark.foe { --bc: #ff4b3e; }
-body.hud-green #hud .bmark:not(.foe) { --bc: var(--hg); }
 #hud .bmark svg { position: absolute; left: calc(-17px * var(--hk, 1) * var(--bs, 1)); top: calc(-17px * var(--hk, 1) * var(--bs, 1)); width: calc(34px * var(--hk, 1) * var(--bs, 1)); height: calc(34px * var(--hk, 1) * var(--bs, 1)); overflow: visible; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.7)); }
 #hud .bmark .bg { fill: rgba(0,0,0,0.25); stroke: rgba(150,150,150,0.85); stroke-width: 3.2; }
 #hud .bmark .hp { fill: none; stroke: var(--bc); stroke-width: 3.2; }

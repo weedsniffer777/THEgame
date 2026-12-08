@@ -61,8 +61,9 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
   }
 
   // a round fired from p along dir (unit), carried by the shooter's velocity; dmg in our rounds' units
-  function fire(p, dir, carry, dmg = 1.0, speed = H.round.speed) {
-    rounds.push({ p: p.clone(), prev: p.clone(), start: p.clone(), v: dir.clone().multiplyScalar(speed).add(carry), t: 0, dmg, dark: Math.random() < 0.35 });
+  // (friend: our own side's (the friendly anti-aircraft guns): it hits enemy aircraft, never us)
+  function fire(p, dir, carry, dmg = 1.0, speed = H.round.speed, friend = false) {
+    rounds.push({ p: p.clone(), prev: p.clone(), start: p.clone(), v: dir.clone().multiplyScalar(speed).add(carry), t: 0, dmg, dark: Math.random() < 0.35, friend });
   }
   // an enemy heat seeker off `from` (a drone: launched from under its nose, along its heading) at our jet
   function launch(from) {
@@ -114,7 +115,10 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     // enemy rounds
     for (const r of rounds) {
       r.prev.copy(r.p); r.v.y -= G * dt; r.p.addScaledVector(r.v, dt); r.t += dt;
-      if (PLAYER.alive && segDist(r.prev, r.p, ac.pos) < H.round.hitR) { r.t = 1e9; playerHit(closest(r.prev, r.p, ac.pos), r.dmg); continue; }
+      if (r.friend) {
+        let hitD = null; for (const d of weapons.drones) if (d.alive && !d.hidden && segDist(r.prev, r.p, d.pos) < (d.def.hitRadius || 7) * 0.8) { hitD = d; break; }
+        if (hitD) { r.t = 1e9; weapons.hitDrone(hitD, closest(r.prev, r.p, hitD.pos), r.dmg); continue; }
+      } else if (PLAYER.alive && segDist(r.prev, r.p, ac.pos) < H.round.hitR) { r.t = 1e9; playerHit(closest(r.prev, r.p, ac.pos), r.dmg); continue; }
       if (r.p.y < terrain.heightAt(r.p.x, r.p.z)) {
         r.t = 1e9;
         if (Math.random() < 0.3) S.fx.push({ kind: 'smoke', dust: 1, p: r.p.clone().setY(terrain.heightAt(r.p.x, r.p.z) + 0.5), v: new THREE.Vector3(0, 3, 0), t: 0, life: 1.4, s: 0.5, seed: Math.random(), spread: 1, fade: 0.5 });

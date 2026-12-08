@@ -1137,10 +1137,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       }
       let hit = null;
       let hitD = null;
-      for (const d of drones) if (d.alive && segDist(r.prev, r.p, d.pos) < (d.def.hitRadius || cfg.hitRadius) * 0.8) { hit = closestOnSeg(r.prev, r.p, d.pos); hitD = d; break; }
+      if (!r.foe) for (const d of drones) if (d.alive && segDist(r.prev, r.p, d.pos) < (d.def.hitRadius || cfg.hitRadius) * 0.8) { hit = closestOnSeg(r.prev, r.p, d.pos); hitD = d; break; }
       const ground = terrain.heightAt(r.p.x, r.p.z);
       if (!hit && r.p.y < ground) hit = r.p.clone().setY(ground);
-      if (hit || r.t > ROCKET.life) { rocketBurst(hit || r.p, r.v, !hit && r.t > ROCKET.life, hitD); r.t = 1e9; }
+      if (hit || r.t > ROCKET.life) { rocketBurst(hit || r.p, r.v, !hit && r.t > ROCKET.life, hitD, r.foe); r.t = 1e9; }
     }
     for (const r of S.rocketsInFlight) if (r.t >= 1e9) scene.remove(r.obj);
     S.rocketSmoke = S.rocketSmoke.filter(q => S.simT - q.t < ROCKET.smokeLife);
@@ -1249,7 +1249,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     return best;
   }
 
-  const ROCKET = { launch: 30, accel: 520, burn: 1.0, drag: 0.03, life: 8, blast: 45, warhead: 220, puffEvery: 4, smokeLife: 15 };
+  const ROCKET = { launch: 30, accel: 520, burn: 1.0, drag: 0.03, life: 8, blast: 45, warhead: 220, puffEvery: 4, smokeLife: 15, foeK: 0.35 };   // (foeK: an enemy rocket's warhead against our things, a share of ours)
   const _rq = new THREE.Quaternion();
   function fireRocket(fwd) {
     for (let n = 0; n < podMeshes.length; n++) {
@@ -1294,15 +1294,16 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     d.lastHit = by; S.hits++;
     if (d.dmg.dead) killDrone(d); else S.onHit?.(d);
   }
-  function rocketBurst(p, vel, air, target = null) {
+  function rocketBurst(p, vel, air, target = null, foe = false) {
     const wet = !air && terrain.isWater(p.x, p.z);
     if (wet) splash(p, vel, 2.4);                                  // on water: a white column of spray, no fireball or soot
     else explode(p, vel.clone().multiplyScalar(air ? 0.3 : 0.05), air ? 1.1 : 1.5, !air);
     // a thick dark cloud where it went off, lingering
     if (!wet) for (let n = 0; n < (air ? 4 : 7); n++) S.rocketSmoke.push({ p: p.clone().add(_w.set(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5).multiplyScalar(6)), t: S.simT + n * 0.04, seed: Math.random(), s0: 2.2 + Math.random() * 1.5, burst: 1, drift: new THREE.Vector3(Math.random() - 0.5, 0.6 + Math.random() * 0.8, Math.random() - 0.5) });
     // its warhead: the same kind of blast as a missile's (a hit kills by the damage it does), on anything near
-    for (const d of drones) if (d.alive && (d === target || d.pos.distanceTo(p) < ROCKET.blast + (d.def.hitRadius || 7))) warheadBlast(d, p, ROCKET.warhead, ROCKET.blast, 'rocket');
-    groundBlast(p, ROCKET.warhead, ROCKET.blast, 'foe', 'rocket');
+    // (an enemy's rocket (foe): only our side's things on the ground)
+    if (!foe) for (const d of drones) if (d.alive && (d === target || d.pos.distanceTo(p) < ROCKET.blast + (d.def.hitRadius || 7))) warheadBlast(d, p, ROCKET.warhead, ROCKET.blast, 'rocket');
+    groundBlast(p, ROCKET.warhead * (foe ? ROCKET.foeK : 1), ROCKET.blast, foe ? 'friend' : 'foe', 'rocket');
   }
   // a blast near the ground: everything of that side within reach of it takes damage falling off with distance from
   // its outline (the base's buildings and vehicles: their hit points are in the same units as a round's damage, so a
@@ -1728,6 +1729,18 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     S, drones,
     // (dev: the enemies run ahead of us, ENEMIES x5) one more step of the enemy aircraft alone: their clock (tracks,
     // turns, breaks) and their flight, nothing of ours
+    // an enemy's rocket (an attacker's pods): from p along dir, carried by its velocity; it bursts on the ground and
+    // hurts only our side's things there
+    enemyRocket(p, vel, dir) {
+      const obj = makeRocket(); scene.add(obj);
+      S.rocketsInFlight.push({ obj, p: p.clone(), prev: p.clone(), v: vel.clone().addScaledVector(dir, ROCKET.launch), dir: dir.clone(), t: 0, sd: -3, foe: true });
+    },
+    // a round of our side's (the friendly anti-aircraft guns) hitting an enemy aircraft
+    hitDrone(d, at, dmg) {
+      if (!d.alive) return;
+      hitFx(at, d.vel); d.dmg.hit(at, d.vel, dmg); d.lastHit = 'aa';
+      if (d.dmg.dead) killDrone(d); else S.onHit?.(d);
+    },
     foeStep(dt) { S.simT = (S.simT || 0) + dt; for (const d of drones) flyDrone(d, dt); },
     setFiring(on, now) {
       if (on && !S.firing && isMsl(S.sel) && S.allow.missile) fireMissile(now);
