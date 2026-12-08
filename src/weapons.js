@@ -1527,6 +1527,19 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     }
     lastC[l] = p.clone();
   }
+  // a jet that comes into the mission already flying (d.prefill: seconds of flight behind it) gets the trail it would
+  // have laid on its way there, straight back along its path, each puff as old as it would be by now
+  function backfill(l, p, d, k) {
+    const sp = d.vel.length(); if (sp < 1) return;
+    _cf.copy(d.vel).multiplyScalar(-1 / sp);
+    for (let j = 1; ; j++) {
+      const age = j * 8 / sp; if (age > d.prefill) break;
+      const life = 18 + Math.random() * 6; if (age >= life) continue;
+      const v = new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.15, (Math.random() - 0.5) * 0.4);
+      cfx.push({ kind: 'contrail', p: p.clone().addScaledVector(_cf, j * 8).addScaledVector(v, age), v, t: age, life, s: 2.4 + Math.random() * 0.8, seed: Math.random(), op: 0.55 * k });
+    }
+    lastC[l] = p.clone();
+  }
   function contrailsStep(pos, quat, playerAlive) {
     const sm2 = (y) => THREE.MathUtils.smoothstep(y, CONTRAIL_ALT, CONTRAIL_FULL) * (1 - THREE.MathUtils.smoothstep(y, CONTRAIL_TOP, CONTRAIL_OFF));
     // ours: from between the two nozzles, or one from each
@@ -1535,8 +1548,11 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     for (const d of drones) {
       const l0 = lineOf.get(d), owner = trailOwners.find(o => o.key === d);
       const k = d.alive && !d.falling ? sm2(d.pos.y) : 0;
-      if (owner.eng.length) owner.eng.forEach((e, i) => { e.getWorldPosition(_ct); _cf.set(0, 0, -1).applyQuaternion(d.obj.quaternion); _ct.addScaledVector(_cf, 6); contrailPoint(l0 + i, _ct, k); });
-      else { _cf.set(0, 0, -1).applyQuaternion(d.obj.quaternion); _ct.copy(d.pos).addScaledVector(_cf, 5); contrailPoint(l0, _ct, k); }
+      if (d.prefill > 0 && !d.hidden && k > 0.01) d.obj.updateMatrixWorld(true);
+      const lay = d.prefill > 0 && !d.hidden && k > 0.01 ? (l, p) => backfill(l, p, d, k) : (l, p) => contrailPoint(l, p, k);
+      if (owner.eng.length) owner.eng.forEach((e, i) => { e.getWorldPosition(_ct); _cf.set(0, 0, -1).applyQuaternion(d.obj.quaternion); _ct.addScaledVector(_cf, 6); lay(l0 + i, _ct); });
+      else { _cf.set(0, 0, -1).applyQuaternion(d.obj.quaternion); _ct.copy(d.pos).addScaledVector(_cf, 5); lay(l0, _ct); }
+      if (!d.hidden) d.prefill = 0;
     }
   }
 

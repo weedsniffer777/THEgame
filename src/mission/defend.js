@@ -19,13 +19,13 @@ export const DEFEND = {
   area: { from: -19500, to: 14500, half: 10000, lim: 19600 },   // a band along the valley round the airfield (~34 x 20 km)
   // where the waves come in from: m along the valley from the runway's middle, m to its right
   entries: { sw: [-18000, 0], ne: [13500, 0], nw: [1500, -9500] },
-  // the waves: each sent at `at` s, or sooner, 20 s after the one before is all down; groups of a type, from an entry,
+  // the waves: each sent at `at` s, or sooner, 8 s after the one before is all down; groups of a type, from an entry,
   // with escorts (esc: how many F-5s stay with them)
   waves: [
-    { at: 45, groups: [{ type: 'attacker', n: 2, from: 'sw', esc: 1 }] },
-    { at: 200, groups: [{ type: 'bomber', n: 3, from: 'ne', esc: 2 }] },
-    { at: 360, groups: [{ type: 'attacker', n: 3, from: 'ne', esc: 2 }, { type: 'fighter', n: 2, from: 'sw' }] },
-    { at: 520, groups: [{ type: 'bomber', n: 2, from: 'sw', esc: 1 }, { type: 'attacker', n: 2, from: 'nw', esc: 1 }] },
+    { at: 0, groups: [{ type: 'attacker', n: 2, from: 'sw', esc: 1 }] },
+    { at: 75, groups: [{ type: 'bomber', n: 3, from: 'ne', esc: 2 }] },
+    { at: 150, groups: [{ type: 'attacker', n: 3, from: 'ne', esc: 2 }, { type: 'fighter', n: 2, from: 'sw' }] },
+    { at: 225, groups: [{ type: 'bomber', n: 2, from: 'sw', esc: 1 }, { type: 'attacker', n: 2, from: 'nw', esc: 1 }] },
   ],
   bomberAlt: 9500,       // m (~31,000 ft: contrails)
   attackerAgl: 260,      // m over the ground, running in
@@ -266,14 +266,14 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
   }
   // out of hiding at (x, y, z), heading (fx, fz)
   function show(d, x, y, z, fx, fz, speed) {
-    d.hidden = d.noLock = false; d.gone = false; d.obj.visible = true;
+    d.hidden = d.noLock = false; d.gone = false; d.obj.visible = true; d.prefill = 22;   // (already flying: its contrail behind it)
     d.pos.set(x, y, z);
     d.fs = { mode: 'in', t: 0, mt: 0, think: 0, fwd: new THREE.Vector3(fx, 0, fz), speed, target: speed, bank: 0, roll: ATTACK.rollRate, accel: ATTACK.accel, vMax: ATTACK.vMax, dir: 1 };
     if (d.def.label === 'Bomber') Object.assign(d.fs, { roll: 0.5, accel: 3, vMax: BOMB.speed + 20 });
     d.vel.set(fx, 0, fz).multiplyScalar(speed); d.obj.position.copy(d.pos);
   }
   function placeAt(d, x, y, z, fx, fz) {
-    d.hidden = d.noLock = false; d.gone = false; d.obj.visible = true;
+    d.hidden = d.noLock = false; d.gone = false; d.obj.visible = true; d.prefill = 22;
     d.pos.set(x, y, z); d.fs.fwd.set(fx, 0, fz).normalize(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); d.obj.position.copy(d.pos);
   }
 
@@ -304,11 +304,11 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
     },
     update(dt) {
       state.t += dt;
-      // the next wave: at its time, or 20 s after the last one is all down
+      // the next wave: at its time, or 8 s after the last one is all down
       const W = M.waves;
       const live = drones.some(d => !d.wait && d.alive && !d.falling && !d.gone);
       if (state.wave > 0 && !live && state.lastClear === Infinity) state.lastClear = state.t;
-      if (state.wave < W.length && (state.t >= W[state.wave].at || state.t > state.lastClear + 20)) {
+      if (state.wave < W.length && (state.t >= W[state.wave].at || state.t > state.lastClear + 8)) {
         for (const G of W[state.wave].groups) sendGroup(G);
         state.wave++; state.lastClear = Infinity;
       }
