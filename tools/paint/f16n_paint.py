@@ -239,19 +239,28 @@ mark = (np.clip(0.5 - dm / TEX, 0, 1) * topf)[:, None]
 col = col * (1 - mark) + np.array([176., 180, 183]) * mark
 
 # ---- panel lines on top of the fuselage, the major ones only, laid out after a top-view drawing (Hill scheme): fine
-# dark lines with a shallow groove; a row of big panels either side over the wing roots, three rows of smaller ones
-# down the middle (none under the receptacle's marking), long ones aft to the fin, a line along either side and a
-# few lines across
+# dark lines with a shallow groove; from the canopy back to the fin's fairing a grid of five rows (big panels over the
+# wing roots, smaller ones inboard of them, and one down the middle with the receptacle's door in it) by five columns,
+# then two rows of long ones either side of the fairing back to the last line across (none on the fairing itself), a
+# line along either side and a few lines across; spaced as the drawing has them (across by the fuselage's width,
+# along from the receptacle back to the fairing's tip)
 pan = (lab == FUS) & (ny > 0.35)
 gd = np.full(len(col), 1e9)
-ZC = [(-0.65, -1.0), (-1.05, -1.4), (-1.45, -1.8), (-1.85, -2.2), (-2.25, -2.55)]
-for za, zb in ZC:
-    for xa, xb in ((0.45, 0.95), (-0.95, -0.45), (0.15, 0.4), (-0.4, -0.15)):
-        gd = np.minimum(gd, np.abs(rrect(px, pz, (xa + xb) / 2, (za + zb) / 2, (xb - xa) / 2, (za - zb) / 2, 0.03)))
-for za, zb in ((-2.62, -3.5), (-3.56, -4.4)):
-    for xa, xb in ((0.3, 0.6), (-0.6, -0.3)):        # (none on the fin's root fairing)
-        gd = np.minimum(gd, np.abs(rrect(px, pz, (xa + xb) / 2, (za + zb) / 2, (xb - xa) / 2, (za - zb) / 2, 0.03)))
-lines = [((-1.25, 0.15), (1.25, 0.15)), ((-1.0, -2.6), (1.0, -2.6)), ((-0.9, -4.45), (0.9, -4.45))]
+box = lambda xa, xb, za, zb, r=0.03: np.abs(rrect(px, pz, (xa + xb) / 2, (za + zb) / 2, (xb - xa) / 2, (za - zb) / 2, r))
+ZC = [(0.11, -0.26), (-0.32, -0.84), (-0.91, -1.33), (-1.40, -1.83), (-1.89, -2.30)]
+for n_, (za, zb) in enumerate(ZC):
+    for xa, xb in ((0.50, 0.97), (0.21, 0.45)):
+        gd = np.minimum(gd, np.minimum(box(xa, xb, za, zb), box(-xb, -xa, za, zb)))
+    if n_ < 4: gd = np.minimum(gd, box(-0.16, 0.16, za, zb))   # (the middle row ends at the fairing)
+for za, zb in ((-2.41, -3.42), (-3.48, -4.40)):
+    for xa, xb in ((0.50, 0.78), (0.21, 0.44)):                 # (none on the fin's root fairing)
+        gd = np.minimum(gd, np.minimum(box(xa, xb, za, zb), box(-xb, -xa, za, zb)))
+# the receptacle's door, inside the guide marking's notch: its outline, the door a shade lighter than the paint round it
+RD = (-0.08, 0.08, -0.345, -0.595)   # (the notch spans z -0.30 to -0.62: the marking is drawn RZ forward)
+gd = np.minimum(gd, box(*RD, 0.04))
+door = np.clip(0.5 - rrect(px, pz, 0, (RD[2] + RD[3]) / 2, RD[1], (RD[2] - RD[3]) / 2, 0.04) / TEX, 0, 1) * pan * (1 - mark[:, 0])
+col = col * (1 - 0.35 * door[:, None]) + np.array([150., 154, 158]) * 0.35 * door[:, None]
+lines = [((-1.25, 0.15), (1.25, 0.15)), ((-1.0, -2.355), (1.0, -2.355)), ((-0.9, -4.45), (0.9, -4.45))]
 for sx in (1, -1):
     lines += [((sx * 1.02, 0.15), (sx * 1.02, -4.45)), ((sx * 0.66, -4.45), (sx * 0.66, -6.0))]
 gd = np.minimum(gd, np.abs(stroke(px, pz, lines, 0)))
