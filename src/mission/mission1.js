@@ -34,7 +34,7 @@ const bombMat = new THREE.MeshStandardMaterial({ color: 0x3d4238, roughness: 0.7
 const BOMBER_SLOTS = [
   [0, 0, 0], [-110, -30, 120], [110, -30, 120], [0, -60, 240],                  // lead box
   [-380, 60, 520], [-490, 30, 640], [-270, 30, 640],                             // left trailing box
-  [380, -60, 520],                                                               // right
+  [380, -60, 880],                                                               // right (further back than the left)
 ];
 // breaking away from a missile: how close it is seen (aimed at this bomber / at another), turn rate, angle, sink
 const EVADE = { seeAt: 1852, nearMiss: 600, ignore: 0.25, away: 0.7, climb: 0.3, rate: [5, 8], ang: [25, 60], sink: [6, 12], climbRate: [3, 6] };   // (a short, sharp break: ~4-10 s, then back)
@@ -42,7 +42,7 @@ const _r = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _m = new THREE
 // a hit bomber's peel-off: chance per hit taken, turn rate (deg/s), how far it turns (deg), how fast it sinks (m/s)
 const PEEL = { chance: 0.07, rate: [2.5, 4], ang: [15, 40], sink: [1.5, 4] };   // (a brief lurch off course, ~5-15 s, then back)
 // the whole formation of ten (no stragglers), for the mission after the tutorial
-export const FULL_SLOTS = [...BOMBER_SLOTS, [490, -90, 640], [270, -90, 640]];
+export const FULL_SLOTS = [...BOMBER_SLOTS, [490, -90, 1000], [270, -90, 1000]];   // (staggered: the middle box out in front, the left behind it, the right further back)
 // two stragglers behind the main group, close together (the first one meets the player first): the second ~0.85 nm
 // behind the main group's tail and off to the right, the first ~0.9 nm behind the second
 const STRAGGLER_SLOTS = [[60, -120, 3700], [700, 40, 2200]];
@@ -199,23 +199,22 @@ export function createMission1({ weapons, ac, rig, terrain, scene }) {
     },
     // move the whole formation along its track by d metres (the tutorial keeps it just ahead while you learn to fly)
     shift(d) { for (const b of bombers) if (b.track) { b.track.t0 -= d / b.track.speed; if (b.track.turn) b.track.turn.t0 -= d / b.track.speed; } },
-    // tutorial: put a lesson's straggler where this player is now (whatever they did in the flying lessons): dist ahead
-    // and side to the right of where they're heading, flying that way (kept within 50 deg of up or down the valley, so
-    // it stays over the valley's line) at the formation's speed, high enough to clear the ground ahead for 15 km;
-    // the main formation (the rest of the bombers) is first pushed well clear ahead of it
+    // tutorial: put a lesson's straggler on the formation's track (the valley's line, never wherever the player happens
+    // to be looking): `dist` m further up the track than the player is along it (kept on the map, well short of its far
+    // edge), `side` m to the right of the line, flying up it at the formation's speed, high enough to clear the ground
+    // ahead for 15 km; the main formation (the rest of the bombers) is first pushed well clear ahead of it
     place(d, dist, side = 0, weave) {
-      const simT = weapons.S.simT || 0, DEG = Math.PI / 180;
-      const fwd = new THREE.Vector3(ac.vel.x, 0, ac.vel.z); if (fwd.lengthSq() < 1) fwd.copy(dir); fwd.normalize();
-      const v = fwd.dot(dir) >= 0 ? dir.clone() : dir.clone().negate();
-      const th = Math.atan2(v.z * fwd.x - v.x * fwd.z, v.x * fwd.x + v.z * fwd.z);   // signed angle from the valley line to the heading
-      const h = v.clone().applyAxisAngle(_up, Math.max(-50 * DEG, Math.min(50 * DEG, th)));
-      const right = new THREE.Vector3().crossVectors(fwd, _up).normalize();
-      const pos = ac.pos.clone().addScaledVector(fwd, dist).addScaledVector(right, side);   // (where they're looking; it flies h)
+      const simT = weapons.S.simT || 0, o = new THREE.Vector3(M.start.x, 0, M.start.z);
+      const right = new THREE.Vector3().crossVectors(dir, _up).normalize();
+      let sMax = 0; while (sMax < 60000) { const x = o.x + dir.x * sMax, z = o.z + dir.z * sMax; if (Math.abs(x) > 18500 || Math.abs(z) > 18500) break; sMax += 250; }
+      const along = new THREE.Vector3().subVectors(ac.pos, o).dot(dir);
+      const s = Math.max(1500, Math.min(sMax - 12000, along + dist));
+      const pos = o.clone().addScaledVector(dir, s).addScaledVector(right, side);
       let top = -Infinity;
-      for (let s = -1000; s <= 15000; s += 250) top = Math.max(top, terrain.heightAt(pos.x + h.x * s, pos.z + h.z * s));
-      pos.y = Math.max(ac.pos.y + 60, top + 600);
-      d.track = { origin: pos, dir: h.clone(), speed: M.speed, off: new THREE.Vector3(), t0: simT, w0: simT, weave };
-      d.pos.copy(pos); d.vel.copy(h).multiplyScalar(M.speed); d.obj.position.copy(pos);
+      for (let k = -1000; k <= 15000; k += 250) top = Math.max(top, terrain.heightAt(pos.x + dir.x * k, pos.z + dir.z * k));
+      pos.y = Math.max(top + 600, Math.min(ac.pos.y + 60, top + 2500));
+      d.track = { origin: pos, dir: dir.clone(), speed: M.speed, off: new THREE.Vector3(), t0: simT, w0: simT, weave };
+      d.pos.copy(pos); d.vel.copy(dir).multiplyScalar(M.speed); d.obj.position.copy(pos);
       this.clearAhead(8000);
     },
     // the main formation (not the lesson stragglers) at least `min` metres ahead of the player along its track

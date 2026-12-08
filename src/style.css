@@ -771,8 +771,8 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .bar { height: 32px; font-size: 11px; padding: 0 10px !important; }
   #lobby .bar .ico { width: 9px; height: 9px; }
   #lobby .carousel { gap: 6px; }
-  #lobby .detail .head { padding-bottom: 5px; }
-  #lobby .info { gap: 5px; }
+  #lobby .detail .head { padding-bottom: 3px; }
+  #lobby .info { gap: 4px; }
   #lobby .tile { width: 34px; height: 34px; }
   #lobby .tile .ico { top: 3px; right: 3px; width: 8px; height: 8px; }
   #lobby .arr { width: 16px; height: 26px; }
@@ -780,14 +780,18 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .tile b { font-size: 15px; }
   #lobby .detail h2 { font-size: 13px; }
   #lobby .detail .head p { font-size: 9.5px; margin-top: 2px; line-height: 1.35; }
-  #lobby .info .lbl { font-size: 8px; margin: 0; width: 70px; flex: none; line-height: 1.3; }   /* (each row's name on its left) */
-  #lobby .foes, #lobby .suits { display: flex; align-items: center; gap: 8px; }
+  #lobby .info .lbl { font-size: 8px; margin: 0; width: 62px; flex: none; line-height: 1.3; }   /* (each row's name on its left) */
+  #lobby .suits { display: flex; align-items: center; gap: 8px; }
+  /* (the enemies in two columns beside their name, wrapping onto more rows: one row spilled off the side) */
+  #lobby .foes { display: grid; grid-template-columns: 62px repeat(2, max-content); column-gap: 9px; row-gap: 1px; align-items: center; }
+  #lobby .foes .lbl { grid-row: 1 / span 8; align-self: center; }
+  #lobby .foe { gap: 5px; white-space: nowrap; }
   #lobby .suits .row { flex: 1; min-width: 0; gap: 6px; }
-  #lobby .foe img { width: 22px; height: 22px; }
-  #lobby .foe span { font-size: 11px; }
-  #lobby .foe b { font-size: 12px; }
-  #lobby .suits { padding-top: 5px; }
-  #lobby .suits .mini span { width: 26px; height: 26px; padding: 2px; }
+  #lobby .foe img { width: 17px; height: 17px; }
+  #lobby .foe span { font-size: 10px; }
+  #lobby .foe b { font-size: 11px; }
+  #lobby .suits { padding-top: 4px; }
+  #lobby .suits .mini span { width: 22px; height: 22px; padding: 2px; }
   #lobby button.small { font-size: 10px; padding: 7px 8px; letter-spacing: 0.1em; }
   #lobby .start { height: 28px; font-size: 15px; gap: 10px; }
   #lobby .start .ico { width: 14px; height: 14px; }

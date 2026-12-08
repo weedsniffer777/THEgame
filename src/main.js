@@ -565,7 +565,7 @@ function tutorialStep(dt) {
   if (!mission || tut.step === 'off') return;
   // during the flying lessons the (hidden) formation is on rails: the first straggler stays 2.2 km ahead along the
   // track however fast or slow the player goes, so it is never close when the shooting starts
-  if (['steer', 'keys', 'throttle', 'brake'].includes(tut.step)) {
+  if (['steer', 'keys', 'throttle'].includes(tut.step)) {
     const A0 = mission.stragglers[0], ahead = _wv.subVectors(A0.pos, ac.pos).dot(A0.track.dir);
     if (Math.abs(ahead - 2200) > 1) mission.shift(2200 - ahead);
   }
@@ -604,23 +604,17 @@ function tutorialStep(dt) {
       // filling either one is enough: the other fills by itself
       const other = (k) => (tut.fs?.[1 - k] || 0) >= 1;
       groupsStep(dt, T ? [() => tut.thrTouch ? 1 : 0]   // (touch: one touch of the lever is enough)
-        : [(dt) => other(0) ? 1 : held('throttleUp') ? dt / 0.5 : 0, (dt) => other(1) ? 1 : held('throttleDown') ? dt / 0.5 : 0], () => tutGo('brake', 0.3));
-      break;
-    }
-    case 'brake':
-      if (first) { tutAllow.brake = true; tut.brakeTouch = false; document.body.classList.remove('tut-nobrake'); overlay.say('Slow down faster with airbrakes');
-        if (T) { overlay.spot([{ sel: '.t-brake', round: true, pad: 6 }], TDIM); overlay.point([{ sel: '.t-brake', round: true, pad: 6, from: fromFor('.t-brake') }]); }
-        else showKeys(() => overlay.keys([cap('airbrake')]));
-      }
-      // then straight on to the first enemy (no tracking lesson: right click / the zoom button and the map are left
-      // for the player to find, or for on-screen cues later)
-      capsStep(dt, (dt) => T ? (tut.brakeTouch ? 1 : 0) : ac.airbrakeCmd > 0 ? dt / 0.6 : 0, () => {   // (touch: one tap)
-        // the first straggler is put where this player is now: ~2.6 km ahead and a little to the right, flying their way
+        : [(dt) => other(0) ? 1 : held('throttleUp') ? dt / 0.5 : 0, (dt) => other(1) ? 1 : held('throttleDown') ? dt / 0.5 : 0], () => {
+        // (no airbrake lesson: it's simply there from now on) then straight on to the first enemy (no tracking lesson:
+        // right click / the zoom button and the map are left for the player to find, or for on-screen cues later)
+        tutAllow.brake = true; document.body.classList.remove('tut-nobrake');
+        // the first straggler: on the formation's track, ~2.6 km further up it than the player, a little to the right
         mission.place(A, 2600, 250, A.track?.weave);
         A.hidden = false; document.body.classList.remove('tut-nomap'); weapons.setFiring(false);
         tut.gt = A; tutGo('select1', 1.2);
       });
       break;
+    }
     // ---- guns, on the first one (it jinks): select, aim (weapons still safe), then shoot ----
     case 'select1':
       if (first) { tutAllow.w1 = true; document.body.classList.remove('tut-noarms'); tutArms(1); overlay.say('Select cannon to destroy the enemy');
