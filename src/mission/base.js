@@ -15,19 +15,19 @@ import { loadGround } from '../ground.js';
 // [type, x, z, turn (deg; 0 = facing +Z, the base's front), out (1: off to the side, not counted in the base's strength)]
 export const LAYOUTS = {
   enemy: [
-    // three hangars side by side, doors to the front
-    ['hangar', -46, -50, 0], ['hangar', 0, -50, 0], ['hangar', 46, -50, 0],
-    // trucks parked in a row on the apron before them, facing out
-    ['truck', -38, 10, 0], ['truck', -24, 10, 0], ['truck', -10, 10, 0], ['truck', 26, 14, 15], ['truck', 42, 18, 15],
-    // two rows of tents to the right
-    ...[0, 1, 2, 3].flatMap(k => [['tent', 100 + k * 14, -34, 90], ['tent', 100 + k * 14, 0, 90]]),
-    // a guard tower at each corner
-    ['tower', -110, -110, 45], ['tower', 165, -110, -45], ['tower', -110, 70, 135], ['tower', 165, 70, -135],
+    // two hangars side by side, doors to the front
+    ['hangar', -26, -50, 0], ['hangar', 26, -50, 0],
+    // two trucks parked on the apron before them, facing out
+    ['truck', -18, 12, 0], ['truck', 20, 16, 15],
+    // a row of tents to the right
+    ['tent', 100, -20, 90], ['tent', 115, -20, 90], ['tent', 130, -20, 90],
+    // guard towers at two opposite corners
+    ['tower', -90, -100, 45], ['tower', 160, 60, -135],
     // (out: off to the side, not part of the base's strength) anti-aircraft guns well out round it, facing out
     ['spaag', -300, -40, -90, 1], ['spaag', 110, 290, 0, 1], ['spaag', 390, -90, 90, 1], ['spaag', 30, -340, 180, 1],
     ['spaag', -230, 240, -30, 1], ['spaag', 340, 240, 30, 1],
-    // a supply dump off to one side: two trucks and a tent
-    ['truck', -250, -190, 30, 1], ['truck', -236, -204, 30, 1], ['tent', -270, -215, 120, 1],
+    // a supply dump off to one side: a truck and a tent
+    ['truck', -250, -190, 30, 1], ['tent', -270, -215, 120, 1],
   ],
   friendly: [
     // four hangars in a row, an apron of trucks and cars before them, tents behind, towers at the corners
