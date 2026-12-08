@@ -3,9 +3,11 @@
 //  - a bar along the top: XP on the left, two tabs in the middle (HANGAR / PLAY, the open one underlined; in the hangar
 //    the PLAY tab is the big white PLAY button instead), the settings
 //    cog on the right;
-//  - HANGAR: the jet parked in the middle (drag to look round), a box on the left with what it carries and its numbers
-//    (a pentagon, clockwise from the top: SPEED, AIR-TO-GROUND, ARMOR, AGILITY, AIR-TO-AIR, each against the best on offer; under it the real figures:
-//    under each name its figures, smaller and fainter: max speed and acceleration, turn rate, toughness, ratings), a card per aircraft along the bottom (a picture, no names),
+//  - HANGAR: the jet parked in the middle (drag to look round), a box on the left with its numbers (a pentagon,
+//    clockwise from the top: SPEED, AIR-TO-GROUND, ARMOR, AGILITY, AIR-TO-AIR, each against the best on offer), a box
+//    on the right with its weapons (its fixed heat seekers and how many, its gun under them; a tile per special it can
+//    take, the one it carries filled in; under them the special's name, or No special weapon equipped, a line about it
+//    and bars: WEIGHT, DRAG, DAMAGE, RANGE), a card per aircraft along the bottom (a picture, no names),
 //    and in the top bar, in the PLAY tab's place, the big white PLAY button (it opens the PLAY tab, never starts anything);
 //  - PLAY: the camera glides behind the jet to look out of the doors; a column of buttons on the left, one per game mode
 //    (MISSIONS, FREE FLIGHT, TUTORIAL; room below for more), each on its own, the picked one filled in and pointing at
@@ -21,6 +23,7 @@
 // Nothing here knows the game: main.js hands in the aircraft and modes and what to do on a pick / a start / settings.
 import { ICON } from './pauseMenu.js';
 import { confirmBox, WARN } from './confirm.js';
+import { GUN } from '../hudArms.js';
 
 const ICONS = {
   ...ICON,
@@ -43,7 +46,8 @@ const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5 V7.
 // stats(plane): { axes: [5 x { label, k (0..1), sub: [lines of the figures under it] }] (the pentagon, clockwise from the top) }
 // modes: [{ id, name, tiles (show its missions as numbered tiles), missions: [{ id, num, title, brief (one line), locked,
 //   foes: [{ img (red silhouette), name, n }], suits: [plane ids recommended] }] }]
-export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap, special, onSpecial }) {
+// bars(plane, special): { name, desc, bars: [{ label, k (0..1) }] } for the weapons box (null: bare)
+export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap, special, onSpecial, bars }) {
   const root = document.createElement('div');
   root.id = 'lobby';
   root.innerHTML = `
@@ -54,8 +58,8 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     </div>
     <div class="box stats">
       <svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg>
-      <div class="arms"><div class="fixed"></div><div class="specials"></div></div>
     </div>
+    <div class="box arms"><div class="fixed"></div><div class="gun"></div><div class="specials"></div><div class="sel"><h3></h3><p></p><div class="bars"></div></div></div>
     <div class="cards">${planes.map(p => `<button class="card" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false"></button>`).join('')}</div>
     <div class="modes">${modes.map(m => `<button class="mode" data-mode="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="box detail">
@@ -75,15 +79,21 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   let zoom = 1;   // (the lobby's zoom for this screen: fit())
   const modeOf = (id) => modes.find(m => m.id === id), misOf = (id) => modes.flatMap(m => m.missions).find(q => q.id === id);
 
-  // what the jet carries, under the pentagon: its fixed heat seekers (small and dim: always there), then a row per
-  // special it can take (a side picture of the store, every picture at the same scale, and how many of it; bare
-  // pylons: a pylon and no count), the one it has filled in; picking a row swaps it (onSpecial)
+  // what the jet carries, the box on the right: its fixed heat seekers (always there) and its gun under them, then a row
+  // per special it can take (a side picture of the store, every picture at the same scale, and how many of it; bare
+  // pylons: a pylon and no count), the one it has filled in (picking a row swaps it: onSpecial); under them the
+  // special's name (bare: No special weapon equipped), its line and its bars
   const pic = (k, p) => { if (k === 'none') return PYLON; k = MSL[p?.msl || 'west'][k] || k; return `<img src="ui/weapons/${k}.png" alt="" draggable="false" style="--m:${PIC_M[k]}">`; };
   const many = (k, n) => k === 'rocket' ? Math.round(n / 5) : n;   // (rockets: how many pods)
   function paintArms() {
     const p = planes.find(q => q.id === plane), cur = special?.(plane) ?? p.special;
     $('.arms .fixed').innerHTML = Object.entries(p.fixed).map(([k, n]) => `<span class="w">${pic(k, p)}<b>×${n}</b></span>`).join('');
+    $('.arms .gun').innerHTML = p.gun ? `<i class="ico">${GUN}</i><b>×${p.gun.n}</b><span>${p.gun.mm} mm</span>` : '';
     $('.arms .specials').innerHTML = p.specials.map(([k, n]) => `<button class="sp${k === cur ? ' on' : ''}" data-sp="${k}" aria-label="Weapon">${pic(k, p)}${n ? `<b>×${many(k, n)}</b>` : ''}</button>`).join('');
+    const B = bars?.(plane, cur);
+    $('.arms .sel h3').textContent = B ? B.name : 'No special weapon equipped';
+    $('.arms .sel p').textContent = B?.desc || '';
+    $('.arms .sel .bars').innerHTML = B ? B.bars.map(b => `<span>${b.label}</span><i><em style="width:${(Math.max(0.04, Math.min(1, b.k)) * 100).toFixed(1)}%"></em></i>`).join('') : '';
     // (PLAY's box of the jet we have: its card's picture and what it carries, the special's stores under its heat seekers)
     $('.ours .pic').src = p.img;
     const n = p.specials.find(([k]) => k === cur)?.[1];

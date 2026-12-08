@@ -1,7 +1,7 @@
 import { realm, begin, end, onEnd } from './realm.js';
 import * as THREE from 'three';
 import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, loadTuning } from './config.js';
-import { arm, armedCfg, specialOf, planeOf, countOf, showTanks } from './loadout.js';
+import { arm, armedCfg, specialOf, planeOf, countOf, storesOf, showTanks } from './loadout.js';
 import { loadSu25 } from './su25.js';
 import { loadF16 } from './f16.js';
 import { loadF16New } from './f16new.js';
@@ -221,10 +221,10 @@ loading.mark('weapons'); await loading.frame();
   } });
 }
 const rig = new CameraRig(camera, CAMERA);
-// a bigger jet sits a little further back in the chase view (by the square root of its length over the F-5's ~14.5 m:
-// the Su-30's ~22 m puts it ~1.23x as far), so it blocks less of the view but still looks its size
+// a bigger jet sits a little further back in the chase view (60 % of the square root of its length over the F-5's
+// ~14.5 m: the Su-30's ~22 m puts it ~1.14x as far), so it blocks less of the view but still looks its size
 { const b = new THREE.Box3(); jet.object.updateMatrixWorld(true); jet.object.traverse(o => { if (o.isMesh && o.visible && !o.material.transparent && o.material.type !== 'ShaderMaterial') b.expandByObject(o); });
-  const L = b.isEmpty() ? 14.5 : b.getSize(new THREE.Vector3()).z; rig.sizeK = THREE.MathUtils.clamp(Math.sqrt(L / 14.5), 1, 1.35); jet.length = L; }
+  const L = b.isEmpty() ? 14.5 : b.getSize(new THREE.Vector3()).z; rig.sizeK = 1 + 0.6 * (THREE.MathUtils.clamp(Math.sqrt(L / 14.5), 1, 1.35) - 1); jet.length = L; }
 const overlay = createOverlay();
 const mission = MODE === 'mission1' ? createMission1({ weapons, ac, rig, terrain }) : null;
 let missionEnded = false;
@@ -239,8 +239,10 @@ const _ec = new THREE.Vector3(), _el = new THREE.Vector3(), _ew = new THREE.Vect
 // win: the last enemy down (the camera on it); otherwise the mission is failed with the player still flying (the
 // camera on the player's jet, which levels off by itself)
 function startEnding(win = true) {
-  const d = win ? (weapons.S.kills[weapons.S.kills.length - 1]?.d || weapons.drones[0]) : { obj: jet.object, vel: ac.vel };
-  Object.assign(ending, { on: true, win, t: 0, d, card: false, placed: false, banner: false, fire: null });
+  // (the last kill's shot only for a mission; a tutorial won, like any mission failed, lets go of our own jet)
+  const kill = win && !TUT_MODE;
+  const d = kill ? (weapons.S.kills[weapons.S.kills.length - 1]?.d || weapons.drones[0]) : { obj: jet.object, vel: ac.vel };
+  Object.assign(ending, { on: true, win, kill, t: 0, d, card: false, placed: false, banner: false, fire: null });
   const away = _ew.subVectors(camera.position, d.obj.position); ending.yaw = Math.atan2(away.x, away.z);
   weapons.setFiring(false); rig.zooming = false;
   if (BASIC && win) { tut.step = 'off'; overlay.clear(); tutFinished = true; save.tutorialDone = true; writeSave(); }   // (the Basic tutorial done, wherever its lessons were)
@@ -262,7 +264,7 @@ function endingStep(dt) {
   // the last kill always burns, whatever took it down, laid down as it falls (until it hits the ground): the whole
   // fuselage ablaze, big fires along it from the fuselage section's front (where the nose joins it) back to the tail
   // joint; and a fire on each inner wing while that wing is still on (none left floating where a wing was)
-  if (ending.win && ending.d?.alive && ending.d.obj.visible) {
+  if (ending.kill && ending.d?.alive && ending.d.obj.visible) {
     const d = ending.d, m = d.model || d.obj, P = d.dmg.parts, R = m.userData.regions;
     if (!ending.fire) {
       // (in the model's own space: boxes of the nose and the inner wings as they're hung on it)
@@ -314,17 +316,17 @@ function hideBanner() { if (bannerEl) bannerEl.className = ''; bannerT = 0; }
 // pulls out to a slow, wide shot from high up, drifting round (a helicopter shot)
 const END_HOLD = 2.5;
 function endingCamera(dt) {
-  const d = ending.d, P = d.obj.position, hold = ending.win ? END_HOLD : 0, t = Math.max(0, ending.t - hold);
+  const d = ending.d, P = d.obj.position, hold = ending.kill ? END_HOLD : 0, t = Math.max(0, ending.t - hold);
   if (!ending.placed) {
     ending.focus.copy(P);
     const n = _ew.set(0, 0, 1).applyQuaternion(d.obj.quaternion), fl = Math.hypot(n.x, n.z) > 0.2;
     const sx = fl ? -n.z : 1, sz = fl ? n.x : 0, sl = Math.hypot(sx, sz);
-    const c = ending.win ? 0.85 : 1;   // (a bit closer for the last kill: it's on a long lens)
-    ending.cam.copy(P).addScaledVector(n, ending.win ? 60 * c : -45).add(_el.set(sx / sl * 42 * c, (ending.win ? 22 : 14) * c, sz / sl * 42 * c));
+    const c = ending.kill ? 0.85 : 1;   // (a bit closer for the last kill: it's on a long lens)
+    ending.cam.copy(P).addScaledVector(n, ending.kill ? 60 * c : -45).add(_el.set(sx / sl * 42 * c, (ending.kill ? 22 : 14) * c, sz / sl * 42 * c));
     ending.off = ending.cam.clone().sub(P);
     ending.cv.copy(d.vel);
   }
-  if (ending.win && ending.t < hold) {                          // held with it, as placed
+  if (ending.kill && ending.t < hold) {                          // held with it, as placed
     ending.focus.copy(P); ending.cam.copy(P).add(ending.off); ending.cv.copy(d.vel);
   } else {
     // let go gently: from moving exactly with it, the slowing and rising ease in over ~3 s (no sudden start); the
@@ -344,8 +346,8 @@ function endingCamera(dt) {
   ending.look.copy(P).lerp(ending.focus, k);
   const snap = !ending.placed; ending.placed = true;
   camera.position.copy(ending.cam); camera.up.set(0, 1, 0); camera.lookAt(ending.look);
-  if (snap && ending.win) { camera.updateMatrixWorld(); weapons.explode(P.clone(), d.vel, 2.2); shake = Math.max(shake, 0.75); }   // (the cut: a burst on it, seen only, and a jolt)
-  const fov = ending.win ? THREE.MathUtils.lerp(26, CAMERA.fov, k) : THREE.MathUtils.lerp(34, CAMERA.fov - 8, k);   // a long lens close in, the normal view as it pulls out
+  if (snap && ending.kill) { camera.updateMatrixWorld(); weapons.explode(P.clone(), d.vel, 2.2); shake = Math.max(shake, 0.75); }   // (the cut: a burst on it, seen only, and a jolt)
+  const fov = ending.kill ? THREE.MathUtils.lerp(26, CAMERA.fov, k) : THREE.MathUtils.lerp(34, CAMERA.fov - 8, k);   // a long lens close in, the normal view as it pulls out
   if (snap || Math.abs(camera.fov - fov) > 0.01) { camera.fov = snap ? fov : camera.fov + (fov - camera.fov) * Math.min(1, dt * 2); camera.updateProjectionMatrix(); }
 }
 // the mission area: within 0.5 nm of its edge a warning across the screen; outside it, a countdown, and at the end of
@@ -1639,6 +1641,17 @@ if (MODE === 'lobby') {
         { label: 'AGILITY', k: q.turn / best('turn') },
         { label: 'AIR-TO\nAIR', k: aa },
       ] }; };
+  // the hangar's weapons box: the special's bars, each against the most of it among every jet's specials: WEIGHT and
+  // DRAG of its stores, DAMAGE (a missile's or rocket's warhead, a gun pod's damage a second, both pods), RANGE (a
+  // long-range missile's lock range, a rocket's ~5 km in its 8 s, a gun's reach; by its square root, so the short
+  // ones still show)
+  const spOf = (id, k) => { const S = STORES[k], n = countOf(id, k), m = storesOf(k, n);
+    return { weight: m * S.mass, drag: m * S.drag, damage: S.gun ? m * S.gun.rate * S.gun.damage : WEAPONS.missileWarhead,
+      range: Math.sqrt(k === 'long' ? WEAPONS.longRange.lockRange : k === 'rocket' ? 5000 : WEAPONS.gunRange) }; };
+  const spAll = HANGAR.flatMap(p => p.specials.filter(([k]) => STORES[k]).map(([k]) => spOf(p.id, k)));
+  const spMax = (q) => Math.max(...spAll.map(o => o[q]));
+  const bars = (id, k) => { if (!STORES[k]) return null; const o = spOf(id, k);
+    return { name: STORES[k].name, desc: STORES[k].desc, bars: [['WEIGHT', 'weight'], ['DRAG', 'drag'], ['DAMAGE', 'damage'], ['RANGE', 'range']].map(([label, q]) => ({ label, k: o[q] / spMax(q) })) }; };
   const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
   const ui = createLobby({
     stats,
@@ -1652,7 +1665,7 @@ if (MODE === 'lobby') {
       // (the tutorials as a list: the Basic tutorial (the lessons on their two bombers), then room for more to come)
       { id: 'tutorial', name: 'TUTORIAL', list: true, missions: [{ id: 'basic', title: 'BASIC TUTORIAL', brief: 'Learn to fly and fight', foes: [{ ...BOMBERS, n: 2 }] }, { locked: true }, { locked: true }] }],
     onPick: showJet,
-    special: (id) => specialOf(save, id), onSpecial: setSpecial,
+    special: (id) => specialOf(save, id), onSpecial: setSpecial, bars,
     onScreen: (sc) => {
       document.body.classList.toggle('lobby-mis', sc === 'missions');
       if (sc === 'missions') { hangarPose = { p: camera.position.clone(), t: controls.target.clone() }; glide(MIS_POSE); }

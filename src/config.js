@@ -321,15 +321,16 @@ export const SU30_WEAPONS = { muzzleVelocity: 860, gunSpread: 0.0013, gunRate: 2
 // The lobby's aircraft cards, in order: the picture (public/ui/jets/, rendered by probe_thumb.html) and what it carries:
 // its fixed weapons (always: the gun and its heat seekers) and the specials it can take on its other stations instead
 // of leaving them bare ([kind, how many]; 'none' bare), the first after 'none' or 'none' itself its default
-// (its numbers come from its flight model: flight/perf.js)
+// (its numbers come from its flight model: flight/perf.js); gun: its own gun as the hangar's weapons box shows it (how
+// many, the calibre in mm)
 export const HANGAR = [
-  { id: 'f5', img: 'ui/jets/f5.png', top: 'ui/jets/top/f5.png', fixed: { ir: 4 }, special: 'none',
+  { id: 'f5', img: 'ui/jets/f5.png', top: 'ui/jets/top/f5.png', fixed: { ir: 4 }, gun: { n: 2, mm: 20 }, special: 'none',
     specials: [['none', 0], ['gunpod-rotary', 2]] },
-  { id: 'su25', img: 'ui/jets/su25.png', top: 'ui/jets/top/su25.png', msl: 'east', fixed: { ir: 2 }, special: 'rocket',
+  { id: 'su25', img: 'ui/jets/su25.png', top: 'ui/jets/top/su25.png', msl: 'east', fixed: { ir: 2 }, gun: { n: 1, mm: 30 }, special: 'rocket',
     specials: [['none', 0], ['rocket', 30], ['gunpod-twin', 4]] },
-  { id: 'f16', img: 'ui/jets/f16.png', top: 'ui/jets/top/f16.png', fixed: { ir: 2 }, special: 'long',
+  { id: 'f16', img: 'ui/jets/f16.png', top: 'ui/jets/top/f16.png', fixed: { ir: 2 }, gun: { n: 1, mm: 20 }, special: 'long',
     specials: [['none', 0], ['long', 4]] },
-  { id: 'su30', img: 'ui/jets/su30.png', top: 'ui/jets/top/su30.png', msl: 'east', fixed: { ir: 4 }, special: 'long',
+  { id: 'su30', img: 'ui/jets/su30.png', top: 'ui/jets/top/su30.png', msl: 'east', fixed: { ir: 4 }, gun: { n: 1, mm: 30 }, special: 'long',
     specials: [['none', 0], ['long', 4]] },
 ];
 // the same for jets flown only from the dev kit (no card yet)
@@ -337,10 +338,11 @@ export const DEV_LOADOUTS = [];
 // The specials' stores (each jet's config mass and drag are with its fixed weapons and the special stations bare):
 // mass (kg, loaded) and drag area (m^2, added to the jet's zero-lift drag over its wing area); per store (a rocket
 // pod: 5 rockets); gun pods: their gun (fired with the jet's own, on the same trigger: rounds a second, damage a round,
-// a tracer every n-th round; the jet's own muzzle speed, so the gun solution holds)
+// a tracer every n-th round; the jet's own muzzle speed, so the gun solution holds); name and desc: what the hangar's
+// weapons box says of it (desc: a line about it, still to be written)
 export const STORES = {
-  long: { mass: 152, drag: 0.016 },
-  rocket: { mass: 250, drag: 0.04, rockets: 5 },
-  'gunpod-rotary': { mass: 780, drag: 0.04, gun: { rate: 50, damage: 0.9, tracerEvery: 2 } },
-  'gunpod-twin': { mass: 218, drag: 0.034, gun: { rate: 28, damage: 1.4, tracerEvery: 1, tracerWidthPx: 3.0 } },   // (23 mm: 20 mm-sized tracers)
+  long: { mass: 152, drag: 0.016, name: 'Long-range missiles', desc: '' },
+  rocket: { mass: 250, drag: 0.04, rockets: 5, name: 'Rocket pods', desc: '' },
+  'gunpod-rotary': { mass: 780, drag: 0.04, gun: { rate: 50, damage: 0.9, tracerEvery: 2 }, name: 'Rotary gun pods', desc: '' },
+  'gunpod-twin': { mass: 218, drag: 0.034, gun: { rate: 28, damage: 1.4, tracerEvery: 1, tracerWidthPx: 3.0 }, name: 'Twin gun pods', desc: '' },   // (23 mm: 20 mm-sized tracers)
 };

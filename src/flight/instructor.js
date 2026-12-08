@@ -41,8 +41,28 @@ export function instruct(ac, aimPoint, cfg, keys, dt) {
   // (and without power there: rolling the lift toward the aim point can't turn a jet that slow, so it rolls gently)
   const slowIdle = f.vectorSlowIAS ? (1 - smooth(f.vectorSlowIAS[0], f.vectorSlowIAS[1], ac.t.ias || 0)) * (1 - smooth(0.3, 0.9, twr)) : 0;
   const maxAoA = cfg.maxAoA + ((f.postStallAoA || cfg.maxAoA) - cfg.maxAoA) * ps;
-  const capPos = Math.min(stickFor(ac, cfg.maxG, maxAoA), 1) * (1 - ps) + ps;
-  const capNeg = Math.min(-stickFor(ac, -cfg.maxNegG, cfg.maxNegAoA), 1);
+  const held = f.postStallAoA ? (ac.postStall || 0) : 0;
+  // the angle of attack followed on through a flip (past 180 deg it would wrap round to -180 and read as a hard push,
+  // slamming the stick to full), back to the plain angle once it's within 30 deg of the flight path again
+  const a0 = ac.t.aoa || 0;
+  let aoaU = (ac._aoaU ?? a0) + wrap((a0 - (ac._aoaP ?? a0)) * DEG) / DEG;
+  if (Math.abs(a0) < 30) aoaU = a0;
+  ac._aoaU = aoaU; ac._aoaP = a0;
+  // a thrust-vectoring jet let go of post-stall above its normal AoA limit isn't pushed back down to it: the limit stays
+  // where the nose is and only follows it down (it can't add to it, and keeps the AoA it was put at to turn the flight
+  // path); past half way round (|AoA| > 180) nothing holds it, the flip just finishes. The same below the negative limit.
+  let hiAoA = maxAoA, loAoA = cfg.maxNegAoA;
+  if (f.postStallAoA) {
+    const over = Math.abs(aoaU) > 180;
+    const holding = held > 0.01 && held >= (ac._heldP ?? 0);   // (still held, not easing out after a let-go)
+    const at = aoaU + 3 + Math.max(0, ac.q || 0) / DEG * 0.15;   // (where the nose is, plus what its pitch rate still carries it)
+    ac._aoaHi = hiAoA = over ? Infinity : Math.max(maxAoA, holding ? at : Math.min(ac._aoaHi ?? maxAoA, at));
+    ac._aoaLo = over ? -Infinity : Math.min(-cfg.maxNegAoA, Math.max(ac._aoaLo ?? -cfg.maxNegAoA, aoaU - 3));
+    loAoA = -ac._aoaLo;
+  }
+  ac._heldP = held;
+  const capPos = Math.min(stickFor(ac, cfg.maxG, hiAoA), 1) * (1 - ps) + ps;
+  const capNeg = Math.min(-stickFor(ac, -cfg.maxNegG, loAoA), 1);
   let pitch, roll, yaw;
 
   if (keys.active) {
@@ -114,7 +134,7 @@ export function instruct(ac, aimPoint, cfg, keys, dt) {
     const upY = Math.max(-1, Math.min(1, _u.set(0, 1, 0).applyQuaternion(ac.quat).y));
     const boost = f.turnBoost || 1;
     const gNeed = (qDes * V / G + upY) / boost;
-    pitch = stickFor(ac, clamp(gNeed, push ? -cfg.maxNegG : -1, cfg.maxG), gNeed >= 0 ? maxAoA : cfg.maxNegAoA);   // (outside push mode, at most -1 G)
+    pitch = stickFor(ac, clamp(gNeed, push ? -cfg.maxNegG : -1, cfg.maxG), gNeed >= 0 ? hiAoA : loAoA);   // (outside push mode, at most -1 G)
     pitch += cfg.rateGain * (1 + 1.5 * ps) * (qDes - (ac.q || 0));                                  // small trim on the actual pitch rate
     // (the nozzles' share: the stick that gives the pitch acceleration closing the rate error in ~0.4 s)
     if (wv > 0) pitch = pitch * (1 - wv) + clamp(((qDes - (ac.q || 0)) / 0.4 + (f.vectorDamp || 0) * Math.min(twr * ps, 1.2) * qDes) / vAuth, -1, 1) * wv;   // (plus what holds the rate against the nozzles' own damping)
@@ -136,16 +156,20 @@ export function instruct(ac, aimPoint, cfg, keys, dt) {
   }
 
   // hard limits: never past the G or AoA limit either way
-  const aoa = (ac.t.aoa || 0) * DEG;
+  const aoa = aoaU * DEG;
   // (past the AoA limit the stick eases off in proportion, and harder while the nose is still rising: a firm push only
   // when it's needed, so a slow jet sinking past the limit isn't see-sawed between push and pull)
   // (eased off where the nozzles fly the jet: without airflow its angle of attack swings about and says little)
   // (post-stall held: only a soft limit, the player's choice: past it the stick loses up to a third of its authority, so
   // easing off stops the nose there (a cobra) and full stick with the power on carries it on over (a flip))
-  const held = f.postStallAoA ? (ac.postStall || 0) : 0;
-  if (aoa > maxAoA * DEG) pitch -= ((aoa - maxAoA * DEG) * 3 + Math.max(0, ac.q || 0) * 0.6) * (1 - 0.8 * (ac._wv || 0)) * (1 - held)
-    + Math.min(0.33, (aoa - maxAoA * DEG) * 0.8) * held;
-  if (aoa < -cfg.maxNegAoA * DEG) pitch += (-cfg.maxNegAoA * DEG - aoa) * 6;
+  // (let go above the normal limit: the limit is where the nose is, hiAoA, so the stick only stops it rising further)
+  // (firmer there, from just under it: the nose is held, not let creep on)
+  const kept = hiAoA > maxAoA + 0.5 ? 1 : 0;
+  if (aoa > (hiAoA - 3 * kept) * DEG) pitch -= ((aoa - (hiAoA - 3 * kept) * DEG) * 3 * (1 + 2 * kept) + Math.max(0, ac.q || 0) * 0.6 * (1 + kept)) * (1 - 0.8 * (ac._wv || 0) * (1 - kept)) * (1 - held);
+  // (and let go past half way round, the flip finishes at the same pace: the same soft limit, not the whole stick)
+  const soft = f.postStallAoA && Math.abs(aoaU) > 180 ? 1 : held;
+  if (soft > 0 && aoa > maxAoA * DEG) pitch -= Math.min(0.33, (aoa - maxAoA * DEG) * 0.8) * soft;
+  if (aoa < -loAoA * DEG) pitch += (-loAoA * DEG - aoa) * 6;
   const g = ac.t.g || 1;
   if (g > cfg.maxG) pitch -= (g - cfg.maxG) * 0.15;
   if (g < -cfg.maxNegG) pitch += (-cfg.maxNegG - g) * 0.15;

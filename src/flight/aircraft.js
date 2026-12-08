@@ -113,7 +113,11 @@ export class Aircraft {
       const clFull = this.liftCoef(c.gFloorAoA * DEG);
       // (post-stall held and the nose past the stall: none of the arcade help, the wing's real lift alone, so the flight path
       // keeps its way while the nose rises: a cobra, not a loop)
-      const psk = (this.postStall || 0) * smooth(c.stallAoA * 0.75 * DEG, c.stallAoA * 1.2 * DEG, Math.abs(alpha));
+      // (let go with the nose still past the stall (c.postStallAoA jets): it stays post-stall until it's back under it,
+      // this._hiK, so letting go doesn't snap the nose back down to the normal limit)
+      this._hiK = c.postStallAoA ? smooth(c.stallAoA * DEG, (c.stallAoA + 20) * DEG, Math.abs(alpha)) : 0;
+      const psE = Math.max(this.postStall || 0, this._hiK);
+      const psk = psE * smooth(c.stallAoA * 0.75 * DEG, c.stallAoA * 1.2 * DEG, Math.abs(alpha));
       this._psk = psk;
       const boost = 1 + (Math.max(1, gFloor * c.mass * G / Math.max(dyn * c.wingArea * clFull, 1)) - 1) * (1 - psk);
       const lm = this.damageFx?.liftMul ?? 1;                // missing lifting / stabilising surfaces: less G for a given AoA
@@ -164,7 +168,9 @@ export class Aircraft {
     // on the wheels the tail can't lift the nose until rotation speed
     const rot = this.onGround && inp.pitch > 0 ? smooth(c.rotateStartIAS || 68, c.rotateFullIAS || 78, ias) : 1;
     // thrust vectoring in post-stall (main.js postStall): a pitch and yaw moment from the nozzles, by thrust over weight
-    const vec = Math.max(this.postStall || 0, slow) * thrust / (c.mass * G);
+    // (let go past the stall: a little of it stays, c.vectorHighAoA, enough to hold the nose where it is and move it a
+    // little, not to drive it further)
+    const vec = Math.max(this.postStall || 0, slow, (c.vectorHighAoA ?? 0.35) * (this._hiK || 0)) * thrust / (c.mass * G);
     // (the nozzles move at an actuator's pace, not the stick's: each follows its command eased in and out (critically
     // damped, c.vectorW rad/s) and at most c.vectorSlew of full travel a second, so the jet swings round smoothly
     // instead of flicking; src/su30.js shows the same motion)
@@ -178,7 +184,11 @@ export class Aircraft {
     // damp it, a nozzle-driven pitch or yaw would otherwise build up until the jet tumbled)
     const vq = (c.vectorMaxRate || 90) * DEG, vDamp = (c.vectorDamp || 0) * Math.min(vec, 1.2) * (1 - 0.4 * (this.postStall || 0));   // (held post-stall: less of it, the player flies the rate)
     const capV = (m, w, mx) => m * (Math.sign(m) === Math.sign(w) ? Math.max(0, 1 - Math.abs(w) / mx) : 1);
-    const qdot = capV((c.vectorPitch || 0) * vec * tv.p * pm, this.q, vq) - vDamp * this.q + qr * (c.pitchControl * lockP * pm * inp.pitch * ctl * rot - c.pitchStability * (1 - 0.45 * (this._psk || 0)) * Math.sin(alpha) + wob * 0.3 * Math.sin(this.time * 0.9)) - c.pitchDamping * sq * (this.q - this.wFp);
+    // (past broadside, ~100 deg and on round through 180, the air's pitching moment fades out while post-stall is held: it
+    // would weaken and then turn round to help the flip, so the rate would run away; the nozzles alone set it there. So
+    // does its help on the back half of a pull-over (nose past the flight path's far side, alpha < 0 while pitching up))
+    const side = 1 - Math.max(this.postStall || 0, this._hiK || 0) * Math.max(smooth(95 * DEG, 125 * DEG, Math.abs(alpha)), smooth(25 * DEG, 80 * DEG, -alpha) * smooth(0, 0.2, this.q));
+    const qdot = capV((c.vectorPitch || 0) * vec * tv.p * pm, this.q, vq) - vDamp * this.q + qr * (c.pitchControl * lockP * pm * inp.pitch * ctl * rot - c.pitchStability * (1 - 0.45 * (this._psk || 0)) * side * Math.sin(alpha) + wob * 0.3 * Math.sin(this.time * 0.9)) - c.pitchDamping * sq * (this.q - this.wFp);
     const rdot = capV((c.vectorYaw || 0) * vec * tv.y * ym, this.r, vq * 0.5) - vDamp * this.r + qr * (c.yawControl * ym * inp.yaw * ctl - c.yawStability * ym * Math.sin(beta) + wob * 0.5 * Math.sin(this.time * 0.7)) - c.yawDamping * sq * this.r;
     const D = this.damageFx;
     let pTarget = c.rollRate * DEG * inp.roll * rollAuthority(c, ias) * ctl * lockR * (1 - c.stallRoll * stall) * (1 - slow * (1 - powK) * stall)
