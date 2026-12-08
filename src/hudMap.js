@@ -170,11 +170,11 @@ export function createMap(root, terrain) {
   // big as fits maxW x maxH (css px); on it the area's red edge (outside it hatched), the enemies' routes as red lines
   // with an arrowhead at their end, the player's way in as a dashed white line to a white arrow where they start, the
   // enemies as red darts. Points are world [x, z].
-  update.drawBriefing = (cv, maxW, maxH, { area: poly, heading, start, pathIn = [], routes = [], foes = [], bases = [], fit = null, startUp = 0, res = 1, bg = null }) => {
+  update.drawBriefing = (cv, maxW, maxH, { area: poly, heading, start, pathIn = [], routes = [], foes = [], bases = [], fit = null, pad: pad0 = null, startUp = 0, res = 1, bg = null }) => {
     const dpr = Math.min(devicePixelRatio || 1, 2) * res, a = -heading * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     const R = ([x, z]) => { const dx = x - start[0], dz = z - start[1]; return [dx * ca - dz * sa, dx * sa + dz * ca]; };   // (metres, turned)
     // (framed on the area and the way in; or, given fit, on those points, filling the whole box round them)
-    const rp = (fit || poly.concat(pathIn)).map(R), pad = fit ? 150 : 600;
+    const rp = (fit || poly.concat(pathIn)).map(R), pad = pad0 ?? (fit ? 150 : 600);   // (pad: metres of room round them)
     let x0 = Math.min(...rp.map(p => p[0])) - pad, x1 = Math.max(...rp.map(p => p[0])) + pad;
     let y0 = Math.min(...rp.map(p => p[1])) - pad, y1 = Math.max(...rp.map(p => p[1])) + pad;
     // (startUp: the start that fraction of the way up from the bottom edge; room enough below it to frame the rest)

@@ -14,13 +14,14 @@ export const MISSION2 = {
   map: 'rhone',
   heading: 61,                                     // deg, up the valley
   start: { x: -9900, z: 7000, alt: 2000, speed: 220 },
-  // the three enemy bases (flat dry spots on the valley floor), nearest first; each with its own few anti-aircraft
+  // the three enemy bases (flat dry spots: two on the valley floor, the left one staggered ~3 km further up on a terrace), nearest first; each with its own few anti-aircraft
   // guns (aa: how many, aaPick: which of the layout's)
-  bases: [{ x: -3350, z: 3400, aa: 2, aaPick: [0, 2] }, { x: 0, z: -200, aa: 3, aaPick: [1, 3, 5] }, { x: 1350, z: 2350, aa: 2, aaPick: [4, 2] }],
+  bases: [{ x: -3350, z: 3400, aa: 2, aaPick: [0, 2] }, { x: 2550, z: -1400, aa: 3, aaPick: [1, 3, 5] }, { x: 1350, z: 2350, aa: 2, aaPick: [4, 2] }],
   area: { from: -3500, to: 17500, half: 9500, lim: 19600 },   // a rough square round it all, from our start (~21 x 19 km)
   // the convoys' loop (convoyRoute: base to base on the low ground, ~260 m beside each)
-  route: [[-2901, 3248], [-2821, 2958], [-2501, 2511], [-2094, 2050], [-1675, 1600], [-1256, 1150], [-852, 708], [-485, 340], [-142, 206], [203, 400], [526, 828],
-    [806, 1314], [1012, 1753], [1007, 2113], [695, 2394], [171, 2597], [-412, 2744], [-1000, 2875], [-1587, 3006], [-2163, 3149], [-2652, 3277]],
+  route: [[-2898, 3288], [-2790, 3050], [-2432, 2674], [-1988, 2292], [-1535, 1923], [-1081, 1554], [-627, 1185], [-173, 815], [281, 446], [746, 91],
+    [1263, -200], [1808, -443], [2250, -719], [2553, -873], [2758, -649], [2751, -154], [2458, 342], [2049, 802], [1725, 1274], [1481, 1726], [1173, 2103],
+    [722, 2393], [171, 2597], [-412, 2744], [-1000, 2875], [-1587, 3006], [-2165, 3150], [-2656, 3288]],
   // convoys driving the loop between the bases (along the valley floor between them): each a column of vehicles,
   // its own place round the loop
   convoys: [{ at: 0, v: 9, types: ['car', 'truck', 'truck'] }, { at: 0.34, v: 8, types: ['truck', 'car', 'truck'] }, { at: 0.67, v: 10, types: ['car', 'truck'] }],

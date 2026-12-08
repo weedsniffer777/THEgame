@@ -1755,7 +1755,7 @@ if (MODE === 'lobby') {
       const foes = L.posts.map(p => [...p.at, ...p.dir]);   // (each where it starts, facing its way: circling its post, or the late ones toward us)
       mapHud.drawBriefing(cv, w, h, { area: L.area, heading: MISSION2.heading, start: L.start,
         pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], bases: L.baseSpots.map(b => ({ p: [b.x, b.z], foe: true, guns: baseMarkers(b.x, b.z, b.heading, 'enemy', { aa: b.aa, aaPick: b.aaPick, patrols: [] }) })), foes,
-        fit: [L.start, ...BS, ...foes.map(f => f.slice(0, 2))], startUp: 0.2, res, bg: m2Pic.complete && m2Pic.naturalWidth ? { img: m2Pic, ox: -20000, oz: -20000, extent: 40000 } : 'blank' });
+        fit: [...L.area, L.start, ...BS, ...foes.map(f => f.slice(0, 2))], pad: 1300, res, bg: m2Pic.complete && m2Pic.naturalWidth ? { img: m2Pic, ox: -20000, oz: -20000, extent: 40000 } : 'blank' });   // (the whole area in view, a margin round it)
       return;
     }
     const S = WORLD.spawn, hd = S.heading * Math.PI / 180;
