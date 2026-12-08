@@ -583,6 +583,8 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .info { grid-area: info; align-self: start; }
 #lobby .ours { grid-area: ours; }
 #lobby .start { grid-area: start; }
+/* (wide screens: the box only as tall as the column beside the map, ending under START, so the map comes out about square) */
+@media (min-aspect-ratio: 5/4) and (min-height: 560px) { #lobby .detail { bottom: auto; } }
 #lobby .detail[data-kind="list"] .map, #lobby .detail:not([data-kind="list"]) .list { display: none; }
 /* (squarish screens: too narrow for the map and the column side by side, so stacked; the box still fills the space) */
 @media (max-aspect-ratio: 5/4) and (min-height: 560px) {
@@ -610,8 +612,8 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .detail h2 { margin: 0; font-size: 20px; letter-spacing: 0.16em; color: #fff; }
 #lobby .detail .head p { margin: 5px 0 0; font-size: 12px; line-height: 1.4; opacity: 0.75; }
 #lobby .detail .head p:empty { display: none; }
-#lobby .map { flex: 1; min-height: 0; overflow: hidden; display: grid; place-items: center; }
-#lobby .map canvas { display: block; }
+#lobby .map { flex: 1; min-height: 0; overflow: hidden; position: relative; }
+#lobby .map canvas { display: block; position: absolute; left: 0; top: 0; }   /* (no size of its own: the map is as tall as the column beside it) */
 /* its enemies on their own row, the aircraft recommended on the row below (HANGAR on its right) */
 #lobby .info { flex: none; display: flex; flex-direction: column; gap: 10px; }
 #lobby .info > :empty { display: none; }
