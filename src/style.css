@@ -495,7 +495,7 @@ body.paused #banner { display: none !important; }
 /* the lobby: the shelter, with its own screens over it (ui/lobby.js); none of the flight's HUD */
 body.lobby #hud, body.lobby #start, body.lobby #touch, body.lobby #cloudfog, body.lobby #vignette { display: none !important; }
 /* (sized for the screen by ui/lobby.js: zoom, and below 560 px of height the compact layout further down) */
-#lobby { position: fixed; inset: 0; z-index: 6; pointer-events: none; color: rgba(236,246,238,0.9); font-family: 'B612 Mono', ui-monospace, monospace; --pad: max(24px, env(safe-area-inset-left)); --playw: 240px; }
+#lobby { position: fixed; inset: 0; z-index: 6; pointer-events: none; color: rgba(236,246,238,0.9); font-family: 'B612 Mono', ui-monospace, monospace; --pad: max(24px, env(safe-area-inset-left)); --playw: 200px; }
 #lobby > *, #lobby .top > * { pointer-events: auto; }
 body.paused #lobby { display: none; }
 body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) */
@@ -509,7 +509,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .xp { position: absolute; left: var(--pad); display: flex; align-items: baseline; gap: 8px; }
 #lobby .xp b { font-size: 22px; color: #fff; font-variant-numeric: tabular-nums; }
 #lobby .xp span { font-size: 13px; letter-spacing: 0.16em; color: #8dffb0; }
-#lobby .tabs { display: flex; gap: 40px; pointer-events: auto; }
+#lobby .tabs { display: flex; align-items: center; gap: 40px; pointer-events: auto; }
 #lobby .tab { font-size: 22px; letter-spacing: 0.2em; padding: 10px 2px 7px !important; color: rgba(236,246,238,0.6) !important; border-bottom: 3px solid transparent !important; transition: color 0.12s, border-color 0.12s; }
 #lobby .tab:hover, #lobby .tab:focus-visible { color: #fff !important; outline: none; }
 #lobby .tab.on { color: #fff !important; border-bottom-color: #fff !important; }
@@ -544,7 +544,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .sp:hover img, #lobby .sp:hover .pylon { opacity: 0.9; }
 #lobby .sp.on { border-color: #fff !important; background: rgba(40,48,58,0.85) !important; box-shadow: 0 0 0 1px #fff inset; }
 #lobby .sp.on img, #lobby .sp.on .pylon { opacity: 1; }
-#lobby .cards { position: absolute; left: var(--pad); right: calc(var(--pad) + var(--playw) + 20px); bottom: 20px; display: flex; justify-content: center; gap: 12px; }   /* (between the left edge and PLAY) */
+#lobby .cards { position: absolute; left: var(--pad); right: var(--pad); bottom: 20px; display: flex; justify-content: center; gap: 12px; }
 #lobby .card { position: relative; width: 210px; flex: 0 1 auto; min-width: 0; aspect-ratio: 480 / 220; background: rgba(8,12,18,0.72) !important; border: 1.5px solid rgba(236,246,238,0.3) !important; overflow: hidden; transition: border-color 0.15s, background 0.15s, transform 0.12s; }
 #lobby .card img { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; opacity: 0.6; transition: opacity 0.15s, transform 0.2s; }
 #lobby .card:hover { border-color: rgba(236,246,238,0.7) !important; transform: translateY(-3px); }
@@ -552,10 +552,12 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .card.on { border-color: #fff !important; background: rgba(40,48,58,0.85) !important; box-shadow: 0 0 0 1px #fff inset; }
 #lobby .card.on img { opacity: 1; transform: scale(1.05); }
 #lobby .card.loading::after { content: ''; position: absolute; left: 0; bottom: 0; height: 2px; width: 30%; background: #fff; animation: cardload 0.9s ease-in-out infinite; }
-/* PLAY: the big white button bottom right (opens the PLAY tab) */
-#lobby .play { position: absolute; right: var(--pad); bottom: 20px; display: flex; align-items: center; justify-content: center; gap: 14px; width: var(--playw); height: 56px; background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important;
-  font-size: 26px; letter-spacing: 0.22em; padding-left: 0.22em !important; box-shadow: 0 4px 20px rgba(0,0,0,0.35); transition: background 0.12s, transform 0.12s; }
-#lobby .play .ico { width: 22px; height: 22px; }
+/* PLAY: in the hangar the big white button takes the PLAY tab's place in the top bar (it opens the PLAY tab); on the
+   PLAY screen the tabs are as ever */
+#lobby[data-screen="hangar"] .tab[data-tab="missions"] { display: none; }
+#lobby .play { display: flex; align-items: center; justify-content: center; gap: 12px; width: var(--playw); height: 48px; background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important;
+  font-size: 23px; letter-spacing: 0.22em; padding-left: 0.22em !important; box-shadow: 0 4px 20px rgba(0,0,0,0.35); transition: background 0.12s, transform 0.12s; }
+#lobby .play .ico { width: 19px; height: 19px; }
 #lobby .play:hover, #lobby .play:focus-visible { background: #fff !important; transform: translateY(-2px); outline: none; }
 #lobby .play:active { transform: scale(0.97); }
 @keyframes cardload { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
@@ -655,7 +657,7 @@ body.lobby #game { transition: filter 0.6s; }
    between it and PLAY; PLAY's box beside the modes holds the carousel across its top, the map on the left and the rest
    in a column on the right, so the map keeps its size */
 @media (max-height: 559px) {
-  #lobby { --pad: max(12px, env(safe-area-inset-left)); --playw: 150px; }
+  #lobby { --pad: max(12px, env(safe-area-inset-left)); --playw: 124px; }
   #lobby .top { height: 46px; }
   #lobby .xp b { font-size: 16px; }
   #lobby .xp span { font-size: 10px; }
@@ -670,10 +672,10 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .arms .specials { gap: 3px; }
   #lobby .sp { height: 23px; padding: 0 6px !important; }
   #lobby .penta { margin: 0; }
-  #lobby .cards { left: calc(var(--pad) + 186px); bottom: 10px; gap: 6px; right: calc(var(--pad) + var(--playw) + 10px); }
+  #lobby .cards { left: calc(var(--pad) + 186px); bottom: 10px; gap: 6px; right: var(--pad); }
   #lobby .card { width: 150px; }
-  #lobby .play { bottom: 10px; height: 42px; font-size: 18px; gap: 10px; }
-  #lobby .play .ico { width: 16px; height: 16px; }
+  #lobby .play { height: 34px; font-size: 16px; gap: 8px; }
+  #lobby .play .ico { width: 13px; height: 13px; }
   #lobby .modes { top: 50px; width: 140px; gap: 6px; }
   #lobby .mode { padding: 9px 11px !important; font-size: 12px; }
   #lobby .mode.on::after { right: -8px; border-width: 7px; border-right-width: 0; }

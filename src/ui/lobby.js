@@ -1,11 +1,12 @@
 // The lobby's screens, over the shelter (main.js lobby: the 3D side, the camera and the jets). Plain boxes, our
 // colours and typeface.
-//  - a bar along the top: XP on the left, two tabs in the middle (HANGAR / PLAY, the open one underlined), the settings
+//  - a bar along the top: XP on the left, two tabs in the middle (HANGAR / PLAY, the open one underlined; in the hangar
+//    the PLAY tab is the big white PLAY button instead), the settings
 //    cog on the right;
 //  - HANGAR: the jet parked in the middle (drag to look round), a box on the left with what it carries and its numbers
 //    (a pentagon, clockwise from the top: SPEED, AIR-TO-GROUND, ARMOR, AGILITY, AIR-TO-AIR, each against the best on offer; under it the real figures:
 //    under each name its figures, smaller and fainter: max speed and acceleration, turn rate, toughness, ratings), a card per aircraft along the bottom (a picture, no names),
-//    and the big white PLAY button at the bottom right (it opens the PLAY tab, never starts anything);
+//    and in the top bar, in the PLAY tab's place, the big white PLAY button (it opens the PLAY tab, never starts anything);
 //  - PLAY: the camera glides behind the jet to look out of the doors; a column of buttons on the left, one per game mode
 //    (MISSIONS, FREE FLIGHT, TUTORIAL; room below for more), each on its own, the picked one filled in and pointing at
 //    the box beside it: a carousel of numbered mission tiles along its top (MISSIONS: small squares, just the number, as
@@ -46,7 +47,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   root.innerHTML = `
     <div class="top">
       <div class="xp"><b>${xp}</b><span>XP</span></div>
-      <div class="tabs"><button class="tab" data-tab="hangar">HANGAR</button><button class="tab" data-tab="missions">PLAY</button></div>
+      <div class="tabs"><button class="tab" data-tab="hangar">HANGAR</button><button class="tab" data-tab="missions">PLAY</button><button class="play" data-tab="missions"><i class="ico">${ICONS.play}</i>PLAY</button></div>
       <button class="cog" data-act="settings" aria-label="Settings">${ICONS.settings}</button>
     </div>
     <div class="box stats">
@@ -54,7 +55,6 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
       <div class="arms"><div class="fixed"></div><div class="specials"></div></div>
     </div>
     <div class="cards">${planes.map(p => `<button class="card" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false"></button>`).join('')}</div>
-    <button class="play" data-tab="missions"><i class="ico">${ICONS.play}</i>PLAY</button>
     <div class="modes">${modes.map(m => `<button class="mode" data-mode="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="box detail">
       <div class="carousel"><button class="arr" data-step="-1" aria-label="Previous">${ARROW(-1)}</button><div class="tiles"></div><button class="arr" data-step="1" aria-label="Next">${ARROW(1)}</button></div>
