@@ -562,8 +562,9 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .play:active { transform: scale(0.97); }
 @keyframes cardload { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 /* PLAY: the modes in a column on the left (the picked one filled in, pointing right), its details in a box filling the
-   rest: the carousel across its top, the map down its left, the name, line, enemies, aircraft and START in a column on
-   its right (the same layout on every screen, phones' just smaller) */
+   rest: the carousel across its top; under it the map on the left (the tutorials: their list there instead), the name,
+   line, enemies and aircraft beside it; along the bottom the jet we have (picture, what it carries, HANGAR) and START
+   (the same layout on every screen, phones' just smaller) */
 #lobby .modes, #lobby .detail { display: none; flex-direction: column; }
 #lobby[data-screen="missions"] .modes, #lobby[data-screen="missions"] .detail { display: flex; animation: lobin 0.3s ease-out; }
 #lobby[data-screen="missions"] .stats, #lobby[data-screen="missions"] .cards, #lobby[data-screen="missions"] .play { display: none; }
@@ -573,16 +574,19 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .mode.on { background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important; border-color: transparent !important; }
 #lobby .mode.on::after { content: ''; position: absolute; right: -11px; top: 50%; transform: translateY(-50%); border: 9px solid transparent; border-left-color: rgba(236,246,238,0.94); border-right-width: 0; }
 #lobby .detail { left: calc(var(--pad) + 270px); right: var(--pad); top: 96px; bottom: 20px; padding: 14px; gap: 12px 16px;
-  grid-template-columns: minmax(0, 1fr) minmax(230px, 380px); grid-template-rows: auto auto 1fr auto; grid-template-areas: "car car" "map head" "map info" "map start"; }
+  grid-template-columns: minmax(0, 0.42fr) minmax(0, 0.26fr) minmax(0, 0.32fr); grid-template-rows: auto auto 1fr auto;
+  grid-template-areas: "car car car" "map head head" "map info info" "ours ours start"; }
 #lobby[data-screen="missions"] .detail { display: grid; }
 #lobby .carousel { grid-area: car; }
 #lobby .detail .head { grid-area: head; }
-#lobby .map { grid-area: map; }
+#lobby .map, #lobby .list { grid-area: map; }
 #lobby .info { grid-area: info; align-self: start; }
-#lobby .start { grid-area: start; }
+#lobby .ours { grid-area: ours; }
+#lobby .start { grid-area: start; align-self: stretch; height: auto !important; }
+#lobby .detail[data-kind="list"] .map, #lobby .detail:not([data-kind="list"]) .list { display: none; }
 /* (squarish screens: too narrow for the map and the column side by side, so stacked; the box still fills the space) */
 @media (max-aspect-ratio: 5/4) and (min-height: 560px) {
-  #lobby .detail { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto 1fr auto; grid-template-areas: "car" "head" "info" "map" "start"; }
+  #lobby .detail { grid-template-columns: minmax(0, 1fr) minmax(0, 0.5fr); grid-template-rows: auto auto auto 1fr auto; grid-template-areas: "car car" "head head" "info info" "map map" "ours start"; }
 }
 /* the missions as small numbered squares in a carousel, as many in view as fit (the one picked filled in; the ones to come dim, with a
    lock), white arrows either side; the strip drags */
@@ -613,7 +617,6 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .info > :empty { display: none; }
 #lobby .suits { padding-top: 10px; border-top: 1px solid rgba(236,246,238,0.15); }
 #lobby .suits .row { display: flex; align-items: center; gap: 10px; }
-#lobby .suits .row .small { margin-left: auto; }
 #lobby .info:has(.foes:empty):has(.suits:empty) { display: none; }
 #lobby .info .lbl { display: block; font-size: 10px; letter-spacing: 0.14em; opacity: 0.6; margin-bottom: 7px; }
 #lobby .foe { display: flex; align-items: center; gap: 8px; }
@@ -625,6 +628,23 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .suits .mini img { width: 100%; height: 100%; object-fit: contain; display: block; }
 #lobby button.small { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; letter-spacing: 0.14em; padding: 10px 14px; border: 1.5px solid rgba(236,246,238,0.55) !important; transition: border-color 0.12s, color 0.12s; }
 #lobby button.small:hover { color: #fff; border-color: #fff !important; }
+/* the jet we have: its card's picture, what it carries in a column beside it, HANGAR on the right */
+#lobby .ours { --ppm: 26px; display: flex; align-items: center; gap: 16px; min-width: 0; height: 92px; padding: 6px 12px 6px 6px; box-sizing: border-box;
+  background: rgba(8,12,18,0.5); border: 1.5px solid rgba(236,246,238,0.22); }
+#lobby .ours .pic { height: 100%; aspect-ratio: 480 / 220; width: auto; object-fit: contain; display: block; flex: none; }
+#lobby .ours .carry { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+#lobby .ours .w { display: flex; align-items: center; gap: 8px; }
+#lobby .ours .w img { display: block; width: calc(var(--m) * var(--ppm)); height: auto; flex: none; }
+#lobby .ours .w b { font-size: 13px; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+#lobby .ours .small { flex: none; }
+/* the tutorials (or any mode whose entries are a list): a bar each, the picked one filled in; the ones to come dim with a lock */
+#lobby .list { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+#lobby .bar { position: relative; flex: none; height: 52px; padding: 0 16px !important; display: flex; align-items: center; box-sizing: border-box; font-size: 15px; letter-spacing: 0.14em; text-align: left;
+  border: 1.5px solid rgba(236,246,238,0.4) !important; transition: border-color 0.12s, background 0.12s; }
+#lobby button.bar:hover { border-color: #fff !important; color: #fff; }
+#lobby .bar.on { background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important; border-color: transparent !important; }
+#lobby .bar.locked { opacity: 0.35; border-style: dashed !important; justify-content: flex-end; }
+#lobby .bar .ico { width: 13px; height: 13px; }
 #lobby .start { display: flex; align-items: center; justify-content: center; gap: 14px; flex: none; height: 56px; background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important;
   font-size: 24px; letter-spacing: 0.22em; padding-left: 0.22em !important; transition: background 0.12s, transform 0.12s; }
 #lobby .start .ico { width: 20px; height: 20px; }
@@ -679,7 +699,14 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .modes { top: 50px; width: 140px; gap: 6px; }
   #lobby .mode { padding: 9px 11px !important; font-size: 12px; }
   #lobby .mode.on::after { right: -8px; border-width: 7px; border-right-width: 0; }
-  #lobby .detail { left: calc(var(--pad) + 160px); top: 50px; bottom: 10px; padding: 8px; gap: 6px 10px; grid-template-columns: minmax(0, 1fr) 250px; }
+  #lobby .detail { left: calc(var(--pad) + 160px); top: 50px; bottom: 10px; padding: 8px; gap: 6px 10px; }
+  #lobby .ours { --ppm: 14px; height: 50px; gap: 8px; padding: 3px 6px 3px 3px; }
+  #lobby .ours .carry { gap: 3px; }
+  #lobby .ours .w { gap: 5px; }
+  #lobby .ours .w b { font-size: 10px; }
+  #lobby .list { gap: 5px; }
+  #lobby .bar { height: 32px; font-size: 11px; padding: 0 10px !important; }
+  #lobby .bar .ico { width: 9px; height: 9px; }
   #lobby .carousel { gap: 6px; }
   #lobby .detail .head { padding-bottom: 5px; }
   #lobby .info { gap: 5px; }

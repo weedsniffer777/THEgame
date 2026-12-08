@@ -11,10 +11,12 @@
 //    (MISSIONS, FREE FLIGHT, TUTORIAL; room below for more), each on its own, the picked one filled in and pointing at
 //    the box beside it: a carousel of numbered mission tiles along its top (MISSIONS: small squares, just the number, as
 //    many in view as fit, the ones to come dim with a lock in a corner; white arrows either side step to the next one that
-//    can be picked, and the strip drags by mouse or finger; it opens on the latest unlocked mission not yet beaten), then
-//    the picked one's name and one line about it, its briefing map, its enemies on a row of their own (red silhouettes,
-//    the type in plain words and how many), the aircraft recommended for it on the row below (RECOMMENDED AIRPLANE: each
-//    seen from above, compact, HANGAR on the right), and START (a red warning on it when the chosen jet isn't one
+//    can be picked, and the strip drags by mouse or finger; it opens on the latest unlocked mission not yet beaten); under
+//    it on the left the briefing map (TUTORIAL: a list of the tutorials instead, one bar each: Basic tutorial, then dim
+//    locked bars for the ones to come), beside it the picked one's name and one line about it, its enemies on a row of
+//    their own (red silhouettes, the type in plain words and how many), the aircraft recommended for it on the row below
+//    (RECOMMENDED AIRPLANE: each seen from above, compact); along the bottom the jet we have (a box: its card's picture,
+//    what it carries in a column beside it, HANGAR) and START (a red warning on it when the chosen jet isn't one
 //    recommended: pressing it asks first). The PLAY tab and the hangar's PLAY button only open this screen.
 // Nothing here knows the game: main.js hands in the aircraft and modes and what to do on a pick / a start / settings.
 import { ICON } from './pauseMenu.js';
@@ -60,7 +62,9 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
       <div class="carousel"><button class="arr" data-step="-1" aria-label="Previous">${ARROW(-1)}</button><div class="tiles"></div><button class="arr" data-step="1" aria-label="Next">${ARROW(1)}</button></div>
       <div class="head"><h2></h2><p></p></div>
       <div class="map"><canvas></canvas></div>
+      <div class="list"></div>
       <div class="info"><div class="foes"></div><div class="suits"></div></div>
+      <div class="ours"><img class="pic" alt="" draggable="false"><div class="carry"></div><button class="small" data-tab="hangar">HANGAR</button></div>
       <button class="start"><i class="ico"></i>START</button>
     </div>`;
   document.body.appendChild(root);
@@ -80,6 +84,10 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     const p = planes.find(q => q.id === plane), cur = special?.(plane) ?? p.special;
     $('.arms .fixed').innerHTML = Object.entries(p.fixed).map(([k, n]) => `<span class="w">${pic(k, p)}<b>×${n}</b></span>`).join('');
     $('.arms .specials').innerHTML = p.specials.map(([k, n]) => `<button class="sp${k === cur ? ' on' : ''}" data-sp="${k}" aria-label="Weapon">${pic(k, p)}${n ? `<b>×${many(k, n)}</b>` : ''}</button>`).join('');
+    // (PLAY's box of the jet we have: its card's picture and what it carries, the special's stores under its heat seekers)
+    $('.ours .pic').src = p.img;
+    const n = p.specials.find(([k]) => k === cur)?.[1];
+    $('.ours .carry').innerHTML = [...Object.entries(p.fixed), ...(cur !== 'none' && n ? [[cur, n]] : [])].map(([k, c]) => `<span class="w">${pic(k, p)}<b>×${many(k, c)}</b></span>`).join('');
   }
   function pick(id, quiet) {
     const p = planes.find(q => q.id === id) || planes[0]; plane = p.id;
@@ -90,7 +98,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     if (!quiet) onPick?.(p.id);
   }
   // the map: drawn by main.js (it knows the terrain), fitted into the space the box leaves it
-  function paintMap() { const b = $('.map'); drawMap?.($('.map canvas'), mis, b.clientWidth, b.clientHeight, zoom); }   // (zoom: drawn at the screen's own resolution)
+  function paintMap() { const b = $('.map'); if (modeOf(mode).list) return; drawMap?.($('.map canvas'), mis, b.clientWidth, b.clientHeight, zoom); }   // (zoom: drawn at the screen's own resolution)
   // START: a red warning on it while the chosen jet isn't one of those recommended
   const wrongJet = () => { const m = misOf(mis); return !!m?.suits && !m.suits.includes(plane); };
   function paintWarn() { const w = wrongJet(); $('.start').classList.toggle('warn', w); $('.start .ico').innerHTML = w ? WARN : ICONS.play; }
@@ -138,6 +146,11 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
       ? `<div class="tile locked"><b>${q.num}</b><i class="ico">${LOCK}</i></div>`
       : `<button class="tile" data-mis="${q.id}"><b>${q.num}</b></button>`).join('') : '';
     $('.tiles').scrollLeft = 0;
+    // (a mode whose entries are a list: one bar each, in place of the map; the ones to come dim with a lock)
+    $('.detail').dataset.kind = M.list ? 'list' : 'map';
+    $('.list').innerHTML = M.list ? M.missions.map(q => q.locked
+      ? `<div class="bar locked"><i class="ico">${LOCK}</i></div>`
+      : `<button class="bar" data-mis="${q.id}">${q.title}</button>`).join('') : '';
     choose(M.missions.some(q => q.id === mis && !q.locked) ? mis : latest(M));
   }
   // the carousel's arrows: the next mission that way that can be picked (dim when there is none)
@@ -168,13 +181,13 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   }
   function choose(id) {
     mis = id;
-    $$('.tile[data-mis]').forEach(b => b.classList.toggle('on', b.dataset.mis === id));
+    $$('.tile[data-mis], .bar[data-mis]').forEach(b => b.classList.toggle('on', b.dataset.mis === id));
     const m = misOf(id);
     $('.detail h2').textContent = m.title; $('.detail .head p').textContent = m.brief || '';
     $('.foes').innerHTML = m.foes?.length ? `<span class="lbl">ENEMIES</span>${m.foes.map(f => `<div class="foe"><img src="${f.img}" alt="" draggable="false"><span>${f.name}</span><b>×${f.n}</b></div>`).join('')}` : '';
     const rec = planes.filter(p => m.suits?.includes(p.id));
-    // (the recommended aircraft seen from above, compact; HANGAR on the right of the row)
-    $('.suits').innerHTML = rec.length ? `<span class="lbl">RECOMMENDED AIRPLANE</span><div class="row"><div class="mini">${rec.map(p => `<span><img src="${p.top || p.img}" alt="" draggable="false"></span>`).join('')}</div><button class="small" data-tab="hangar">HANGAR</button></div>` : '';
+    // (the recommended aircraft seen from above, compact)
+    $('.suits').innerHTML = rec.length ? `<span class="lbl">RECOMMENDED AIRPLANE</span><div class="row"><div class="mini">${rec.map(p => `<span><img src="${p.top || p.img}" alt="" draggable="false"></span>`).join('')}</div></div>` : '';
     $$('.arr').forEach(a => { a.disabled = !stepTo(+a.dataset.step); });
     reveal();
     paintWarn();
@@ -200,18 +213,11 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     }
     root.classList.add('go'); onPlay?.(plane, mis);
   };
-  // a mode with nothing to brief (the tutorial): just asked, then started with the chosen jet
-  const askMode = (M) => {
-    if (asking || root.classList.contains('go')) return;
-    asking = confirmBox({ title: M.ask, buttons: [{ label: 'CANCEL' },
-      { label: 'START', icon: ICONS.play, main: true, act: () => { root.classList.add('go'); onPlay?.(plane, M.missions[0].id); } }],
-      onClose: () => { asking = null; } });
-  };
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.jet) { if (b.dataset.jet !== plane) pick(b.dataset.jet); }
     else if (b.dataset.sp) { if (!b.classList.contains('on')) { onSpecial?.(plane, b.dataset.sp); paintArms(); paintStats(); } }
-    else if (b.dataset.mode) { if (modeOf(b.dataset.mode).ask) askMode(modeOf(b.dataset.mode)); else chooseMode(b.dataset.mode); }
+    else if (b.dataset.mode) chooseMode(b.dataset.mode);
     else if (b.dataset.mis) choose(b.dataset.mis);
     else if (b.dataset.step) { const id = stepTo(+b.dataset.step); if (id) choose(id); }
     else if (b.dataset.tab) show(b.dataset.tab);
