@@ -299,8 +299,8 @@ export const SU30 = {
   turnBoost: 1.35,
   boostDrag: 0.21,
   afterburner: 'diamonds',
-  postStallAoA: 80,       // deg: the AoA limit while post-stall is held (thrust vectoring)
-  vectorPitch: 8,         // rad/s^2 of pitch per full stick at a thrust-to-weight of 1 (post-stall, or slow: vectorSlowIAS)
+  postStallAoA: 80,       // deg: where post-stall (held) starts to get harder: a soft limit, full stick still flips the jet over
+  vectorPitch: 10,        // rad/s^2 of pitch per full stick at a thrust-to-weight of 1 (post-stall, or slow: vectorSlowIAS)
   vectorYaw: 3,
   highAoADrag: 1.2,       // extra drag past the stall by sin(AoA)^2 (flat plate: post-stall bleeds speed fast)
   vectorSlowIAS: [45, 75],   // m/s (~90-145 kt): below the first the nozzles' moments work in full whatever the AoA, gone by the second

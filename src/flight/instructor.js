@@ -140,7 +140,11 @@ export function instruct(ac, aimPoint, cfg, keys, dt) {
   // (past the AoA limit the stick eases off in proportion, and harder while the nose is still rising: a firm push only
   // when it's needed, so a slow jet sinking past the limit isn't see-sawed between push and pull)
   // (eased off where the nozzles fly the jet: without airflow its angle of attack swings about and says little)
-  if (aoa > maxAoA * DEG) pitch -= ((aoa - maxAoA * DEG) * 3 + Math.max(0, ac.q || 0) * 0.6) * (1 - 0.8 * (ac._wv || 0));
+  // (post-stall held: only a soft limit, the player's choice: past it the stick loses up to a third of its authority, so
+  // easing off stops the nose there (a cobra) and full stick with the power on carries it on over (a flip))
+  const held = f.postStallAoA ? (ac.postStall || 0) : 0;
+  if (aoa > maxAoA * DEG) pitch -= ((aoa - maxAoA * DEG) * 3 + Math.max(0, ac.q || 0) * 0.6) * (1 - 0.8 * (ac._wv || 0)) * (1 - held)
+    + Math.min(0.33, (aoa - maxAoA * DEG) * 0.8) * held;
   if (aoa < -cfg.maxNegAoA * DEG) pitch += (-cfg.maxNegAoA * DEG - aoa) * 6;
   const g = ac.t.g || 1;
   if (g > cfg.maxG) pitch -= (g - cfg.maxG) * 0.15;
