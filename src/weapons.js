@@ -1297,7 +1297,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // canopy. Seen through, it is nearly clear; toward its silhouette (grazing view) it thickens, like a thin sheet of
   // mist. Soft noise keeps it from looking like solid geometry; both rims fade out.
   const machShell = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.95, 4.5, 6.0, 64, 8, true).rotateX(Math.PI / 2).translate(0, 1.72, -1.5),   // (narrow end forward)
+    new THREE.CylinderGeometry(0.95, 4.5, 6.0, 64, 8, true).rotateX(Math.PI / 2).translate(0, 0, -3),   // (narrow end forward, at the origin)
     new THREE.ShaderMaterial({
       uniforms: { uK: { value: 0 }, uTime: { value: 0 } },
       vertexShader: `varying vec3 vN; varying vec3 vV; varying vec2 vUv;
@@ -1321,6 +1321,15 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     }));
   machShell.visible = false; machShell.renderOrder = 2;
   jet.model.add(machShell);
+  // sized by the jet: drawn for the F-5 (15.3 m long), scaled by length (the Su-30 ~1.45x), its narrow end just ahead of
+  // the jet's collar point (jet.fx.collar); the puffs scale the same way
+  const COLLAR = jet.fx?.collar || { y: 1.75, z0: 1.4 };
+  let machK = 0;
+  const machSize = () => {
+    const L = jet.length || 15.3;   // (main.js: the airframe's length)
+    machK = THREE.MathUtils.clamp(L / 15.3, 0.9, 1.6);
+    machShell.scale.setScalar(machK); machShell.position.set(0, COLLAR.y - 0.03, COLLAR.z0 + 0.1 * machK);
+  };
   // (spawned once per rendered frame at the drawn jet; the render step then moves every puff on by v*dt, so each is
   // placed that much back to land exactly on the airframe)
   // the F-5's vapour (jets with their own give jet.fx): a little less over the wing, thinning out toward the tips, and a
@@ -1335,6 +1344,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   function vapour(dt, pos, quat) {
     _bp = pos; _bq = quat; _bdt = dt;
     if (!jet.damage || jet.damage.burning || dt <= 0) { machShell.visible = false; return; }
+    if (!machK) machSize();
     // riding puffs: kept at a spot on the airframe (body frame), drifting slowly aft, so they never lag or smear
     const ride = (x, y, z, o) => S.fx.push({ kind: 'vapor', ride: 1, lx: x, ly: y, lz: z, p: toWorld(x, y, z).clone(), v: new THREE.Vector3(), t: 0, ...o });
     const back = (e) => { e.p.addScaledVector(e.v, -dt); S.fx.push(e); };
@@ -1417,10 +1427,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       const rate = 160 * km * (1 - shell) * dt, n = Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, aft = Math.sqrt(Math.random());
-        const coneR = 0.7 + aft * (1.4 + 2.6 * shell), r = coneR * (1 + (Math.random() - 0.5) * (0.9 - 0.82 * shell));
-        const CL = jet.fx?.collar || { y: 1.75, z0: 1.4 };
-        ride(Math.cos(a) * r, CL.y + Math.sin(a) * r * 0.95, CL.z0 - aft * (2.4 + 2.2 * shell), { life: 0.3 + Math.random() * 0.2, drift: 1.2,
-          s: 0.5 + Math.random() * 0.3, seed: Math.random(), op: 0.22 * km * (1 - shell), grow: 1.1 });
+        const coneR = machK * (0.7 + aft * (1.4 + 2.6 * shell)), r = coneR * (1 + (Math.random() - 0.5) * (0.9 - 0.82 * shell));
+        const CL = COLLAR;
+        ride(Math.cos(a) * r, CL.y + Math.sin(a) * r * 0.95, CL.z0 - machK * aft * (2.4 + 2.2 * shell), { life: 0.3 + Math.random() * 0.2, drift: 1.2 * machK,
+          s: machK * (0.5 + Math.random() * 0.3), seed: Math.random(), op: 0.22 * km * (1 - shell), grow: 1.1 });
       }
     }
   }
