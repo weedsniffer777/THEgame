@@ -10,12 +10,15 @@
 import * as THREE from 'three';
 import { Tracers } from './weapons.js';
 import { makeMissile } from './missiles.js';
+import { loadGltfJson } from './gltf.js';
 
 const G = 9.81;
 export const HOSTILE = {
   round: { speed: 720, life: 2.6, hitR: 5.5, tracerLen: 26, tracerPx: 3.0 },
-  missile: { thrust: 210, motor: 3.5, drag: 4.5e-5, maxG: 22, life: 13, ignite: 0.15, seeker: 40 * Math.PI / 180, fuse: 9, warhead: 170, blast: 20 },
-  flare: { eject: 24, life: 4.2, every: 0.35, decoy: 0.6, decoyOld: 0.25, view: 22 * Math.PI / 180, reach: 3500 },
+  // (easy to beat: a hard turn outruns its fins, flying across its line (the beam) loses it, flares fool it; it only
+  // surely hits a jet flying straight; and it hurts, it doesn't kill outright: about two to bring a jet down)
+  missile: { thrust: 210, motor: 3.5, drag: 4.5e-5, maxG: 13, life: 13, ignite: 0.15, seeker: 26 * Math.PI / 180, fuse: 7, warhead: 70, blast: 18, notch: 0.4, notchLoss: 1.6 },
+  flare: { eject: 24, life: 4.2, every: 0.35, decoy: 0.85, decoyOld: 0.5, view: 32 * Math.PI / 180, reach: 3500 },
 };
 
 export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
@@ -24,7 +27,14 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
   tracers.mesh.frustumCulled = false;
   scene.add(tracers.mesh);
   const rounds = [];
-  const proto = makeMissile('r60');
+  let proto = makeMissile('r60');
+  // (the old low-poly heat seeker from the missile pack: far fewer triangles for every enemy missile in the air)
+  loadGltfJson('models/weapons/missiles.gltf.json').then(gltf => {
+    let src = null; gltf.scene.traverse(o => { if (!src && /Sidewinder/i.test(o.name)) src = o; }); if (!src) return;
+    src.updateMatrixWorld(true); const c = new THREE.Box3().setFromObject(src).getCenter(new THREE.Vector3());
+    const m = new THREE.Group(), holder = new THREE.Group(); holder.add(src.clone(true)); holder.children[0].position.sub(c); holder.rotation.y = Math.PI / 2; m.add(holder);
+    proto = m;
+  }).catch(() => {});
   // our jet as a missile's target
   const PLAYER = { player: true, get pos() { return ac.pos; }, get vel() { return ac.vel; }, get alive() { return !!jet.damage && !jet.damage.burning; }, def: { hitRadius: 10 } };
   const flares = [];
@@ -132,7 +142,13 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       if (tg && tg.alive && m.t > 0.3) {
         _a.copy(tg.pos).addScaledVector(tg.vel, m.p.distanceTo(tg.pos) / Math.max(speed, 300)).sub(m.p).normalize();
         const off = Math.acos(THREE.MathUtils.clamp(m.dir.dot(_a), -1, 1));
-        if (off > M.seeker) m.target = null;                       // out of its seeker's view: lost
+        // flying across its line of sight (the beam), its target slips out of its gate now and then
+        let lost = off > M.seeker;                                 // out of its seeker's view: lost
+        if (!lost && tg.player && m.t > 1) {
+          const los = _b.subVectors(tg.pos, m.p), r = los.length(), vs = tg.vel.length();
+          if (r > 300 && vs > 50) { const asp = Math.abs(los.dot(tg.vel)) / (r * vs); if (asp < M.notch && Math.random() < dt * M.notchLoss * (1 - asp / M.notch)) lost = true; }
+        }
+        if (lost) m.target = null;
         else { const turn = M.maxG * G / Math.max(speed, 1) * dt; if (off > 1e-4) m.dir.lerp(_a, Math.min(1, turn / off)).normalize(); }
         if (m.target && m.t > 0.6 && m.p.distanceTo(tg.pos) < (tg.player ? M.fuse : 5)) {
           m.t = 1e9; weapons.explode(m.p, tg.vel, tg.player ? 0.8 : 0.5);

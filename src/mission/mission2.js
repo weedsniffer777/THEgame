@@ -42,7 +42,7 @@ export function createMission2({ weapons, ac, rig, terrain, hostile }) {
   const M = MISSION2;
   const { start: [sx, sz], baseSpot, baseSpots, area } = mission2Layout(terrain);
   const fighters = weapons.drones;
-  const ai = fighterAI({ ac, terrain, hostile, area });
+  const ai = fighterAI({ ac, terrain, hostile, area, S: weapons.S });
   const state = { t: 0, done: false, doneT: 0, escaped: false, sent: false };
   const down = new THREE.Vector3(Math.sin(M.heading * Math.PI / 180), 0, -Math.cos(M.heading * Math.PI / 180));
 

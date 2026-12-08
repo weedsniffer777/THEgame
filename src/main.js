@@ -1141,6 +1141,7 @@ const baseEls = bases.map(b => {
 });
 function starPath(R, r) { let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r : R; d += `${i ? 'L' : 'M'}${(Math.cos(a) * q).toFixed(2)} ${(Math.sin(a) * q).toFixed(2)}`; } return d + 'Z'; }
 const _bm = new THREE.Vector3();
+const gboxEls = [], GBOX_R = 3000;   // (ground targets' boxes: hud below)
 function baseMarks() {
   bases.forEach((b, i) => {
     const el = baseEls[i], show = running && !dead && !ending.on;
@@ -1241,6 +1242,24 @@ function hud(dt = 1 / 60) {
     if (txt !== el._txt) { el._b.innerHTML = txt; el._txt = txt; }
     el.classList.toggle('sel', d === W.target);
   });
+  // ground targets (an enemy base's buildings, vehicles and guns): a red box on each still standing, from ~3 km in
+  {
+    let n = 0;
+    if (running && !dead && !ending.on) for (const b of bases) {
+      if (b.side !== 'foe' || b.centre.distanceTo(ac.pos) > GBOX_R + 400) continue;
+      for (const it of b.items) {
+        if (!it.alive || n >= 60 || it.pos.distanceTo(ac.pos) > GBOX_R) continue;
+        const q = screenOf(it.pos); if (!q || q[0] < -20 || q[1] < -20 || q[0] > innerWidth + 20 || q[1] > innerHeight + 20) continue;
+        let el = gboxEls[n];
+        if (!el) { el = gboxEls[n] = document.createElement('div'); el.className = 'gbox'; tgtEl.parentNode.appendChild(el); }
+        el.hidden = false; el.style.transform = `translate(${q[0].toFixed(1)}px, ${q[1].toFixed(1)}px)`;
+        const s2 = Math.round(THREE.MathUtils.clamp(it.r * 900 / Math.max(1, it.pos.distanceTo(ac.pos)), 10, 40));
+        if (el._s !== s2) { el._s = s2; el.style.width = el.style.height = s2 + 'px'; el.style.margin = `${-s2 / 2}px 0 0 ${-s2 / 2}px`; }
+        n++;
+      }
+    }
+    for (let i = n; i < gboxEls.length; i++) if (!gboxEls[i].hidden) gboxEls[i].hidden = true;
+  }
   // the ring round the reticle: a pointer toward the nearest enemy, only while no enemy at all is on screen
   {
     let near = null, nd = Infinity, seen = false;

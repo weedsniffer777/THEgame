@@ -10,11 +10,11 @@
 import * as THREE from 'three';
 import { edgeDistance } from './area.js';
 
-export const ENEMY_FIGHTER = { g: 6.5, speed: [190, 250], accel: 12, spot: 9000, gunRange: 900, gunCone: 0.06, rate: 11, mv: 700, dmg: 1.1,
+export const ENEMY_FIGHTER = { g: 5.2, rollRate: 1.5, react: [0.8, 1.6], loopChance: 0.12, evadeRange: 2600, g0: 6.5, speed: [190, 250], accel: 12, spot: 9000, gunRange: 900, gunCone: 0.06, rate: 11, mv: 700, dmg: 1.1,
   burst: [0.5, 1.1], burstGap: [0.6, 1.4], missiles: 2, mslRange: [1000, 3000], mslCone: 0.2, mslGap: 12, floor: 220, look: 4, lay: 0.8, scatter: 0.016 };
 
 const UP = new THREE.Vector3(0, 1, 0);
-export function fighterAI({ ac, terrain, hostile, area = null }) {
+export function fighterAI({ ac, terrain, hostile, area = null, S = null }) {
   const F = ENEMY_FIGHTER;
   const mid = area ? [area.reduce((n, p) => n + p[0], 0) / area.length, area.reduce((n, p) => n + p[1], 0) / area.length] : null;   // (the area's middle)
   const _to = new THREE.Vector3(), _of = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1);
@@ -23,7 +23,7 @@ export function fighterAI({ ac, terrain, hostile, area = null }) {
       const P = d.post || { x: d.pos.x, y: d.pos.y, z: d.pos.z };
       const a = Math.random() * Math.PI * 2;
       d.pos.set(P.x + Math.cos(a) * 1500, P.y, P.z + Math.sin(a) * 1500);
-      d.fs = { mode: d.sent ? 'attack' : 'patrol', t: 0, fwd: new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)), speed: 220, bank: 0, burst: 0, gap: 1, msl: F.missiles, mslT: 4 + Math.random() * 6, breakDir: 1, acc: 0 };
+      d.fs = { mode: d.sent ? 'attack' : 'patrol', t: 0, think: 1, loopR: new THREE.Vector3(), seen: null, fwd: new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)), speed: 220, bank: 0, burst: 0, gap: 1, msl: F.missiles, mslT: 4 + Math.random() * 6, breakDir: 1, acc: 0 };
       d.vel.copy(d.fs.fwd).multiplyScalar(220);
       d.obj.position.copy(d.pos);
     },
@@ -35,12 +35,29 @@ export function fighterAI({ ac, terrain, hostile, area = null }) {
       const to = _to.subVectors(ac.pos, d.pos), dist = to.length(); to.divideScalar(Math.max(dist, 1));
       const ourFwd = _of.set(0, 0, 1).applyQuaternion(ac.quat);
       const onOurNose = -ourFwd.dot(to) > Math.cos(0.35);                 // (we point at it)
-      // what to do
-      if (s.mode === 'patrol' && live && (d.sent || dist < F.spot)) { s.mode = 'attack'; s.t = 0; }
-      if (s.mode === 'attack' && live && dist < 1600 && onOurNose && ourFwd.dot(d.fs.fwd) > 0.3 && Math.random() < dt * 0.6) { s.mode = 'defend'; s.t = 0; s.breakDir = Math.random() < 0.5 ? -1 : 1; }
-      if (s.mode === 'attack' && dist < 250) { s.mode = 'extend'; s.t = 0; }
-      if ((s.mode === 'defend' && s.t > 3 + Math.random() * 3) || (s.mode === 'extend' && s.t > 4)) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
-      if (!live && s.mode !== 'patrol') s.mode = 'patrol';
+      // what to do: decided only every so often (slow reactions: it takes a moment to see and act on what's happening)
+      s.think -= dt;
+      const right0 = _b.crossVectors(s.fwd, UP); if (right0.lengthSq() < 1e-6) right0.set(1, 0, 0); right0.normalize();
+      if (s.think <= 0) {
+        s.think = F.react[0] + Math.random() * (F.react[1] - F.react[0]);
+        // a missile of ours coming at it, near enough: it breaks (beaming it, diving) once it has noticed
+        const msl = S && S.missiles.find(m => m.owner === 'player' && m.target === d && m.t < 1e9 && m.p.distanceToSquared(d.pos) < F.evadeRange * F.evadeRange);
+        if (msl && s.mode !== 'evade') { s.mode = 'evade'; s.t = 0; s.seen = msl; s.breakDir = right0.dot(_a.subVectors(msl.p, d.pos)) > 0 ? -1 : 1; }
+        else if (s.mode === 'evade' && (!s.seen || s.seen.t >= 1e9 || s.t > 6)) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; s.seen = null; }
+        if (s.mode === 'patrol' && live && (d.sent || dist < F.spot)) { s.mode = 'attack'; s.t = 0; }
+        if (s.mode === 'attack' && live && dist < 1600 && onOurNose && ourFwd.dot(d.fs.fwd) > 0.3 && Math.random() < 0.5) {
+          // we're on its tail: a break turn, or now and then up into a loop (over the top and back down on us)
+          s.t = 0; s.breakDir = Math.random() < 0.5 ? -1 : 1;
+          if (Math.random() < 0.35 && d.pos.y - terrain.heightAt(d.pos.x, d.pos.z) > 900 && s.speed > 200) { s.mode = 'loop'; s.loopR.copy(right0); } else s.mode = 'defend';
+        }
+        // a loop or an over-the-top now and then just to fly at us from above (BFM: trading speed for height)
+        else if (s.mode === 'attack' && live && dist > 900 && dist < 3500 && s.speed > 230 && Math.random() < F.loopChance && d.pos.y - terrain.heightAt(d.pos.x, d.pos.z) > 900) { s.mode = 'loop'; s.t = 0; s.loopR.copy(right0); }
+        if (s.mode === 'attack' && dist < 250) { s.mode = 'extend'; s.t = 0; }
+        if ((s.mode === 'defend' && s.t > 3 + Math.random() * 3) || (s.mode === 'extend' && s.t > 4)) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
+        if (!live && s.mode !== 'patrol' && s.mode !== 'evade') s.mode = 'patrol';
+      }
+      // a loop ends once it's come round and down to level flight heading back (or it's slow at the top: it gives up)
+      if (s.mode === 'loop' && ((s.t > 4 && s.fwd.y < 0.1 && s.fwd.y > -0.5 && _c.crossVectors(s.loopR, UP).dot(s.fwd) > 0.2) || s.t > 14 || (s.speed < 150 && s.fwd.y > 0))) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
       // where it wants to go
       const want = _c;
       if (s.mode === 'attack') {
@@ -50,6 +67,12 @@ export function fighterAI({ ac, terrain, hostile, area = null }) {
         const right = _b.crossVectors(s.fwd, UP).normalize();
         if (s.t > 1.8 && s.t < 2.1) s.breakDir = -s.breakDir;               // (a reversal)
         want.copy(s.fwd).addScaledVector(right, 2.5 * s.breakDir).add(_a.set(0, -0.3, 0)).normalize();
+      } else if (s.mode === 'loop') {                                       // pulling straight up its own lift line, over the top
+        const up = _a.crossVectors(s.loopR, s.fwd).normalize();
+        want.copy(s.fwd).addScaledVector(up, 3).normalize();
+      } else if (s.mode === 'evade') {                                      // beam the missile, hard, and down
+        const right = _b.crossVectors(s.fwd, UP).normalize();
+        want.copy(s.fwd).addScaledVector(right, 3 * s.breakDir).add(_a.set(0, -0.5, 0)).normalize();
       } else if (s.mode === 'extend') {
         want.copy(s.fwd).setY(Math.max(s.fwd.y, 0.05)).normalize();
       } else {                                                                  // patrol: a wide circle round its post
@@ -68,14 +91,14 @@ export function fighterAI({ ac, terrain, hostile, area = null }) {
       if (area && edgeDistance(area, d.pos.x, d.pos.z) < 1500) { _b.set(mid[0] - d.pos.x, 0, mid[1] - d.pos.z).normalize(); want.lerp(_b, 0.6).normalize(); }
       // turn toward it at most at its G (less what gravity takes), banked for the turn
       const fx = d.dmg.effects();
-      const v = s.speed, maxW = F.g * 9.81 / Math.max(v, 50) * (1 - 0.4 * (fx.wobble || 0));
+      const v = s.speed, maxW = (s.mode === 'loop' || s.mode === 'evade' ? F.g0 : F.g) * 9.81 / Math.max(v, 50) * (1 - 0.4 * (fx.wobble || 0));
       const ang = Math.acos(THREE.MathUtils.clamp(s.fwd.dot(want), -1, 1));
       const turn = Math.min(ang, maxW * dt);
       const right = _b.crossVectors(s.fwd, UP); if (right.lengthSq() < 1e-6) right.set(1, 0, 0); right.normalize();
       const lat = want.dot(right), wantBank = ang > 1e-3 ? Math.atan2(Math.min(ang / dt, maxW) * v * Math.sign(lat || 1) * Math.min(1, Math.abs(lat) * 3 + 0.05), 9.81) : 0;
       if (ang > 1e-4) s.fwd.lerp(want, turn / ang).normalize();
-      s.fwd.y = THREE.MathUtils.clamp(s.fwd.y, -0.6, 0.75); s.fwd.normalize();
-      s.bank += THREE.MathUtils.clamp(wantBank - s.bank, -2.5 * dt, 2.5 * dt);
+      if (s.mode !== 'loop') { s.fwd.y = THREE.MathUtils.clamp(s.fwd.y, -0.6, 0.75); s.fwd.normalize(); }
+      s.bank += THREE.MathUtils.clamp((s.mode === 'loop' ? 0 : wantBank) - s.bank, -F.rollRate * dt, F.rollRate * dt);
       // its speed: faster in a dive, slower climbing, toward its fighting speed
       const target = s.mode === 'patrol' ? F.speed[0] + 20 : s.mode === 'attack' && dist > 1200 ? F.speed[1] + 40 : F.speed[1];   // (running in: faster)
       s.speed += THREE.MathUtils.clamp(target - s.speed, -F.accel * dt, F.accel * dt) - 9.81 * s.fwd.y * dt * 0.5;
@@ -83,7 +106,8 @@ export function fighterAI({ ac, terrain, hostile, area = null }) {
       d.vel.copy(s.fwd).multiplyScalar(s.speed);
       d.pos.addScaledVector(d.vel, dt);
       // facing its way, banked (+ right)
-      _m.lookAt(_a.set(0, 0, 0), _b.copy(s.fwd).negate(), UP);
+      if (s.mode === 'loop') { const x = _a.copy(s.loopR).negate(), y = _b.crossVectors(s.fwd, x).normalize(); _m.makeBasis(x, y, s.fwd); }
+      else _m.lookAt(_a.set(0, 0, 0), _b.copy(s.fwd).negate(), UP);
       d.obj.quaternion.setFromRotationMatrix(_m).multiply(_q.setFromAxisAngle(_z, s.bank + (fx.wobble || 0) * 0.25 * Math.sin(d.age * 1.8)));
       d.obj.position.copy(d.pos);
       // its weapons

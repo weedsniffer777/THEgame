@@ -38,7 +38,7 @@ export const LAYOUTS = {
 // hit points per kind (a round of ours does 0.9-3; a rocket's or missile's burst ~27 at the middle: weapons.js groundBlast)
 export const BASE_HP = { hangar: 90, tower: 22, tent: 14, truck: 22, car: 16, spaag: 30 };
 // the anti-aircraft guns: reach, rounds a second (both barrels), bursts on and off, their scatter
-export const AA = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6], spread: 0.009, walk: 0.035, speed: 1000, dmg: 0.8 };
+export const AA = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6], spread: 0.014, walk: 0.05, speed: 1000, dmg: 0.8 };
 // how far the enemy layout reaches from its middle (for findFlat)
 export const BASE_SIZE = { x0: -100, x1: 140, z0: -110, z1: 65 };
 const SIZE = { 0: 26, hangar: 18, tower: 5, tent: 5, truck: 5, car: 4, spaag: 5 };   // (a target's reach: its sphere's radius)
@@ -132,9 +132,12 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       _m.copy(o.position).add(_a.set(0, 2.6, 0));
       const dist = _m.distanceTo(ac.pos);
       if (dist > AA.reach * 1.2) { g.on = false; continue; }
-      // lead: where it will be when the rounds get there (twice round), and their drop
+      // lead: where it will be when the rounds get there (twice round), and their drop; a poor gunner: our velocity as it
+      // saw it a while ago (slow to catch a turn), and only part of the lead (each burst its own)
+      if (!g.v) { g.v = ac.vel.clone(); g.lead = 0.7; }
+      g.v.lerp(ac.vel, Math.min(1, dt * 0.6));
       let t = dist / AA.speed;
-      for (let i = 0; i < 2; i++) { _a.copy(ac.pos).addScaledVector(ac.vel, t); t = _a.distanceTo(_m) / AA.speed; }
+      for (let i = 0; i < 2; i++) { _a.copy(ac.pos).addScaledVector(g.v, t * g.lead); t = _a.distanceTo(_m) / AA.speed; }
       _a.y += 0.5 * 9.81 * t * t;
       const dir = _b.subVectors(_a, _m).normalize();
       const want = Math.atan2(dir.x, dir.z) - o.rotation.y, wp = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
@@ -148,7 +151,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       if (g.t <= 0) {
         g.on = !g.on && sight && onTarget;
         g.t = g.on ? AA.burst[0] + Math.random() * (AA.burst[1] - AA.burst[0]) : AA.pause[0] + Math.random() * (AA.pause[1] - AA.pause[0]);
-        if (g.on) { g.walk = 1; g.bias.set(Math.random() - 0.5, Math.random() - 0.5).normalize(); }
+        if (g.on) { g.lead = 0.5 + Math.random() * 0.45; g.walk = 1; g.bias.set(Math.random() - 0.5, Math.random() - 0.5).normalize(); }
       }
       if (!g.on || !sight) continue;
       g.walk = Math.max(0, g.walk - dt * 1.4);

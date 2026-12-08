@@ -165,6 +165,8 @@ body.clean #devkit, body.clean #devmenu, body.clean .lil-gui, body.clean #hud, b
 #hud .mark i { position: absolute; left: -40px; top: -34px; width: 80px; text-align: center; font: 600 9px/1 ui-monospace, monospace; font-style: normal; letter-spacing: 0.02em; color: #ff5a4a; text-shadow: 0 1px 2px rgba(0,0,0,0.85), 0 0 1px rgba(0,0,0,0.9); }
 #hud .mark b { position: absolute; left: -30px; top: -24px; opacity: 0.9; width: 60px; text-align: center; font: 700 10px/1 ui-monospace, monospace; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
 #hud .mark.sel i { color: #ff7a6c; }
+#hud .gbox { position: absolute; left: 0; top: 0; border: 1.2px solid #ff5541; opacity: 0.85; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); pointer-events: none; }
+#hud .gbox[hidden] { display: none; }
 /* the gun-solution target: a square around the aircraft itself */
 #selbox { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -12.6px 0 0 -12.6px; border: 1.6px solid #ff5541; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); }
 #hud .mark b small { font-size: 8px; margin-left: 2px; opacity: 0.85; }
