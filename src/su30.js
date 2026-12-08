@@ -422,7 +422,7 @@ export async function loadSu30(url, cfg) {
     // the contrails (one per engine)
     fx: { wing: { x0: 2.3, x1: 6.8, y: 2.62, le: (x) => 0.9 - 0.75 * (x - 2.0), chord: 2.2, outerX: REGIONS.su30.outer.x, amount: 1.2, span: 0.8, peel: 0.15 },
       lerx: { pts: [[0.9, 2.55, 5.5], [1.2, 2.58, 4.0], [1.6, 2.6, 2.5], [1.95, 2.62, 1.0], [2.1, 2.62, 0.2]], rate: 150, len: 3.5, peel: 0.06 }, tips: [[7.35, 2.45, -6.6], [-7.35, 2.45, -6.6]],
-      collar: { y: 2.6, z0: 3.0 }, contrail: [NOZ.x, NOZ.y, NOZ.z1 - 0.3] },
+      collar: { y: 2.6, z0: 3.0 }, contrail: [[NOZ.x, NOZ.y, NOZ.z1 - 0.3], [-NOZ.x, NOZ.y, NOZ.z1 - 0.3]] },
     animate(acReal, time = performance.now() / 1000) {
       const V = viewerAnim;
       if (V.active && V.cycle) {

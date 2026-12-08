@@ -908,12 +908,27 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     S.fx.push({ kind: 'smoke', spray: 1, p: at, v: vel.clone().multiplyScalar(0.3).add(new THREE.Vector3((Math.random() - 0.5) * 4, 5 + Math.random() * 5, (Math.random() - 0.5) * 4)),
       t: 0, life: 0.9 + Math.random() * 0.5, s: 1.2 + Math.random() * 0.8, seed: Math.random() });
   }
-  // flying low over the water: the jet wash ruffles it into a faint, low spray behind (k 0..1: how strongly)
+  // flying low over the water: the jet wash ruffles it into a low spray behind, and close down and with power throws
+  // up a white trail (a rooster tail: thrown up, falling back) (k 0..1: how strongly)
   function wash(p, vel, k) {
+    if (Math.random() < k * 0.8) {
+      const sd = new THREE.Vector3(-vel.z, 0, vel.x).normalize(), off = (Math.random() - 0.5) * (3 + 6 * k);
+      const at = new THREE.Vector3(p.x, 0, p.z).addScaledVector(sd, off); at.y = terrain.heightAt(at.x, at.z) + 0.2;
+      S.fx.push({ kind: 'smoke', spray: 1, pop: 1, fade: 0.8 + 0.6 * k, p: at, v: vel.clone().setY(0).multiplyScalar(0.7).addScaledVector(sd, off * 1.5).add(new THREE.Vector3(0, 6 + Math.random() * 12 * k, 0)),
+        t: 0, life: 1.2 + Math.random() * 0.7, s: 1.2 + Math.random() * 1.2 + 1.5 * k, seed: Math.random() });
+    }
     const at = new THREE.Vector3(p.x + (Math.random() - 0.5) * 6, terrain.heightAt(p.x, p.z) + 0.3, p.z + (Math.random() - 0.5) * 6);
     const side = new THREE.Vector3(-vel.z, 0, vel.x).normalize().multiplyScalar((Math.random() - 0.5) * 10);
     S.fx.push({ kind: 'smoke', spray: 1, fade: 0.35 + 0.35 * k, p: at, v: vel.clone().multiplyScalar(0.08).add(side).add(new THREE.Vector3(0, 2 + Math.random() * 3 * k, 0)),
       t: 0, life: 1.1 + Math.random() * 0.6, s: 1.4 + Math.random() * 1.2, seed: Math.random() });
+  }
+  // flying low over land: the jet wash kicks up dust from the ground below and behind, fanning out sideways and
+  // hanging in the air a while (k 0..1: how strongly)
+  function dust(p, vel, k) {
+    const sd = new THREE.Vector3(-vel.z, 0, vel.x).normalize(), off = (Math.random() - 0.5) * (6 + 10 * k);
+    const at = new THREE.Vector3(p.x, 0, p.z).addScaledVector(sd, off); at.y = terrain.heightAt(at.x, at.z) + 0.8;
+    S.fx.push({ kind: 'smoke', dust: 1, tan: 1, rise: 1, pop: 1, fade: 0.6 + 0.6 * k, p: at, v: vel.clone().setY(0).multiplyScalar(0.62).addScaledVector(sd, off * (1.2 + 1.5 * k)).add(new THREE.Vector3(0, 2 + Math.random() * 6 * k, 0)),
+      t: 0, life: 2.0 + Math.random() * 1.5, s: 2.6 + Math.random() * 2 + 3 * k, seed: Math.random() });
   }
   function spark(p) { S.fx.push({ kind: 'spark', p: p.clone(), v: new THREE.Vector3(), t: 0, life: 0.12, s: 2.5 }); }
   // a round hitting an aircraft: bits of skin flying off, a small grey puff, a few short sparks, sometimes a quick lick of flame.
@@ -1355,7 +1370,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // starts at lower G than the wing's, clings (riding the airframe, sliding aft over the wing root) into a long
     // segment, and only a little of it comes away at its end
     const LX = jet.fx ? jet.fx.lerx : F5_FX.lerx;
-    const kl = LX ? Math.pow(sm(2.6, 7.5, ac.t.g || 0), 1.2) * fast * humid : 0;
+    const kl = LX ? Math.max(Math.pow(sm(2.6, 7.5, ac.t.g || 0), 1.2) * fast, sm(14, 26, Math.abs(ac.t.aoa || 0)) * sm(45, 100, ac.t.ias || 0) * 0.8) * humid : 0;   // (or at a high angle of attack)
     if (kl > 0.02 && !gone('nose')) {
       const pts = LX.pts, segs = LX.segs ||= pts.slice(1).map((q, i) => Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1], q[2] - pts[i][2]));
       const total = LX.total ||= segs.reduce((a, b) => a + b, 0);
@@ -1377,8 +1392,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
           s: 0.34 + Math.random() * 0.18, seed: Math.random(), op: Math.min(0.5, 0.42 * kl + 0.08), grow: 1.25 });
       }
     }
-    // wingtip vortices: thin ribbons from each intact wingtip at high G (none from a tip that has broken off)
-    const kv = sm(5.5, 8.5, ac.t.g || 0) * fast * humid;
+    // wingtip vortices: thin ribbons from each intact wingtip at high G, or at a high angle of attack whatever the G (slow,
+    // hard pulls, post-stall stunts; a little airflow is enough) (none from a tip that has broken off)
+    const aoaV = sm(11, 22, Math.abs(ac.t.aoa || 0)) * sm(45, 100, ac.t.ias || 0);
+    const kv = Math.max(sm(5.5, 8.5, ac.t.g || 0) * fast, aoaV) * humid;
     [1, -1].forEach((sx, l) => {
       if (kv < 0.05 || gone('wingOuter' + (sx > 0 ? 'L' : 'R'))) { vortices.cut(l); return; }
       const tp = jet.fx?.tips?.[l] || [sx * 4.15, 1.3, -1.75];
@@ -1409,11 +1426,14 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   }
 
   // ---------------- contrails: between ~25,000 and ~42,000 ft every engine leaves a white trail (twin engines close together, like
-  // ours, make one): puffs of cloud laid in the air every few metres, each invisible at first and fading in a moment
+  // the F-5's, make one; set apart, like the Su-30's, one each): puffs of cloud laid in the air every few metres, each invisible at first and fading in a moment
   // later (so the trail forms well behind the flame and the heat haze, not on the nozzle), swelling and thinning out
   // over ~20 s. Lines: 0 = us, then each enemy's engines (only to space the puffs).
   const CONTRAIL_ALT = 7620, CONTRAIL_FULL = 8300, CONTRAIL_TOP = 12200, CONTRAIL_OFF = 13400;   // (a band: ~25,000-40,000 ft, gone by ~44,000 ft: the air up there is too dry)
-  const trailOwners = [{ key: 'player', n: 1 }];
+  // (ours: jet.fx.contrail, one point, or a list of them: one per engine where they sit apart, like the Su-30's;
+  // engines packed close together, like the F-5's, make one trail)
+  const CTS = (() => { const c = jet.fx?.contrail || [0, 1.628, -6.9]; return Array.isArray(c[0]) ? c : [c]; })();
+  const trailOwners = [{ key: 'player', n: CTS.length }];
   for (const d of drones) {
     const eng = d.props.filter(p => p.userData.prop === 1);          // one disc per engine (front of each pair)
     trailOwners.push({ key: d, n: eng.length || 1, eng });
@@ -1437,10 +1457,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   }
   function contrailsStep(pos, quat, playerAlive) {
     const sm2 = (y) => THREE.MathUtils.smoothstep(y, CONTRAIL_ALT, CONTRAIL_FULL) * (1 - THREE.MathUtils.smoothstep(y, CONTRAIL_TOP, CONTRAIL_OFF));
-    // ours: from between the two nozzles
-    const CT = jet.fx?.contrail || [0, 1.628, -6.9], CGc = jet.cg || CG;
-    _ct.set(CT[0], CT[1], CT[2]).sub(CGc).applyQuaternion(quat).add(pos);
-    contrailPoint(0, _ct, playerAlive ? sm2(pos.y) : 0);
+    // ours: from between the two nozzles, or one from each
+    const CGc = jet.cg || CG;
+    CTS.forEach((CT, i) => { _ct.set(CT[0], CT[1], CT[2]).sub(CGc).applyQuaternion(quat).add(pos); contrailPoint(i, _ct, playerAlive ? sm2(pos.y) : 0); });
     for (const d of drones) {
       const l0 = lineOf.get(d), owner = trailOwners.find(o => o.key === d);
       const k = d.alive && !d.falling ? sm2(d.pos.y) : 0;
@@ -1567,9 +1586,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       } else if (e.kind === 'smoke') {
         if (e.rise) e.v.y += dt * 0.6;
         if (e.spray) e.v.y -= G * dt * (e.col ? 0.55 : 0.8);    // spray falls back (the column hangs a little longer)
-        const g = e.wet ? 0.8 + 0.08 * e.seed : e.spray || e.mist ? 0.88 + 0.08 * e.seed : e.dust ? 0.56 + 0.08 * e.seed : e.hit ? 0.36 + 0.08 * e.seed : e.dark ? 0.055 + 0.06 * e.seed : 0.74 + 0.1 * e.seed;     // dark sooty grey, with some near-black
+        const g = e.wet ? 0.8 + 0.08 * e.seed : e.spray || e.mist ? 0.88 + 0.08 * e.seed : e.tan ? 0.5 + 0.08 * e.seed : e.dust ? 0.56 + 0.08 * e.seed : e.hit ? 0.36 + 0.08 * e.seed : e.dark ? 0.055 + 0.06 * e.seed : 0.74 + 0.1 * e.seed;     // dark sooty grey, with some near-black
         const grow = e.spread ? 0.8 + 7 * (1 - Math.exp(-e.t * 0.9)) : 0.6 + k * 1.9;   // trail puffs swell quickly so they merge
-        smoke.push(e.p, null, g * 0.97, g, g * 1.04, 0.7 * (e.fade || 1) * Math.min(1, e.t * 3) * Math.pow(1 - k, 1.4), e.s * grow * (e.scale || 1), e.seed, e.pri || 0);
+        smoke.push(e.p, null, g * (e.tan ? 1.1 : 0.97), g, g * (e.tan ? 0.84 : 1.04), 0.7 * (e.fade || 1) * Math.min(1, e.t * (e.pop ? 14 : 3)) * Math.pow(1 - k, 1.4), e.s * grow * (e.scale || 1), e.seed, e.pri || 0);
       } else if (e.kind === 'vapor') {                        // condensation: fades in and out fast, swells a little
         if (e.ride) e.p.copy(toWorld(e.lx, e.ly, e.lz - e.drift * e.t));
         const g = 0.76 + 0.1 * e.seed;
@@ -1664,7 +1683,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       explode(p, v, 2.0);
       emit('groundfire', new THREE.Vector3(p.x, terrain.heightAt(p.x, p.z), p.z), new THREE.Vector3(1, 0, 0));
     },
-    splash, spray, wash,
+    splash, spray, wash, dust,
     // a burning wreck moving along: smoke and flame laid down by distance like any other burning thing
     burn(p, v, key) { emit('smoke', p, v, key); emit('flame', p, v, key.flameKey || (key.flameKey = { scale: key.scale })); },
     cycleTarget() {

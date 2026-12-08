@@ -964,14 +964,16 @@ function physics(dt) {
   if (g.crash) crash(); else if (g.touching && jet.damage.dead) crash(g.water); else if (g.bogged) crash(true);
   // skimming: spray, a lot of it, more the faster it goes
   if (g.water && !dead) { const n = 2 + ac.vel.length() / 18; for (let k = 0; k < n; k++) if (Math.random() < dt * 40) weapons.spray(ac.pos, ac.vel); }
-  // flying low over the water (not touching it): the jet wash kicks up a fainter spray behind, more the lower and the
-  // faster, and with more power
+  // flying low (not touching): the jet wash kicks up the surface behind, more the lower, the faster and with more power
+  // (afterburner most): over water a spray with a white trail thrown up, over land dust
   else if (!dead && !g.touching) {
-    const h = ac.pos.y - terrain.heightAt(ac.pos.x, ac.pos.z);
-    if (h < 35 && terrain.isWater(ac.pos.x, ac.pos.z)) {
-      const k = (1 - h / 35) ** 1.5 * Math.min(1, ac.vel.length() / 120) * (0.45 + 0.55 * Math.min(1, ac.engine || 0));
-      const behind = _n.copy(ac.vel).setY(0).normalize().multiplyScalar(-(6 + h * 0.6)).add(ac.pos);
-      for (let n = 0; n < 3; n++) if (Math.random() < dt * 30 * k) weapons.wash(behind, ac.vel, k);
+    const h = ac.pos.y - terrain.heightAt(ac.pos.x, ac.pos.z), H = 35 * (rig.sizeK || 1);
+    if (h < H) {
+      const pw = Math.min(1.25, ac.engine || 0), k = (1 - h / H) ** 1.5 * Math.min(1, ac.vel.length() / 120) * (0.3 + 0.6 * pw);
+      // (laid just under and behind it, carried a little way on with it, so the chase view sees it kicked up)
+      const under = _n.copy(ac.vel).setY(0).normalize().multiplyScalar(-(1 + h * 0.25)).add(ac.pos);
+      if (terrain.isWater(under.x, under.z)) { for (let n = 0; n < 5; n++) if (Math.random() < dt * 40 * k) weapons.wash(under, ac.vel, Math.min(1, k)); }
+      else for (let n = 0; n < 4; n++) if (Math.random() < dt * 30 * k) weapons.dust(under, ac.vel, Math.min(1, k));
     }
   }
 }
