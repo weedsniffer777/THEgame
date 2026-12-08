@@ -1756,8 +1756,9 @@ const viewerModels = {
   'Su-30': PLANE === 'su30' ? liveJet : lazyJet('Su-30', TEST_JETS.su30[1]),
   'enemy: fighter': Object.assign((paint) => paint === 'unmarked' ? unmarked.earlyJet || enemyProto : enemyProto, { paints: ['standard', 'unmarked'] }),
   'enemy: bomber': Object.assign((paint) => paint === 'unmarked' ? unmarked.bomber || bomberProto : bomberProto, { paints: ['standard', 'unmarked'] }),
-  ...Object.fromEntries([['vehicle: truck', 'truck'], ['vehicle: anti-aircraft gun', 'spaag'], ['base: guard tower', 'tower'], ['base: hangar', 'hangar'], ['base: tent', 'tent']]
+  ...Object.fromEntries([['vehicle: car', 'car'], ['vehicle: truck', 'truck'], ['vehicle: anti-aircraft gun', 'spaag'], ['base: guard tower', 'tower'], ['base: hangar', 'hangar'], ['base: tent', 'tent']]
     .map(([label, type]) => [label, lazyJet(label, () => loadGround(type).then(object => ({ object })))])),
+  'base: whole base': lazyJet('base: whole base', () => import('./mission/base.js').then(m => m.createBase()).then(b => ({ object: b.group }))),
   'scene: shelter': (() => { let h = null; return () => (h ||= createHangar()); })(),   // (the lobby's shelter, inside only; built when first picked)
   'scene: shelter (open)': (() => { let h = null; return () => (h ||= createHangar({ open: true })); })(),
   'weapon: our missile': () => weapons.missileProto,

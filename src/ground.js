@@ -1,12 +1,13 @@
 // Ground things for the missions to come (an enemy base): buildings and vehicles, each loaded from public/models/ground/
 // (tools/model/ground_pack.py), put in the game's frame: metres, standing on y = 0, centred across and along, front +Z.
 //  - building: tower (a guard tower), hangar (an arched shelter a jet fits in), tent (a large army tent);
-//  - vehicle: truck (a six-wheeled army truck), spaag (a tracked anti-aircraft gun: its turret turns, its twin guns rise and
+//  - vehicle: car (a small armoured car), truck (a six-wheeled army truck), spaag (a tracked anti-aircraft gun: its turret turns, its twin guns rise and
 //    its search radar spins: object.userData.rig, aim(yaw, pitch) in radians, tick(dt) spins the radar).
 // Sizes: the source's scale times SCALE, so each is its real size (the tent ~7 m long, the hangar ~20 m wide and ~36 m
 // deep, the tower ~8.5 m tall, the truck ~7.6 m long, the spaag ~7.7 m).
 import * as THREE from 'three';
 import { loadGltfJson } from './gltf.js';
+import { mergeStatic } from './hangar.js';
 
 export const GROUND = {
   tower: { kind: 'building', scale: 1.2 },
@@ -14,6 +15,7 @@ export const GROUND = {
   tent: { kind: 'building', scale: 0.035 },
   truck: { kind: 'vehicle', scale: 1 },
   spaag: { kind: 'vehicle', scale: 1, turn: Math.PI },   // (modelled facing -Z)
+  car: { kind: 'vehicle', scale: 1 },
 };
 
 const cache = {};
@@ -26,6 +28,11 @@ export async function loadGround(type) {
     const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3());
     o.position.set(-c.x, -b.min.y, -c.z);
     wrap.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
+    // fewer draw calls: the meshes merged per material, each under its nearest pivot (the gun's turret, guns and
+    // radar still turn), the rest under the model
+    const pivots = [wrap]; wrap.traverse(n => { if (/^PIV_/.test(n.name)) pivots.push(n); });
+    const pivotOf = (o) => { for (let n = o.parent; n; n = n.parent) if (pivots.includes(n)) return n; return wrap; };
+    for (const P of pivots) mergeStatic(P, { test: o => pivotOf(o) === P });
     wrap.userData.ground = { type, kind: T.kind, size: b.getSize(new THREE.Vector3()) };
     return wrap;
   });

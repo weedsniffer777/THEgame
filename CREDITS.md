@@ -47,6 +47,7 @@ All CC-BY 4.0, converted by `tools/model/ground_pack.py` (textures shrunk to 102
 | "Guard Tower [Free Asset]" | Lex713 | https://skfb.ly/oz97Y | enemy base: guard tower |
 | "Sci Fi Hangar" | GetDeadEntertainment | https://skfb.ly/onXTD | enemy base: arched hangar |
 | "Jungle Tent" | SyntheticMN | https://skfb.ly/onZII | enemy base: tent |
+| "VBL Low Poly" | Waroxed | https://skfb.ly/pypYr | enemy car (small armoured car) |
 | "Ural 4320" | Brout | https://skfb.ly/o8L7U | enemy truck (base and convoys) |
 | "Flakpanzer Gepard — Animated Low Poly" | xFORTUNAx | https://skfb.ly/pPtBG | enemy anti-aircraft gun (its turret, guns and radar turn) |
 
