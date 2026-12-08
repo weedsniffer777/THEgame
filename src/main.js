@@ -156,8 +156,8 @@ const TUT_MODE = WANT === 'tutorial' || WANT === 'basic';
 // the map (public/terrain/<map>/, tools/terrain): the missions and the lobby are on the Engadin; free flight flies the
 // one picked in the lobby's FREE FLIGHT list (or the dev kit's MAP), kept in the save (save.map)
 const MAPS = ['engadin', 'jungfrau', 'zermatt', 'rhone', 'lucerne', 'ticino', 'jura'];
-// (the lobby's names: never the real places'; one-word names still to be decided, numbers meanwhile)
-const MAP_NAME = { engadin: 'VALLEY', jungfrau: '2', zermatt: '3', rhone: '4', lucerne: '5', ticino: '6', jura: '7' };
+// (the lobby's names: never the real places')
+const MAP_NAME = { engadin: 'VALLEY', jungfrau: 'GLACIER', zermatt: 'SUMMIT', rhone: 'PLAINS', lucerne: 'LAKE', ticino: 'GORGE', jura: 'RIDGE' };
 const MAP = MODE === 'free' && MAPS.includes(save.map) ? save.map : 'engadin';
 const BASIC = WANT === 'basic';   // (the lobby's Basic tutorial: the two lesson bombers only, done once both are down)
 // its special (loadout.js): the one picked for it in the lobby; the tutorial flies the default (its lessons need it)
@@ -240,8 +240,9 @@ const _ec = new THREE.Vector3(), _el = new THREE.Vector3(), _ew = new THREE.Vect
 // win: the last enemy down (the camera on it); otherwise the mission is failed with the player still flying (the
 // camera on the player's jet, which levels off by itself)
 function startEnding(win = true) {
-  // (the last kill's shot only for a mission; a tutorial won, like any mission failed, lets go of our own jet)
-  const kill = win && !TUT_MODE;
+  // (the last kill's shot for a mission and the first run's tutorial; only the replayed one (the lobby's Basic
+  // tutorial), like any mission failed, lets go of our own jet)
+  const kill = win && !BASIC;
   const d = kill ? (weapons.S.kills[weapons.S.kills.length - 1]?.d || weapons.drones[0]) : { obj: jet.object, vel: ac.vel };
   Object.assign(ending, { on: true, win, kill, t: 0, d, card: false, placed: false, banner: false, fire: null });
   const away = _ew.subVectors(camera.position, d.obj.position); ending.yaw = Math.atan2(away.x, away.z);
@@ -252,7 +253,7 @@ function startEnding(win = true) {
 function endingStep(dt) {
   ending.t += dt;
   if (ending.t > (ending.win ? 0.3 : 0.1) && !ending.banner) { ending.banner = true; showBanner(ending.win ? 'Mission complete' : 'Mission failed', ending.win ? 'win' : 'fail', 4.2); }
-  if (ending.t > (ending.win ? 5.5 + 1.5 : 5.5) && !ending.card) {                         // the results (or retry), over a softened picture
+  if (ending.t > (ending.win ? 5.5 + (ending.kill ? END_HOLD - 1 : 1.5) : 5.5) && !ending.card) {   // the results (or retry), over a softened picture (after the last kill's shot: as long after its hold as ever)
     ending.card = true; missionEnded = true;
     document.body.classList.add('ending-blur');
     // (won for good by now: kept, so the lobby opens on the next mission not yet beaten)
@@ -312,10 +313,12 @@ function showBanner(text, kind, sec = 0) {
 }
 function hideBanner() { if (bannerEl) bannerEl.className = ''; bannerT = 0; }
 // The camera: placed off the aircraft's nose (a front three-quarter view, a little above, looking down at it, on a long
-// lens), held there with it for a moment (END_HOLD s; the cut comes with a burst on the aircraft and a jolt), it then
+// lens), held there with it for a moment (END_HOLD s; the cut comes with a burst on the aircraft and a jolt; held
+// along its path and sideways, but only partly up and down: a dive carries it down through the picture), it then
 // lets go of it: it keeps the aircraft's speed for a moment and slows, rising, so it falls away below and ahead; then it
 // pulls out to a slow, wide shot from high up, drifting round (a helicopter shot)
-const END_HOLD = 2.5;
+const END_HOLD = 1.6;
+const END_VY = 0.35;   // (the share of its climb or descent the held camera follows, eased back toward its place at 0.6 /s)
 function endingCamera(dt) {
   const d = ending.d, P = d.obj.position, hold = ending.kill ? END_HOLD : 0, t = Math.max(0, ending.t - hold);
   if (!ending.placed) {
@@ -325,10 +328,13 @@ function endingCamera(dt) {
     const c = ending.kill ? 0.85 : 1;   // (a bit closer for the last kill: it's on a long lens)
     ending.cam.copy(P).addScaledVector(n, ending.kill ? 60 * c : -45).add(_el.set(sx / sl * 42 * c, (ending.kill ? 22 : 14) * c, sz / sl * 42 * c));
     ending.off = ending.cam.clone().sub(P);
-    ending.cv.copy(d.vel);
+    ending.cv.copy(d.vel); ending.vy = d.vel.y * END_VY;
   }
   if (ending.kill && ending.t < hold) {                          // held with it, as placed
-    ending.focus.copy(P); ending.cam.copy(P).add(ending.off); ending.cv.copy(d.vel);
+    const y = ending.cam.y;
+    ending.vy = END_VY * d.vel.y + 0.6 * (P.y + ending.off.y - y);
+    ending.focus.copy(P); ending.cam.copy(P).add(ending.off); ending.cam.y = y + ending.vy * dt;
+    ending.cv.copy(d.vel); ending.cv.y = ending.vy;              // (let go at the pace it was moving)
   } else {
     // let go gently: from moving exactly with it, the slowing and rising ease in over ~3 s (no sudden start); the
     // view keeps turning after it all the way (failed while still flying too: the jet flies on, watched, never lost)
@@ -392,6 +398,9 @@ function revive() {
 // down stays down
 function tutRevive() {
   const W = weapons.S, B = mission.stragglers[1], st = tut.step;
+  // a bomber rammed on the way to dying (the collision, or the few seconds a critically damaged jet has left) doesn't
+  // count: it's back whole where it would have been, and the lesson isn't passed
+  for (const d of weapons.drones) if ((!d.alive || d.falling) && d.killedBy === 'ram' && d.ramT >= tut.deadAt - 6) weapons.unkill(d);
   const guns = TUT_GUNS.includes(st), msl = TUT_MSL.includes(st), d = guns ? tut.gt : msl ? B : null;
   weapons.setFiring(false); weapons.rearm(); jet.damage.repair();
   if (d && d.alive && !d.falling) {
@@ -533,12 +542,13 @@ function tutorialStep(dt) {
     if (Math.abs(ahead - 2200) > 1) mission.shift(2200 - ahead);
   }
   if ((tut.wait -= dt) > 0) return;
-  const W = weapons.S, [A, B] = mission.stragglers, down = (d) => !d.alive || d.falling, T = isTouchDev;
+  // (down: not by ramming it with a jet that's going down itself: that one comes back at the respawn, tutRevive)
+  const W = weapons.S, [A, B] = mission.stragglers, down = (d) => (!d.alive || d.falling) && !(d.killedBy === 'ram' && (crit || jet.damage.dead)), T = isTouchDev;
   if (tut.showT > 0) { if ((tut.showT -= dt) <= 0) { overlay.clear(); const f = tut.after; tut.after = null; f?.(); } return; }
   const first = !tut.entered; tut.entered = true; tut.t += dt;
   // skipping ahead: anyone who goes for the main formation (hits one, or brings one down) has had enough lessons;
   // everything unlocks and it's the last step
-  if (tut.step !== 'final' && weapons.drones.some(d => d !== A && d !== B && d.def.label === 'Bomber' && (d.lastHit || down(d)))) { tutGo('final', 0); return; }
+  if (tut.step !== 'final' && weapons.drones.some(d => d !== A && d !== B && d.def.label === 'Bomber' && ((d.lastHit && d.lastHit !== 'ram') || down(d)))) { tutGo('final', 0); return; }
   const gunsDone = () => { W.allow.gun = false; weapons.setFiring(false); tutGo(tut.gt === A && !down(B) ? 'spotB' : 'final', 2.5); };
   switch (tut.step) {
     case 'steer': {
@@ -789,7 +799,7 @@ function crash(ditched = false, airborne = false) {   // ditched: worn out after
   weapons.setFiring(false); document.body.classList.add('dead');   // dead: no shooting, no HUD
   deathCam.far = airborne ? 190 : 85;                                   // broken up: pull right back over the spreading debris
   wreck.airborne = airborne;                                          // (the fuselage still has to hit the ground)
-  dead = 1e-6; tut.revive = !!tutActive() && tut.step !== 'off';
+  dead = 1e-6; tut.revive = !!tutActive() && tut.step !== 'off'; tut.deadAt = weapons.S.simT || 0;
   {
     const o = _wv.subVectors(camera.position, ac.pos), L = Math.max(o.length(), 1);
     deathCam.yaw = Math.atan2(o.x, o.z); deathCam.pitch = Math.asin(THREE.MathUtils.clamp(o.y / L, -1, 1)); deathCam.dist = L;
@@ -1269,8 +1279,9 @@ function hud(dt = 1 / 60) {
   const g = ac.t.g;
   // G strain (effect only, never a real blackout): builds over about a second of sustained G and eases off faster.
   // From ~6 G the view closes in and drains of colour; at the 9 G limit it is heavy.
-  // it only starts after ~3 s spent above 6 G (short pulls never trigger it); the clock drains twice as fast as it fills
-  gTime = g > 6 && !dead ? gTime + dt : Math.max(0, gTime - 2 * dt);
+  // it only starts after ~3 s spent above 6 G (short pulls never trigger it), sooner the harder past 9 G (the clock runs
+  // 1.75x as fast at 10 G, 2.5x at 11 G: ~1.2 s); it drains twice as fast as it fills
+  gTime = g > 6 && !dead ? gTime + dt * (1 + 0.75 * Math.max(0, g - 9)) : Math.max(0, gTime - 2 * dt);
   const want = dead ? 0 : THREE.MathUtils.clamp((g - 6) / 3.5, 0, 1) * THREE.MathUtils.smoothstep(gTime, 3, 4);   // (dead: no G effects)
   gStrain += (want - gStrain) * (1 - Math.exp(-dt / (want > gStrain ? 1.0 : 0.6)));
   const k = gStrain;
@@ -1361,8 +1372,8 @@ function frameBody(now) {
       weapons.step(dt, performance.now() / 1000);
       // a couple of seconds of the wreck, then the picture softens and the death screen comes up (retry waits for the player)
       if (tut.revive) {                                                   // (tutorial: no failure, back at the lesson)
-        if (dead > 2.4 && !deathShown) { deathShown = true; document.body.classList.add('tut-fade'); }
-        if (dead > 2.9) tutRevive();
+        if (dead > 1.7 && !deathShown) { deathShown = true; document.body.classList.add('tut-fade'); }
+        if (dead > 2.1) tutRevive();
       } else if (dead > 0.1 && !deathBanner && !ending.on) { deathBanner = true; showBanner('Mission failed', 'fail', 4); }
       if (dead > 2.2 && !deathShown && !tut.revive && !window.__holdWreck && !ending.on) {   // (__holdWreck: dev tests watch the wreck to rest)
         deathShown = true; document.body.classList.add('dead-blur');
@@ -1662,26 +1673,30 @@ if (MODE === 'lobby') {
     const n = countOf(id, k), m = storesOf(k, n), W = JCFG[id][1], Rf = ARMS_REF;
     const kg = m * S.mass, load = { label: 'LOAD', k: c01(1 - 0.6 * kg / Rf.kg - 0.4 * m * S.drag / Rf.drag), sub: [`${Math.round(units.mass(kg))} ${units.massLabel()}`] };
     let axes;
+    // (every kind's axes at the same corners, clockwise from the top: POWER; RANGE; the kind's own (gun pods ACCURACY,
+    // rockets CAPACITY, missiles SPEED); LOAD; RATE OF FIRE (gun pods, rockets) or AGILITY (missiles). Bombs to come:
+    // POWER, ACCURACY in RANGE's corner (they have none), CAPACITY, LOAD, RADIUS)
     if (S.gun) {
       const rpm = m * S.gun.rate * 60, mv = W.muzzleVelocity;
-      axes = [{ label: 'RATE OF\nFIRE', k: rpm / Rf.rpm, sub: [`${rpm} RPM`] }, { label: 'POWER', k: S.gun.damage / Rf.round, sub: [`${S.mm} MM`] },
+      axes = [{ label: 'POWER', k: S.gun.damage / Rf.round, sub: [`${S.mm} MM`] }, { label: 'RANGE', k: W.gunRange / Rf.gunReach, sub: [dist(W.gunRange)] },
         { label: 'ACCURACY', k: 0.5 * mv / Rf.mv + 0.5 * (1 - W.gunSpread / Rf.spread), sub: [`${Math.round(units.alt(mv))} ${units.altLabel()}/S`] },
-        { label: 'RANGE', k: W.gunRange / Rf.gunReach, sub: [dist(W.gunRange)] }, load];
+        load, { label: 'RATE OF\nFIRE', k: rpm / Rf.rpm, sub: [`${rpm} RPM`] }];
     } else if (k === 'rocket') {
       const rpm = (JCFG[id][0].rocketRate || 10) * 60;
-      axes = [{ label: 'CAPACITY', k: n / Rf.rockets, sub: [`${n}`] }, { label: 'POWER', k: WEAPONS.missileWarhead / Rf.warhead },
-        { label: 'FIRE RATE', k: rpm / Rf.rocketRpm, sub: [`${rpm} RPM`] }, { label: 'RANGE', k: 5000 / Rf.rocketReach, sub: [dist(5000)] }, load];
+      axes = [{ label: 'POWER', k: WEAPONS.missileWarhead / Rf.warhead }, { label: 'RANGE', k: 5000 / Rf.rocketReach, sub: [dist(5000)] },
+        { label: 'CAPACITY', k: n / Rf.rockets, sub: [`${n}`] }, load, { label: 'RATE OF\nFIRE', k: rpm / Rf.rocketRpm, sub: [`${rpm} RPM`] }];
     } else {
       const L = WEAPONS.longRange, mach = lrTop / 340;
-      axes = [{ label: 'AGILITY', k: WEAPONS.missileMaxG / Rf.g, sub: [`${WEAPONS.missileMaxG} G`] }, { label: 'RANGE', k: L.lockRange / Rf.lock, sub: [dist(L.lockRange)] },
-        { label: 'POWER', k: WEAPONS.missileWarhead / Rf.warhead }, { label: 'SPEED', k: mach / Rf.mach, sub: [`MACH ${mach.toFixed(1)}`] }, load];
+      axes = [{ label: 'POWER', k: WEAPONS.missileWarhead / Rf.warhead }, { label: 'RANGE', k: L.lockRange / Rf.lock, sub: [dist(L.lockRange)] },
+        { label: 'SPEED', k: mach / Rf.mach, sub: [`MACH ${mach.toFixed(1)}`] }, load, { label: 'AGILITY', k: WEAPONS.missileMaxG / Rf.g, sub: [`${WEAPONS.missileMaxG} G`] }];
     }
     return { name: S.name, desc: S.desc, axes: axes.map(a => ({ ...a, k: c01(a.k) })) };
   };
   const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
   const ui = createLobby({
     stats,
-    planes: HANGAR, plane: HANGAR.some(p => p.id === PLANE) ? PLANE : HANGAR[0].id, drawMap, xp: save.xp || 0,
+    // (each jet's gun with its rate of fire, every barrel together)
+    planes: HANGAR.map(p => ({ ...p, gun: p.gun && { ...p.gun, rpm: Math.round(JCFG[p.id][1].gunRate * 60) } })), plane: HANGAR.some(p => p.id === PLANE) ? PLANE : HANGAR[0].id, drawMap, xp: save.xp || 0,
     // (what each mission recommends is set by hand: Mission 1 wants air-to-air jets, not the ground-attack one)
     modes: [
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [

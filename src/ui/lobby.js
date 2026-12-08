@@ -60,7 +60,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     <div class="box stats">
       <svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg>
     </div>
-    <div class="box arms"><div class="fixed"></div><div class="gun"></div><div class="specials"></div><div class="sel"><h3></h3><p></p><svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg></div></div>
+    <div class="box arms"><div class="gun"></div><div class="fixed"></div><div class="specials"></div><div class="sel"><h3></h3><p></p><svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg></div></div>
     <div class="cards">${planes.map(p => `<button class="card" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false"></button>`).join('')}</div>
     <div class="modes">${modes.map(m => `<button class="mode" data-mode="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="box detail">
@@ -91,7 +91,8 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   function paintArms() {
     const p = planes.find(q => q.id === plane), cur = special?.(plane) ?? p.special;
     $('.arms .fixed').innerHTML = Object.entries(p.fixed).map(([k, n]) => `<span class="w">${pic(k, p)}<b>×${n}</b></span>`).join('');
-    $('.arms .gun').innerHTML = p.gun ? `<i class="ico">${GUN}</i><b>×${p.gun.n}</b><span>${p.gun.mm} mm</span>` : '';
+    // (the gun: its calibre and its rate of fire, every barrel together)
+    $('.arms .gun').innerHTML = p.gun ? `<i class="ico">${GUN}</i><span>${p.gun.mm} mm</span><span>${p.gun.rpm ? `${p.gun.rpm} RPM` : ''}</span>` : '';
     $('.arms .specials').innerHTML = p.specials.map(([k, n]) => `<button class="sp${k === cur ? ' on' : ''}" data-sp="${k}" aria-label="Weapon">${pic(k, p)}${n ? `<b>×${many(k, n)}</b>` : ''}</button>`).join('');
     const B = bars?.(plane, cur);
     $('.arms .sel h3').textContent = B ? B.name : 'No special weapon equipped';
@@ -171,10 +172,13 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
       ? `<div class="bar locked"><i class="ico">${LOCK}</i></div>`
       : `<button class="bar" data-mis="${q.id}">${q.title}</button>`).join('') : '';
     $('.list').scrollTop = 0;
+    // (every entry's picture fetched as the mode opens, so picking one shows it at once)
+    for (const q of M.missions) if (q.pic && !pics.has(q.pic)) { const im = new Image(); im.src = q.pic; pics.set(q.pic, im); }
     choose(M.missions.some(q => q.id === mis && !q.locked) ? mis : latest(M));
     requestAnimationFrame(() => { $(`.bar[data-mis="${mis}"]`)?.scrollIntoView({ block: 'nearest' }); listEdges(); });
   }
   // (a list longer than its box scrolls: it fades out at an edge with more beyond it)
+  const pics = new Map();
   function listEdges() {
     const l = $('.list');
     l.classList.toggle('up', l.scrollTop > 2);

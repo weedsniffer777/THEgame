@@ -848,6 +848,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (closing > fatal) jet.damage.bodyHp = 0;
       _cp.lerpVectors(ac.pos, d.pos, 0.5);
       for (let i = 0; i < 4; i++) hitFx(_cp, d.vel);
+      d.lastHit = 'ram'; d.ramT = S.simT || 0;   // (rammed: the tutorial doesn't count it if it cost the player the jet)
       killDrone(d);
       return;
     }
@@ -1672,7 +1673,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     select(k) { S.selected = k; S.sel = SLOTS[k - 1] || null; S.lock = 0; },
     breakOff, toLoop,
     clearLine: (a, b) => clearLine(a, b),
-    placeDrones() { drones.forEach((d, k) => placeDrone(d, k)); },   // around wherever the player is now (or on their tracks)
+    placeDrones() { drones.forEach((d, k) => placeDrone(d, k)); },
+    // a kill that doesn't count (the tutorial: rammed as the player died): off the tally, whole again and back on its way
+    unkill(d) { const i = S.kills.findIndex(k => k.d === d); if (i >= 0) S.kills.splice(i, 1); placeDrone(d); },   // around wherever the player is now (or on their tracks)
     resetStats() { S.kills.length = 0; S.shots = 0; S.hits = 0; },
     rocketBurst: (p, v, air = false) => rocketBurst(p, v, air),   // (dev: test a rocket burst)
     rearm() {

@@ -317,7 +317,8 @@ export async function loadF16New(url, cfg) {
   for (const sx of [1, -1]) {
     const box = [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -L.BRK_X0), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), L.BRK_X1), keep('z', L.BRK_Z, -1), keep('z', -7.15), keep('y', 1.6), keep('y', 2.2, -1)];
     const whole = take(box);
-    const B = brakeSolids(whole, skinGeo, sx, L.BRK_X0 + 0.005, L.BRK_X1 - 0.005, L.BRK_Z, -6.84, -7.06, L.BRK_Z + 0.14);
+    // (their aft edge straight across, square to the fuselage: rectangles, not trapezoids, seen open from behind)
+    const B = brakeSolids(whole, skinGeo, sx, L.BRK_X0 + 0.005, L.BRK_X1 - 0.005, L.BRK_Z, -6.95, -6.95, L.BRK_Z + 0.14);
     const at = new THREE.Vector3(sx * (L.BRK_X0 + L.BRK_X1) / 2, B.hingeY, L.BRK_Z);
     brakes.push({ t: hung(B.up, at, new THREE.Vector3(1, 0, 0)), up: 1 }, { t: hung(B.lo, at, new THREE.Vector3(1, 0, 0)), up: -1 });
   }
