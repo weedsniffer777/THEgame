@@ -29,6 +29,9 @@ const RAILS_F5 = [
   toBody(4.12, 1.31, -1.1), toBody(-4.12, 1.31, -1.1),       // wingtip rails
 ];
 const G = 9.81;
+// cannon shells against ground targets: each round bursts, damaging what's around where it hit (shellSplash): reach in m
+// for a round of damage 1 (scaled by the cube root of its damage), at most `share` of the round's damage
+const SHELL = { reach: 9, min: 6, max: 13, share: 0.6 };
 const IGNITE = 0.12;   // s after release before the motor lights
 const _q2 = new THREE.Vector3();
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
@@ -1020,10 +1023,14 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       }
       if (r.t < 1e9 && S.ground.length) {                    // something on the ground (a base's buildings and vehicles)
         const g = groundOnSeg(r.prev, r.p);
-        if (g) { r.t = 1e9; const at = closestOnSeg(r.prev, r.p, g.pos); hitFx(at, _w.set(0, 0, 0)); g.hit(r.dmg ?? cfg.gunDamage ?? 1, at, 'gun'); S.hits++; continue; }
+        if (g) { r.t = 1e9; const at = closestOnSeg(r.prev, r.p, g.pos); hitFx(at, _w.set(0, 0, 0)); g.hit(r.dmg ?? cfg.gunDamage ?? 1, at, 'gun'); shellSplash(at, r.dmg ?? cfg.gunDamage ?? 1, g); S.hits++; continue; }
       }
       if (r.t < 1e9 && r.p.y < terrain.heightAt(r.p.x, r.p.z)) {
         r.t = 1e9;
+        if (S.ground.length) {   // (a near miss on the ground still does some: from where it met the ground, not where its frame ended)
+          const h0 = r.prev.y - terrain.heightAt(r.prev.x, r.prev.z), h1 = r.p.y - terrain.heightAt(r.p.x, r.p.z);
+          shellSplash(_w.lerpVectors(r.prev, r.p, h0 > 0 ? h0 / (h0 - h1) : 0), r.dmg ?? cfg.gunDamage ?? 1, null);
+        }
         // rounds hitting the ground: a small faint dust puff on land, a bigger bright splash puff on water
         const wet = terrain.isWater(r.p.x, r.p.z);
         if (Math.random() < 0.5) S.fx.push({ kind: 'smoke', dust: wet ? 0 : 1, wet: wet ? 1 : 0, p: r.p.clone().setY(terrain.heightAt(r.p.x, r.p.z) + 0.5), v: new THREE.Vector3((Math.random() - 0.5) * 3, 3 + Math.random() * 3, (Math.random() - 0.5) * 3), t: 0, life: 1.6 + Math.random(),
@@ -1031,6 +1038,17 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       }
     }
     S.rounds = S.rounds.filter(r => r.t < cfg.roundLife);
+    // a shell bursting on or by a ground target: everything of theirs within reach takes a share of the round's damage,
+    // falling off with distance from its outline (SHELL: the reach grows with the round's damage, ~9 m for a 20 mm,
+    // ~13 m for a 30 mm), so strafing a base needs no pin-point aim; the one hit directly has had its full damage already
+    function shellSplash(p, D, hit) {
+      const R = THREE.MathUtils.clamp(SHELL.reach * Math.cbrt(D), SHELL.min, SHELL.max);
+      for (const g of S.ground) {
+        if (!g.alive || g.side !== 'foe' || g === hit) continue;
+        const d = Math.max(0, g.pos.distanceTo(p) - g.r * 0.5);
+        if (d < R) g.hit(D * SHELL.share * (1 - d / R), p, 'gun');
+      }
+    }
     function groundOnSeg(a, b) {
       for (const g of S.ground) if (g.alive && g.side === 'foe' && segDist(a, b, g.pos) < g.r) return g;
       return null;

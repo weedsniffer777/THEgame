@@ -1142,12 +1142,15 @@ const mapHud = createMap(document.getElementById('hud'), terrain);
 const ringHud = createRing(document.getElementById('hud'));
 // the bases' markers: from afar (fading out inside ~2.5 km, where the base itself is plain to see) a circle with a star
 // in the middle, ours in the HUD's colour and theirs red; the circle is its strength, emptying clockwise into grey
+// enemy markers (base rings, aircraft labels, ground boxes) go in under the targeting UI: before #aim, so the aim,
+// seeker, lock, target box, gun solution and rocket pipper all draw over them
+function underAim(el) { const h = document.getElementById('hud'); h.insertBefore(el, document.getElementById('aim')); }
 const baseEls = bases.map(b => {
   if (b.convoy) return null;   // (the convoys: their vehicles are boxed, no base marker)
   const el = document.createElement('div');
   el.className = 'bmark' + (b.side === 'foe' ? ' foe' : '');
   el.innerHTML = `<svg viewBox="-20 -20 40 40"><circle class="bg" r="15"/><circle class="hp" r="15" transform="rotate(-90)"/><path class="star" d="${starPath(8.5, 3.6)}"/></svg>`;
-  document.getElementById('hud').appendChild(el);
+  underAim(el);
   el._hp = el.querySelector('.hp'); el._k = -1;
   return el;
 });
@@ -1246,7 +1249,7 @@ function hud(dt = 1 / 60) {
       el = tgtEls[k] = document.createElement('div');
       el.className = 'mark'; el.innerHTML = '<i></i><b></b>';
       el.firstChild.textContent = d.def.label || 'Fighter';
-      tgtEl.parentNode.appendChild(el);
+      underAim(el);
       el._b = el.lastChild; el._txt = '';
     }
     el.hidden = !d.alive || d.falling || !running || d.hidden;
@@ -1272,7 +1275,7 @@ function hud(dt = 1 / 60) {
         if (!it.los) continue;
         it.seen = true;
         let el = gboxEls[n];
-        if (!el) { el = gboxEls[n] = document.createElement('div'); el.className = 'gbox'; tgtEl.parentNode.appendChild(el); }
+        if (!el) { el = gboxEls[n] = document.createElement('div'); el.className = 'gbox'; underAim(el); }
         el.hidden = false; el.style.transform = `translate(${q[0].toFixed(1)}px, ${q[1].toFixed(1)}px)`;
         const s2 = Math.round(THREE.MathUtils.clamp(it.r * 1400 / Math.max(1, it.pos.distanceTo(camera.position)), 12, 56));
         if (el._s !== s2) { el._s = s2; el.style.width = el.style.height = s2 + 'px'; el.style.margin = `${-s2 / 2}px 0 0 ${-s2 / 2}px`; }
