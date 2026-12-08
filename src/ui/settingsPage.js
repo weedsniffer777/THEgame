@@ -4,6 +4,7 @@
 //    Backspace clears it). A key already in use moves over (the other action gets this slot's old key). RESET.
 //  - CONTROLS on touch screens: the button layout, edited full screen over a picture of the game (touchLayout.js).
 import { settings, setSetting } from '../settings.js';
+import { FEATURES } from '../config.js';
 import { ACTIONS, bindings, bind, resetBindings, onBindings, keyLabel, mouseIcon } from '../controls.js';
 import { ICONS } from './tutorial.js';
 import { isTouch } from '../touch.js';
@@ -28,7 +29,7 @@ export function createSettingsPage({ onBack }) {
       ${isTouch ? `<div class="sub"><span>TOUCH LAYOUT</span><button class="small" data-act="reset-layout">RESET</button></div>
         <button class="layout" data-act="edit-layout"><span>EDIT LAYOUT</span></button>` : ''}
       ${showKeys ? `<div class="sub"><span>KEYS</span><button class="small" data-act="reset-keys">RESET</button></div>
-        ${groups.map(g => `<div class="grp">${g}</div><div class="binds">${ACTIONS.filter(a => a.group === g).map(a => `
+        ${groups.map(g => `<div class="grp">${g}</div><div class="binds">${ACTIONS.filter(a => a.group === g && (a.id !== 'flare' || FEATURES.flares)).map(a => `
           <div class="bind" data-id="${a.id}"><span class="name">${a.name}</span><button class="slot" data-k="0"></button><button class="slot" data-k="1"></button></div>`).join('')}</div>`).join('')}` : ''}
     </div>
     <div class="tab" data-tab="ui">

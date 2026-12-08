@@ -1,6 +1,6 @@
 import { realm, begin, end, onEnd, rawTimeout } from './realm.js';
 import * as THREE from 'three';
-import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, loadTuning } from './config.js';
+import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, FEATURES, loadTuning } from './config.js';
 import { arm, armedCfg, specialOf, planeOf, countOf, storesOf, showTanks } from './loadout.js';
 import { loadSu25 } from './su25.js';
 import { loadF16 } from './f16.js';
@@ -1025,7 +1025,7 @@ function physics(dt) {
   document.body.classList.toggle('lost', lost);
   ac.step(dt);
   weapons.step(dt, performance.now() / 1000);
-  hostile.step(dt, !ending.on && (held('flare') || touchFlare));
+  hostile.step(dt, FEATURES.flares && !ending.on && (held('flare') || touchFlare));
   for (const b of bases) b.tick(dt);
   // touching the ground: roll, bounce, scrape and lose parts; only a really hard hit or a wrecked airframe is a crash
   const g = groundContact(ac, terrain, jet.damage, dt, held('airbrake') && ac.throttle < 0.05);
@@ -1179,7 +1179,7 @@ function guideDraw() {
   const cap = (id) => { const c = primary(id); return `<kbd>${c ? escapeHtml(keyLabel(c)) : ''}</kbd>`; };
   const off = settings.guide === false;
   guideEl.classList.toggle('off', off);
-  guideEl.innerHTML = (off ? '' : `<div class="g gear">${cap('gear')}<span>Gear</span></div><div class="g">${cap('flare')}<span>Flare</span></div><div class="g">${cap('airbrake')}<span>Airbrake</span></div>`)
+  guideEl.innerHTML = (off ? '' : `<div class="g gear">${cap('gear')}<span>Gear</span></div>${FEATURES.flares ? `<div class="g">${cap('flare')}<span>Flare</span></div>` : ''}<div class="g">${cap('airbrake')}<span>Airbrake</span></div>`)
     + `<div class="h">${cap('guide')}<span>to ${off ? 'show' : 'hide'}</span></div>`;
   guideGear = guideEl.querySelector('.gear');
 }
@@ -1783,7 +1783,7 @@ if (MODE === 'lobby') {
         { label: 'AIR-TO\nAIR', k: aa },
       ],
       // (under it: its flares, and on PC the key that drops them)
-      flares: { n: JCFG[p.id][1].flares ?? WEAPONS.flares, key: isTouchDev ? null : keyLabel(primary('flare')) } }; };
+      flares: FEATURES.flares && { n: JCFG[p.id][1].flares ?? WEAPONS.flares, key: isTouchDev ? null : keyLabel(primary('flare')) } }; };
   // the hangar's weapons box: a pentagon of the special's own (what each axis means depends on the kind; each against a
   // fixed best, ARMS_REF, so weapons to come fit on the same scale), with its figures under the names, in the player's
   // units. LOAD is the lighter and slicker the better (its stores' weight and drag). Gun pods: RATE OF FIRE (all pods
@@ -2020,6 +2020,7 @@ document.getElementById('kit-viewer').addEventListener('click', e => {
 if (isTouch) {
   document.body.classList.add('touch');
   weapons.S.hitScale = 1.5;
+  document.body.classList.toggle('noflare', !FEATURES.flares);   // (flares off for now: no FLARE button)
   touchUi = createTouch(document.getElementById('touch'), {
     ab: PCFG.afterburner !== 'none',
     onLook: (dx, dy) => { if (running) { const k = settings.mouseSens || 1; mouseDX += dx * k; mouseDY += dy * k; if (dx || dy) lookT = performance.now(); } },

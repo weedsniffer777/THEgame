@@ -212,6 +212,10 @@ export const DOORS = {
 };
 
 // Weapons. Guns: infinite ammo, every round a tracer. Missiles: limited, reload over time.
+// features switched off for now (too much at once for new players): our flares (the key, the touch button, the
+// hangar's count, the controls guide) and the enemy fighters' heat seekers. Everything is still there: set true to bring back.
+export const FEATURES = { flares: false, enemyMissiles: false };
+
 export const WEAPONS = {
   gunRate: 50,            // rounds per second, both guns together
   muzzleVelocity: 1030,   // m/s

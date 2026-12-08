@@ -4,11 +4,12 @@
 // The editor (Settings > Controls > EDIT LAYOUT) is full screen: a picture of the game behind the real controls,
 // drag any of them anywhere; RESET and DONE at the top.
 import { save, writeSave } from '../save.js';
+import { FEATURES } from '../config.js';
 
 const ITEMS = [
   { id: 'throttle', sel: '.t-throttle' }, { id: 'brake', sel: '.t-brake' }, { id: 'gear', sel: '.t-gear' }, { id: 'flare', sel: '.t-flare' },
   { id: 'zoom', sel: '.t-zoom' }, { id: 'fire', sel: '.t-fire' }, { id: 'arms', sel: '#arms' }, { id: 'pause', sel: '.t-pause' },
-];
+].filter(i => i.id !== 'flare' || FEATURES.flares);   // (flares off for now: config.js FEATURES)
 const SEL = ITEMS.map(i => i.sel).join(', ');
 export const LAYOUT_PICTURE = 'ui/touch-layout.jpg';   // (a phone-sized shot of the game with these controls left out)
 

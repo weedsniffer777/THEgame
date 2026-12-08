@@ -9,6 +9,7 @@
 // fighterAI(opts) -> { place(d), step(d, dt) } for weapons.js (drone.ai); d.post = { x, y, z } its patrol point.
 import * as THREE from 'three';
 import { edgeDistance } from './area.js';
+import { FEATURES } from '../config.js';
 
 export const ENEMY_FIGHTER = { g: 7, rollRate: 3.2, react: [0.45, 0.9], loopChance: 0.12, evadeRange: 2600, g0: 8, vMax: 270, speed: [190, 250], accel: 12, spot: 9000, gunRange: 900, gunCone: 0.06, rate: 11, mv: 700, dmg: 0.8,
   burst: [0.5, 1.1], burstGap: [0.6, 1.4], missiles: 2, mslRange: [1000, 3000], mslCone: 0.2, mslGap: 12, floor: 220, look: 4, lay: 0.8, scatter: 0.016 };
@@ -134,7 +135,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null }) {
       } else if (aimOk && s.gap <= 0 && s.mode === 'attack') { s.burst = F.burst[0] + Math.random() * (F.burst[1] - F.burst[0]); s.acc = 1; }
       // a heat seeker: behind us (our tail toward it), near its nose, in its range, now and then
       const behind = ourFwd.dot(to) > 0.5;
-      if (s.mode === 'attack' && s.msl > 0 && s.mslT <= 0 && behind && nose > Math.cos(F.mslCone) && dist > F.mslRange[0] && dist < F.mslRange[1] && Math.random() < dt * 0.8) {
+      if (FEATURES.enemyMissiles && s.mode === 'attack' && s.msl > 0 && s.mslT <= 0 && behind && nose > Math.cos(F.mslCone) && dist > F.mslRange[0] && dist < F.mslRange[1] && Math.random() < dt * 0.8) {
         s.msl--; s.mslT = F.mslGap + Math.random() * 6;
         hostile.launch(d);
       }

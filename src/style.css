@@ -433,6 +433,7 @@ body.tut-fade::after { opacity: 1; }
 /* the tutorial hides the weapons and the map until it introduces them */
 body.tut-nobrake .t-brake { visibility: hidden !important; }
 body.tut-noflare .t-flare { visibility: hidden !important; }
+body.noflare .t-flare { display: none !important; }
 body.tut-nozoom .t-zoom { visibility: hidden !important; }   /* (the tutorial follows the enemy itself) */
 .t-fire.none { opacity: 0.45; }   /* (each control shows when the tutorial teaches it) */
 body.tut-noarms #arms, body.tut-noarms #seeker, body.tut-noarms #lockc, body.tut-noarms #gunsol, body.tut-noarms .t-fire { visibility: hidden !important; }
