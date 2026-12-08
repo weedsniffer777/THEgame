@@ -103,8 +103,13 @@ export async function loadSu30(url, cfg) {
     const outer = pick(c => mine(c) && c.tris.length > 130 && c.tris.length < 160 && ax(c) > 5.5 && ax(c) < 7 && c.center.z < -5.5 && size(c).y < 0.15)[0];
     // (the inner one turns about the centre of its rounded nose (the cove piece's), which sits in the wing's hollow
     // trailing edge: about its tip, the nose swung out of the wing and opened a gap)
-    if (inner) { const h = cove.length ? noseHinge(vertsOf(g, cove.flatMap(c => c.tris))) : hingeOf(g, inner.tris, 'x'); s['flap' + sd] = pivotOn(model, h.at, h.axis, meshOf([inner, ...cove])); }
-    if (outer) { const h = hingeOf(g, outer.tris, 'x'); s['aileron' + sd] = pivotOn(model, h.at, h.axis, meshOf([outer])); }
+    // (the small hinge fairings standing on each flaperon's top near its front ride it: left on the wing they floated
+    // over the gap as it drooped)
+    const tabs = (f) => { const x0 = Math.min(Math.abs(f.box.min.x), Math.abs(f.box.max.x)), x1 = Math.max(Math.abs(f.box.min.x), Math.abs(f.box.max.x));
+      return pick(r => mine(r) && r.tris.length <= 24 && ax(r) > x0 && ax(r) < x1 + 0.25 && r.center.y > 2.45 && r.center.y < 2.7 && r.center.z > f.box.min.z && r.center.z < f.box.max.z + 0.3 && size(r).x < 0.2); };
+    const innerTabs = inner ? tabs(inner) : [], outerTabs = outer ? tabs(outer) : [];
+    if (inner) { const h = cove.length ? noseHinge(vertsOf(g, cove.flatMap(c => c.tris))) : hingeOf(g, inner.tris, 'x'); s['flap' + sd] = pivotOn(model, h.at, h.axis, meshOf([inner, ...cove, ...innerTabs])); }
+    if (outer) { const h = hingeOf(g, outer.tris, 'x'); s['aileron' + sd] = pivotOn(model, h.at, h.axis, meshOf([outer, ...outerTabs])); }
     // leading-edge flaps: hinged along their back edges, drooping
     for (const [nm, test] of [['leInner', (c) => c.tris.length >= 30 && c.tris.length <= 40 && ax(c) > 3 && ax(c) < 4], ['leOuter', (c) => c.tris.length >= 20 && c.tris.length <= 28 && ax(c) > 5.5 && ax(c) < 6.2 && c.center.z > -4 && size(c).x > 1.2]]) {
       const c = pick(c => mine(c) && c.center.y > 2.3 && test(c))[0]; if (!c) continue;
