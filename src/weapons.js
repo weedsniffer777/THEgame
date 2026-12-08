@@ -1659,10 +1659,14 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         e.v.y -= G * dt;
         const cg = e.light ? 0.85 : 0.16;                    // (light: paint flakes)
         smoke.push(e.p, null, cg, cg, cg * 1.02, 0.95 * (1 - k * k), e.s, e.seed);
-      } else if (e.kind === 'flare') {                      // a decoy flare burning: a white-hot core in a warm halo, flickering
-        const f = 0.8 + 0.4 * Math.random();
-        glow.push(e.p, null, 1.0, 0.97, 0.88, 2.4 * f * (e.op ?? 1), e.s * 0.5, Math.random(), 1);
-        glow.push(e.p, null, 1.0, 0.72, 0.4, 0.7 * f * (e.op ?? 1), e.s * 1.6, Math.random(), 1);
+      } else if (e.kind === 'flare') {                      // a decoy flare burning (magnesium): a tiny white-hot core smeared along its fall,
+        // a pale yellow-white halo that sputters, a faint orange fringe breathing slower, all flickering out of step
+        e.ph = (e.ph ?? Math.random() * 9) + dt;
+        const op = e.op ?? 1, f = 0.75 + 0.5 * Math.random(), slow = 0.8 + 0.2 * Math.sin(e.ph * 7.3) + 0.12 * Math.sin(e.ph * 17.9);
+        const tail = e.v.lengthSq() > 1 ? tmpB.copy(e.v).multiplyScalar(-0.045).add(e.p) : null;
+        glow.push(e.p, tail, 1.0, 1.0, 0.97, 2.8 * f * op, e.s * 0.22, Math.random(), 1);
+        glow.push(e.p, null, 1.0, 0.93, 0.72, 1.1 * f * op, e.s * (0.55 + 0.25 * Math.random()), Math.random(), 1);
+        glow.push(e.p, null, 1.0, 0.6, 0.28, 0.35 * slow * op, e.s * 1.3 * slow, Math.random(), 1);
       } else if (e.kind === 'sparkle') {                    // a short spark streak
         const tail = tmpB.copy(e.v).multiplyScalar(-0.03).add(e.p);
         glow.push(e.p, tail, 1.0, 0.7, 0.35, 0.9 * (1 - k), e.s);

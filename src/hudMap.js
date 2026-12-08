@@ -1,6 +1,13 @@
 // Map: the aerial photo in faint greyscale with sparse contour lines (every 250 m, heavier every 1000 m), lakes darker,
 // made once from the terrain data, then a crop of it drawn in a framed square in the top right each frame, north up, with the
 // player as an arrow and enemies as small red ticks. Hold M for the whole region.
+// a base's guns and vehicles round its mark: pushed out from under its ring (radius r, px) so they show
+function spreadOut(cx, cy, x, y, r) {
+  let dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy);
+  if (l < 1e-3) { dx = 0; dy = -1; l = 1; }
+  const L = r * 1.45 + l * 0.6;
+  return l >= L ? [x, y] : [cx + dx / l * L, cy + dy / l * L];
+}
 const MAP = 1024;           // contour drawing resolution (whole terrain)
 
 function drawContours(terrain) {
@@ -112,6 +119,21 @@ export function createMap(root, terrain) {
       const [x, y] = P(d.pos.x, d.pos.z); if (x < -8 || y < -8 || x > px + 8 || y > px + 8) continue;
       glowDart(x, y, Math.atan2(d.vel.x, -d.vel.z), 5.5 * dpr, '#ff4b3e', 'rgba(255,70,55,0.9)', d.priority ? 'rgba(255,255,255,0.9)' : null);   // (white rim: priority targets only)
     }
+    // bases (a ring with a star: theirs red, ours white) and, on theirs, what's still standing to shoot at: anti-aircraft
+    // guns a red dot, vehicles a small red square
+    for (const b of bases) {
+      const [bx, by] = P(b.centre.x, b.centre.z); if (bx < -20 || by < -20 || bx > px + 20 || by > px + 20) continue;
+      const foe = b.side === 'foe', col = foe ? '#ff4b3e' : '#ffffff', r = 6.5 * dpr;
+      if (foe) for (const it of b.items) {
+        if (!it.alive || (it.type !== 'spaag' && it.type !== 'car' && it.type !== 'truck')) continue;
+        const [ix, iy] = spreadOut(bx, by, ...P(it.x, it.z), r), q = 1.6 * dpr;
+        g.fillStyle = col; if (it.type === 'spaag') { g.beginPath(); g.arc(ix, iy, q, 0, Math.PI * 2); g.fill(); } else g.fillRect(ix - q, iy - q, q * 2, q * 2);
+      }
+      g.save(); g.translate(bx, by); g.shadowColor = foe ? 'rgba(255,70,55,0.8)' : 'rgba(255,255,255,0.6)'; g.shadowBlur = 4 * dpr;
+      g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.strokeStyle = col; g.lineWidth = 1.5 * dpr; g.stroke();
+      g.beginPath(); for (let i = 0; i < 10; i++) { const a2 = -Math.PI / 2 + i * Math.PI / 5, q = (i % 2 ? 0.42 : 1) * r * 0.62; g.lineTo(Math.cos(a2) * q, Math.sin(a2) * q); } g.closePath();
+      g.fillStyle = col; g.fill(); g.restore();
+    }
     // missiles in flight: a short glowing line along each one's path
     g.lineCap = 'round';
     for (const m of missiles) {
@@ -126,7 +148,7 @@ export function createMap(root, terrain) {
     // the player: a white arrow along the heading
     glowDart(...P(ac.pos.x, ac.pos.z), Math.atan2(ac.vel.x, -ac.vel.z), 7 * dpr, '#ffffff', 'rgba(255,255,255,0.75)', null);
   };
-  let held = false, area = null;
+  let held = false, area = null, bases = [];
   // the big map, while its key is held (main.js: the 'map' binding)
   const setBig = (on) => { held = !!on; big.classList.toggle('on', held); document.body.classList.toggle('bigmap', held); };
   addEventListener('blur', () => setBig(false));
@@ -140,6 +162,7 @@ export function createMap(root, terrain) {
   };
   update.setBig = setBig;
   update.setArea = (poly) => { area = poly; };   // the mission area (world [x, z] points), or null
+  update.setBases = (list) => { bases = list || []; };   // (mission/base.js bases: shown on both maps)
   // a still map of the whole region on any canvas (the lobby's briefing): an area (or none), the player's start, enemies
   update.drawTo = (cv, size, poly, start, foes = [], res = 1) => { const a = area; area = poly; resK = res; draw(cv, size, 1e9, start, foes); area = a; resK = 1; };
   // a mission's briefing map (the lobby): the map turned so the mission's heading points up and cropped to its area, as
@@ -197,6 +220,7 @@ export function createMap(root, terrain) {
       g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.strokeStyle = col; g.lineWidth = 2 * dpr; g.stroke();
       g.beginPath(); for (let i = 0; i < 10; i++) { const a2 = -Math.PI / 2 + i * Math.PI / 5, q = (i % 2 ? 0.42 : 1) * r * 0.62; g.lineTo(Math.cos(a2) * q, Math.sin(a2) * q); } g.closePath();
       g.fillStyle = col; g.fill(); g.restore();
+      for (const [x, z, sq] of b.guns || []) { const [gu, gv] = spreadOut(u, v, ...Q([x, z]), r), q = 1.8 * dpr; g.fillStyle = col; if (sq) g.fillRect(gu - q, gv - q, q * 2, q * 2); else { g.beginPath(); g.arc(gu, gv, q, 0, Math.PI * 2); g.fill(); } }
     }
     for (const f of foes) dart(f, '#ff4b3e', 'rgba(255,70,55,0.9)', (fit ? 6.5 : 5) * dpr);   // (zoomed: bigger, overlapping a little is fine)
     dart(start, '#ffffff', 'rgba(255,255,255,0.75)', (fit ? 10 : 8) * dpr);

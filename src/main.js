@@ -25,7 +25,7 @@ import { held, press, release, releaseAll, actionsOf, isBound, codeOfMouse, capO
 import { paintEnemy } from './enemy.js';
 import { createMission1, MISSION1, FULL_SLOTS } from './mission/mission1.js';
 import { createMission2, MISSION2, mission2Layout } from './mission/mission2.js';
-import { createBase } from './mission/base.js';
+import { createBase, baseMarkers } from './mission/base.js';
 import { createHostile } from './hostile.js';
 import { createLobby } from './ui/lobby.js';
 import { loadGround } from './ground.js';
@@ -1179,6 +1179,7 @@ function hud(dt = 1 / 60) {
   notes(dt);
   if (bannerT > 0 && (bannerT -= dt) <= 0) hideBanner();
   if (mission) mapHud.setArea(mission.area);
+  mapHud.setBases(bases);
   if (running && !dead) { flightHud(ac, camera, rig); mapHud(ac, weapons.drones, weapons.S.missiles); touchUi?.setPct(flightHud.pct, flightHud.ab); }
   const D = CAMERA.aimDistance;
   place(aimEl, _p.copy(camera.position).addScaledVector(rig.fwd, D));
@@ -1705,7 +1706,7 @@ if (MODE === 'lobby') {
       const L = mission2Briefing ??= mission2Layout(terrain), B = [L.baseSpot.x, L.baseSpot.z], BS = L.baseSpots.map(b => [b.x, b.z]), hd = MISSION2.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)];
       const foes = [[B[0] + 1400 * Math.cos(0.6), B[1] + 1400 * Math.sin(0.6)], [B[0] - 1400 * Math.cos(0.6), B[1] - 1400 * Math.sin(0.6)]];
       mapHud.drawBriefing(cv, w, h, { area: L.area, heading: MISSION2.heading, start: L.start,
-        pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], bases: BS.map(p => ({ p, foe: true })), foes,
+        pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], bases: L.baseSpots.map(b => ({ p: [b.x, b.z], foe: true, guns: baseMarkers(b.x, b.z, b.heading) })), foes,
         fit: [L.start, ...BS, ...foes], startUp: 0.2, res });
       return;
     }
@@ -1779,7 +1780,7 @@ if (MODE === 'lobby') {
     return { name: S.name, desc: S.desc, axes: axes.map(a => ({ ...a, k: c01(a.k) })) };
   };
   const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
-  const FIGHTERS = { img: 'ui/enemies/fighter.png', name: 'Fighter', n: 4 }, AAGUN = { img: 'ui/enemies/aagun.png', name: 'Anti-aircraft gun', n: 18 };
+  const FIGHTERS = { img: 'ui/enemies/fighter.png', name: 'Fighter', n: 4 }, AAGUN = { img: 'ui/enemies/aagun.png', name: 'AA gun', n: 18 }, APC = { img: 'ui/enemies/apc.png', name: 'APC', n: 3 }, TRUCK = { img: 'ui/enemies/truck.png', name: 'Truck', n: 18 };
   const ui = createLobby({
     stats,
     // (each jet's gun with its rate of fire, every barrel together)
@@ -1788,7 +1789,7 @@ if (MODE === 'lobby') {
     modes: [
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
         { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], suits: ['f5', 'f16', 'su30'], done: save.beaten.includes('mission1') },
-        { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy bases', foes: [FIGHTERS, AAGUN], suits: ['su25', 'su30', 'f16'], done: save.beaten.includes('mission2') },
+        { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy bases', foes: [FIGHTERS, AAGUN, APC, TRUCK], suits: ['su25'], done: save.beaten.includes('mission2') },
         { num: 3, locked: true }] },
       // (free flight: its maps as a list, as the tutorials are; it opens on the one last flown)
       { id: 'free', name: 'FREE FLIGHT', list: true, current: `free:${MAPS.includes(save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m], pic: `ui/maps/${m}.jpg` })) },

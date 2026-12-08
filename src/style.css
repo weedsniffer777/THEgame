@@ -135,8 +135,8 @@ body.touch #thrScale { display: none; }
 .t-fire.on, .t-btn.on { background: rgba(255,255,255,0.3); }
 .t-fire.locked { border-color: #ff5541; }
 .t-brake { left: max(186px, calc(env(safe-area-inset-left) + 168px)); bottom: 36px; width: 52px; height: 52px; }
-.t-gear { left: max(186px, calc(env(safe-area-inset-left) + 168px)); bottom: 98px; width: 52px; height: 52px; }   /* (just above the airbrake) */
-.t-flare { left: max(110px, calc(env(safe-area-inset-left) + 92px)); bottom: 112px; width: 52px; height: 52px; font-size: 10px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }   /* (above fire) */
+.t-gear { left: max(470px, calc(env(safe-area-inset-left) + 452px)); bottom: 22px; width: 52px; height: 52px; }   /* (on the bottom row, right of the weapon panel: touch.js setGear lines it up with the panel's edge) */
+.t-flare { right: max(29px, calc(env(safe-area-inset-right) + 5px)); bottom: 116px; width: 52px; height: 52px; font-size: 10px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }   /* (above zoom, bottom right: off the left thumb's cluster and the tapes) */
 .t-flare b { font: 600 10px/1 system-ui, sans-serif; opacity: 0.75; }
 .t-flare.empty { opacity: 0.45; }
 .t-gear.down { border-color: #fff; color: #fff; line-height: 1.15; box-shadow: 0 0 10px 2px rgba(255,255,255,0.75), inset 0 0 6px rgba(255,255,255,0.35); }

@@ -1,4 +1,5 @@
 import { MISSILE, MISSILE_LONG, ROCKET } from './hudArms.js';
+import { save } from './save.js';
 // Touch controls (phones, tablets). The buttons are under the left thumb; the right thumb aims (and zooms). Icons, plus GEAR and BRAKE.
 //  - drag anywhere else to move the aim, like the mouse; tap and then touch again and hold to zoom in on an enemy (as the
 //    zoom button does) while still aiming with that finger;
@@ -105,6 +106,13 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
         : k === 'rocket' ? ROCKET.replace('<svg ', '<svg class="wpn rkt" fill="#fff" ') : k === 'bomb' ? BOMB : BULLET;
     },
     // the gear button: shown only when it makes sense (slow or low, or the gear is already down); lit while down
-    setGear(show, down) { if (gear.hidden === show) gear.hidden = !show; if (gear.classList.contains('down') !== !!down) { gear.classList.toggle('down', !!down); gear.innerHTML = down ? 'GEAR<br>UP' : 'GEAR'; } },   // (down: it says what a tap does, glowing white)
+    setGear(show, down) {
+      if (gear.hidden === show) { gear.hidden = !show; gear._n = 0; }
+      // (beside the weapon panel, whose width depends on the jet's weapons: lined up with its right edge now and then,
+      // unless the player has placed the gear or the panel in the layout)
+      if (show && !(gear._n++ % 30)) {
+        const L = save.touchLayout || {}, arms = document.getElementById('arms');
+        if (!L.gear && !L.arms && arms) { const r = arms.getBoundingClientRect(); if (r.width) { gear.style.left = `${Math.round(r.right + 12)}px`; gear.style.bottom = '22px'; } }
+      } if (gear.classList.contains('down') !== !!down) { gear.classList.toggle('down', !!down); gear.innerHTML = down ? 'GEAR<br>UP' : 'GEAR'; } },   // (down: it says what a tap does, glowing white)
   };
 }

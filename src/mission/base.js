@@ -43,8 +43,19 @@ export const AA = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6],
 export const BASE_SIZE = { x0: -100, x1: 140, z0: -110, z1: 65 };
 const SIZE = { 0: 26, hangar: 18, tower: 5, tent: 5, truck: 5, car: 4, spaag: 5 };   // (a target's reach: its sphere's radius)
 
-export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null } = {}) {
-  const L = typeof layout === 'string' ? LAYOUTS[layout] : layout;
+// where a base's anti-aircraft guns (sq false) and patrol vehicles (at their start, sq true) stand, without building it
+// (the lobby's briefing map): [x, z, sq]
+export function baseMarkers(x, z, heading = 0, layout = 'enemy') {
+  const hd = heading * Math.PI / 180, c = Math.cos(hd), s = Math.sin(hd);
+  return [...LAYOUTS[layout].filter(t => t[0] === 'spaag').map(([, lx, lz]) => [x + lx * c + lz * s, z - lx * s + lz * c, false]),
+    ...(PATROLS[layout] || []).map(([, R, , a0]) => [x + Math.cos(a0) * R, z + Math.sin(a0) * R, true])];
+}
+// patrols: vehicles driving round the base (an APC and a truck on an enemy base): [type, loop radius (m), speed (m/s), start angle]
+export const PATROLS = { enemy: [['car', 230, 9, 0], ['truck', 300, 7, Math.PI]] };
+export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null } = {}) {
+  const L0 = typeof layout === 'string' ? LAYOUTS[layout] : layout;
+  const P = patrols ?? (typeof layout === 'string' ? PATROLS[layout] || [] : []);
+  const L = [...L0, ...P.map(([type]) => [type, 0, 0, 0])];   // (the patrols' vehicles, placed on their loops below)
   const group = new THREE.Group(), hd = heading * Math.PI / 180, c = Math.cos(hd), s = Math.sin(hd);
   group.name = 'base';
   const objs = await Promise.all(L.map(([type]) => loadGround(type)));
@@ -70,6 +81,18 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     }
     group.add(o); items.push(it);
   });
+  // the patrols: each the last items, driving its loop round the middle (a wobbly circle, so it doesn't look drawn
+  // with compasses), on the ground, facing its way
+  const movers = P.map(([, R, v, a0], k) => ({ it: items[L0.length + k], R, v, a: a0, a0, w: 0.15 + Math.random() * 0.1 }));
+  const drive = (m, dt) => {
+    m.a += m.v / m.R * dt;
+    const r = (a) => m.R * (1 + m.w * Math.sin(3 * a + m.a0));
+    const px = x + Math.cos(m.a) * r(m.a), pz = z + Math.sin(m.a) * r(m.a), a2 = m.a + 0.02, qx = x + Math.cos(a2) * r(a2), qz = z + Math.sin(a2) * r(a2);
+    const it = m.it, o = it.object, y = terrain ? terrain.heightAt(px, pz) : 0;
+    it.x = px; it.z = pz; o.position.set(px, y, pz); o.rotation.y = Math.atan2(qx - px, qz - pz);
+    it.pos.set(px, y + Math.min(o.userData.ground.size.y * 0.45, 6), pz);
+  };
+  for (const m of movers) drive(m, 0);
   const hpMax = items.reduce((n, it) => n + it.hp0, 0);
   const centre = new THREE.Vector3(x, 0, z);
   if (terrain) centre.y = terrain.heightAt(x, z);
@@ -101,6 +124,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   // drop of the rounds) and fires bursts, each starting off a little wide and walking in
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _m = new THREE.Vector3(), _up = new THREE.Vector3();
   function tick(dt) {
+    for (const m of movers) if (m.it.alive) drive(m, dt);
     for (const g of guns) {
       g.rig.tick(dt);
       if (!g.it.alive || side !== 'foe' || !hostile || !hostile.PLAYER.alive) { g.on = false; continue; }
@@ -147,9 +171,10 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       it.object.position.y = it.pos.y - Math.min(it.object.userData.ground.size.y * 0.45, 6);
     }
     for (const g of guns) { g.on = false; g.t = Math.random() * 2; }
+    for (const m of movers) { m.a = m.a0; drive(m, 0); }
   }
   const hp = () => items.reduce((n, it) => n + Math.max(0, it.hp), 0);
-  return { group, items, guns, centre, side, hpMax, hp, frac: () => hp() / hpMax, tick, reset, set onDestroyed(f) { onDestroyed = f; } };
+  return { group, items, guns, movers, centre, side, hpMax, hp, frac: () => hp() / hpMax, tick, reset, set onDestroyed(f) { onDestroyed = f; } };
 }
 
 // the flattest dry spot for a base near (cx, cz): candidate middles every `step` m within `radius`, each scored by the

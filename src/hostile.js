@@ -90,12 +90,14 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       const k = f.t / f.life, op = k < 0.85 ? 1 : (1 - k) / 0.15;
       // (its glow: one effect kept for its whole life, moved with it; the render ages effects by the frame, not the step)
       if (!f.fx) { f.fx = { kind: 'flare', p: f.pos.clone(), v: new THREE.Vector3(), t: 0, life: 1e9, s: 0.9, op }; S.fx.push(f.fx); }
-      f.fx.p.copy(f.pos); f.fx.op = op; f.fx.t = 0;
+      f.fx.p.copy(f.pos); f.fx.v.copy(f.vel); f.fx.op = op; f.fx.t = 0;
       f.sd += f.pos.distanceTo(f.last); f.last.copy(f.pos);
-      if (f.sd > 2.2) {                                           // its white smoke, laid by distance
+      if (f.sd > 1.1) {                                           // its smoke, laid by distance: thick white, from small puffs that swell and drift
         f.sd = 0;
-        S.fx.push({ kind: 'smoke', p: f.pos.clone(), v: new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.4, (Math.random() - 0.5) * 0.6), t: 0, life: 3 + Math.random() * 1.5, s: 0.45 + Math.random() * 0.2, seed: Math.random(), spread: 1, fade: 0.75 * op });
+        S.fx.push({ kind: 'smoke', p: f.pos.clone(), v: new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.3 + Math.random() * 0.3, (Math.random() - 0.5) * 0.8), t: 0, life: 4 + Math.random() * 2, s: 0.28 + Math.random() * 0.12, seed: Math.random(), spread: 1, fade: 0.9 * op });
       }
+      // burning bits shed now and then: short sparks falling away
+      if (op > 0.3 && Math.random() < dt * 9) S.fx.push({ kind: 'sparkle', p: f.pos.clone(), v: f.vel.clone().multiplyScalar(0.6).add(_c.set(Math.random() - 0.5, -0.6 - Math.random() * 0.4, Math.random() - 0.5).multiplyScalar(14)), t: 0, life: 0.15 + Math.random() * 0.2, s: 0.05 });
     }
     for (let i = flares.length - 1; i >= 0; i--) if (flares[i].t >= flares[i].life || flares[i].pos.y < terrain.heightAt(flares[i].pos.x, flares[i].pos.z)) { if (flares[i].fx) flares[i].fx.life = 0; flares.splice(i, 1); }
 
