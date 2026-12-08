@@ -497,6 +497,8 @@ export async function loadJet(url, cfg) {
     object, model, setPaint,
     doorAngles: true,   // (its gear doors shut to config DOORS: the model viewer's 'door angles' folder is for this jet only)
     cg: CG.clone(), nozzles: NOZZLES,
+    // the flare dispensers (model space; where each throws them): under the rear fuselage, either side, aft of the gear
+    flareSpots: [{ p: [0.42, 1.2, -4.2], d: [0.35, -1, -0.1] }, { p: [-0.42, 1.2, -4.2], d: [-0.35, -1, -0.1] }],
     animate(acReal, time = performance.now() / 1000) {   // time: the game clock (stands still while paused)
       const frozen = time === this._t; this._t = time;
       const V = viewerAnim;

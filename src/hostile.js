@@ -1,0 +1,187 @@
+// What the enemy shoots at us, and our flares:
+//  - enemy gunfire (the fighters' cannon, the anti-aircraft guns): rounds with green tracers (their own instanced
+//    ribbons, drawn like ours), hitting our jet's parts by where they strike (damage.js hit);
+//  - enemy heat seekers (an R-60-style missile): flown here, in weapons.S.missiles with owner 'enemy' so the HUD
+//    labels them and weapons.js draws their bodies, flames and trails; a blast near our jet breaks what's nearest;
+//  - our flares: dispensed in pairs from the jet's own dispensers (jet.flareSpots: model-space spots and the way each
+//    throws them), a white-hot burning point falling and slowing in the air, trailing white smoke; an enemy heat
+//    seeker that sees one burning ahead of it (inside its seeker's view) may go for it instead (each flare judged once
+//    per missile, likelier while it's fresh).
+import * as THREE from 'three';
+import { Tracers } from './weapons.js';
+import { makeMissile } from './missiles.js';
+
+const G = 9.81;
+export const HOSTILE = {
+  round: { speed: 720, life: 2.6, hitR: 5.5, tracerLen: 26, tracerPx: 3.0 },
+  missile: { thrust: 210, motor: 3.5, drag: 4.5e-5, maxG: 22, life: 13, ignite: 0.15, seeker: 40 * Math.PI / 180, fuse: 9, warhead: 170, blast: 20 },
+  flare: { eject: 24, life: 4.2, every: 0.35, decoy: 0.6, decoyOld: 0.25, view: 22 * Math.PI / 180, reach: 3500 },
+};
+
+export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
+  const S = weapons.S, H = HOSTILE;
+  const tracers = new Tracers(500, { core: [0.82, 1.0, 0.72], halo: [0.12, 0.62, 0.16] });   // (theirs green)
+  tracers.mesh.frustumCulled = false;
+  scene.add(tracers.mesh);
+  const rounds = [];
+  const proto = makeMissile('r60');
+  // our jet as a missile's target
+  const PLAYER = { player: true, get pos() { return ac.pos; }, get vel() { return ac.vel; }, get alive() { return !!jet.damage && !jet.damage.burning; }, def: { hitRadius: 10 } };
+  const flares = [];
+  S.flaresLeft = cfg.flares ?? 30;
+  let flareT = 0;
+  const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion();
+
+  // a hit on our jet: what it struck takes the damage (the same model as the enemies')
+  function playerHit(at, dmg) {
+    if (!PLAYER.alive) return;
+    jet.damage.hit(at, ac.vel, dmg); weapons.hitFx(at, ac.vel);
+    S.onPlayerHit?.();
+  }
+  // a blast near our jet: the nearest parts and the airframe take it, falling off with distance
+  function playerBlast(p, D, R) {
+    if (!PLAYER.alive) return;
+    const P = jet.damage.parts, d0 = ac.pos.distanceTo(p);
+    if (d0 > R + 8) return;
+    const near = Object.keys(P).filter(n => !P[n].broken).map(n => [n, P[n].obj.getWorldPosition(_a).distanceTo(p)]).sort((x, y) => x[1] - y[1]);
+    for (const [n, d] of near) if ((P[n].hp -= D * Math.max(0, 1 - d / R) / 10) <= 0) jet.damage.breakPart(n, ac.vel, 6);
+    jet.damage.bodyHp -= D * Math.max(0, 1 - Math.max(0, d0 - 3) / R) / 6;
+    for (let i = 0; i < 6; i++) weapons.hitFx(_a.copy(ac.pos).add(_b.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(6)), ac.vel);
+    S.onPlayerHit?.();
+  }
+
+  // a round fired from p along dir (unit), carried by the shooter's velocity; dmg in our rounds' units
+  function fire(p, dir, carry, dmg = 1.0, speed = H.round.speed) {
+    rounds.push({ p: p.clone(), prev: p.clone(), start: p.clone(), v: dir.clone().multiplyScalar(speed).add(carry), t: 0, dmg, dark: Math.random() < 0.35 });
+  }
+  // an enemy heat seeker off `from` (a drone: launched from under its nose, along its heading) at our jet
+  function launch(from) {
+    const obj = proto.clone(true); scene.add(obj);
+    const fwd = _a.set(0, 0, 1).applyQuaternion(from.obj.quaternion).normalize();
+    const p = from.pos.clone().addScaledVector(fwd, 3).add(_b.set(0, -1.2, 0));
+    const m = { obj, p, prev: p.clone(), v: from.vel.clone(), dir: fwd.clone(), t: 0, target: PLAYER, trail: weapons.trails.start(), owner: 'enemy', kind: 'ir',
+      motor: H.missile.motor, life: H.missile.life, seen: new Set() };
+    S.missiles.push(m);
+    return m;
+  }
+
+  // flares: a pair (one from each dispenser) now, and another every `every` s while held
+  function dispense() {
+    const spots = jet.flareSpots || (jet.nozzles || []).filter(n => n.isVector3).map(n => ({ p: [n.x, n.y - 0.4, n.z + 1.5], d: [Math.sign(n.x || 1) * 0.3, -1, 0] }));
+    const cg = jet.cg || new THREE.Vector3();
+    for (const sp of spots) {
+      if (S.flaresLeft <= 0) break;
+      S.flaresLeft--;
+      const p = _a.set(...sp.p).sub(cg).applyQuaternion(ac.quat).add(ac.pos).clone();
+      const d = _b.set(...sp.d).normalize().applyQuaternion(ac.quat);
+      const v = ac.vel.clone().addScaledVector(d, H.flare.eject * (0.85 + 0.3 * Math.random())).add(_c.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(4));
+      flares.push({ pos: p, vel: v, t: 0, life: H.flare.life * (0.85 + 0.3 * Math.random()), sd: 0, last: p.clone(), get alive() { return this.t < this.life; } });
+    }
+  }
+
+  function step(dt, flareHeld) {
+    // flares: held, a pair every `every` s
+    flareT -= dt;
+    if (flareHeld && flareT <= 0 && S.flaresLeft > 0 && PLAYER.alive) { dispense(); flareT = H.flare.every; }
+    for (const f of flares) {
+      f.t += dt;
+      f.vel.multiplyScalar(Math.exp(-1.0 * dt)); f.vel.y -= G * 0.55 * dt;   // (slowed hard by the air: the jet's speed falls away behind it)
+      f.pos.addScaledVector(f.vel, dt);
+      const k = f.t / f.life, op = k < 0.85 ? 1 : (1 - k) / 0.15;
+      // (its glow: one effect kept for its whole life, moved with it; the render ages effects by the frame, not the step)
+      if (!f.fx) { f.fx = { kind: 'flare', p: f.pos.clone(), v: new THREE.Vector3(), t: 0, life: 1e9, s: 0.9, op }; S.fx.push(f.fx); }
+      f.fx.p.copy(f.pos); f.fx.op = op; f.fx.t = 0;
+      f.sd += f.pos.distanceTo(f.last); f.last.copy(f.pos);
+      if (f.sd > 2.2) {                                           // its white smoke, laid by distance
+        f.sd = 0;
+        S.fx.push({ kind: 'smoke', p: f.pos.clone(), v: new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.4, (Math.random() - 0.5) * 0.6), t: 0, life: 3 + Math.random() * 1.5, s: 0.45 + Math.random() * 0.2, seed: Math.random(), spread: 1, fade: 0.75 * op });
+      }
+    }
+    for (let i = flares.length - 1; i >= 0; i--) if (flares[i].t >= flares[i].life || flares[i].pos.y < terrain.heightAt(flares[i].pos.x, flares[i].pos.z)) { if (flares[i].fx) flares[i].fx.life = 0; flares.splice(i, 1); }
+
+    // enemy rounds
+    for (const r of rounds) {
+      r.prev.copy(r.p); r.v.y -= G * dt; r.p.addScaledVector(r.v, dt); r.t += dt;
+      if (PLAYER.alive && segDist(r.prev, r.p, ac.pos) < H.round.hitR) { r.t = 1e9; playerHit(closest(r.prev, r.p, ac.pos), r.dmg); continue; }
+      if (r.p.y < terrain.heightAt(r.p.x, r.p.z)) {
+        r.t = 1e9;
+        if (Math.random() < 0.3) S.fx.push({ kind: 'smoke', dust: 1, p: r.p.clone().setY(terrain.heightAt(r.p.x, r.p.z) + 0.5), v: new THREE.Vector3(0, 3, 0), t: 0, life: 1.4, s: 0.5, seed: Math.random(), spread: 1, fade: 0.5 });
+      }
+    }
+    for (let i = rounds.length - 1; i >= 0; i--) if (rounds[i].t >= H.round.life) rounds.splice(i, 1);
+
+    // enemy heat seekers
+    const M = H.missile;
+    for (const m of S.missiles) {
+      if (m.owner !== 'enemy' || m.t >= 1e9) continue;
+      m.t += dt; m.prev.copy(m.p);
+      const speed = m.v.length();
+      if (m.t > M.ignite && m.t < M.ignite + M.motor) m.v.addScaledVector(m.dir, M.thrust * dt);
+      if (m.t > M.ignite) { m.v.y -= G * dt * 0.3; m.v.multiplyScalar(1 - M.drag * speed * dt); }
+      // a flare burning ahead of it, inside its seeker's view: it may take it instead (each judged once)
+      if (m.target === PLAYER) for (const f of flares) {
+        if (m.seen.has(f) || !f.alive) continue;
+        _a.subVectors(f.pos, m.p); const r = _a.length();
+        if (r > H.flare.reach || _a.dot(m.dir) < Math.cos(H.flare.view) * r) continue;
+        m.seen.add(f);
+        if (Math.random() < (f.t < 1.2 ? H.flare.decoy : H.flare.decoyOld)) { m.target = f; break; }
+      }
+      const tg = m.target;
+      if (tg && tg.alive && m.t > 0.3) {
+        _a.copy(tg.pos).addScaledVector(tg.vel, m.p.distanceTo(tg.pos) / Math.max(speed, 300)).sub(m.p).normalize();
+        const off = Math.acos(THREE.MathUtils.clamp(m.dir.dot(_a), -1, 1));
+        if (off > M.seeker) m.target = null;                       // out of its seeker's view: lost
+        else { const turn = M.maxG * G / Math.max(speed, 1) * dt; if (off > 1e-4) m.dir.lerp(_a, Math.min(1, turn / off)).normalize(); }
+        if (m.target && m.t > 0.6 && m.p.distanceTo(tg.pos) < (tg.player ? M.fuse : 5)) {
+          m.t = 1e9; weapons.explode(m.p, tg.vel, tg.player ? 0.8 : 0.5);
+          if (tg.player) playerBlast(m.p, M.warhead, M.blast);
+        }
+      } else if (m.v.dot(m.dir) > 30) m.dir.lerp(_b.copy(m.v).normalize(), Math.min(1, dt * 2)).normalize();
+      // its path follows where it points by its fins' lift (as ours: weapons.js)
+      const along = m.v.dot(m.dir); _c.copy(m.v).addScaledVector(m.dir, -along);
+      const pl = _c.length();
+      if (along > 0 && pl > 1e-6) m.v.addScaledVector(_c, -Math.min(pl, 1.5 * M.maxG * G * dt * Math.min(1, along / 120)) / pl);
+      if (m.t < 1e9) m.p.addScaledVector(m.v, dt);
+      if (m.t > M.ignite + M.motor && speed < 250) m.t = Math.max(m.t, M.life);
+      if (m.t < 1e9 && m.p.y < terrain.heightAt(m.p.x, m.p.z)) { weapons.explode(m.p, _b.set(0, 0, 0), 0.6); m.t = 1e9; }
+      if (m.t > M.ignite && m.t < M.ignite + M.motor) {
+        const last = m.trail.pts[m.trail.pts.length - 1];
+        if (!last || last.p.distanceTo(m.p) > 6) weapons.trails.add(m.trail, m.p, S.simT);
+      }
+    }
+  }
+
+  function render(renderer, camera, alpha) {
+    tracers.begin(renderer);
+    const px = renderer.getPixelRatio(), cam = camera.position;
+    for (const r of rounds) {
+      if (r.dark || r.t >= 1e9) continue;
+      const head = _a.copy(r.prev).lerp(r.p, alpha);
+      const back = Math.min(H.round.tracerLen, head.distanceTo(r.start));
+      const tail = _b.copy(r.v).normalize().multiplyScalar(-back).add(head);
+      const dist = head.distanceTo(cam);
+      const fade = r.t > H.round.life - 0.4 ? (H.round.life - r.t) / 0.4 : 1;
+      tracers.push(head, tail, fade * (0.45 + 0.55 / (1 + dist / 900)), THREE.MathUtils.clamp(H.round.tracerPx * 120 / Math.max(dist, 1), cfg.tracerMinPx || 1.2, H.round.tracerPx) * px);
+    }
+    tracers.end();
+  }
+
+  // a fresh start (respawn, restart): nothing of theirs in the air, flares full
+  function reset() {
+    rounds.length = 0; for (const f of flares) if (f.fx) f.fx.life = 0; flares.length = 0; S.flaresLeft = cfg.flares ?? 30; flareT = 0;
+    for (const m of S.missiles) if (m.owner === 'enemy') m.t = 1e9;
+  }
+
+  return { PLAYER, fire, launch, step, render, reset, flares, rounds, playerHit, playerBlast };
+}
+
+function segDist(a, b, p) {
+  const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z, apx = p.x - a.x, apy = p.y - a.y, apz = p.z - a.z;
+  const t = Math.max(0, Math.min(1, (apx * abx + apy * aby + apz * abz) / Math.max(abx * abx + aby * aby + abz * abz, 1e-9)));
+  return Math.hypot(apx - abx * t, apy - aby * t, apz - abz * t);
+}
+function closest(a, b, p) {
+  const ab = new THREE.Vector3().subVectors(b, a);
+  const t = THREE.MathUtils.clamp(new THREE.Vector3().subVectors(p, a).dot(ab) / Math.max(ab.lengthSq(), 1e-9), 0, 1);
+  return a.clone().addScaledVector(ab, t);
+}

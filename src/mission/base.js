@@ -1,33 +1,55 @@
-// An enemy base (for the missions to come): arched hangars in a row with trucks parked on the apron before them, rows
-// of tents beside them, a guard tower at each corner and anti-aircraft guns round the edge, laid out in the base's own
-// frame (metres, front +Z) and set down on the terrain where it is flattest (findFlat).
-//   createBase({ terrain, x, z, heading }) -> { group, items: [{ type, object, x, z }], guns: [the anti-aircraft guns' rigs], tick(dt) }
+// Bases: laid out from a layout (a list of things in the base's own frame: metres, front +Z) and set down on the
+// terrain at a spot and heading. Every building and vehicle is a target with hit points (in the units of a round's
+// damage: weapons.js S.ground); the base's strength is the sum of what's left of them. A thing destroyed burns and
+// smokes, blackened, with a blast; an anti-aircraft gun of an enemy base (side 'foe') turns on our jet when it's in
+// reach and in sight, and fires leading bursts (hostile.js fire).
+//   createBase({ terrain, x, z, heading, layout, side, weapons, hostile }) ->
+//     { group, items, guns, centre, hp(), hpMax, frac(), side, tick(dt), reset(), aimAt }
 // Without a terrain it stands on flat ground at y = 0 (the model viewer).
+// LAYOUTS: 'enemy' (Mission 2's: hangars, trucks, tents, towers, anti-aircraft guns), 'friendly' (Mission 1's, at the
+// valley's far end: what the bombers are coming for). findFlat finds a spot for one.
 import * as THREE from 'three';
 import { loadGround } from '../ground.js';
 
-// the layout: [type, x, z, turn (deg; 0 = facing +Z, the base's front)]
-const LAYOUT = [
-  // three hangars side by side, doors to the front
-  ['hangar', -32, -40, 0], ['hangar', 0, -40, 0], ['hangar', 32, -40, 0],
-  // trucks parked in a row on the apron before them, facing out
-  ['truck', -24, 6, 0], ['truck', -16, 6, 0], ['truck', -8, 6, 0], ['truck', 18, 8, 15], ['truck', 27, 10, 15],
-  // two rows of tents to the right
-  ...[0, 1, 2, 3].flatMap(k => [['tent', 70 + k * 9, -20, 90], ['tent', 70 + k * 9, 0, 90]]),
-  // a guard tower at each corner
-  ['tower', -75, -80, 45], ['tower', 115, -80, -45], ['tower', -75, 45, 135], ['tower', 115, 45, -135],
-  // anti-aircraft guns round the edge, facing out
-  ['spaag', -95, -10, -90], ['spaag', 40, 60, 0], ['spaag', 135, -30, 90], ['spaag', 20, -105, 180],
-];
-// how far the layout reaches from its middle (for findFlat)
+// [type, x, z, turn (deg; 0 = facing +Z, the base's front)]
+export const LAYOUTS = {
+  enemy: [
+    // three hangars side by side, doors to the front
+    ['hangar', -32, -40, 0], ['hangar', 0, -40, 0], ['hangar', 32, -40, 0],
+    // trucks parked in a row on the apron before them, facing out
+    ['truck', -24, 6, 0], ['truck', -16, 6, 0], ['truck', -8, 6, 0], ['truck', 18, 8, 15], ['truck', 27, 10, 15],
+    // two rows of tents to the right
+    ...[0, 1, 2, 3].flatMap(k => [['tent', 70 + k * 9, -20, 90], ['tent', 70 + k * 9, 0, 90]]),
+    // a guard tower at each corner
+    ['tower', -75, -80, 45], ['tower', 115, -80, -45], ['tower', -75, 45, 135], ['tower', 115, 45, -135],
+    // anti-aircraft guns round the edge, facing out
+    ['spaag', -95, -10, -90], ['spaag', 40, 60, 0], ['spaag', 135, -30, 90], ['spaag', 20, -105, 180],
+    ['spaag', -60, 55, -30], ['spaag', 120, 60, 30],
+  ],
+  friendly: [
+    // four hangars in a row, an apron of trucks and cars before them, tents behind, towers at the corners
+    ['hangar', -48, -40, 0], ['hangar', -16, -40, 0], ['hangar', 16, -40, 0], ['hangar', 48, -40, 0],
+    ['truck', -30, 8, 0], ['truck', -20, 8, 0], ['truck', 20, 10, -10], ['truck', 30, 10, -10],
+    ['car', -6, 14, 20], ['car', 6, 14, -20],
+    ...[0, 1, 2, 3, 4].flatMap(k => [['tent', -40 + k * 20, -82, 0]]),
+    ['tower', -80, -95, 45], ['tower', 80, -95, -45], ['tower', -80, 35, 135], ['tower', 80, 35, -135],
+  ],
+};
+// hit points per kind (a round of ours does 0.9-3; a rocket's or missile's burst ~27 at the middle: weapons.js groundBlast)
+export const BASE_HP = { hangar: 90, tower: 22, tent: 14, truck: 22, car: 16, spaag: 30 };
+// the anti-aircraft guns: reach, rounds a second (both barrels), bursts on and off, their scatter
+export const AA = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6], spread: 0.009, walk: 0.035, speed: 1000, dmg: 0.8 };
+// how far the enemy layout reaches from its middle (for findFlat)
 export const BASE_SIZE = { x0: -100, x1: 140, z0: -110, z1: 65 };
+const SIZE = { 0: 26, hangar: 18, tower: 5, tent: 5, truck: 5, car: 4, spaag: 5 };   // (a target's reach: its sphere's radius)
 
-export async function createBase({ terrain = null, x = 0, z = 0, heading = 0 } = {}) {
+export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null } = {}) {
+  const L = typeof layout === 'string' ? LAYOUTS[layout] : layout;
   const group = new THREE.Group(), hd = heading * Math.PI / 180, c = Math.cos(hd), s = Math.sin(hd);
   group.name = 'base';
-  const objs = await Promise.all(LAYOUT.map(([type]) => loadGround(type)));
+  const objs = await Promise.all(L.map(([type]) => loadGround(type)));
   const items = [], guns = [];
-  LAYOUT.forEach(([type, lx, lz, turn], k) => {
+  L.forEach(([type, lx, lz, turn], k) => {
     const o = objs[k], wx = x + lx * c + lz * s, wz = z - lx * s + lz * c, yaw = hd + turn * Math.PI / 180;
     // on the ground: the lowest of its footprint's corners and middle, so a slope buries its uphill side a little
     // rather than leaving the downhill side in the air
@@ -38,10 +60,96 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0 } =
       for (const [a, b] of [[0, 0], [-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]]) y = Math.min(y, terrain.heightAt(wx + a * cy + b * sy, wz - a * sy + b * cy));
     }
     o.position.set(wx, y, wz); o.rotation.y = yaw;
-    if (o.userData.rig) { o.userData.rig.aim((Math.random() - 0.5) * 2, 0.3 + Math.random() * 0.5); o.userData.rig.spin = Math.random() * 7; guns.push(o.userData.rig); }
-    group.add(o); items.push({ type, object: o, x: wx, z: wz });
+    const sz = o.userData.ground.size;
+    const it = { type, object: o, x: wx, z: wz, hp: BASE_HP[type] || 20, hp0: BASE_HP[type] || 20, alive: true, side,
+      pos: new THREE.Vector3(wx, y + Math.min(sz.y * 0.45, 6), wz), r: SIZE[type] || Math.max(sz.x, sz.z) * 0.5 };
+    it.hit = (dmg, at, by) => hitItem(it, dmg, at, by);
+    if (o.userData.rig) {
+      o.userData.rig.aim((Math.random() - 0.5) * 2, 0.3 + Math.random() * 0.5); o.userData.rig.spin = Math.random() * 7;
+      guns.push({ it, rig: o.userData.rig, t: Math.random() * 2, on: false, yaw: 0, pitch: 0.3, acc: 0, bias: new THREE.Vector2() });
+    }
+    group.add(o); items.push(it);
   });
-  return { group, items, guns, tick(dt) { for (const g of guns) g.tick(dt); } };
+  const hpMax = items.reduce((n, it) => n + it.hp0, 0);
+  const centre = new THREE.Vector3(x, 0, z);
+  if (terrain) centre.y = terrain.heightAt(x, z);
+  if (weapons) weapons.S.ground.push(...items);
+  const darkMats = new Map();
+
+  // hit: its hit points go; at none it's destroyed (a blast, blackened, settling a little, burning and smoking)
+  function hitItem(it, dmg, at, by) {
+    if (!it.alive) return;
+    it.hp -= dmg; it.lastBy = by;
+    if (it.hp > 0) return;
+    it.hp = 0; it.alive = false;
+    const big = it.type === 'hangar' ? 2.6 : it.type === 'tent' || it.type === 'car' ? 1.2 : 1.6;
+    weapons?.explode(it.pos.clone(), new THREE.Vector3(), big, true);
+    it.object.traverse(o => {
+      if (!o.isMesh) return;
+      const ms = [].concat(o.material).map(m => { if (!darkMats.has(m)) { const d = m.clone(); d.color?.multiplyScalar(0.16); if (d.emissive) d.emissive.setScalar(0); darkMats.set(m, d); } return darkMats.get(m); });
+      o.userData.mat0 ??= o.material; o.material = Array.isArray(o.material) ? ms : ms[0];
+    });
+    it.object.rotation.x = (Math.random() - 0.5) * 0.08; it.object.rotation.z = (Math.random() - 0.5) * 0.08;
+    it.object.position.y -= it.type === 'tent' ? 1.2 : it.type === 'hangar' ? 1.5 : 0.4;
+    if (it.type === 'tent') it.object.scale.y = 0.4;
+    weapons?.emit('groundfire', new THREE.Vector3(it.x, it.pos.y - 2, it.z), new THREE.Vector3(1, 0, 0));
+    onDestroyed?.(it);
+  }
+  let onDestroyed = null;
+
+  // the guns: when our jet is within reach and in sight, the turret swings onto where it will be (its lead, and the
+  // drop of the rounds) and fires bursts, each starting off a little wide and walking in
+  const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _m = new THREE.Vector3(), _up = new THREE.Vector3();
+  function tick(dt) {
+    for (const g of guns) {
+      g.rig.tick(dt);
+      if (!g.it.alive || side !== 'foe' || !hostile || !hostile.PLAYER.alive) { g.on = false; continue; }
+      const ac = hostile.PLAYER, o = g.it.object;
+      _m.copy(o.position).add(_a.set(0, 2.6, 0));
+      const dist = _m.distanceTo(ac.pos);
+      if (dist > AA.reach * 1.2) { g.on = false; continue; }
+      // lead: where it will be when the rounds get there (twice round), and their drop
+      let t = dist / AA.speed;
+      for (let i = 0; i < 2; i++) { _a.copy(ac.pos).addScaledVector(ac.vel, t); t = _a.distanceTo(_m) / AA.speed; }
+      _a.y += 0.5 * 9.81 * t * t;
+      const dir = _b.subVectors(_a, _m).normalize();
+      const want = Math.atan2(dir.x, dir.z) - o.rotation.y, wp = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
+      // the turret swings at its pace (~70 deg/s, the guns ~50)
+      const dy = Math.atan2(Math.sin(want - g.yaw), Math.cos(want - g.yaw));
+      g.yaw += THREE.MathUtils.clamp(dy, -1.2 * dt, 1.2 * dt); g.pitch += THREE.MathUtils.clamp(wp - g.pitch, -0.9 * dt, 0.9 * dt);
+      g.rig.aim(g.yaw, g.pitch);
+      const onTarget = Math.abs(dy) < 0.08 && Math.abs(wp - g.pitch) < 0.08;
+      const sight = dist < AA.reach && wp > 0.02 && (!weapons || weapons.clearLine(_m, ac.pos));
+      g.t -= dt;
+      if (g.t <= 0) {
+        g.on = !g.on && sight && onTarget;
+        g.t = g.on ? AA.burst[0] + Math.random() * (AA.burst[1] - AA.burst[0]) : AA.pause[0] + Math.random() * (AA.pause[1] - AA.pause[0]);
+        if (g.on) { g.walk = 1; g.bias.set(Math.random() - 0.5, Math.random() - 0.5).normalize(); }
+      }
+      if (!g.on || !sight) continue;
+      g.walk = Math.max(0, g.walk - dt * 1.4);
+      // where the guns point now (their own yaw and pitch), plus scatter and the burst's walk-in
+      const ay = o.rotation.y + g.yaw, cp = Math.cos(g.pitch);
+      const shoot = _a.set(Math.sin(ay) * cp, Math.sin(g.pitch), Math.cos(ay) * cp);
+      const lat = _b.set(Math.cos(ay), 0, -Math.sin(ay));
+      const up = _up.crossVectors(shoot, lat).normalize();
+      shoot.addScaledVector(lat, (g.bias.x * g.walk * AA.walk) + (Math.random() - 0.5) * 2 * AA.spread).addScaledVector(up, (g.bias.y * g.walk * AA.walk) + (Math.random() - 0.5) * 2 * AA.spread).normalize();
+      g.acc += dt * AA.rate;
+      while (g.acc >= 1) { g.acc -= 1; hostile.fire(_m.clone().addScaledVector(shoot, 3), shoot, new THREE.Vector3(), AA.dmg, AA.speed); }
+    }
+  }
+  // everything whole again (a restart)
+  function reset() {
+    for (const it of items) {
+      it.hp = it.hp0; it.alive = true;
+      it.object.traverse(o => { if (o.isMesh && o.userData.mat0) { o.material = o.userData.mat0; delete o.userData.mat0; } });
+      it.object.rotation.x = it.object.rotation.z = 0; it.object.scale.y = 1;
+      it.object.position.y = it.pos.y - Math.min(it.object.userData.ground.size.y * 0.45, 6);
+    }
+    for (const g of guns) { g.on = false; g.t = Math.random() * 2; }
+  }
+  const hp = () => items.reduce((n, it) => n + Math.max(0, it.hp), 0);
+  return { group, items, guns, centre, side, hpMax, hp, frac: () => hp() / hpMax, tick, reset, set onDestroyed(f) { onDestroyed = f; } };
 }
 
 // the flattest dry spot for a base near (cx, cz): candidate middles every `step` m within `radius`, each scored by the

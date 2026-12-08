@@ -300,6 +300,8 @@ export async function loadSu25(url, cfg) {
   return { gearRig, _bits: bits, mslSet: 'east',   // (_bits: dev probes)
     object, model, setPaint: async () => {},
     cg: CG.clone(), nozzles,
+    // the flare dispensers: on top of the engine nacelles toward their aft end, throwing up and out
+    flareSpots: [{ p: [0.9, 1.97, -3.6], d: [0.45, 1, -0.2] }, { p: [-0.9, 1.97, -3.6], d: [-0.45, 1, -0.2] }],
     rails: railPts.map(p => p.clone().sub(CG)),                                  // stations 1 / 10: under the adapters on the semi-rails
     podStations: podPts.map(p => p.clone().sub(CG)),                             // 2-4 / 7-9: the outer three deep pylons a side, rocket pods
     // what it carries (loadout.js arm): its fixed heat seekers on the semi-rails; a special on the deep pylons: rocket

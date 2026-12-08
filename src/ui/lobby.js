@@ -43,7 +43,8 @@ const MSL = { west: { ir: 'aim9', long: 'aim120' }, east: { ir: 'r60', long: 'r7
 const PYLON = `<svg class="pylon" viewBox="0 0 160 40" aria-hidden="true"><path d="M6 4 H154 L146 22 Q144 26 138 26 H36 Q26 26 20 20 Z" fill="currentColor"/><rect x="40" y="26" width="10" height="6" fill="currentColor"/><rect x="110" y="26" width="10" height="6" fill="currentColor"/></svg>`;
 const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5 V7.5 A4.5 4.5 0 0 1 16.5 7.5 V10.5" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="4.5" y="10.5" width="15" height="11" rx="1.5" fill="currentColor"/></svg>`;
 
-// stats(plane): { axes: [5 x { label, k (0..1), sub: [lines of the figures under it] }] (the pentagon, clockwise from the top) }
+// stats(plane): { axes: [5 x { label, k (0..1), sub: [lines of the figures under it] }] (the pentagon, clockwise from the top),
+//   flares: { key (its key's label, PC; null on touch), n } }
 // modes: [{ id, name, tiles (show its missions as numbered tiles), missions: [{ id, num, title, brief (one line), locked,
 //   foes: [{ img (red silhouette), name, n }], suits: [plane ids recommended] }] }]
 // bars(plane, special): { name, desc, axes: [5 x { label, k (0..1), sub: [figures] }] } for the weapons box (null: bare)
@@ -59,6 +60,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     </div>
     <div class="box stats">
       <svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg>
+      <div class="flares"></div>
     </div>
     <div class="box arms"><div class="gun"></div><div class="fixed"></div><div class="specials"></div><div class="sel"><h3></h3><p></p><svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg></div></div>
     <div class="cards">${planes.map(p => `<button class="card" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false"></button>`).join('')}</div>
@@ -156,7 +158,13 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     };
   }
   const jetPenta = pentagon($('.stats .penta'), 'pentaFill'), armsPenta = pentagon($('.arms .penta'), 'pentaFillW');
-  function paintStats() { jetPenta((stats?.(planes.find(q => q.id === plane)) || { axes: [] }).axes); }
+  // (under it the flares the jet carries: the key that drops them (on PC), Flares and how many)
+  function paintStats() {
+    const st = stats?.(planes.find(q => q.id === plane)) || { axes: [] };
+    jetPenta(st.axes);
+    const f = $('.stats .flares'); f.hidden = !st.flares;
+    if (st.flares) { f.innerHTML = `${st.flares.key ? '<kbd></kbd>' : ''}<span>Flares</span><b></b>`; if (st.flares.key) f.querySelector('kbd').textContent = st.flares.key; f.querySelector('b').textContent = st.flares.n; }
+  }
   // a mode picked: its button filled in, its missions as tiles (if it has them), the details of its first mission (or
   // the one last picked in it)
   function chooseMode(id) {
@@ -281,7 +289,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   pick(plane, true); show('hangar');
   return {
     get screen() { return screen; },
-    refresh() { paintStats(); paintArms(); },   // (the units changed)
+    refresh() { paintStats(); paintArms(); },   // (the units or the bindings changed)
     loading(id, on) { root.querySelector(`.card[data-jet="${id}"]`)?.classList.toggle('loading', on); },
   };
 }

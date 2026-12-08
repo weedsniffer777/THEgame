@@ -5,7 +5,7 @@ import { MISSILE, MISSILE_LONG, ROCKET } from './hudArms.js';
 //  - left, one row along the bottom: a throttle at the edge (a thin black bar with a sliding block and the power % over it;
 //    stays where you leave it; notches for the detents, the afterburner past full dry power), fire just right of it where the
 //    thumb rests (it shows the selected weapon), the airbrake (hold) with the landing gear above it (only shown when slow or
-//    low), then the weapon panel (tap a weapon to select it);
+//    low), the flares (hold: a pair every 0.35 s; the count under it) above fire, then the weapon panel (tap a weapon to select it);
 //  - right: only the zoom button (hold), in the corner by the aiming thumb.
 export const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
@@ -19,7 +19,7 @@ const BOMB = `<svg class="wpn" viewBox="0 0 48 16"><path d="M10 4h22c8 0 14 2 15
 
 const PAUSE = `<svg viewBox="0 0 24 24"><path d="M8.5 5v14M15.5 5v14" stroke-width="3.2" stroke-linecap="round"/></svg>`;
 
-export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAirbrake, onGear, onZoom, onPause, sensitivity = 1.6 }) {
+export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAirbrake, onGear, onFlare, onZoom, onPause, sensitivity = 1.6 }) {
   // the throttle: a plain black bar, a square grey block that slides in it, and notches down one side for the detents
   // (idle, every 10 %, a long one at full dry power where the afterburner begins)
   if (!ab) MIL = 1;                                         // (no afterburner: the whole travel is dry power)
@@ -30,6 +30,7 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
     <div class="t-throttle"><b class="pct"></b><div class="bar"></div>${ticks}<div class="grip"></div></div>
     <button class="t-btn t-brake" aria-label="Airbrake">BRAKE</button>
     <button class="t-btn t-gear" aria-label="Landing gear" hidden>GEAR</button>
+    <button class="t-btn t-flare" aria-label="Flares">FLARE<b></b></button>
     <button class="t-btn t-zoom" aria-label="Zoom">${ZOOM}</button>
     <button class="t-fire" aria-label="Fire">${BULLET}</button>
     <button class="t-btn t-pause" aria-label="Pause">${PAUSE}</button>`;
@@ -84,6 +85,8 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
   const fire = root.querySelector('.t-fire'), gear = root.querySelector('.t-gear');
   hold(fire, (on) => onFire(on));
   hold(root.querySelector('.t-brake'), (on) => onAirbrake?.(on));
+  const flare = root.querySelector('.t-flare'), flareN = flare.querySelector('b');
+  hold(flare, (on) => onFlare?.(on));
   hold(root.querySelector('.t-zoom'), (on) => onZoom?.(on));
   gear.addEventListener('pointerdown', e => { e.preventDefault(); onGear?.(); });
   root.querySelector('.t-pause').addEventListener('click', () => onPause?.());
@@ -92,6 +95,8 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
     // the engine power readout over the lever (the HUD's own throttle scale is hidden on touch)
     setPct(p, ab) { const t = p == null ? '' : p + '%'; if (pctEl.textContent !== t) pctEl.textContent = t; pctEl.classList.toggle('ab', !!ab); },
     setLocked(on) { fire.classList.toggle('locked', on); },
+    // the flares left, under FLARE (dim when there are none)
+    setFlares(n) { const t = String(n); if (flareN.textContent !== t) { flareN.textContent = t; flare.classList.toggle('empty', !n); } },
     // the fire button's icon: the selected weapon's kind ('gun', 'ir', 'long', 'rocket'; 0: nothing selected, empty)
     setWeapon(k) {
       if (k === fire._w) return; fire._w = k;

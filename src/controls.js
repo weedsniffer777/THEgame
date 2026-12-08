@@ -20,8 +20,10 @@ export const ACTIONS = [
   { id: 'postStall', name: 'POST-STALL', group: 'FLIGHT', def: ['KeyC', null] },   // (held; jets with thrust vectoring only)
   { id: 'fire', name: 'FIRE', group: 'COMBAT', def: ['Mouse0', 'Space'] },
   { id: 'track', name: 'TRACK ENEMY', group: 'COMBAT', def: ['Mouse2', null] },
+  { id: 'flare', name: 'FLARE', group: 'COMBAT', def: ['KeyF', null] },   // (held: a pair every 0.35 s)
   { id: 'map', name: 'MAP', group: 'OTHER', def: ['KeyM', null] },
   { id: 'pause', name: 'PAUSE', group: 'OTHER', def: ['KeyP', null] },   // (Esc always pauses too)
+  { id: 'guide', name: 'SHOW / HIDE CONTROL GUIDE', group: 'OTHER', def: ['Backslash', null] },
 ];
 const BY_ID = Object.fromEntries(ACTIONS.map(a => [a.id, a]));
 
@@ -71,7 +73,8 @@ let layout = null;
 try { navigator.keyboard?.getLayoutMap?.().then(m => { layout = m; listeners.forEach(f => f()); }).catch(() => {}); } catch { /* not offered */ }
 const NAMES = { Space: 'Space', Tab: 'Tab', ShiftLeft: 'Shift', ControlLeft: 'Ctrl', AltLeft: 'Alt', MetaLeft: 'Meta', Enter: 'Enter', Backspace: 'Bksp',
   CapsLock: 'Caps', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc', Mouse3: 'M4', Mouse4: 'M5',
-  PageUp: 'PgUp', PageDown: 'PgDn', Insert: 'Ins', Delete: 'Del', Home: 'Home', End: 'End' };
+  PageUp: 'PgUp', PageDown: 'PgDn', Insert: 'Ins', Delete: 'Del', Home: 'Home', End: 'End', Backslash: '\\', Slash: '/', Backquote: '`',
+  BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Minus: '-', Equal: '=' };
 export function keyLabel(code) {
   if (!code) return '';
   const c = norm(code);

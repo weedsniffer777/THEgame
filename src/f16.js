@@ -754,6 +754,7 @@ export async function loadF16(url, cfg) {
     save() { try { localStorage.setItem(DOOR_KEY, JSON.stringify(Object.fromEntries(gearRig.doors.map(d => [d.name, d.tune])))); } catch { /* */ } } };
   return { doorTune, gearRig, surfaces: s, leFlaps: extra, brakes, stores,   // (surfaces / leFlaps / brakes: dev probes; stores: the source's own, off the jet)
     object, model, setPaint: async () => {},
+    flareSpots: [{ p: [0.85, 1.74, -5.3], d: [0.3, -1, -0.1] }, { p: [-0.85, 1.74, -5.3], d: [-0.3, -1, -0.1] }],   // (as the new F-16's)
     cg: CG.clone(), nozzles: [NOZ.clone()], plumeLen: 5.5, hazeBig: 1.3,                     // (full burner: the heat haze starts past the plume)
     rails, railKinds: ['long', 'long', 'long', 'long', 'ir', 'ir'],
     // what it carries (loadout.js arm): its fixed heat seekers on the wingtip rails; a special on the four underwing

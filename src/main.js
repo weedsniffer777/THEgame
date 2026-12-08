@@ -21,9 +21,12 @@ import { createMap } from './hudMap.js';
 import { createPauseMenu } from './ui/pauseMenu.js';
 import { loadGltfJson } from './gltf.js';
 import { applyLayout } from './ui/touchLayout.js';
-import { held, press, release, releaseAll, actionsOf, isBound, codeOfMouse, capOf, primary, bindings, onBindings } from './controls.js';
+import { held, press, release, releaseAll, actionsOf, isBound, codeOfMouse, capOf, primary, bindings, onBindings, keyLabel } from './controls.js';
 import { paintEnemy } from './enemy.js';
 import { createMission1, MISSION1, FULL_SLOTS } from './mission/mission1.js';
+import { createMission2, MISSION2, mission2Layout } from './mission/mission2.js';
+import { createBase } from './mission/base.js';
+import { createHostile } from './hostile.js';
 import { createLobby } from './ui/lobby.js';
 import { loadGround } from './ground.js';
 import { createRing, ringPointer } from './hudRing.js';
@@ -31,7 +34,7 @@ import { edgeDistance, bandArea } from './mission/area.js';
 import { confirmBox } from './ui/confirm.js';
 import { createOverlay } from './ui/tutorial.js';
 import { save, writeSave, clearSave } from './save.js';
-import { units, settings, onSetting, applyHud } from './settings.js';
+import { units, settings, onSetting, applyHud, setSetting } from './settings.js';
 import { jetPerf } from './flight/perf.js';
 import { createClouds } from './world/clouds.js';
 import { createWeapons, hangStores } from './weapons.js';
@@ -148,7 +151,7 @@ document.addEventListener('pointerlockchange', () => {
 // the player's aircraft: the one last chosen (the lobby's cards, or the dev kit), kept in the save; the jet-specific numbers come from the jet and its config
 // ('f16old': the old F-16, dev kit only; it flies as an F-16 in every other way: config, loadout, special)
 if (save.plane === 'f16n') save.plane = 'f16';   // (the new F-16's dev kit name while it was being made)
-const MODE = ['free', 'lobby'].includes(WANT) ? WANT : 'mission1';
+const MODE = ['free', 'lobby', 'mission2'].includes(WANT) ? WANT : 'mission1';
 const PLANE = ['su25', 'f16', 'f16old', 'su30'].includes(save.plane) && !(MODE === 'lobby' && save.plane === 'f16old') ? save.plane : save.plane === 'f16old' ? 'f16' : 'f5';
 const KIND = PLANE === 'f16old' ? 'f16' : PLANE;
 const PCFG = KIND === 'su25' ? SU25 : KIND === 'f16' ? F16 : KIND === 'su30' ? SU30 : F5;
@@ -196,12 +199,15 @@ for (const p of [enemyProto, bomberProto]) bakeRigid(p);
 const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES, jet.hazeBig || 1);
 // another mode: this run ends and that one starts, in this page (lock: a click asked for it, the mouse is captured now)
 function relaunch(mode, lock = false) { boot(mode, lock); }
-const roster = MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, count: BASIC ? 2 : 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
+const roster = MODE === 'mission2' ? [{ proto: enemyProto, count: 4 }] :   // (Mission 2: four fighters over the enemy base)
+  MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, count: BASIC ? 2 : 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
   [{ proto: enemyProto, count: WEAPONS.drones - 1 }, { proto: bomberProto, count: 1 }];
 window.__loadStage = 'weapons';
 const weapons = await createWeapons(scene, jet, ac, WCFG, terrain, roster);
 if (gone()) return;
 loading.mark('weapons'); await loading.frame();
+// what the enemy shoots at us (fighters' cannon and heat seekers, the bases' guns) and our flares
+const hostile = createHostile({ scene, weapons, ac, jet, terrain, cfg: WCFG });
 // (fewer draw calls: the player's jet, missiles and all, has its rigid pieces baked together; the probe puts it through
 // its animations first so whatever moves, switches or changes shape is left alone)
 {
@@ -227,7 +233,17 @@ const rig = new CameraRig(camera, CAMERA);
 { const b = new THREE.Box3(); jet.object.updateMatrixWorld(true); jet.object.traverse(o => { if (o.isMesh && o.visible && !o.material.transparent && o.material.type !== 'ShaderMaterial') b.expandByObject(o); });
   const L = b.isEmpty() ? 14.5 : b.getSize(new THREE.Vector3()).z; rig.sizeK = 1 + 0.6 * (THREE.MathUtils.clamp(Math.sqrt(L / 14.5), 1, 1.35) - 1); jet.length = L; }
 const overlay = createOverlay();
-const mission = MODE === 'mission1' ? createMission1({ weapons, ac, rig, terrain }) : null;
+const mission = MODE === 'mission1' ? createMission1({ weapons, ac, rig, terrain, scene }) : MODE === 'mission2' ? createMission2({ weapons, ac, rig, terrain, hostile }) : null;
+// the mission's base (mission/base.js): ours at the valley's far end in Mission 1 (the bombers' target; not in the Basic
+// tutorial), the enemy's in Mission 2; its strength shown by a marker (baseMarks)
+const bases = [];
+if (mission && !BASIC) for (const spot of mission.baseSpots || (mission.baseSpot ? [mission.baseSpot] : [])) {
+  const foe = MODE === 'mission2', b = await createBase({ terrain, x: spot.x, z: spot.z, heading: spot.heading,
+    layout: foe ? 'enemy' : 'friendly', side: foe ? 'foe' : 'friend', weapons, hostile });
+  if (gone()) return;
+  scene.add(b.group); bases.push(b);
+  if (foe) mission.bases.push(b); else mission.base = b;
+}
 let missionEnded = false;
 const prevPos = new THREE.Vector3(), prevQuat = new THREE.Quaternion();
 const drawPos = new THREE.Vector3(), drawQuat = new THREE.Quaternion();
@@ -242,7 +258,8 @@ const _ec = new THREE.Vector3(), _el = new THREE.Vector3(), _ew = new THREE.Vect
 function startEnding(win = true) {
   // (the last kill's shot for a mission and the first run's tutorial; only the replayed one (the lobby's Basic
   // tutorial), like any mission failed, lets go of our own jet)
-  const kill = win && !BASIC;
+  const lastK = weapons.S.kills[weapons.S.kills.length - 1]?.d;
+  const kill = win && !BASIC && MODE === 'mission1' && !!lastK?.alive;   // (Mission 2's win is the base: the camera lets go of our jet)
   const d = kill ? (weapons.S.kills[weapons.S.kills.length - 1]?.d || weapons.drones[0]) : { obj: jet.object, vel: ac.vel };
   Object.assign(ending, { on: true, win, kill, t: 0, d, card: false, placed: false, banner: false, fire: null });
   const away = _ew.subVectors(camera.position, d.obj.position); ending.yaw = Math.atan2(away.x, away.z);
@@ -387,6 +404,7 @@ function spawn() {
 }
 // back in the air (a restart, or the tutorial's revive): the death and ending state cleared
 function revive() {
+  hostile.reset();
   ending.on = false; deathShown = false; deathBanner = false; areaT = AREA_GRACE; hideBanner(); overlay.hideEnd(); document.body.classList.remove('ending', 'ending-blur', 'dead-blur', 'tut-fade');
   prevPos.copy(ac.pos); prevQuat.copy(ac.quat);
   reloaded = []; hadStock = {};   // (rearmed: not a reload)
@@ -462,7 +480,7 @@ function tutGo(step, wait = 0.4) { tut.redo = null; tut.fs = []; tut.showT = 0; 
 function tutReset() {
   overlay.hold(0, null); overlay.clear();
   const on = !!tutActive(), W = weapons.S;
-  document.body.classList.toggle('tut-noarms', on); document.body.classList.toggle('tut-nomap', on); document.body.classList.toggle('tut-nobrake', on); document.body.classList.toggle('tut-nozoom', on);
+  document.body.classList.toggle('tut-noarms', on); document.body.classList.toggle('tut-nomap', on); document.body.classList.toggle('tut-nobrake', on); document.body.classList.toggle('tut-nozoom', on); document.body.classList.toggle('tut-noflare', on);
   // (touch: the throttle stays hidden until its step, and of the weapons only the one being taught shows: tutArms)
   document.body.classList.toggle('tut-nothr', on && isTouchDev); tutArms(null);
   W.lockOverride = null;
@@ -683,7 +701,7 @@ function tutorialStep(dt) {
       if (first) {
         for (const d of weapons.drones) { d.hidden = false; d.noLock = false; }
         W.allow.gun = W.allow.missile = true; tutUnlock(); W.lockOverride = null;
-        document.body.classList.remove('tut-noarms', 'tut-nomap', 'tut-nobrake', 'tut-nozoom', 'tut-nothr'); tutArms(null); if (!W.selected) weapons.select(1);
+        document.body.classList.remove('tut-noarms', 'tut-nomap', 'tut-nobrake', 'tut-nozoom', 'tut-nothr', 'tut-noflare'); tutArms(null); if (!W.selected) weapons.select(1);
         mission.toLoop();
         weapons.setFiring(false);
         overlay.say('Destroy the remaining enemies!');
@@ -730,7 +748,7 @@ function trackTarget() {
   for (const d of weapons.drones) if (ok(d)) { const dd = d.pos.distanceToSquared(ac.pos); if (dd < bd) { bd = dd; best = d; } }
   return best;
 }
-let touchBrake = false, touchUi = null;   // (touch screens: airbrake button held; the touch controls)
+let touchBrake = false, touchFlare = false, touchUi = null;   // (touch screens: airbrake button held; the touch controls)
 let tgtSwitch = 0;   // how long a better gun target has been waiting to take over
 spawn();
 
@@ -744,6 +762,7 @@ function actDown(id) {
   else if (id === 'fire') { if (running && !dead && !overlay.open && !ending.on) weapons.setFiring(true, performance.now() / 1000); }
   else if (id === 'track') rig.zooming = true;
   else if (id === 'map') mapHud.setBig(true);
+  else if (id === 'guide') { setSetting('guide', settings.guide === false); guideDraw(); }
 }
 function actUp(id) {
   if (held(id)) return;                                  // (still held by its other binding)
@@ -927,7 +946,8 @@ function physics(dt) {
   // throttle; holding throttle-up at full power lights the afterburner (Space stays free for guns)
   ac.airbrakeCmd = (held('airbrake') || touchBrake) && tutAllow.brake ? 1 : 0;
   // post-stall (held; a jet with thrust vectoring only): the AoA limit lifted, the nozzles' pitch and yaw moment on
-  const psCmd = held('postStall') && ac.cfg.postStallAoA ? 1 : 0;
+  // (touch: the airbrake button does both: a vectoring jet's AoA limit lifted while it's held)
+  const psCmd = (held('postStall') || (isTouchDev && touchBrake && tutAllow.brake)) && ac.cfg.postStallAoA ? 1 : 0;
   ac.postStall = (ac.postStall || 0) + Math.sign(psCmd - (ac.postStall || 0)) * Math.min(Math.abs(psCmd - (ac.postStall || 0)), dt * 3);
   const thUp = tutAllow.throttle && held('throttleUp'), thDown = tutAllow.throttle && held('throttleDown');
   const th = (thUp ? 1 : 0) - (thDown ? 1 : 0);
@@ -994,6 +1014,8 @@ function physics(dt) {
   document.body.classList.toggle('lost', lost);
   ac.step(dt);
   weapons.step(dt, performance.now() / 1000);
+  hostile.step(dt, !ending.on && (held('flare') || touchFlare));
+  for (const b of bases) b.tick(dt);
   // touching the ground: roll, bounce, scrape and lose parts; only a really hard hit or a wrecked airframe is a crash
   const g = groundContact(ac, terrain, jet.damage, dt, held('airbrake') && ac.throttle < 0.05);
   if (g.crash) crash(); else if (g.touching && jet.damage.dead) crash(g.water); else if (g.bogged) crash(true);
@@ -1107,6 +1129,52 @@ function playerShadow(time) {
 const flightHud = createFlightHud(document.getElementById('hud'), { ab: PCFG.afterburner !== 'none' });
 const mapHud = createMap(document.getElementById('hud'), terrain);
 const ringHud = createRing(document.getElementById('hud'));
+// the bases' markers: from afar (fading out inside ~2.5 km, where the base itself is plain to see) a circle with a star
+// in the middle, ours in the HUD's colour and theirs red; the circle is its strength, emptying clockwise into grey
+const baseEls = bases.map(b => {
+  const el = document.createElement('div');
+  el.className = 'bmark' + (b.side === 'foe' ? ' foe' : '');
+  el.innerHTML = `<svg viewBox="-20 -20 40 40"><circle class="bg" r="15"/><circle class="hp" r="15" transform="rotate(-90)"/><path class="star" d="${starPath(8.5, 3.6)}"/></svg>`;
+  document.getElementById('hud').appendChild(el);
+  el._hp = el.querySelector('.hp'); el._k = -1;
+  return el;
+});
+function starPath(R, r) { let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r : R; d += `${i ? 'L' : 'M'}${(Math.cos(a) * q).toFixed(2)} ${(Math.sin(a) * q).toFixed(2)}`; } return d + 'Z'; }
+const _bm = new THREE.Vector3();
+function baseMarks() {
+  bases.forEach((b, i) => {
+    const el = baseEls[i], show = running && !dead && !ending.on;
+    _bm.copy(b.centre).setY(b.centre.y + 40);
+    const dist = _bm.distanceTo(ac.pos), op = show ? THREE.MathUtils.clamp((dist - 2000) / 1000, 0, 1) : 0;
+    if (!op) { el.style.display = 'none'; return; }
+    place(el, _bm); el.style.opacity = op.toFixed(2);
+    const k = mission?.shown ? mission.shown(b) : b.frac(), C = 2 * Math.PI * 15;
+    if (Math.abs(k - el._k) > 1e-3) { el._k = k; el._hp.style.strokeDasharray = `${(k * C).toFixed(2)} ${C.toFixed(2)}`; el._hp.style.strokeDashoffset = (-(1 - k) * C).toFixed(2); }
+  });
+}
+// the controls guide (PC): bottom left, a keycap and a word for what's handy in flight: Gear (only below where Retract
+// landing gear! shows), Flare, Airbrake; under them, small, the key that hides it (hidden: only that, saying show);
+// the keys are the player's bindings, redrawn when they change
+const guideEl = document.createElement('div');
+guideEl.id = 'guide'; guideEl.hidden = isTouchDev || MODE === 'lobby';
+document.getElementById('hud').appendChild(guideEl);
+let guideGear = null;
+function guideDraw() {
+  const cap = (id) => { const c = primary(id); return `<kbd>${c ? escapeHtml(keyLabel(c)) : ''}</kbd>`; };
+  const off = settings.guide === false;
+  guideEl.classList.toggle('off', off);
+  guideEl.innerHTML = (off ? '' : `<div class="g gear">${cap('gear')}<span>Gear</span></div><div class="g">${cap('flare')}<span>Flare</span></div><div class="g">${cap('airbrake')}<span>Airbrake</span></div>`)
+    + `<div class="h">${cap('guide')}<span>to ${off ? 'show' : 'hide'}</span></div>`;
+  guideGear = guideEl.querySelector('.gear');
+}
+function escapeHtml(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+guideDraw();
+onBindings(guideDraw);
+function guideHud() {
+  if (guideEl.hidden) return;
+  guideEl.style.display = running && !dead && !ending.on ? '' : 'none';
+  if (guideGear) { const on = (ac.t.mach || 0) < 0.8; if (guideGear.hidden === on) guideGear.hidden = !on; }
+}
 function hud(dt = 1 / 60) {
   notes(dt);
   if (bannerT > 0 && (bannerT -= dt) <= 0) hideBanner();
@@ -1270,7 +1338,10 @@ function hud(dt = 1 / 60) {
     touchUi.setGear(running && !dead && tutAllow.gear && (ac.t.ias * 1.944 < 250 || agl < 300 || ac.gearCmd > 0), ac.gearCmd > 0);
     touchUi.setLocked(msl && W.locked);
     touchUi.setWeapon(W.selected ? W.sel : 0);
+    touchUi.setFlares(W.flaresLeft ?? 0);
   }
+  baseMarks();
+  guideHud();
   aimEl.classList.toggle('stall', ac.t.stall > 0.3);
   thrFill.style.height = `${Math.min(ac.throttle, 1) * 100}%`;
   thrEl.classList.toggle('ab', ac.throttle > 1);
@@ -1340,13 +1411,14 @@ function frameBody(now) {
   if (lobby && !viewer.on) { lobby.frame(dt); requestAnimationFrame(frame); return; }   // the lobby test: the shelter at the airfield
   if (running && !overlay.open && !dead) {
     tutorialStep(dt);
-    if (mission && !missionEnded) mission.update(dt);
-    // the last enemy just went down: the ending
+    const upd = mission && !missionEnded ? mission.update(dt) : false;
+    // the last enemy just went down (Mission 1: none left in the air, shot down or gone; Mission 2: the base
+    // destroyed): the ending
     // (the Basic tutorial: a moment to watch the second one go first)
-    const allDown = mission && !ending.on && !missionEnded && weapons.drones.length && weapons.drones.every(d => !d.alive || d.falling);
+    const allDown = mission && !ending.on && !missionEnded && (MODE === 'mission2' ? upd : weapons.drones.length && weapons.drones.every(d => !d.alive || d.falling || d.gone));
     basicT = allDown && BASIC ? basicT + dt : 0;
     if (allDown && (!BASIC || basicT > BASIC_WAIT)) startEnding(true);
-    // failed: a bomber got out of the mission area, or the player stayed out of it too long
+    // failed: the base was destroyed (Mission 1's bombers), or the player stayed out of the area too long
     else if (mission && !ending.on && !missionEnded && (mission.state.escaped || areaT <= 0)) startEnding(false);
     if (mission?.area && !ending.on) areaCheck(dt);
   }
@@ -1370,6 +1442,8 @@ function frameBody(now) {
       prevPos.copy(ac.pos); prevQuat.copy(ac.quat);
       if (!wreck.inWater && !wreck.lake) weapons.burn(wreck.pos, wreck.vel, wreck.key);   // (on or in a lake: no fire)
       weapons.step(dt, performance.now() / 1000);
+      hostile.step(dt, false);
+      for (const b of bases) b.tick(dt);
       // a couple of seconds of the wreck, then the picture softens and the death screen comes up (retry waits for the player)
       if (tut.revive) {                                                   // (tutorial: no failure, back at the lesson)
         if (dead > 1.7 && !deathShown) { deathShown = true; document.body.classList.add('tut-fade'); }
@@ -1392,6 +1466,7 @@ function frameBody(now) {
   if (vdt > 0) weapons.vapour(dead ? -1 : vdt, drawPos, drawQuat);   // wing vapour / transonic collar, at the drawn jet (dead: all off)
   if (vdt > 0) weapons.contrailsStep(drawPos, drawQuat, running && !dead);
   weapons.render(camera, vdt, gameT, a, drawPos, drawQuat, renderer);
+  hostile.render(renderer, camera, a);
   jet.damage.update(vdt);
   ac.damageFx = jet.damage.effects();
   const forced = tutForced();
@@ -1611,7 +1686,7 @@ if (MODE === 'lobby') {
   // map and cropped to its area: the formation where it starts, its route up the valley to where it would leave the
   // area, our way in (dashed, on from the bottom edge) to where we start, a quarter of the way up; free flight: the whole
   // valley, where we start
-  let prefetchT = 0;
+  let prefetchT = 0, mission2Briefing = null;
   const drawMap = (cv, id, w, h, res = 1) => {
     if (id === 'mission1' || id === 'tutorial' || id === 'basic') {
       const M = MISSION1, hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
@@ -1623,6 +1698,15 @@ if (MODE === 'lobby') {
       mapHud.drawBriefing(cv, w, h, { area, heading: M.heading, start: [M.start.x, M.start.z],
         pathIn: [[M.start.x - f[0] * 20000, M.start.z - f[1] * 20000], [M.start.x, M.start.z]],
         routes: [[at(250), at(1500)]], foes, fit: [[M.start.x, M.start.z], at(1550), ...foes], startUp: 0.25, res });
+      return;
+    }
+    if (id === 'mission2') {
+      // (down the valley from our start to the enemy base, the fighters circling over it)
+      const L = mission2Briefing ??= mission2Layout(terrain), B = [L.baseSpot.x, L.baseSpot.z], BS = L.baseSpots.map(b => [b.x, b.z]), hd = MISSION2.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)];
+      const foes = [[B[0] + 1400 * Math.cos(0.6), B[1] + 1400 * Math.sin(0.6)], [B[0] - 1400 * Math.cos(0.6), B[1] - 1400 * Math.sin(0.6)]];
+      mapHud.drawBriefing(cv, w, h, { area: L.area, heading: MISSION2.heading, start: L.start,
+        pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], bases: BS.map(p => ({ p, foe: true })), foes,
+        fit: [L.start, ...BS, ...foes], startUp: 0.2, res });
       return;
     }
     const S = WORLD.spawn, hd = S.heading * Math.PI / 180;
@@ -1654,7 +1738,9 @@ if (MODE === 'lobby') {
         { label: 'ARMOR', k: q.tough / best('tough') },
         { label: 'AGILITY', k: q.turn / best('turn') },
         { label: 'AIR-TO\nAIR', k: aa },
-      ] }; };
+      ],
+      // (under it: its flares, and on PC the key that drops them)
+      flares: { n: JCFG[p.id][1].flares ?? WEAPONS.flares, key: isTouchDev ? null : keyLabel(primary('flare')) } }; };
   // the hangar's weapons box: a pentagon of the special's own (what each axis means depends on the kind; each against a
   // fixed best, ARMS_REF, so weapons to come fit on the same scale), with its figures under the names, in the player's
   // units. LOAD is the lighter and slicker the better (its stores' weight and drag). Gun pods: RATE OF FIRE (all pods
@@ -1693,6 +1779,7 @@ if (MODE === 'lobby') {
     return { name: S.name, desc: S.desc, axes: axes.map(a => ({ ...a, k: c01(a.k) })) };
   };
   const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
+  const FIGHTERS = { img: 'ui/enemies/fighter.png', name: 'Fighter', n: 4 }, AAGUN = { img: 'ui/enemies/aagun.png', name: 'Anti-aircraft gun', n: 18 };
   const ui = createLobby({
     stats,
     // (each jet's gun with its rate of fire, every barrel together)
@@ -1700,12 +1787,13 @@ if (MODE === 'lobby') {
     // (what each mission recommends is set by hand: Mission 1 wants air-to-air jets, not the ground-attack one)
     modes: [
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
-        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they exit the area', foes: [BOMBERS], suits: ['f5', 'f16', 'su30'], done: save.beaten.includes('mission1') },
-        { num: 2, locked: true }, { num: 3, locked: true }] },
+        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], suits: ['f5', 'f16', 'su30'], done: save.beaten.includes('mission1') },
+        { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy bases', foes: [FIGHTERS, AAGUN], suits: ['su25', 'su30', 'f16'], done: save.beaten.includes('mission2') },
+        { num: 3, locked: true }] },
       // (free flight: its maps as a list, as the tutorials are; it opens on the one last flown)
       { id: 'free', name: 'FREE FLIGHT', list: true, current: `free:${MAPS.includes(save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m], pic: `ui/maps/${m}.jpg` })) },
       // (the tutorials as a list: the Basic tutorial (the lessons on their two bombers), then room for more to come)
-      { id: 'tutorial', name: 'TUTORIAL', list: true, missions: [{ id: 'basic', title: 'BASIC TUTORIAL', brief: 'Learn to fly and fight', foes: [{ ...BOMBERS, n: 2 }] }, { locked: true }, { locked: true }] }],
+      { id: 'tutorial', name: 'TUTORIAL', list: true, missions: [{ id: 'basic', title: 'BASIC TUTORIAL', foes: [{ ...BOMBERS, n: 2 }] }, { locked: true }, { locked: true }] }],
     onPick: showJet,
     special: (id) => specialOf(save, id), onSpecial: setSpecial, bars,
     // (free flight's map picked and left picked for a moment: its files start downloading, so START finds them in, as
@@ -1729,6 +1817,7 @@ if (MODE === 'lobby') {
       setTimeout(() => relaunch(mis, true), 380);   // (after the screen fades out)
     },
   });
+  onBindings(() => ui.refresh());   // (the flares' key under the pentagon)
   if (!HANGAR.some(p => p.id === PLANE)) showJet(HANGAR[0].id);   // (a jet picked in the dev kit that isn't on the cards)
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && pauseMenu.isOpen) pauseMenu.close(); });
   document.body.classList.add('lobby');
@@ -1891,6 +1980,7 @@ if (isTouch) {
     onThrottle: (v) => { if (tutAllow.throttle) { ac.throttle = v; tut.thrTouch = true; } },
     onFire: (on) => { if (running && !dead && !overlay.open) weapons.setFiring(on, performance.now() / 1000); },
     onAirbrake: (on) => { touchBrake = on; if (on && tutAllow.brake) tut.brakeTouch = true; },
+    onFlare: (on) => { touchFlare = on; },
     onZoom: (on) => { rig.zooming = on; },
     onGear: () => { if (running && !dead) toggleGear(); },
     onPause: () => { if (running) { if (document.pointerLockElement) document.exitPointerLock(); else setRunning(false); } },   // (freeing the mouse pauses too)
@@ -1898,7 +1988,7 @@ if (isTouch) {
   applyLayout();                                         // (the player's own button positions, if moved)
 }
 
-window.__game = { haze, ac, rig, terrain, camera, jet, renderer, scene, weapons, crash, wreck, tut, overlay, mission, viewerAnim, ending, state: () => ({ running, locked, started, dead }), setAreaT: (v) => { areaT = v; } };
+window.__game = { haze, ac, rig, terrain, camera, jet, renderer, scene, weapons, hostile, bases, crash, wreck, tut, overlay, mission, viewerAnim, ending, state: () => ({ running, locked, started, dead }), setAreaT: (v) => { areaT = v; } };
 
 // --- the end of loading: nothing shows until everything is in. Every file and texture fetched (the shelter's, the
 // paints...), the lobby's reflections captured, every shader compiled and every texture on the GPU (hidden things too:

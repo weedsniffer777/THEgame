@@ -136,6 +136,9 @@ body.touch #thrScale { display: none; }
 .t-fire.locked { border-color: #ff5541; }
 .t-brake { left: max(186px, calc(env(safe-area-inset-left) + 168px)); bottom: 36px; width: 52px; height: 52px; }
 .t-gear { left: max(186px, calc(env(safe-area-inset-left) + 168px)); bottom: 98px; width: 52px; height: 52px; }   /* (just above the airbrake) */
+.t-flare { left: max(110px, calc(env(safe-area-inset-left) + 92px)); bottom: 112px; width: 52px; height: 52px; font-size: 10px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }   /* (above fire) */
+.t-flare b { font: 600 10px/1 system-ui, sans-serif; opacity: 0.75; }
+.t-flare.empty { opacity: 0.45; }
 .t-gear.down { border-color: #fff; color: #fff; line-height: 1.15; box-shadow: 0 0 10px 2px rgba(255,255,255,0.75), inset 0 0 6px rgba(255,255,255,0.35); }
 .t-pause { width: 44px; height: 44px; top: max(16px, env(safe-area-inset-top)); left: calc(max(16px, env(safe-area-inset-left)) + min(210px, 27vh) + 26px); }   /* (just right of the minimap) */
 .t-zoom { right: max(24px, env(safe-area-inset-right)); bottom: 40px; width: 62px; height: 62px; }
@@ -171,6 +174,24 @@ body.clean #devkit, body.clean #devmenu, body.clean .lil-gui, body.clean #hud, b
 body.clean #perf { display: none; }
 #devmenu { top: 84px; }
 /* missiles in flight: a hollow diamond (thick edge, see-through tinted middle) on each, blue = ours, red = the enemy's */
+/* a base from afar: a ring (its strength, emptying clockwise into grey from the top) round a star; ours in the HUD's
+   colour, theirs red */
+#hud .bmark { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; --bc: #ffffff; }
+#hud .bmark.foe { --bc: #ff4b3e; }
+body.hud-green #hud .bmark:not(.foe) { --bc: var(--hg); }
+#hud .bmark svg { position: absolute; left: calc(-17px * var(--hk, 1)); top: calc(-17px * var(--hk, 1)); width: calc(34px * var(--hk, 1)); height: calc(34px * var(--hk, 1)); overflow: visible; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.7)); }
+#hud .bmark .bg { fill: rgba(0,0,0,0.25); stroke: rgba(150,150,150,0.85); stroke-width: 3.2; }
+#hud .bmark .hp { fill: none; stroke: var(--bc); stroke-width: 3.2; }
+#hud .bmark .star { fill: var(--bc); }
+/* the controls guide (PC): bottom left, a keycap and a word a row; under them, small, grey and slanted, the key that hides it */
+#guide { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: 18px; zoom: var(--hk, 1); display: flex; flex-direction: column; gap: 6px; color: #fff; font: 600 13px/1 system-ui, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,0.8); pointer-events: none; }
+#guide[hidden] { display: none; }
+#guide .g, #guide .h { display: flex; align-items: center; gap: 8px; }
+#guide .g[hidden] { display: none; }
+#guide kbd { min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; display: grid; place-items: center; border: 1.5px solid rgba(255,255,255,0.85); border-bottom-width: 3px; border-radius: 5px; background: rgba(12,16,22,0.55); font: 700 12px/1 system-ui, sans-serif; text-shadow: none; }
+#guide .h { margin-top: 2px; color: rgba(210,214,220,0.7); font: italic 500 11px/1 system-ui, sans-serif; }
+#guide .h kbd { min-width: 17px; height: 17px; border-width: 1px; border-bottom-width: 2px; border-radius: 4px; font-size: 10px; color: rgba(220,224,230,0.8); border-color: rgba(200,205,212,0.6); font-style: normal; }
+#guide.off .h { margin-top: 0; }
 #hud .mmark { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; --mc: #ffffff; }
 #hud .mmark.foe { --mc: #ff6a5a; }
 /* MSL on each missile, in its own colour with a soft glow (like the map) */
@@ -333,7 +354,7 @@ body.touch #pause .sbar { width: 9px; }
 #layed .bar button[data-act="done"] { background: rgba(236,246,238,0.92); color: #0a0e14; }
 body.layout-edit #touch, body.layout-edit #hud { display: block !important; z-index: 52; }
 body.layout-edit #hud > :not(#arms) { visibility: hidden !important; }
-html body.layout-edit #arms, html body.layout-edit .t-fire, html body.layout-edit .t-brake, html body.layout-edit .t-zoom { visibility: visible !important; }   /* (whatever the tutorial has hidden so far) */
+html body.layout-edit #arms, html body.layout-edit .t-fire, html body.layout-edit .t-brake, html body.layout-edit .t-flare, html body.layout-edit .t-zoom { visibility: visible !important; }   /* (whatever the tutorial has hidden so far) */
 html body.layout-edit .t-gear[hidden] { display: grid !important; }
 body.layout-edit :is(.t-throttle, .t-btn, .t-fire, #arms) { pointer-events: auto; cursor: grab; outline: 2px dashed rgba(255,255,255,0.75); outline-offset: 6px; }
 body.layout-edit .dragging { outline-color: #8dffb0 !important; cursor: grabbing; }
@@ -409,6 +430,7 @@ body.tut-fade::after { opacity: 1; }
 @keyframes tutpulse { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(120,255,160,0.75); } 45% { transform: scale(1.13); box-shadow: 0 0 0 9px rgba(120,255,160,0); } 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(120,255,160,0); } }
 /* the tutorial hides the weapons and the map until it introduces them */
 body.tut-nobrake .t-brake { visibility: hidden !important; }
+body.tut-noflare .t-flare { visibility: hidden !important; }
 body.tut-nozoom .t-zoom { visibility: hidden !important; }   /* (the tutorial follows the enemy itself) */
 .t-fire.none { opacity: 0.45; }   /* (each control shows when the tutorial teaches it) */
 body.tut-noarms #arms, body.tut-noarms #seeker, body.tut-noarms #lockc, body.tut-noarms #gunsol, body.tut-noarms .t-fire { visibility: hidden !important; }
@@ -518,6 +540,10 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .cog:hover, #lobby .cog:focus-visible { color: #fff; transform: rotate(45deg); outline: none; }
 /* hangar: the jet's box on the left, the cards along the bottom */
 #lobby .stats { left: var(--pad); top: 50%; transform: translateY(-60%); width: 260px; padding: 14px 16px 6px; display: flex; flex-direction: column; }
+#lobby .stats .flares { display: flex; align-items: center; justify-content: center; gap: 8px; margin: -2px 0 8px; font: 600 13px/1 system-ui, sans-serif; color: #fff; }
+#lobby .stats .flares[hidden] { display: none; }
+#lobby .stats .flares kbd { min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; display: grid; place-items: center; border: 1.5px solid rgba(255,255,255,0.85); border-bottom-width: 3px; border-radius: 5px; font: 700 12px/1 system-ui, sans-serif; background: rgba(12,16,22,0.5); }
+#lobby .stats .flares b { font-variant-numeric: tabular-nums; }
 #lobby .stat { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 5px 10px; margin: 0 0 6px; font-size: 10px; letter-spacing: 0.12em; }
 #lobby .stat span { opacity: 0.75; white-space: nowrap; }
 #lobby .stat em { font-style: normal; font-size: 13px; letter-spacing: 0.04em; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }

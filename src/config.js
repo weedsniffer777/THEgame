@@ -113,7 +113,7 @@ export const SU25 = {
 // its weapons over the shared WEAPONS: the twin 30 mm (slower, heavier rounds, a little more spread), 2 missiles on the outer semi-rails (and 6 rocket pods)
 // (tracers by calibre: 30 mm guns the big red ones (Su-25, Su-30: TRACER_30), 20-23 mm ones 3.0 px wide (the F-16's, the twin gun pods'))
 export const TRACER_30 = { core: [1.0, 0.52, 0.42], halo: [1.0, 0.06, 0.03] };
-export const SU25_WEAPONS = { muzzleVelocity: 870, gunSpread: 0.0016, gunRate: 50, gunDamage: 2.8, roundLife: 3.6, missiles: 2,
+export const SU25_WEAPONS = { flares: 64, muzzleVelocity: 870, gunSpread: 0.0016, gunRate: 50, gunDamage: 2.8, roundLife: 3.6, missiles: 2,
   tracer: TRACER_30, tracerWidthPx: 3.5 };   // (redder, bigger 30 mm tracers)
 
 // The F-16 (third player jet, dev kit only for now): lighter on its wings, a lot more thrust (burner), quicker roll,
@@ -141,7 +141,7 @@ export const F16 = {
 F16.surfaces = { ...F16.surfaces, aileron: 20, rudder: 30, stabUp: 25, stabDown: 25, stabFullAoA: 15, stabFullNegAoA: 10, stabRoll: 8, leFlap: 25, teFlap: 20 };
 // its weapons over the shared WEAPONS: the rotary 20 mm (fast, light rounds), 6 missiles (4 long-range on the pylons, 2 heat
 // seekers on the wingtips)
-export const F16_WEAPONS = { gunRate: 100, gunDamage: 0.9, gunSpread: 0.0011, missiles: 6, tracerEvery: 2, tracerWidthPx: 3.0 };   // (the F-5's 20 mm tracers, every other round: as dense as the F-5's stream)
+export const F16_WEAPONS = { flares: 60, gunRate: 100, gunDamage: 0.9, gunSpread: 0.0011, missiles: 6, tracerEvery: 2, tracerWidthPx: 3.0 };   // (the F-5's 20 mm tracers, every other round: as dense as the F-5's stream)
 
 // The mouse-aim "instructor": flies the jet toward wherever the camera points.
 export const INSTRUCTOR = {
@@ -220,6 +220,7 @@ export const WEAPONS = {
   tracerWidthPx: 3.5,       // px half-width of a tracer up close
   tracerMinPx: 1.5,         // px half-width far away
   gunDamage: 1.6,         // damage per cannon round hitting an enemy (1 = one hit point)
+  flares: 30,             // decoy flares carried (each jet its own: SU25_WEAPONS...); two per press, one from each dispenser
   gunRange: 2000,         // m: gun solution and aim assist only within this
   roundLife: 2.9,         // s: rounds (muzzle speed + our own) reach about 2 nm (3.7 km); the gun solution still shows from gunRange
   missiles: 4,            // one per station: 2 wingtips + the 2 outer pylons (the F-5; other jets set their own)
@@ -318,7 +319,7 @@ SU30.vectorDamp = 2.5; SU30.vectorMaxRate = 90;   // (1/s of pitch / yaw rate da
 // its weapons: the single 30 mm (heavy rounds, a slower rate), 8 missiles (4 long-range under the wings and nacelles, 4
 // heat seekers on the outer pylons and the wingtips)
 // (its gun: a single-barrel 30 mm, GSh-30-1 style: ~1500 rounds a minute, 860 m/s)
-export const SU30_WEAPONS = { muzzleVelocity: 860, gunSpread: 0.0013, gunRate: 25, gunDamage: 3.0, roundLife: 3.6, missiles: 8, tracerEvery: 1, tracer: TRACER_30, tracerWidthPx: 3.5 };   // (the Su-25's 30 mm tracers)
+export const SU30_WEAPONS = { flares: 96, muzzleVelocity: 860, gunSpread: 0.0013, gunRate: 25, gunDamage: 3.0, roundLife: 3.6, missiles: 8, tracerEvery: 1, tracer: TRACER_30, tracerWidthPx: 3.5 };   // (the Su-25's 30 mm tracers)
 
 // The lobby's aircraft cards, in order: the picture (public/ui/jets/, rendered by probe_thumb.html) and what it carries:
 // its fixed weapons (always: the gun and its heat seekers) and the specials it can take on its other stations instead

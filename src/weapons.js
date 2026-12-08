@@ -173,7 +173,7 @@ class Sprites {
 // Drawn in screen space: each round is a capsule a fixed number of pixels wide, from its tail to its head.
 // That keeps every tracer the same crisp shape from any angle; seen end-on it is simply a short round dot.
 // Hot core, soft red halo, a slightly brighter head; thinner and dimmer with distance.
-class Tracers {
+export class Tracers {
   constructor(max = 600, colors = null) {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
@@ -457,6 +457,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     stock: cfg.missiles, reload: 0, gunAcc: 0, gunSide: 0, flash: [0, 0],
     lock: 0, locked: false, seeker: null, target: null, lead: null, leadTime: 0, hitScale: 1,
     loaded: Array(RAILS.length).fill(true), lost: Array(RAILS.length).fill(false),
+    ground: [],   // targets on the ground (mission/bases.js): { pos, r, side 'foe' | 'friend', alive, hit(dmg, at, by) }
   };
 
   // ---------------- damage: player and drone share the same model and effects
@@ -537,6 +538,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     d.dmg.repair(); d.dmg.keep = null; d.cr = null;
     lastAt.delete(d); lastAt.delete(d.obj);   // its old smoke and flame trails ended where it went down
     d.killedBy = null; d.lastHit = null; d.detonated = false; d.detonateAt = null; d.fallT = 0; d.extra = 0;
+    if (d.ai) { d.alive = true; d.falling = false; d.obj.visible = true; d.age = 0; d.ai.place(d); return; }
     if (d.track) {                                             // a mission: on its track, from the track's start
       d.alive = true; d.falling = false; d.obj.visible = true; d.age = 0;
       trackPos(d, S.simT || 0, d.pos); d.vel.copy(d.track.dir).multiplyScalar(d.track.speed);
@@ -577,7 +579,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       emit('smoke', d.pos, d.vel, d); if (d.dmg.dead || d.cr.t > 1.5) emit('flame', d.pos, d.vel, d.obj);
       if (d.pos.y < terrain.heightAt(d.pos.x, d.pos.z) + 2 && terrain.isWater(d.pos.x, d.pos.z)) {   // into a lake: a big splash and it's gone
         splash(d.pos, d.vel, d.def.hitRadius > 15 ? 2.2 : 1.3);
-        d.alive = false; d.obj.visible = false; d.respawn = d.track ? 1e9 : 4;
+        d.alive = false; d.obj.visible = false; d.respawn = d.track || d.ai ? 1e9 : 4;
         return;
       }
       if (d.pos.y < terrain.heightAt(d.pos.x, d.pos.z) + 2) {
@@ -591,8 +593,13 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         scene.add(wreck);
         setTimeout(() => wreck.removeFromParent(), 40000);
         emit('groundfire', wreck.position, new THREE.Vector3(1, 0, 0));
-        d.alive = false; d.obj.visible = false; d.respawn = d.track ? 1e9 : 4;
+        d.alive = false; d.obj.visible = false; d.respawn = d.track || d.ai ? 1e9 : 4;
       }
+      return;
+    }
+    if (d.ai) {                                               // flown by its own AI (the missions' fighters: mission/fighters.js)
+      d.ai.step(d, dt);
+      if (d.pos.y < terrain.heightAt(d.pos.x, d.pos.z) + 3) { killDrone(d); d.pos.y = terrain.heightAt(d.pos.x, d.pos.z) + 1; }   // (flew into the ground)
       return;
     }
     if (d.track) {                                             // a mission: flying its straight track in formation
@@ -686,10 +693,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     }
   }
   // put every bomber flying a straight track onto a rounded square through where its lead point is now
-  function toLoop(list, simT, fitsAt) {
+  function toLoop(list, simT, fitsAt, size = 8000) {
     const ref = list.find(d => d.track && !d.track.loop); if (!ref) return;
     const T0 = ref.track, S = T0.origin.clone().addScaledVector(T0.dir, T0.speed * (simT - T0.t0));
-    const L = makeLoop(S, T0.dir, 8000, 4.5, 1500, fitsAt);
+    const L = makeLoop(S, T0.dir, size, 4.5, 1500, fitsAt);
     for (const d of list) if (d.track && !d.track.loop) {
       const T = d.track;
       if (T.origin !== T0.origin) continue;                       // (only the ones in that formation)
@@ -1011,7 +1018,11 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         if (d.dmg.dead) killDrone(d); else S.onHit?.(d);   // (hit but flying: the mission's AI may react)
         break;
       }
-      else if (r.p.y < terrain.heightAt(r.p.x, r.p.z)) {
+      if (r.t < 1e9 && S.ground.length) {                    // something on the ground (a base's buildings and vehicles)
+        const g = groundOnSeg(r.prev, r.p);
+        if (g) { r.t = 1e9; const at = closestOnSeg(r.prev, r.p, g.pos); hitFx(at, _w.set(0, 0, 0)); g.hit(r.dmg ?? cfg.gunDamage ?? 1, at, 'gun'); S.hits++; continue; }
+      }
+      if (r.t < 1e9 && r.p.y < terrain.heightAt(r.p.x, r.p.z)) {
         r.t = 1e9;
         // rounds hitting the ground: a small faint dust puff on land, a bigger bright splash puff on water
         const wet = terrain.isWater(r.p.x, r.p.z);
@@ -1020,6 +1031,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       }
     }
     S.rounds = S.rounds.filter(r => r.t < cfg.roundLife);
+    function groundOnSeg(a, b) {
+      for (const g of S.ground) if (g.alive && g.side === 'foe' && segDist(a, b, g.pos) < g.r) return g;
+      return null;
+    }
 
     // selected target: keep it while it's alive, otherwise take the one nearest the nose
     if (!S.target || !S.target.alive || S.target.falling) S.target = nearestToNose(fwd, null);
@@ -1093,7 +1108,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       r.prev.copy(r.p); r.t += dt;
       if (r.t < ROCKET.burn) r.v.addScaledVector(r.dir, ROCKET.accel * dt);
       r.v.y -= G * dt; r.v.multiplyScalar(1 - ROCKET.drag * dt);
-      r.p.addScaledVector(r.v, dt); r.dir.copy(r.v).normalize();
+      r.p.addScaledVector(r.v, dt); if (r.t >= ROCKET.burn || r.v.dot(r.dir) > 0) r.dir.copy(r.v).normalize();   // (carried tail first: its motor along its tube's axis turns it round)
       // thick dark smoke, puffed out along the path while the motor burns (it starts a few metres behind the rocket)
       if (r.t < 0.8) {   // (smoke along the first 0.8 s: the motor burns on a little longer, clean)
         const seg = r.prev.distanceTo(r.p);
@@ -1152,6 +1167,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
 
     // missiles in flight
     for (const m of S.missiles) {
+      if (m.owner === 'enemy') continue;                       // (an enemy's: flown by hostile.js)
       m.t += dt;
       m.prev.copy(m.p);
       const speed = m.v.length();
@@ -1165,8 +1181,6 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         const maxTurn = cfg.missileMaxG * G / Math.max(speed, 1) * dt;
         const ang = Math.acos(THREE.MathUtils.clamp(m.dir.dot(want), -1, 1));
         if (ang > 1e-4) m.dir.lerp(want, Math.min(1, maxTurn / ang)).normalize();
-        const sp = m.v.length();                      // (read the speed before overwriting the vector)
-        m.v.copy(m.dir).multiplyScalar(sp);
         // fuse only arms once well clear of the launching jet; missiles never damage the player
         const armed = m.t > 0.5 && m.p.distanceTo(ac.pos) > 150;
         if (armed && m.p.distanceTo(m.target.pos) < Math.max(cfg.proximity, (m.target.def.hitRadius || 0) * 0.6)) {   // (a target already going down still gets hit)
@@ -1175,9 +1189,17 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
           // the warhead's blast does the damage (what it kills, it kills by that: no automatic kill)
           warheadBlast(m.target, m.p, cfg.missileWarhead || 220, cfg.missileBlast || 30, 'missile');
         }
-      } else if (speed > 1) m.dir.copy(m.v).normalize();
+      } else if (m.v.dot(m.dir) > 30) m.dir.lerp(_w.copy(m.v).normalize(), Math.min(1, dt * 2)).normalize();   // (unguided: weathercocks into its path, once the air flows from its nose)
+      // its path follows where it points by its fins' lift (up to its G), only with the air coming from ahead; carried
+      // backwards (launched from a jet sliding tail first), its motor along its body slows that and drives it on the way
+      // it points, never turned round to its path
+      {
+        const along = m.v.dot(m.dir); _mp.copy(m.v).addScaledVector(m.dir, -along);
+        const pl = _mp.length();
+        if (along > 0 && pl > 1e-6) m.v.addScaledVector(_mp, -Math.min(pl, 1.5 * (m.maxG ?? cfg.missileMaxG) * G * dt * Math.min(1, along / 120)) / pl);
+      }
       m.p.addScaledVector(m.v, dt);
-      if (m.p.y < terrain.heightAt(m.p.x, m.p.z)) { if (terrain.isWater(m.p.x, m.p.z)) splash(m.p, m.v, 2.4); else explode(m.p, new THREE.Vector3(), 0.6); m.t = 1e9; }   // (on water: a white column, no fireball)
+      if (m.p.y < terrain.heightAt(m.p.x, m.p.z)) { if (terrain.isWater(m.p.x, m.p.z)) splash(m.p, m.v, 2.4); else { explode(m.p, new THREE.Vector3(), 0.6); groundBlast(m.p, cfg.missileWarhead || 220, cfg.missileBlast || 30, 'foe', 'missile'); } m.t = 1e9; }   // (on water: a white column, no fireball)
       if (m.t > IGNITE && m.t < IGNITE + (m.motor ?? cfg.motorTime)) {                  // a trail point every 6 m of flight
         const last = m.trail.pts[m.trail.pts.length - 1];
         if (!last || last.p.distanceTo(m.p) > 6) trails.add(m.trail, m.p, S.simT);
@@ -1262,6 +1284,17 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     if (!wet) for (let n = 0; n < (air ? 4 : 7); n++) S.rocketSmoke.push({ p: p.clone().add(_w.set(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5).multiplyScalar(6)), t: S.simT + n * 0.04, seed: Math.random(), s0: 2.2 + Math.random() * 1.5, burst: 1, drift: new THREE.Vector3(Math.random() - 0.5, 0.6 + Math.random() * 0.8, Math.random() - 0.5) });
     // its warhead: the same kind of blast as a missile's (a hit kills by the damage it does), on anything near
     for (const d of drones) if (d.alive && (d === target || d.pos.distanceTo(p) < ROCKET.blast + (d.def.hitRadius || 7))) warheadBlast(d, p, ROCKET.warhead, ROCKET.blast, 'rocket');
+    groundBlast(p, ROCKET.warhead, ROCKET.blast, 'foe', 'rocket');
+  }
+  // a blast near the ground: everything of that side within reach of it takes damage falling off with distance from
+  // its outline (the base's buildings and vehicles: their hit points are in the same units as a round's damage, so a
+  // warhead's 220 at the burst is worth ~1/8 of that here)
+  function groundBlast(p, D, R, side, by) {
+    for (const g of S.ground) {
+      if (!g.alive || g.side !== side) continue;
+      const d = Math.max(0, g.pos.distanceTo(p) - g.r);
+      if (d < R) g.hit(D * (1 - d / R) / 8, p, by);
+    }
   }
   const _ip = new THREE.Vector3(), _iv = new THREE.Vector3(), _id = new THREE.Vector3();
   function rocketImpact(fwd) {
@@ -1269,12 +1302,13 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     const h = 0.05;
     for (let t = 0; t < ROCKET.life; t += h) {
       if (t < ROCKET.burn) _iv.addScaledVector(_id, ROCKET.accel * h);
-      _iv.y -= G * h; _iv.multiplyScalar(1 - ROCKET.drag * h); _ip.addScaledVector(_iv, h); _id.copy(_iv).normalize();
+      _iv.y -= G * h; _iv.multiplyScalar(1 - ROCKET.drag * h); _ip.addScaledVector(_iv, h); if (t >= ROCKET.burn || _iv.dot(_id) > 0) _id.copy(_iv).normalize();
       if (_ip.y < terrain.heightAt(_ip.x, _ip.z)) return _ip.clone().setY(terrain.heightAt(_ip.x, _ip.z));
     }
     return null;
   }
 
+  const _mp = new THREE.Vector3();
   function fireMissile(now) {
     if (!S.locked || !S.seeker || S.seeker.falling) return;   // no lock, no launch (and never at a wreck)
     let k = -1;
@@ -1625,6 +1659,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         e.v.y -= G * dt;
         const cg = e.light ? 0.85 : 0.16;                    // (light: paint flakes)
         smoke.push(e.p, null, cg, cg, cg * 1.02, 0.95 * (1 - k * k), e.s, e.seed);
+      } else if (e.kind === 'flare') {                      // a decoy flare burning: a white-hot core in a warm halo, flickering
+        const f = 0.8 + 0.4 * Math.random();
+        glow.push(e.p, null, 1.0, 0.97, 0.88, 2.4 * f * (e.op ?? 1), e.s * 0.5, Math.random(), 1);
+        glow.push(e.p, null, 1.0, 0.72, 0.4, 0.7 * f * (e.op ?? 1), e.s * 1.6, Math.random(), 1);
       } else if (e.kind === 'sparkle') {                    // a short spark streak
         const tail = tmpB.copy(e.v).multiplyScalar(-0.03).add(e.p);
         glow.push(e.p, tail, 1.0, 0.7, 0.35, 0.9 * (1 - k), e.s);
@@ -1689,7 +1727,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         m.visible = true;
       });
     },
-    explode, hitFx, killDrone,   // (used by the dev tests)
+    explode, hitFx, killDrone, groundBlast, emit,   // (used by the dev tests, the bases and hostile.js)
     vapour, contrailsStep,
     step, render,
     missileProto: mproto,

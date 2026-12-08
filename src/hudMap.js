@@ -146,7 +146,7 @@ export function createMap(root, terrain) {
   // big as fits maxW x maxH (css px); on it the area's red edge (outside it hatched), the enemies' routes as red lines
   // with an arrowhead at their end, the player's way in as a dashed white line to a white arrow where they start, the
   // enemies as red darts. Points are world [x, z].
-  update.drawBriefing = (cv, maxW, maxH, { area: poly, heading, start, pathIn = [], routes = [], foes = [], fit = null, startUp = 0, res = 1 }) => {
+  update.drawBriefing = (cv, maxW, maxH, { area: poly, heading, start, pathIn = [], routes = [], foes = [], bases = [], fit = null, startUp = 0, res = 1 }) => {
     const dpr = Math.min(devicePixelRatio || 1, 2) * res, a = -heading * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     const R = ([x, z]) => { const dx = x - start[0], dz = z - start[1]; return [dx * ca - dz * sa, dx * sa + dz * ca]; };   // (metres, turned)
     // (framed on the area and the way in; or, given fit, on those points, filling the whole box round them)
@@ -190,6 +190,14 @@ export function createMap(root, terrain) {
       g.beginPath(); g.moveTo(0, -L); g.lineTo(L * 0.62, L * 0.7); g.lineTo(0, L * 0.35); g.lineTo(-L * 0.62, L * 0.7); g.closePath();
       g.shadowColor = glow; g.shadowBlur = 7 * dpr; g.fillStyle = glow; g.fill(); g.shadowBlur = 0; g.fillStyle = col; g.fill(); g.restore();
     };
+    // bases: a ring with a star in it (as the flight HUD marks them), theirs red, ours white
+    for (const b of bases) {
+      const [u, v] = Q(b.p), col = b.foe ? '#ff4b3e' : '#ffffff', r = 9 * dpr;
+      g.save(); g.translate(u, v); g.shadowColor = b.foe ? 'rgba(255,70,55,0.8)' : 'rgba(255,255,255,0.6)'; g.shadowBlur = 5 * dpr;
+      g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.strokeStyle = col; g.lineWidth = 2 * dpr; g.stroke();
+      g.beginPath(); for (let i = 0; i < 10; i++) { const a2 = -Math.PI / 2 + i * Math.PI / 5, q = (i % 2 ? 0.42 : 1) * r * 0.62; g.lineTo(Math.cos(a2) * q, Math.sin(a2) * q); } g.closePath();
+      g.fillStyle = col; g.fill(); g.restore();
+    }
     for (const f of foes) dart(f, '#ff4b3e', 'rgba(255,70,55,0.9)', (fit ? 6.5 : 5) * dpr);   // (zoomed: bigger, overlapping a little is fine)
     dart(start, '#ffffff', 'rgba(255,255,255,0.75)', (fit ? 10 : 8) * dpr);
   };

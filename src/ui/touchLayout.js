@@ -1,4 +1,4 @@
-// Touch layout: where the touch controls sit (throttle, airbrake, gear, zoom, fire, the weapon panel). Each one the
+// Touch layout: where the touch controls sit (throttle, airbrake, gear, flares, zoom, fire, the weapon panel). Each one the
 // player has moved is kept in the save as its centre, as a fraction of the screen (so it holds across sizes and
 // orientations); the rest stay where the stylesheet puts them.
 // The editor (Settings > Controls > EDIT LAYOUT) is full screen: a picture of the game behind the real controls,
@@ -6,7 +6,7 @@
 import { save, writeSave } from '../save.js';
 
 const ITEMS = [
-  { id: 'throttle', sel: '.t-throttle' }, { id: 'brake', sel: '.t-brake' }, { id: 'gear', sel: '.t-gear' },
+  { id: 'throttle', sel: '.t-throttle' }, { id: 'brake', sel: '.t-brake' }, { id: 'gear', sel: '.t-gear' }, { id: 'flare', sel: '.t-flare' },
   { id: 'zoom', sel: '.t-zoom' }, { id: 'fire', sel: '.t-fire' }, { id: 'arms', sel: '#arms' }, { id: 'pause', sel: '.t-pause' },
 ];
 const SEL = ITEMS.map(i => i.sel).join(', ');

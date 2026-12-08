@@ -1,0 +1,115 @@
+// Enemy fighters (the early swept-wing jet): each flown step by step as a point with a heading, a climb and a speed,
+// turning at most at its G (ENEMY_FIGHTER.g), banked for the turn it's making. What it does:
+//  - patrol: circling its post (a point and height) until our jet comes within `spot` m, or it's sent in;
+//  - attack: lead pursuit on our jet; its cannon in short bursts when we're within ~900 m and inside a few degrees of
+//    its nose; a heat seeker (two each) when it's behind us within 1-3 km with us near its nose, now and then;
+//  - defend: our jet on its tail close in and pointing at it: a hard break turn one way, then the other, for a few s;
+//  - extend: overshot (closer than ~250 m), or just fired a missile: straight out for a few s, then back in;
+// always: clear of the ground (looking 4 s ahead it pulls up), and inside the mission area (it turns back in).
+// fighterAI(opts) -> { place(d), step(d, dt) } for weapons.js (drone.ai); d.post = { x, y, z } its patrol point.
+import * as THREE from 'three';
+import { edgeDistance } from './area.js';
+
+export const ENEMY_FIGHTER = { g: 6.5, speed: [190, 250], accel: 12, spot: 9000, gunRange: 900, gunCone: 0.06, rate: 11, mv: 700, dmg: 1.1,
+  burst: [0.5, 1.1], burstGap: [0.6, 1.4], missiles: 2, mslRange: [1000, 3000], mslCone: 0.2, mslGap: 12, floor: 220, look: 4, lay: 0.8, scatter: 0.016 };
+
+const UP = new THREE.Vector3(0, 1, 0);
+export function fighterAI({ ac, terrain, hostile, area = null }) {
+  const F = ENEMY_FIGHTER;
+  const mid = area ? [area.reduce((n, p) => n + p[0], 0) / area.length, area.reduce((n, p) => n + p[1], 0) / area.length] : null;   // (the area's middle)
+  const _to = new THREE.Vector3(), _of = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1);
+  return {
+    place(d) {
+      const P = d.post || { x: d.pos.x, y: d.pos.y, z: d.pos.z };
+      const a = Math.random() * Math.PI * 2;
+      d.pos.set(P.x + Math.cos(a) * 1500, P.y, P.z + Math.sin(a) * 1500);
+      d.fs = { mode: d.sent ? 'attack' : 'patrol', t: 0, fwd: new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)), speed: 220, bank: 0, burst: 0, gap: 1, msl: F.missiles, mslT: 4 + Math.random() * 6, breakDir: 1, acc: 0 };
+      d.vel.copy(d.fs.fwd).multiplyScalar(220);
+      d.obj.position.copy(d.pos);
+    },
+    step(d, dt) {
+      const s = d.fs; if (!s) return this.place(d);
+      if (d.wait) return;                                                  // (held back until the mission sends it)
+      s.t += dt; s.mslT -= dt;
+      const P = hostile.PLAYER, live = P.alive;
+      const to = _to.subVectors(ac.pos, d.pos), dist = to.length(); to.divideScalar(Math.max(dist, 1));
+      const ourFwd = _of.set(0, 0, 1).applyQuaternion(ac.quat);
+      const onOurNose = -ourFwd.dot(to) > Math.cos(0.35);                 // (we point at it)
+      // what to do
+      if (s.mode === 'patrol' && live && (d.sent || dist < F.spot)) { s.mode = 'attack'; s.t = 0; }
+      if (s.mode === 'attack' && live && dist < 1600 && onOurNose && ourFwd.dot(d.fs.fwd) > 0.3 && Math.random() < dt * 0.6) { s.mode = 'defend'; s.t = 0; s.breakDir = Math.random() < 0.5 ? -1 : 1; }
+      if (s.mode === 'attack' && dist < 250) { s.mode = 'extend'; s.t = 0; }
+      if ((s.mode === 'defend' && s.t > 3 + Math.random() * 3) || (s.mode === 'extend' && s.t > 4)) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
+      if (!live && s.mode !== 'patrol') s.mode = 'patrol';
+      // where it wants to go
+      const want = _c;
+      if (s.mode === 'attack') {
+        const lead = dist / (F.mv + 100);
+        want.copy(ac.pos).addScaledVector(ac.vel, lead).sub(d.pos).normalize();
+      } else if (s.mode === 'defend') {
+        const right = _b.crossVectors(s.fwd, UP).normalize();
+        if (s.t > 1.8 && s.t < 2.1) s.breakDir = -s.breakDir;               // (a reversal)
+        want.copy(s.fwd).addScaledVector(right, 2.5 * s.breakDir).add(_a.set(0, -0.3, 0)).normalize();
+      } else if (s.mode === 'extend') {
+        want.copy(s.fwd).setY(Math.max(s.fwd.y, 0.05)).normalize();
+      } else {                                                                  // patrol: a wide circle round its post
+        const P0 = d.post || d.pos;
+        const off = _b.set(d.pos.x - P0.x, 0, d.pos.z - P0.z), r = off.length() || 1;
+        want.set(-off.z, 0, off.x).divideScalar(r).addScaledVector(off, -(r - 1500) / (r * 1200)).setY(THREE.MathUtils.clamp((P0.y - d.pos.y) / 800, -0.25, 0.25)).normalize();
+      }
+      // the ground: looking ahead, pull up hard enough to clear it; the area: turn back in
+      const g0 = terrain.heightAt(d.pos.x, d.pos.z);
+      for (let k = 1; k <= 4; k++) {
+        const t = F.look * k / 4, x = d.pos.x + d.vel.x * t, z = d.pos.z + d.vel.z * t, y = d.pos.y + d.vel.y * t;
+        const clear = y - terrain.heightAt(x, z);
+        if (clear < F.floor) { want.y = Math.max(want.y, 0.35 + (F.floor - clear) / 300); want.normalize(); break; }
+      }
+      if (d.pos.y - g0 < F.floor * 0.6) { want.y = Math.max(want.y, 0.6); want.normalize(); }
+      if (area && edgeDistance(area, d.pos.x, d.pos.z) < 1500) { _b.set(mid[0] - d.pos.x, 0, mid[1] - d.pos.z).normalize(); want.lerp(_b, 0.6).normalize(); }
+      // turn toward it at most at its G (less what gravity takes), banked for the turn
+      const fx = d.dmg.effects();
+      const v = s.speed, maxW = F.g * 9.81 / Math.max(v, 50) * (1 - 0.4 * (fx.wobble || 0));
+      const ang = Math.acos(THREE.MathUtils.clamp(s.fwd.dot(want), -1, 1));
+      const turn = Math.min(ang, maxW * dt);
+      const right = _b.crossVectors(s.fwd, UP); if (right.lengthSq() < 1e-6) right.set(1, 0, 0); right.normalize();
+      const lat = want.dot(right), wantBank = ang > 1e-3 ? Math.atan2(Math.min(ang / dt, maxW) * v * Math.sign(lat || 1) * Math.min(1, Math.abs(lat) * 3 + 0.05), 9.81) : 0;
+      if (ang > 1e-4) s.fwd.lerp(want, turn / ang).normalize();
+      s.fwd.y = THREE.MathUtils.clamp(s.fwd.y, -0.6, 0.75); s.fwd.normalize();
+      s.bank += THREE.MathUtils.clamp(wantBank - s.bank, -2.5 * dt, 2.5 * dt);
+      // its speed: faster in a dive, slower climbing, toward its fighting speed
+      const target = s.mode === 'patrol' ? F.speed[0] + 20 : s.mode === 'attack' && dist > 1200 ? F.speed[1] + 40 : F.speed[1];   // (running in: faster)
+      s.speed += THREE.MathUtils.clamp(target - s.speed, -F.accel * dt, F.accel * dt) - 9.81 * s.fwd.y * dt * 0.5;
+      s.speed = THREE.MathUtils.clamp(s.speed, 140, 310);
+      d.vel.copy(s.fwd).multiplyScalar(s.speed);
+      d.pos.addScaledVector(d.vel, dt);
+      // facing its way, banked (+ right)
+      _m.lookAt(_a.set(0, 0, 0), _b.copy(s.fwd).negate(), UP);
+      d.obj.quaternion.setFromRotationMatrix(_m).multiply(_q.setFromAxisAngle(_z, s.bank + (fx.wobble || 0) * 0.25 * Math.sin(d.age * 1.8)));
+      d.obj.position.copy(d.pos);
+      // its weapons
+      if (!live) return;
+      const nose = s.fwd.dot(to);
+      // cannon: short bursts, our jet close and near its nose (the lead: its rounds go where it points)
+      const leadDir = _a.copy(ac.pos).addScaledVector(ac.vel, dist / F.mv).sub(d.pos).normalize();
+      const aimOk = s.fwd.dot(leadDir) > Math.cos(F.gunCone) && dist < F.gunRange;
+      s.gap -= dt;
+      if (s.burst > 0) {
+        s.burst -= dt; s.acc += dt * F.rate;
+        while (s.acc >= 1) {
+          s.acc -= 1;
+          // (the gun laid near the lead, not dead on it: within its cone it points most of the way there, plus scatter)
+          const lead = _a.copy(ac.pos).addScaledVector(ac.vel, dist / F.mv).sub(d.pos).normalize();
+          const dir = _b.copy(s.fwd).lerp(lead, s.fwd.dot(lead) > Math.cos(F.gunCone * 1.5) ? F.lay : 0).add(_c.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(F.scatter)).normalize();
+          hostile.fire(_c.copy(d.pos).addScaledVector(s.fwd, 6), dir, d.vel, F.dmg, F.mv);
+        }
+        if (s.burst <= 0) s.gap = F.burstGap[0] + Math.random() * (F.burstGap[1] - F.burstGap[0]);
+      } else if (aimOk && s.gap <= 0 && s.mode === 'attack') { s.burst = F.burst[0] + Math.random() * (F.burst[1] - F.burst[0]); s.acc = 1; }
+      // a heat seeker: behind us (our tail toward it), near its nose, in its range, now and then
+      const behind = ourFwd.dot(to) > 0.5;
+      if (s.mode === 'attack' && s.msl > 0 && s.mslT <= 0 && behind && nose > Math.cos(F.mslCone) && dist > F.mslRange[0] && dist < F.mslRange[1] && Math.random() < dt * 0.8) {
+        s.msl--; s.mslT = F.mslGap + Math.random() * 6;
+        hostile.launch(d);
+      }
+    },
+  };
+}

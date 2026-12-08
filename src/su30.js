@@ -420,6 +420,8 @@ export async function loadSu30(url, cfg) {
   const rails = [...lng, ...ir];
   return { gearRig, surfaces: s, stores: new THREE.Group(), mslSet: 'east',
     object, model, setPaint: async () => {},
+    // the flare dispensers: on top of the tail stinger between the nozzles, throwing up and out
+    flareSpots: [{ p: [0.12, 2.72, -9.0], d: [0.5, 1, -0.3] }, { p: [-0.12, 2.72, -9.0], d: [-0.5, 1, -0.3] }],
     cg: CG.clone(), nozzles: nozzles.map(n => n.exit), plumeLen: 5.5, hazeBig: 1.4,
     rails, railKinds: [...lng.map(() => 'long'), ...ir.map(() => 'ir')],
     stations: { rails: ir, kinds: ir.map(() => 'ir'), special: { long: lng } },
