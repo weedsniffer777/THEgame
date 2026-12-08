@@ -102,7 +102,7 @@ export function afterburner(kind, opts = {}) {
   // runs straight to its exit takes the disc out to the wall and the liner along it, lit to the lip, so no dark ring)
   const CA = opts.coreAt ?? 0.3, CR = opts.coreR ?? 0.198, LR = opts.coreR ?? 0.208;
   const core = new THREE.Mesh(new THREE.CircleGeometry(CR, 48).rotateY(Math.PI), new THREE.ShaderMaterial({
-    uniforms: { uMil: { value: 0 }, uAB: { value: 0 }, uTime: { value: 0 }, uIn: { value: C3(TI.core[0]) }, uOut: { value: C3(TI.core[1]) } },
+    uniforms: { uMil: { value: 0 }, uAB: { value: 0 }, uTime: { value: 0 }, uIn: { value: C3(TI.core[0]) }, uOut: { value: C3(opts.coreR ? TI.liner[0] : TI.core[1]) } },   // (fitted to the wall: its rim the liner's own colour where they meet, no darker band)
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: CORE_FS,
   }));
@@ -139,6 +139,7 @@ export function afterburner(kind, opts = {}) {
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
   }));
   plume.frustumCulled = false;
+  plume.position.z = opts.plumeIn ?? 0;   // (opts.plumeIn: the flame starts this far inside, its glow laid over the disc's rim and the liner)
   g.add(plume);
   return {
     group: g,
