@@ -29,13 +29,15 @@ export const LAYOUTS = {
     // a supply dump off to one side: a truck and a tent
     ['truck', -250, -190, 30, 1], ['tent', -270, -215, 120, 1],
   ],
-  // a small outpost (Mission 2's, on the LAKE): one hangar, two trucks before it, two tents beside it, its one
-  // anti-aircraft gun well out to the side
-  outpost: [
-    ['hangar', 0, -40, 0],
-    ['truck', -16, 10, 0], ['truck', 16, 14, 15],
-    ['tent', 45, -25, 90], ['tent', 61, -25, 90],
-    ['spaag', -170, 60, -60, 1], ['spaag', 150, -140, 120, 1],
+  // Mission 2's base on the LAKE: spread out over ~350 x 270 m, two hangars, trucks and APCs parked about, tents in
+  // pairs, a tower at two corners; its three anti-aircraft guns right next to it (out: not counted in its strength)
+  lake: [
+    ['hangar', -40, -60, 0], ['hangar', 40, -60, 0],
+    ['truck', -30, 20, 0], ['truck', 10, 30, 15], ['truck', 120, 60, 80], ['truck', -140, 40, -30],
+    ['car', 60, 20, -20], ['car', -100, -20, 60],
+    ['tent', 110, -40, 90], ['tent', 125, -40, 90], ['tent', -130, -90, 0], ['tent', -130, -70, 0],
+    ['tower', -170, -150, 45], ['tower', 170, 110, -135],
+    ['spaag', 0, 135, 0, 1], ['spaag', -195, 20, -90, 1], ['spaag', 190, -100, 90, 1],
   ],
   friendly: [
     // four hangars in a row, an apron of trucks and cars before them, tents behind, towers at the corners

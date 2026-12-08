@@ -761,7 +761,7 @@ function trackTarget() {
   for (const d of weapons.drones) if (ok(d)) { const dd = d.pos.distanceToSquared(ac.pos); if (dd < bd) { bd = dd; best = d; } }
   return best;
 }
-let touchBrake = false, touchFlare = false, touchUi = null;   // (touch screens: airbrake button held; the touch controls)
+let touchBrake = false, touchFlare = false, touchUi = null, foeK = 1;   // (foeK: the dev kit's enemy speed)   // (touch screens: airbrake button held; the touch controls)
 let tgtSwitch = 0;   // how long a better gun target has been waiting to take over
 spawn();
 
@@ -1029,6 +1029,9 @@ function physics(dt) {
   weapons.step(dt, performance.now() / 1000);
   hostile.step(dt, FEATURES.flares && !ending.on && (held('flare') || touchFlare));
   for (const b of bases) b.tick(dt);
+  // (dev kit: ENEMIES x5) the enemies' world runs foeK times as fast: their aircraft, the mission (bomb runs, fighters
+  // sent in) and the bases' vehicles and guns get foeK - 1 more steps; our jet, weapons and the camera don't
+  for (let k = 1; k < foeK && !ending.on; k++) { weapons.foeStep(dt); if (mission && !missionEnded) mission.update(dt); for (const b of bases) b.tick(dt); }
   // touching the ground: roll, bounce, scrape and lose parts; only a really hard hit or a wrecked airframe is a crash
   const g = groundContact(ac, terrain, jet.damage, dt, held('airbrake') && ac.throttle < 0.05);
   if (g.crash) crash(); else if (g.touching && jet.damage.dead) crash(g.water); else if (g.bogged) crash(true);
@@ -1834,7 +1837,7 @@ if (MODE === 'lobby') {
   // (a ground-attack mission's enemies, counted from its config: fighters, guns, the convoys' APCs, every truck)
   const foesOf = (M2) => { const nConv = (t) => M2.convoys.reduce((n, c) => n + c.types.filter(x => x === t).length, 0);
     return [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: M2.fighters.length }, { img: 'ui/enemies/aagun.png', name: 'AA gun', n: M2.bases.reduce((n, b) => n + b.aa, 0) },
-      { img: 'ui/enemies/apc.png', name: 'APC', n: nConv('car') }, { img: 'ui/enemies/truck.png', name: 'Truck', n: nConv('truck') + LAYOUTS[M2.layout].filter(t => t[0] === 'truck').length * M2.bases.length }]; };
+      { img: 'ui/enemies/apc.png', name: 'APC', n: nConv('car') + LAYOUTS[M2.layout].filter(t => t[0] === 'car').length * M2.bases.length }, { img: 'ui/enemies/truck.png', name: 'Truck', n: nConv('truck') + LAYOUTS[M2.layout].filter(t => t[0] === 'truck').length * M2.bases.length }]; };
   lobbyRedraw = () => ui.redrawMap();
   const ui = createLobby({
     stats,
@@ -2011,6 +2014,9 @@ const kitBtn = document.getElementById('devkit'), kitMenu = document.getElementB
   mp.addEventListener('click', (e) => e.stopPropagation());
   pl.addEventListener('change', () => { save.plane = pl.value; writeSave(); relaunch(WANT); });
   // (two clicks: the browser's confirm dialog is blocked inside the page's frame)
+  // (ENEMIES x5: everything of the enemy's at five times its speed, to watch tracks, bomb runs and convoys play out)
+  const fk = document.getElementById('kit-foe');
+  fk.addEventListener('click', (e) => { e.stopPropagation(); foeK = foeK === 1 ? 5 : 1; fk.textContent = foeK === 1 ? 'ENEMIES x1' : 'ENEMIES x5'; fk.classList.toggle('on', foeK > 1); });
   const clr = document.getElementById('kit-clear'); let armedClear = 0;
   clr.addEventListener('click', (e) => {
     e.stopPropagation();

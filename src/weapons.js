@@ -1726,6 +1726,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
 
   return {
     S, drones,
+    // (dev: the enemies run ahead of us, ENEMIES x5) one more step of the enemy aircraft alone: their clock (tracks,
+    // turns, breaks) and their flight, nothing of ours
+    foeStep(dt) { S.simT = (S.simT || 0) + dt; for (const d of drones) flyDrone(d, dt); },
     setFiring(on, now) {
       if (on && !S.firing && isMsl(S.sel) && S.allow.missile) fireMissile(now);
       S.firing = on;

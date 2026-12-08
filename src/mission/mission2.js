@@ -5,25 +5,28 @@ import { fighterAI } from './fighters.js';
 // The ground-attack missions (one module, a config each): Mission 2 (MISSION2: one small base on the LAKE's shore,
 // easy) and Mission 3 (MISSION3, below: the PLAINS' three bases, the hardest so far).
 //
-// Mission 2: destroy the enemy base: one small one (base.js LAYOUTS.outpost: a hangar, two trucks, two tents, one
-// anti-aircraft gun out to the side) on the south shore of the LAKE map's middle basin (terrain/lucerne); we start
-// ~5.6 km short of it, coming in over the water. A convoy drives the shore road east of it, there and back (~4 km).
-// One fighter circles high over the lake; a second is sent in once the first thing is destroyed. The guns and the
+// Mission 2: destroy the enemy base: one, spread out (base.js LAYOUTS.lake: two hangars, trucks and APCs, tents, two
+// towers, three anti-aircraft guns right next to it) on the flat south shore of the LAKE map's middle basin
+// (terrain/lucerne); we start ~10 km short of it. A convoy drives the shore road east of it, there and back (~4 km).
+// Five fighters: two circling over the base, one high over it, two more sent in later. The guns and the
 // fighters are easier than Mission 3's (aaTune / fighterTune). Same rules otherwise.
 export const MISSION2 = {
   map: 'lucerne',
   heading: 115,
-  start: { x: -5800, z: 4600, alt: 1300, speed: 210 },
-  layout: 'outpost',
-  bases: [{ x: -700, z: 6950, aa: 1, aaPick: [0] }],
-  area: { from: -3000, to: 12500, half: 6000, lim: 19600 },
+  start: { x: -10863, z: 2424, alt: 1500, speed: 210 },        // (~10 km short of the base)
+  layout: 'lake',
+  bases: [{ x: -1800, z: 6650, aa: 3 }],
+  area: { from: -3000, to: 16000, half: 8000, lim: 19600 },     // (~19 x 16 km)
   // the shore road between the two (found on the lake's heights with probe_m2.html: the lowest dry ground near the line)
   route: [[-401, 6965], [-251, 6957], [102, 6935], [502, 6942], [898, 6972], [1290, 7048], [1676, 7171], [2065, 7265], [2463, 7286], [2816, 7260], [2968, 7242],
     [2816, 7260], [2463, 7286], [2065, 7265], [1676, 7171], [1290, 7048], [898, 6972], [502, 6936], [105, 6910], [-247, 6926]],
   convoys: [{ at: 0.2, v: 8, types: ['truck', 'car', 'truck'] }],
   fighters: [
-    { mid: true, out: 0, a: 0, r: 2200, up: 1800 },                                  // high over the lake
-    { late: true, along: 12000, side: 1500, up: 1200, after: 1e9, by: 'hit' },       // sent once the first thing is destroyed
+    { base: 0, out: 1200, a: 0.6, r: 1400, up: 1400 },                               // two circling over the base
+    { base: 0, out: 1200, a: 0.6 + Math.PI, r: 1400, up: 1700 },
+    { mid: true, out: 0, a: 2, r: 2600, up: 2600 },                                   // one high over it and the lake
+    { late: true, along: 17000, side: 2000, up: 1500, after: 90, by: 'hit' },         // from beyond the base: 90 s, or the first thing destroyed
+    { late: true, along: 4000, side: -6000, up: 1300, after: 150, by: 'base' },       // round from the lake's north shore after 150 s
   ],
   aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.018 },
   fighterTune: { react: [0.8, 1.4], g: 6, dmg: 0.6, spot: 5000 },   // (slower to decide, softer, and only sees us from 5 km)
