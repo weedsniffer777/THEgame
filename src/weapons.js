@@ -821,7 +821,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // (fuselage, tail, fire): it goes at once
     // the last one standing: it never just blows apart, and it always goes down burning (the ending watches it)
     const last = drones.every(o => o === d || !o.alive || o.falling);
-    if (last) { if (d.track && !d.dmg.keep) { d.dmg.keep = new Set(['nose']); d.dmg.restore('nose'); } d.dmg.ablaze(); }   // (and keeps its nose: see step)
+    if (last) { if (d.track && !d.dmg.keep && !d.dmg.fatal('nose')) { d.dmg.keep = new Set(['nose']); d.dmg.restore('nose'); } d.dmg.ablaze(); }   // (and keeps its nose: see step; not where the nose was the kill: a bomber's goes)
     if (!last && S.detonateChance(d) && S.detonateOK(d)) {
       const P = d.dmg.parts, wing = ['wingInnerL', 'wingInnerR', 'wingOuterL', 'wingOuterR'].some(n => P[n]?.broken);
       if (wing) d.detonateAt = (d.age || 0) + 1.5 + Math.random() * 2.5; else detonate(d);
@@ -936,7 +936,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // the last enemy standing (the one the ending films, close on its nose) never loses its nose: one already gone
     // comes back on as it becomes the last
     const standing = drones.filter(d => d.alive && !d.falling);
-    if (standing.length === 1 && standing[0].track && !standing[0].dmg.keep) { const d = standing[0]; d.dmg.keep = new Set(['nose']); d.dmg.restore('nose'); }
+    if (standing.length === 1 && standing[0].track && !standing[0].dmg.keep && !standing[0].dmg.fatal('nose')) { const d = standing[0]; d.dmg.keep = new Set(['nose']); d.dmg.restore('nose'); }
     for (const d of drones) flyDrone(d, dt);
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(ac.quat);   // own vector: _v/_w are reused below
     // guns

@@ -10,8 +10,8 @@ import * as THREE from 'three';
 // the whole surface (measured from the models: root to tip, leading to trailing edge), so what breaks off is the piece.
 export const REGIONS = {
   lightFighter: { bulkheads: true, jag: 0.22, noseZ: 6.0, tail: { z: -3.6 }, fin: { y: 2.5, z: -2.4 }, outer: { x: 2.45, y: 1.8, z0: -3.4, z1: 1.4 }, inner: { x: 1.05, y: 1.62, z0: -3.0, z1: 1.8 } },
-  // heavy four-engine bomber (model turned so its nose is +Z)
-  bomber: { jag: 0.9, noseZ: 15, tail: { z: -12 }, stab: { x: 0.9, y: -2, z: -15.5, yMax: 0.3 }, fin: { y: 0.3, z: -11 }, outer: { x: 11.2, y: 0.5, z0: -10, z1: 12 }, inner: { x: 1.6, y: 0.5, z0: -10, z1: 14 } },
+  // heavy four-engine bomber (model turned so its nose is +Z); losing its nose (the cockpit) is a kill
+  bomber: { fatal: ['nose'], jag: 0.9, noseZ: 15, tail: { z: -12 }, stab: { x: 0.9, y: -2, z: -15.5, yMax: 0.3 }, fin: { y: 0.3, z: -11 }, outer: { x: 11.2, y: 0.5, z0: -10, z1: 12 }, inner: { x: 1.6, y: 0.5, z0: -10, z1: 14 } },
   earlyJet: { jag: 0.3, noseZ: 3.3, stab: { x: 0.28, y: 4.0, z: -7.9, yMax: 4.65 }, fin: { y: 3.3, z: -6.8 }, outer: { x: 4.2, y: 3.2, z0: -6.5, z1: 1.0 }, inner: { x: 1.0, y: 3.1, z0: -6.5, z1: 1.3 } },
 };
 
@@ -242,8 +242,10 @@ export class Damage {
   // stabilisers) shot off, or both horizontal stabilisers gone (any aircraft, the player's too)
   get dead() {
     const P = this.parts, gone = (n) => !!P[n]?.broken;
-    return this.bodyHp <= 0 || FATAL.some(gone) || (!!P.stabL && !!P.stabR && gone('stabL') && gone('stabR'));
+    return this.bodyHp <= 0 || FATAL.some(gone) || (this.model.userData.regions?.fatal || []).some(gone) || (!!P.stabL && !!P.stabR && gone('stabL') && gone('stabR'));
   }
+  // a part whose loss is a kill on this type (a bomber's nose: the cockpit and crew go with it)
+  fatal(name) { return FATAL.includes(name) || !!this.model.userData.regions?.fatal?.includes(name); }
   // going down, by a fatal hit or otherwise (set by whoever flies it): everything burns at full strength
   get burning() { return this.dead || !!this.doomed; }
   // set it well alight (the mission's last kill): fires at both wing roots that burn for as long as it falls
@@ -285,7 +287,7 @@ export class Damage {
   breakPart(name, vel = new THREE.Vector3(), fling = 0, force = false) {   // fling: extra outward speed (m/s), e.g. blown apart
     const part = this.parts[name];
     if (!part || part.broken) return;
-    if (!force && this.keep?.has(name)) { part.hp = Math.max(part.hp, 1); return; }   // (a part that must stay on: the last enemy's nose)
+    if (!force && this.keep?.has(name) && !this.fatal(name)) { part.hp = Math.max(part.hp, 1); return; }   // (a part that must stay on: the last enemy's nose)
     part.broken = true;
     if (part.obj.userData.capMesh) part.obj.userData.capMesh.visible = true;
     // tail surfaces and the nose come off in a spray of white paint flakes and dust
