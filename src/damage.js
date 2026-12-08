@@ -53,7 +53,7 @@ function tornEdge(name, c, R = REGIONS.lightFighter) {
 }
 
 // Called once on the loaded model: splits the main hull mesh by region and hangs the moving parts on them.
-// drop(centre) can remove triangles outright (e.g. landing gear modelled down).
+// drop(centre, normal, mesh) can remove triangles outright (e.g. landing gear modelled down).
 // allMeshes: cut every mesh of the model (for models built from many pieces), not just the main hull.
 export function splitAirframe(model, surfaces = {}, R = REGIONS.lightFighter, drop = null, allMeshes = false) {
   model.userData.regions = R;
@@ -74,7 +74,7 @@ export function splitAirframe(model, surfaces = {}, R = REGIONS.lightFighter, dr
       c.fromBufferAttribute(pos, idx[t + 2]).applyMatrix4(M);
       if (drop) { nrm.subVectors(b, a).cross(e1.subVectors(c, a)).normalize(); }
       const centre = a.add(b).add(c).divideScalar(3);
-      if (drop && drop(centre, nrm)) continue;
+      if (drop && drop(centre, nrm, hull)) continue;
       // (each triangle is classified at a point nudged by a blocky random offset, so the cut lines wander in
       // chunks instead of running dead straight: torn, not sawn)
       const name = classify(centre, R, jagged(centre.clone(), R.jag || 0));

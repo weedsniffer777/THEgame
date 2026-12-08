@@ -31,6 +31,9 @@ export const ENEMIES = {
     regions: REGIONS.bomber,
     allMeshes: true,                     // built from many meshes: cut all of them
     dropMeshes: ['Object_11', 'Object_12', 'Object_13', 'Object_14', 'Object_15', 'Object_16'],   // main gear wheels and legs (modelled down)
+    // the nose gear's doors, modelled hanging open below the belly (the shut bay is the skin above them)
+    dropGear: (c, n, m) => m.name === 'Object_3' && Math.abs(c.x) < 0.9 && c.z > 13.8 && c.z < 17.9 && c.y < -3.5,
+    noseBay: { w: 0.84, z0: 13.84, z1: 17.83 },   // shut over it instead (shutBay)
     meta: 'models/jets/bomber.meta.json',   // leftover gear triangles to drop, and the propeller discs (made by an offline pass over the model)
     speed: [120, 150], radius: [3000, 4500], hitRadius: 24, toughness: 2.5, crippled: 'bomber', label: 'Bomber',
     paints: { standard: {}, unmarked: { 'bomber_0.png': 'models/jets/paints/bomber_0.unmarked.png' } },
@@ -120,6 +123,35 @@ export function setBombBay(object, k) {
   for (const n of ['bayL', 'bayR']) { const p = object.getObjectByName(n); if (p) p.rotation.z = p.userData.bay * k; }
 }
 
+// A gear bay the model leaves open, shut: two doors meeting on the centreline, curved to the belly (its section fitted
+// across the bay from the skin just either side of it), wearing the skin's material. Built before the airframe is
+// split, so they're cut with it (they go with the nose).
+function shutBay(model, B) {
+  const hull = []; model.traverse(o => { if (o.isMesh) hull.push(o); });
+  const ray = new THREE.Raycaster(), up = new THREE.Vector3(0, 1, 0), inv = new THREE.Matrix4().copy(model.matrixWorld).invert();
+  let mat = null, uv0 = null;
+  const skinY = (x, z) => { ray.set(new THREE.Vector3(x, -20, z).applyMatrix4(model.matrixWorld), up); const h = ray.intersectObjects(hull, false)[0]; if (!h) return null; if (!mat) { mat = [].concat(h.object.material)[0]; uv0 = h.uv; } return h.point.applyMatrix4(inv).y; };
+  const NX = 4, NZ = 10, x1 = B.w + 0.1, x2 = B.w + 0.4;
+  const pos = [], uv = [], idx = [];
+  for (const sgn of [1, -1]) {
+    const base = pos.length / 3;
+    for (let j = 0; j <= NZ; j++) {
+      const z = B.z0 + (B.z1 - B.z0) * j / NZ;
+      // the belly's section there: y = a + b x^2 through the skin at x1 and x2 (both sides averaged)
+      const y1 = ((skinY(x1, z) ?? -3.6) + (skinY(-x1, z) ?? -3.6)) / 2, y2 = ((skinY(x2, z) ?? -3.5) + (skinY(-x2, z) ?? -3.5)) / 2;
+      const b = (y2 - y1) / (x2 * x2 - x1 * x1), a = y1 - b * x1 * x1;
+      for (let i = 0; i <= NX; i++) { const x = sgn * (0.008 + (B.w + 0.04 - 0.008) * i / NX); pos.push(x, a + b * x * x - 0.01, z); uv.push(uv0?.x || 0, uv0?.y || 0); }
+    }
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      const p = base + j * (NX + 1) + i, q = p + 1, r = p + NX + 1, t = r + 1;
+      if (sgn > 0) idx.push(p, q, r, q, t, r); else idx.push(p, r, q, q, r, t);
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const door = new THREE.Mesh(g, mat || BAY_DOOR); door.name = 'noseBayDoors';
+  door.matrixAutoUpdate = false; door.matrix.copy(inv); model.add(door); door.updateMatrixWorld(true);
+}
+
 // Returns a prototype to clone per enemy: Group > scaled model (already split into parts).
 export async function loadEnemy(type) {
   const T = ENEMIES[type];
@@ -130,6 +162,7 @@ export async function loadEnemy(type) {
   let model = gltf.scene;
   if (T.turn) { model.rotation.y = T.turn; model = new THREE.Group().add(model); }   // damage regions want the nose on +Z
   model.updateMatrixWorld(true);
+  if (T.noseBay) shutBay(model, T.noseBay);
   splitAirframe(model, {}, T.regions, T.dropGear, T.allMeshes);
   // propellers ride on the wing section their engine is on (the outer ones go with the outer wing)
   const props = []; model.traverse(o => { if (o.userData.prop) props.push(o); });
