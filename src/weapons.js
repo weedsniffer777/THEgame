@@ -993,7 +993,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
           }
           const dir = aimDir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0).multiplyScalar(cfg.gunSpread * 1.3).applyQuaternion(ac.quat)).normalize();
           const v = dir.multiplyScalar(cfg.muzzleVelocity).add(ac.vel);
-          S.rounds.push({ p: muzzle, prev: muzzle.clone(), start: muzzle.clone(), v, t: 0, dmg: GP.damage, dark: (gp.n = (gp.n || 0) + 1) % (GP.tracerEvery || 1) !== 0 }); S.shots++;
+          S.rounds.push({ p: muzzle, prev: muzzle.clone(), start: muzzle.clone(), v, t: 0, dmg: GP.damage, w: GP.tracerWidthPx, dark: (gp.n = (gp.n || 0) + 1) % (GP.tracerEvery || 1) !== 0 }); S.shots++;
           gp.flash = 0.05; gp.flashAt = gp.side;
         }
       }
@@ -1498,7 +1498,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       const tail = tmpB.copy(r.v).normalize().multiplyScalar(-back).add(head);
       const dist = head.distanceTo(cam);
       const fade = r.t > cfg.roundLife - 0.4 ? (cfg.roundLife - r.t) / 0.4 : 1;
-      const width = THREE.MathUtils.clamp(cfg.tracerWidthPx * 120 / Math.max(dist, 1), cfg.tracerMinPx, cfg.tracerWidthPx) * px;
+      const tw = r.w || cfg.tracerWidthPx;   // (a round's own size: a gun pod's smaller calibre)
+      const width = THREE.MathUtils.clamp(tw * 120 / Math.max(dist, 1), cfg.tracerMinPx, tw) * px;
       tracers.push(head, tail, fade * (0.45 + 0.55 / (1 + dist / 900)), width);
     }
     tracers.end();

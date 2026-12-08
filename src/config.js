@@ -111,8 +111,10 @@ export const SU25 = {
   afterburner: 'none',
 };
 // its weapons over the shared WEAPONS: the twin 30 mm (slower, heavier rounds, a little more spread), 2 missiles on the outer semi-rails (and 6 rocket pods)
+// (tracers by calibre: 30 mm guns the big red ones (Su-25, Su-30: TRACER_30), 20-23 mm ones 3.0 px wide (the F-16's, the twin gun pods'))
+export const TRACER_30 = { core: [1.0, 0.52, 0.42], halo: [1.0, 0.06, 0.03] };
 export const SU25_WEAPONS = { muzzleVelocity: 870, gunSpread: 0.0016, gunRate: 50, gunDamage: 2.8, roundLife: 3.6, missiles: 2,
-  tracer: { core: [1.0, 0.52, 0.42], halo: [1.0, 0.06, 0.03] } };   // (redder tracers)
+  tracer: TRACER_30, tracerWidthPx: 3.5 };   // (redder, bigger 30 mm tracers)
 
 // The F-16 (third player jet, dev kit only for now): lighter on its wings, a lot more thrust (burner), quicker roll,
 // one fast rotary cannon; flaperons (ailerons and flaps in one), leading-edge flaps, all-moving stabilators
@@ -314,7 +316,7 @@ SU30.vectorDamp = 2.5; SU30.vectorMaxRate = 90;   // (1/s of pitch / yaw rate da
 // its weapons: the single 30 mm (heavy rounds, a slower rate), 8 missiles (4 long-range under the wings and nacelles, 4
 // heat seekers on the outer pylons and the wingtips)
 // (its gun: a single-barrel 30 mm, GSh-30-1 style: ~1500 rounds a minute, 860 m/s)
-export const SU30_WEAPONS = { muzzleVelocity: 860, gunSpread: 0.0013, gunRate: 25, gunDamage: 3.0, roundLife: 3.6, missiles: 8, tracerEvery: 1, tracerWidthPx: 3.2 };
+export const SU30_WEAPONS = { muzzleVelocity: 860, gunSpread: 0.0013, gunRate: 25, gunDamage: 3.0, roundLife: 3.6, missiles: 8, tracerEvery: 1, tracer: TRACER_30, tracerWidthPx: 3.5 };   // (the Su-25's 30 mm tracers)
 
 // The lobby's aircraft cards, in order: the picture (public/ui/jets/, rendered by probe_thumb.html) and what it carries:
 // its fixed weapons (always: the gun and its heat seekers) and the specials it can take on its other stations instead
@@ -340,5 +342,5 @@ export const STORES = {
   long: { mass: 152, drag: 0.016 },
   rocket: { mass: 250, drag: 0.04, rockets: 5 },
   'gunpod-rotary': { mass: 780, drag: 0.04, gun: { rate: 50, damage: 0.9, tracerEvery: 2 } },
-  'gunpod-twin': { mass: 218, drag: 0.034, gun: { rate: 28, damage: 1.4, tracerEvery: 1 } },
+  'gunpod-twin': { mass: 218, drag: 0.034, gun: { rate: 28, damage: 1.4, tracerEvery: 1, tracerWidthPx: 3.0 } },   // (23 mm: 20 mm-sized tracers)
 };

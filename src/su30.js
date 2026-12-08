@@ -141,7 +141,7 @@ export async function loadSu30(url, cfg) {
     nozzles.push({ hold, pv, m, sx, axis, d: 0, p0: m.geometry.attributes.position.array.slice() });
   }
   let nozK = null;
-  const _nq = new THREE.Quaternion(), _nv = new THREE.Vector3();
+  const _nq = new THREE.Quaternion(), _nqi = new THREE.Quaternion(), _nv = new THREE.Vector3(), _nd = new THREE.Vector3(), _nz = new THREE.Vector3(0, 0, 1);
   const nozzlesTo = (k) => {   // k: how far the exit is opened (+) or closed (-) as a fraction of its radius, nothing at the front
     const moved = nozzles.some(n => Math.abs(n.d - (n.d0 ?? 1e9)) > 0.0005);
     if (!moved && nozK !== null && Math.abs(k - nozK) < 0.002) return;
@@ -158,6 +158,16 @@ export async function loadSu30(url, cfg) {
       }
       a.needsUpdate = true;
       n.pv.quaternion.setFromAxisAngle(n.axis, n.d);
+      // the flame (disc and liner, 0.05-0.47 m in from the exit) laid along the bent nozzle's own centreline there, not
+      // turned rigidly with the exit: turned whole, its deep end slid into the nozzle's wall (the wall showed through it)
+      if (n.fg) {
+        const ctr = (z, out) => { const b = THREE.MathUtils.clamp(z / L, 0, 1); return out.set(0, 0, -z).applyQuaternion(_nq.setFromAxisAngle(n.axis, n.d * b * b * (3 - 2 * b) * 0.5 + n.d * b * 0.5)); };
+        const lip = ctr(L - 0.05, _nv), deep = ctr(L - 0.47, _nd);
+        _nd.sub(lip).normalize();                                   // (toward the front: the group's +z)
+        _nqi.setFromAxisAngle(n.axis, -n.d);
+        n.fg.position.copy(lip).applyQuaternion(_nqi);
+        n.fg.quaternion.copy(_nqi).multiply(_nq.setFromUnitVectors(_nz, _nd));
+      }
     }
   };
 
@@ -361,13 +371,14 @@ export async function loadSu30(url, cfg) {
   for (const n of nozzles) for (const o of [n.hold, n.pv]) partObj('tail')?.attach(o);
   // afterburners (the F-5's flames, scaled up to these nozzles), riding the nozzles: the glowing disc and liner as
   // wide as the nozzle's inside just in from its exit (~0.46 m), and widening and narrowing with it (see animate)
-  const FLAME_R = 0.46 / 0.208;
+  const FLAME_R = 0.425 / 0.208;   // (the liner's lip just inside the exit's inner wall, ~0.437 m)
   const flames = nozzles.map(n => {
     const f = afterburner('spray', { width: 2.1, length: 1.3, gain: 1.6, tint: 'blue', diamonds: true });   // (the F-16's long flame, blue, with diamonds in it)
-    f.group.position.set(0, 0, NOZ.z1 - NOZ.z0 + 0.05); f.group.scale.set(FLAME_R, FLAME_R, 1.4); n.pv.add(f.group);
+    f.group.position.set(0, 0, NOZ.z1 - NOZ.z0 + 0.05); f.group.scale.set(FLAME_R, FLAME_R, 1.4); n.pv.add(f.group); n.fg = f.group;   // (placed along the bent nozzle: nozzlesTo)
     n.exit = new THREE.Object3D(); n.exit.position.set(0, 0, NOZ.z1 - NOZ.z0); n.pv.add(n.exit);   // (the heat haze rides the nozzle's exit)
     return f;
   });
+  nozK = null;   // (lay the flames along the nozzles on the next nozzlesTo)
   model.traverse(o => { if (o.isMesh && !o.material.transparent) o.material.side = THREE.DoubleSide; });
 
   // (the damage split hangs the surfaces' hinges straight onto their parts, which leaves each with its hinge's tilt as
@@ -507,7 +518,7 @@ export async function loadSu30(url, cfg) {
       // the nozzles' exits: open at idle and in burner, closed down at full dry power
       const nw = 0.04 - 0.22 * mil + 0.32 * ab;
       const cur = nozK ?? 0; nozzlesTo(cur + THREE.MathUtils.clamp(nw - cur, -0.012, 0.012));
-      const fr = FLAME_R * (1 + (nozK ?? 0) * 0.8);   // (the exit opens by k of its radius; the liner sits a little in from it)
+      const fr = FLAME_R * (1 + (nozK ?? 0) * 0.9);   // (the exit opens by k of its radius; the liner sits a little in from it)
       for (const f of flames) f.group.scale.set(fr, fr, 1.4);
     },
   };
