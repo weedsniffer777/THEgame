@@ -79,10 +79,10 @@ void main() {
 // the inside of the nozzle between the burner face and the lip: a smooth glow, brightest deep inside, that carries
 // the disc's light out onto the nozzle walls
 const LINER_FS = `
-uniform float uMil; uniform float uAB; uniform float uTime; uniform vec3 uIn; uniform vec3 uOut; varying vec2 vUv;
+uniform float uMil; uniform float uAB; uniform float uTime; uniform vec3 uIn; uniform vec3 uOut; uniform float uRim; varying vec2 vUv;
 void main() {
   float deep = vUv.y;                                                     // 1 at the burner face, 0 at the lip
-  vec3 c = mix(uOut, uIn, deep) * (0.15 + 0.85 * deep * deep) * uAB * 0.9;
+  vec3 c = mix(uOut, uIn, deep) * (uRim + (1.0 - uRim) * deep * deep) * uAB * 0.9;
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -97,16 +97,20 @@ export function afterburner(kind, opts = {}) {
   const PW = opts.width ?? 1, PL = opts.length ?? 1, PG = opts.gain ?? 1, TI = TINTS[opts.tint || 'lilac'];
   const C3 = (a) => new THREE.Color(...a);
   const g = new THREE.Group();
-  const core = new THREE.Mesh(new THREE.CircleGeometry(0.198, 32).rotateY(Math.PI), new THREE.ShaderMaterial({
+  // (opts.coreAt: how deep the disc sits (default 0.3); opts.coreR: its radius and the liner's (default 0.198, the liner
+  // widening to 0.208 at the lip); opts.rim: how bright the liner stays at the lip (default 0.15): a nozzle whose wall
+  // runs straight to its exit takes the disc out to the wall and the liner along it, lit to the lip, so no dark ring)
+  const CA = opts.coreAt ?? 0.3, CR = opts.coreR ?? 0.198, LR = opts.coreR ?? 0.208;
+  const core = new THREE.Mesh(new THREE.CircleGeometry(CR, 48).rotateY(Math.PI), new THREE.ShaderMaterial({
     uniforms: { uMil: { value: 0 }, uAB: { value: 0 }, uTime: { value: 0 }, uIn: { value: C3(TI.core[0]) }, uOut: { value: C3(TI.core[1]) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: CORE_FS,
   }));
-  core.position.z = 0.3;    // recessed inside the nozzle, where it is 0.20 m wide
+  core.position.z = CA;     // recessed inside the nozzle, where it is 0.20 m wide
   g.add(core);
   // liner from the burner face (0.198 m) out to just inside the lip (0.212 m), drawn as added light
-  const liner = new THREE.Mesh(new THREE.CylinderGeometry(0.194, 0.208, 0.3, 32, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.15), new THREE.ShaderMaterial({
-    uniforms: { uMil: { value: 0 }, uAB: { value: 0 }, uTime: { value: 0 }, uIn: { value: C3(TI.liner[0]) }, uOut: { value: C3(TI.liner[1]) } },
+  const liner = new THREE.Mesh(new THREE.CylinderGeometry(opts.coreR ? CR : 0.194, LR, CA, 48, 1, true).rotateX(Math.PI / 2).translate(0, 0, CA / 2), new THREE.ShaderMaterial({
+    uniforms: { uMil: { value: 0 }, uAB: { value: 0 }, uTime: { value: 0 }, uIn: { value: C3(TI.liner[0]) }, uOut: { value: C3(TI.liner[1]) }, uRim: { value: opts.rim ?? 0.15 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: LINER_FS, side: THREE.BackSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
   }));
