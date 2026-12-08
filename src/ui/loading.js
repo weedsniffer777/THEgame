@@ -20,6 +20,8 @@ let nid = 0;
 const start = (w) => { const id = ++nid; net.pending.set(id, w); net.total += w; net.last = performance.now(); return id; };
 const finish = (id) => { const w = net.pending.get(id); if (w == null) return; net.pending.delete(id); net.done += w; net.last = performance.now(); };
 const rawFetch = window.fetch.bind(window);
+// (a fetch the loading screen doesn't wait for: free flight's map fetched in the lobby's background)
+export const uncountedFetch = rawFetch;
 window.fetch = (...a) => {
   const id = start(200e3);
   return rawFetch(...a).then(r => {

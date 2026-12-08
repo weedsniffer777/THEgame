@@ -47,7 +47,8 @@ const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5 V7.
 // modes: [{ id, name, tiles (show its missions as numbered tiles), missions: [{ id, num, title, brief (one line), locked,
 //   foes: [{ img (red silhouette), name, n }], suits: [plane ids recommended] }] }]
 // bars(plane, special): { name, desc, axes: [5 x { label, k (0..1), sub: [figures] }] } for the weapons box (null: bare)
-export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap, special, onSpecial, bars }) {
+// onChoose(id): a mission or map picked (free flight's map starts downloading then)
+export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap, special, onSpecial, bars, onChoose }) {
   const root = document.createElement('div');
   root.id = 'lobby';
   root.innerHTML = `
@@ -68,6 +69,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
       <div class="map"><canvas></canvas></div>
       <div class="list"></div>
       <div class="info"><div class="foes"></div><div class="suits"></div></div>
+      <div class="mpic"><img alt="" draggable="false"></div>
       <div class="ours"><img class="pic" alt="" draggable="false"><div class="carry"></div><button class="small" data-tab="hangar">HANGAR</button></div>
       <button class="start"><i class="ico"></i>START</button>
     </div>`;
@@ -215,8 +217,12 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     const rec = planes.filter(p => m.suits?.includes(p.id));
     // (the recommended aircraft seen from above, compact)
     $('.suits').innerHTML = rec.length ? `<span class="lbl">RECOMMENDED AIRPLANE</span><div class="row"><div class="mini">${rec.map(p => `<span><img src="${p.top || p.img}" alt="" draggable="false"></span>`).join('')}</div></div>` : '';
+    // (a list entry with a picture of its own: free flight's maps, the whole map with where we start)
+    $('.detail').classList.toggle('haspic', !!m.pic);
+    if (m.pic) $('.mpic img').src = m.pic;
     $$('.arr').forEach(a => { a.disabled = !stepTo(+a.dataset.step); });
     reveal();
+    onChoose?.(id);
     paintWarn();
     paintMap();
   }

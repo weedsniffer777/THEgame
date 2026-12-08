@@ -12,7 +12,7 @@ import { Aircraft } from './flight/aircraft.js';
 import { instruct } from './flight/instructor.js';
 import { CameraRig } from './camera.js';
 import { createSky, setSun } from './world/sky.js';
-import { loadTerrain } from './world/terrain.js';
+import { loadTerrain, prefetchTerrain } from './world/terrain.js';
 import { loadJet, viewerAnim , NOZZLES } from './jet.js';
 import { createHeatHaze } from './heatHaze.js';
 import { groundContact, setContacts } from './flight/ground.js';
@@ -156,7 +156,8 @@ const TUT_MODE = WANT === 'tutorial' || WANT === 'basic';
 // the map (public/terrain/<map>/, tools/terrain): the missions and the lobby are on the Engadin; free flight flies the
 // one picked in the lobby's FREE FLIGHT list (or the dev kit's MAP), kept in the save (save.map)
 const MAPS = ['engadin', 'jungfrau', 'zermatt', 'rhone', 'lucerne', 'ticino', 'jura'];
-const MAP_NAME = { engadin: 'ENGADIN', jungfrau: 'JUNGFRAU', zermatt: 'ZERMATT', rhone: 'RHONE VALLEY', lucerne: 'LUCERNE', ticino: 'TICINO', jura: 'JURA' };
+// (the lobby's names: never the real places'; one-word names still to be decided, numbers meanwhile)
+const MAP_NAME = { engadin: 'VALLEY', jungfrau: '2', zermatt: '3', rhone: '4', lucerne: '5', ticino: '6', jura: '7' };
 const MAP = MODE === 'free' && MAPS.includes(save.map) ? save.map : 'engadin';
 const BASIC = WANT === 'basic';   // (the lobby's Basic tutorial: the two lesson bombers only, done once both are down)
 // its special (loadout.js): the one picked for it in the lobby; the tutorial flies the default (its lessons need it)
@@ -1599,6 +1600,7 @@ if (MODE === 'lobby') {
   // map and cropped to its area: the formation where it starts, its route up the valley to where it would leave the
   // area, our way in (dashed, on from the bottom edge) to where we start, a quarter of the way up; free flight: the whole
   // valley, where we start
+  let prefetchT = 0;
   const drawMap = (cv, id, w, h, res = 1) => {
     if (id === 'mission1' || id === 'tutorial' || id === 'basic') {
       const M = MISSION1, hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
@@ -1686,11 +1688,14 @@ if (MODE === 'lobby') {
         { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they exit the area', foes: [BOMBERS], suits: ['f5', 'f16', 'su30'], done: save.beaten.includes('mission1') },
         { num: 2, locked: true }, { num: 3, locked: true }] },
       // (free flight: its maps as a list, as the tutorials are; it opens on the one last flown)
-      { id: 'free', name: 'FREE FLIGHT', list: true, current: `free:${MAPS.includes(save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m] })) },
+      { id: 'free', name: 'FREE FLIGHT', list: true, current: `free:${MAPS.includes(save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m], pic: `ui/maps/${m}.jpg` })) },
       // (the tutorials as a list: the Basic tutorial (the lessons on their two bombers), then room for more to come)
       { id: 'tutorial', name: 'TUTORIAL', list: true, missions: [{ id: 'basic', title: 'BASIC TUTORIAL', brief: 'Learn to fly and fight', foes: [{ ...BOMBERS, n: 2 }] }, { locked: true }, { locked: true }] }],
     onPick: showJet,
     special: (id) => specialOf(save, id), onSpecial: setSpecial, bars,
+    // (free flight's map picked and left picked for a moment: its files start downloading, so START finds them in, as
+    // it does the Engadin's; not every map clicked past while browsing)
+    onChoose: (id) => { clearTimeout(prefetchT); if (id.startsWith('free:')) prefetchT = setTimeout(() => prefetchTerrain(`terrain/${id.slice(5)}/`), 1500); },
     onScreen: (sc) => {
       document.body.classList.toggle('lobby-mis', sc === 'missions');
       if (sc === 'missions') { hangarPose = { p: camera.position.clone(), t: controls.target.clone() }; glide(MIS_POSE); }

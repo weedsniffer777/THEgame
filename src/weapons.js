@@ -1436,13 +1436,21 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   }
 
   // ---------------- contrails: between ~25,000 and ~42,000 ft every engine leaves a white trail (twin engines close together, like
-  // the F-5's, make one; set apart, like the Su-30's, one each): puffs of cloud laid in the air every few metres, each invisible at first and fading in a moment
+  // the F-5's, make one; set apart, like the Su-25's and Su-30's, one each): puffs of cloud laid in the air every few metres, each invisible at first and fading in a moment
   // later (so the trail forms well behind the flame and the heat haze, not on the nozzle), swelling and thinning out
   // over ~20 s. Lines: 0 = us, then each enemy's engines (only to space the puffs).
   const CONTRAIL_ALT = 7620, CONTRAIL_FULL = 8300, CONTRAIL_TOP = 12200, CONTRAIL_OFF = 13400;   // (a band: ~25,000-40,000 ft, gone by ~44,000 ft: the air up there is too dry)
-  // (ours: jet.fx.contrail, one point, or a list of them: one per engine where they sit apart, like the Su-30's;
-  // engines packed close together, like the F-5's, make one trail)
-  const CTS = (() => { const c = jet.fx?.contrail || [0, 1.628, -6.9]; return Array.isArray(c[0]) ? c : [c]; })();
+  // (ours: every engine its own trail (jet.nozzles, at the depth jet.fx.contrail gives, else just behind each nozzle)
+  // unless they're packed tightly together (jet.fx.packed, or nozzles under 1 m apart: the F-5's), which make one, from
+  // jet.fx.contrail; a jet may also list its points itself, like the Su-30's)
+  const CTS = (() => {
+    const c = jet.fx?.contrail;
+    if (c && Array.isArray(c[0])) return c;
+    const nz = (jet.nozzles || []).filter(n => n?.isVector3), xs = nz.map(n => n.x);
+    const packed = jet.fx?.packed ?? (nz.length < 2 || Math.max(...xs) - Math.min(...xs) < 1);
+    if (!packed) return nz.map(n => [n.x, n.y, c ? c[2] : n.z - 0.3]);
+    return [c || [0, 1.628, -6.9]];
+  })();
   const trailOwners = [{ key: 'player', n: CTS.length }];
   for (const d of drones) {
     const eng = d.props.filter(p => p.userData.prop === 1);          // one disc per engine (front of each pair)

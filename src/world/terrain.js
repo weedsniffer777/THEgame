@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FOG_GLSL, fogUniforms } from './sky.js';
 import { WORLD } from '../config.js';
+import { uncountedFetch } from '../ui/loading.js';
 
 // Real terrain from a heightmap, drawn as a quadtree of instanced grid patches (CDLOD):
 // full detail near the camera, coarser with distance, vertices morph between levels so there are no cracks or pops.
@@ -29,17 +30,31 @@ function patchGeometry(cells, max) {
 }
 
 export async function loadTerrain(base) {
-  const [meta, heights, color] = await Promise.all([
-    fetch(base + 'terrain.json').then(r => r.json()),
-    loadHeights(base + 'height.png'),
-    new THREE.TextureLoader().loadAsync(base + 'color.jpg'),
-  ]);
+  const [meta, hBlob, cBlob] = await fetchTerrain(base);
+  const url = URL.createObjectURL(cBlob);
+  const [heights, color] = await Promise.all([loadHeights(hBlob), new THREE.TextureLoader().loadAsync(url)]);
+  URL.revokeObjectURL(url);
   return new Terrain(meta, heights, color);
 }
+// a map's files, fetched once per page and kept (the last few maps): the lobby fetches free flight's picked map in the
+// background (prefetchTerrain), so START finds it already in, as the Engadin the lobby stands on always is; a run
+// switching maps never downloads one again
+const FETCHED = new Map(), KEEP = 3;
+function fetchTerrain(base, quiet = false) {
+  let p = FETCHED.get(base);
+  if (!p) {
+    const get = (f) => (quiet ? uncountedFetch : fetch)(base + f).then(r => { if (!r.ok) throw new Error(`${base}${f}: ${r.status}`); return r; });
+    p = Promise.all([get('terrain.json').then(r => r.json()), get('height.png').then(r => r.blob()), get('color.jpg').then(r => r.blob())]);
+    p.catch(() => FETCHED.delete(base));
+  } else FETCHED.delete(base);
+  FETCHED.set(base, p);                                                      // (most recently wanted last)
+  while (FETCHED.size > KEEP) FETCHED.delete(FETCHED.keys().next().value);
+  return p;
+}
+export const prefetchTerrain = (base) => { fetchTerrain(base, true).catch(() => {}); };   // (not waited for by the loading screen)
 
 // 16-bit heights packed losslessly into a PNG: red = high byte, green = low byte.
-async function loadHeights(url) {
-  const blob = await (await fetch(url)).blob();
+async function loadHeights(blob) {
   const img = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const c = new OffscreenCanvas(img.width, img.height).getContext('2d', { willReadFrequently: true });
   c.drawImage(img, 0, 0);
