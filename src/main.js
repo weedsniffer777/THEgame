@@ -1844,7 +1844,7 @@ if (MODE === 'lobby') {
     modes: [
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
         { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], suits: ['f5', 'f16', 'su30'], done: save.beaten.includes('mission1') },
-        { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy outposts', foes: foesOf(MISSION2), suits: ['su25', 'f5'], done: save.beaten.includes('mission2') },
+        { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy base', foes: foesOf(MISSION2), suits: ['su25', 'f5'], done: save.beaten.includes('mission2') },
         { id: 'mission3', num: 3, title: 'MISSION 3', brief: 'Destroy the enemy bases', foes: foesOf(MISSION3), suits: ['su25'], done: save.beaten.includes('mission3') },
         { num: 4, locked: true }] },
       // (free flight: its maps as a list, as the tutorials are; it opens on the one last flown)
