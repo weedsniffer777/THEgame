@@ -111,7 +111,11 @@ export class Aircraft {
       const floorT = Math.min(Math.max((ias - c.gFloorStartIAS) / (c.gFloorFullIAS - c.gFloorStartIAS), 0), 1);
       const gFloor = c.gFloorMax * Math.pow(floorT, c.gFloorCurve) * hi.floor;
       const clFull = this.liftCoef(c.gFloorAoA * DEG);
-      const boost = Math.max(1, gFloor * c.mass * G / Math.max(dyn * c.wingArea * clFull, 1));
+      // (post-stall held and the nose past the stall: none of the arcade help, the wing's real lift alone, so the flight path
+      // keeps its way while the nose rises: a cobra, not a loop)
+      const psk = (this.postStall || 0) * smooth(c.stallAoA * 0.75 * DEG, c.stallAoA * 1.2 * DEG, Math.abs(alpha));
+      this._psk = psk;
+      const boost = 1 + (Math.max(1, gFloor * c.mass * G / Math.max(dyn * c.wingArea * clFull, 1)) - 1) * (1 - psk);
       const lm = this.damageFx?.liftMul ?? 1;                // missing lifting / stabilising surfaces: less G for a given AoA
       this.liftScale = boost * lm;
       const clEff = cl * boost * lm;
@@ -132,9 +136,10 @@ export class Aircraft {
     // how fast the flight path itself is turning in the pitch plane: damping only resists rotation beyond this,
     // so a steady hard turn isn't fought by the damper (real pitch damping is tiny at these speeds)
     // arcade turn rate: lift bends the flight path turnBoost times harder than the G it reports
-    this.wFp = V > 1 ? (_a.dot(_up) + (c.turnBoost - 1) * _lift.dot(_up)) / (c.mass * V) : 0;
+    const tb = 1 + (c.turnBoost - 1) * (1 - (this._psk || 0));
+    this.wFp = V > 1 ? (_a.dot(_up) + (tb - 1) * _lift.dot(_up)) / (c.mass * V) : 0;
     _f.copy(_a);
-    if (V > 1) _f.addScaledVector(_lift, c.turnBoost - 1);
+    if (V > 1) _f.addScaledVector(_lift, tb - 1);
     _f.y -= c.mass * G;
     this.vel.addScaledVector(_f, dt / c.mass);
     this.pos.addScaledVector(this.vel, dt);

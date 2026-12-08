@@ -109,7 +109,7 @@ export function instruct(ac, aimPoint, cfg, keys, dt) {
     // command means nothing (no airflow to make it), so the nozzles are flown on the pitch rate instead, below)
     const vAuth = (f.vectorPitch || 0) * twr * ps, aAuth = f.pitchControl * Math.max(ac.t.dyn || 0, 0) / (0.5 * 1.225 * f.refSpeed * f.refSpeed);
     const wv = vAuth > 0 ? vAuth / (vAuth + aAuth) : 0;
-    qDes = clamp(qDes, -cfg.maxRate * (1 + wv) * DEG, cfg.maxRate * (1 + wv) * DEG);
+    qDes = clamp(qDes, -cfg.maxRate * (1 + wv) * DEG, cfg.maxRate * (1 + wv + 1.5 * (ac.postStall || 0)) * DEG);   // (post-stall: the nose may come up much faster than the flight path)
     // load factor that gives that turn rate, plus what holds the flight path up against gravity
     const upY = Math.max(-1, Math.min(1, _u.set(0, 1, 0).applyQuaternion(ac.quat).y));
     const boost = f.turnBoost || 1;
