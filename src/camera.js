@@ -63,7 +63,8 @@ export class CameraRig {
       }
     }
     _vf.set(0, 0, -1).applyQuaternion(q); _vu.set(0, 1, 0).applyQuaternion(q);
-    this.camera.position.copy(target).addScaledVector(_vu, c.height * (0.4 + 0.6 * this.distK)).addScaledVector(_vf, -c.distance * this.distK);
+    const sk = this.sizeK || 1;   // (a bigger jet: a little further back, main.js)
+    this.camera.position.copy(target).addScaledVector(_vu, c.height * sk * (0.4 + 0.6 * this.distK)).addScaledVector(_vf, -c.distance * sk * this.distK);
     this.camera.quaternion.copy(q);
     const fov = THREE.MathUtils.lerp(c.fov + c.speedFov * speedFrac, c.zoomFov, this.zoom);
     if (Math.abs(fov - this.camera.fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }

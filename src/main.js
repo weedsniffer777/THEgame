@@ -213,6 +213,10 @@ loading.mark('weapons'); await loading.frame();
   } });
 }
 const rig = new CameraRig(camera, CAMERA);
+// a bigger jet sits a little further back in the chase view (by the square root of its length over the F-5's ~14.5 m:
+// the Su-30's ~22 m puts it ~1.23x as far), so it blocks less of the view but still looks its size
+{ const b = new THREE.Box3(); jet.object.updateMatrixWorld(true); jet.object.traverse(o => { if (o.isMesh && o.visible && !o.material.transparent && o.material.type !== 'ShaderMaterial') b.expandByObject(o); });
+  const L = b.isEmpty() ? 14.5 : b.getSize(new THREE.Vector3()).z; rig.sizeK = THREE.MathUtils.clamp(Math.sqrt(L / 14.5), 1, 1.35); }
 const overlay = createOverlay();
 const mission = MODE === 'mission1' ? createMission1({ weapons, ac, rig, terrain }) : null;
 let missionEnded = false;
