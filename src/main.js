@@ -154,10 +154,10 @@ const KIND = PLANE === 'f16old' ? 'f16' : PLANE;
 const PCFG = KIND === 'su25' ? SU25 : KIND === 'f16' ? F16 : KIND === 'su30' ? SU30 : F5;
 const TUT_MODE = WANT === 'tutorial' || WANT === 'basic';
 // the map (public/terrain/<map>/, tools/terrain): the missions and the lobby are on the Engadin; free flight flies the
-// dev kit's MAP choice (dev only, kept in localStorage 'thegame.devmap')
+// one picked in the lobby's FREE FLIGHT list (or the dev kit's MAP), kept in the save (save.map)
 const MAPS = ['engadin', 'jungfrau', 'zermatt', 'rhone', 'lucerne', 'ticino', 'jura'];
-const devMap = () => { try { return localStorage.getItem('thegame.devmap'); } catch { return null; } };
-const MAP = MODE === 'free' && MAPS.includes(devMap()) ? devMap() : 'engadin';
+const MAP_NAME = { engadin: 'ENGADIN', jungfrau: 'JUNGFRAU', zermatt: 'ZERMATT', rhone: 'RHONE VALLEY', lucerne: 'LUCERNE', ticino: 'TICINO', jura: 'JURA' };
+const MAP = MODE === 'free' && MAPS.includes(save.map) ? save.map : 'engadin';
 const BASIC = WANT === 'basic';   // (the lobby's Basic tutorial: the two lesson bombers only, done once both are down)
 // its special (loadout.js): the one picked for it in the lobby; the tutorial flies the default (its lessons need it)
 const SPECIAL = TUT_MODE ? planeOf(KIND).special : specialOf(save, KIND);
@@ -689,10 +689,10 @@ function tutorialStep(dt) {
 const isMsl = (t) => t === 'ir' || t === 'long';
 let outT = 0, outWhat = 'ir';
 // what the warning says, by weapon kind
-const OUT_OF = { ir: 'Out of missiles!', long: 'Out of long-range missiles!', rocket: 'Out of rockets!', bomb: 'Out of bombs!', agm: 'Out of air-to-ground missiles!' };   // how long the "out of missiles / rockets" notice still shows
+const OUT_OF = { ir: 'Out of missiles!', long: 'Out of long range missiles!', rocket: 'Out of rockets!', bomb: 'Out of bombs!', agm: 'Out of air to ground missiles!' };   // how long the "out of missiles / rockets" notice still shows
 // a weapon that had run dry back in stock (reloaded): its key over '... ready!' high in the centre, under the warnings,
 // for a few seconds (gone once it's picked); on touch a tap on it picks it
-const READY = { ir: 'Missiles ready!', long: 'Long-range missiles ready!', rocket: 'Rockets ready!', bomb: 'Bombs ready!', agm: 'Air-to-ground missiles ready!' };
+const READY = { ir: 'Missiles ready!', long: 'Long range missiles ready!', rocket: 'Rockets ready!', bomb: 'Bombs ready!', agm: 'Air to ground missiles ready!' };
 const READY_T = 3;
 let reloaded = [], hadStock = {}, readyId = 0;
 const inStock = (kind) => kind === 'rocket' ? weapons.S.rockets > 0 : weapons.S.stocks[kind] > 0;
@@ -975,7 +975,8 @@ function physics(dt) {
     crit = null;
     breakupT = 0.6;
     // gear down: the flaps are held at their landing notches, so less turn is available
-    const maxG = INSTRUCTOR.maxG; INSTRUCTOR.maxG = maxG * (1 - 0.4 * ac.gear);
+    // (a jet may have a G limit of its own: the F-16's 11)
+    const maxG = INSTRUCTOR.maxG; INSTRUCTOR.maxG = (ac.cfg.maxG ?? maxG) * (1 - 0.4 * ac.gear);
     instruct(ac, aimPoint, INSTRUCTOR, kb, dt);
     INSTRUCTOR.maxG = maxG;
   }
@@ -1624,7 +1625,7 @@ if (MODE === 'lobby') {
   const perfOf = {};
   for (const p of HANGAR) for (const [k] of p.specials) {
     const [c, w, tough] = JCFG[p.id], n = countOf(p.id, k), G = STORES[k]?.gun;
-    perfOf[`${p.id}:${k}`] = { ...jetPerf(armedCfg(c, p.id, k), { alt: MISSION1.playerAlt, maxG: INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
+    perfOf[`${p.id}:${k}`] = { ...jetPerf(armedCfg(c, p.id, k), { alt: MISSION1.playerAlt, maxG: c.maxG ?? INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
       aam: (p.fixed.ir || 0) + (k === 'long' ? 1.5 * n : 0), agm: k === 'rocket' ? 0.2 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
   }
   const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;   // (against the best jet and special on offer)
@@ -1641,17 +1642,40 @@ if (MODE === 'lobby') {
         { label: 'AGILITY', k: q.turn / best('turn') },
         { label: 'AIR-TO\nAIR', k: aa },
       ] }; };
-  // the hangar's weapons box: the special's bars, each against the most of it among every jet's specials: WEIGHT and
-  // DRAG of its stores, DAMAGE (a missile's or rocket's warhead, a gun pod's damage a second, both pods), RANGE (a
-  // long-range missile's lock range, a rocket's ~5 km in its 8 s, a gun's reach; by its square root, so the short
-  // ones still show)
-  const spOf = (id, k) => { const S = STORES[k], n = countOf(id, k), m = storesOf(k, n);
-    return { weight: m * S.mass, drag: m * S.drag, damage: S.gun ? m * S.gun.rate * S.gun.damage : WEAPONS.missileWarhead,
-      range: Math.sqrt(k === 'long' ? WEAPONS.longRange.lockRange : k === 'rocket' ? 5000 : WEAPONS.gunRange) }; };
-  const spAll = HANGAR.flatMap(p => p.specials.filter(([k]) => STORES[k]).map(([k]) => spOf(p.id, k)));
-  const spMax = (q) => Math.max(...spAll.map(o => o[q]));
-  const bars = (id, k) => { if (!STORES[k]) return null; const o = spOf(id, k);
-    return { name: STORES[k].name, desc: STORES[k].desc, bars: [['WEIGHT', 'weight'], ['DRAG', 'drag'], ['DAMAGE', 'damage'], ['RANGE', 'range']].map(([label, q]) => ({ label, k: o[q] / spMax(q) })) }; };
+  // the hangar's weapons box: a pentagon of the special's own (what each axis means depends on the kind; each against a
+  // fixed best, ARMS_REF, so weapons to come fit on the same scale), with its figures under the names, in the player's
+  // units. LOAD is the lighter and slicker the better (its stores' weight and drag). Gun pods: RATE OF FIRE (all pods
+  // together), POWER (damage a round; the calibre), ACCURACY (the jet's own muzzle speed and spread), RANGE (the gun's
+  // reach), LOAD. Rockets: CAPACITY, POWER (warhead), FIRE RATE, RANGE (~5 km in a rocket's 8 s), LOAD. Long-range
+  // missiles: AGILITY (G), RANGE (lock range), POWER (warhead), SPEED (top speed at burnout), LOAD. (Bombs to come:
+  // POWER, RADIUS, CAPACITY, ACCURACY, LOAD.)
+  const ARMS_REF = { rpm: 8000, round: 2, mv: 1100, spread: 0.003, gunReach: 3000, rockets: 40, warhead: 300, rocketRpm: 1200, rocketReach: 8000,
+    g: 40, lock: 40000, mach: 5, kg: 3000, drag: 0.3 };
+  const c01 = (x) => Math.max(0.05, Math.min(1, x));
+  const dist = (m) => `${units.dist(m).toFixed(1)} ${units.distLabel()}`;
+  // (a long-range missile's top speed: launched at ~250 m/s, its motor against its drag)
+  const lrTop = (() => { const L = WEAPONS.longRange; let v = 250; for (let t = 0; t < L.motorTime; t += 0.01) v += (L.thrust - L.drag * v * v) * 0.01; return v; })();
+  const bars = (id, k) => {
+    const S = STORES[k]; if (!S) return null;
+    const n = countOf(id, k), m = storesOf(k, n), W = JCFG[id][1], Rf = ARMS_REF;
+    const kg = m * S.mass, load = { label: 'LOAD', k: c01(1 - 0.6 * kg / Rf.kg - 0.4 * m * S.drag / Rf.drag), sub: [`${Math.round(units.mass(kg))} ${units.massLabel()}`] };
+    let axes;
+    if (S.gun) {
+      const rpm = m * S.gun.rate * 60, mv = W.muzzleVelocity;
+      axes = [{ label: 'RATE OF\nFIRE', k: rpm / Rf.rpm, sub: [`${rpm} RPM`] }, { label: 'POWER', k: S.gun.damage / Rf.round, sub: [`${S.mm} MM`] },
+        { label: 'ACCURACY', k: 0.5 * mv / Rf.mv + 0.5 * (1 - W.gunSpread / Rf.spread), sub: [`${Math.round(units.alt(mv))} ${units.altLabel()}/S`] },
+        { label: 'RANGE', k: W.gunRange / Rf.gunReach, sub: [dist(W.gunRange)] }, load];
+    } else if (k === 'rocket') {
+      const rpm = (JCFG[id][0].rocketRate || 10) * 60;
+      axes = [{ label: 'CAPACITY', k: n / Rf.rockets, sub: [`${n}`] }, { label: 'POWER', k: WEAPONS.missileWarhead / Rf.warhead },
+        { label: 'FIRE RATE', k: rpm / Rf.rocketRpm, sub: [`${rpm} RPM`] }, { label: 'RANGE', k: 5000 / Rf.rocketReach, sub: [dist(5000)] }, load];
+    } else {
+      const L = WEAPONS.longRange, mach = lrTop / 340;
+      axes = [{ label: 'AGILITY', k: WEAPONS.missileMaxG / Rf.g, sub: [`${WEAPONS.missileMaxG} G`] }, { label: 'RANGE', k: L.lockRange / Rf.lock, sub: [dist(L.lockRange)] },
+        { label: 'POWER', k: WEAPONS.missileWarhead / Rf.warhead }, { label: 'SPEED', k: mach / Rf.mach, sub: [`MACH ${mach.toFixed(1)}`] }, load];
+    }
+    return { name: S.name, desc: S.desc, axes: axes.map(a => ({ ...a, k: c01(a.k) })) };
+  };
   const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
   const ui = createLobby({
     stats,
@@ -1661,7 +1685,8 @@ if (MODE === 'lobby') {
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
         { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they exit the area', foes: [BOMBERS], suits: ['f5', 'f16', 'su30'], done: save.beaten.includes('mission1') },
         { num: 2, locked: true }, { num: 3, locked: true }] },
-      { id: 'free', name: 'FREE FLIGHT', missions: [{ id: 'free', title: 'FREE FLIGHT' }] },
+      // (free flight: its maps as a list, as the tutorials are; it opens on the one last flown)
+      { id: 'free', name: 'FREE FLIGHT', list: true, current: `free:${MAPS.includes(save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m] })) },
       // (the tutorials as a list: the Basic tutorial (the lessons on their two bombers), then room for more to come)
       { id: 'tutorial', name: 'TUTORIAL', list: true, missions: [{ id: 'basic', title: 'BASIC TUTORIAL', brief: 'Learn to fly and fight', foes: [{ ...BOMBERS, n: 2 }] }, { locked: true }, { locked: true }] }],
     onPick: showJet,
@@ -1677,7 +1702,9 @@ if (MODE === 'lobby') {
     onSettings: () => pauseMenu.openSettings(),
     // START: the chosen jet is kept in the save, and the game reloads into the mission
     onPlay: (planeId, mis) => {
-      save.plane = planeId; writeSave();
+      save.plane = planeId;
+      if (mis.startsWith('free:')) { save.map = mis.slice(5); mis = 'free'; }   // (free flight on the map picked)
+      writeSave();
       if (!isTouch) lockMouse();               // (the click: the mouse is captured now and stays so into the mission)
       setTimeout(() => relaunch(mis, true), 380);   // (after the screen fades out)
     },
@@ -1814,7 +1841,7 @@ const kitBtn = document.getElementById('devkit'), kitMenu = document.getElementB
   lv.addEventListener('change', () => relaunch(lv.value));
   pl.value = PLANE;
   const mp = document.getElementById('kit-map'); mp.value = MAP;
-  mp.addEventListener('change', () => { try { localStorage.setItem('thegame.devmap', mp.value); } catch { /* */ } relaunch('free'); });
+  mp.addEventListener('change', () => { save.map = mp.value; writeSave(); relaunch('free'); });
   mp.addEventListener('click', (e) => e.stopPropagation());
   pl.addEventListener('change', () => { save.plane = pl.value; writeSave(); relaunch(WANT); });
   // (two clicks: the browser's confirm dialog is blocked inside the page's frame)

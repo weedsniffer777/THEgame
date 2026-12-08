@@ -23,4 +23,6 @@ export const units = {
   altLabel: () => settings.units === 'metric' ? 'M' : 'FT',
   dist: (m) => settings.units === 'metric' ? m / 1000 : m / 1852,              // m -> km | nm
   distLabel: () => settings.units === 'metric' ? 'KM' : 'NM',
+  mass: (kg) => settings.units === 'metric' ? kg : kg * 2.20462,              // kg -> kg | lb
+  massLabel: () => settings.units === 'metric' ? 'KG' : 'LB',
 };

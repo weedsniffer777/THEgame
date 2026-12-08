@@ -7,7 +7,7 @@
 //    clockwise from the top: SPEED, AIR-TO-GROUND, ARMOR, AGILITY, AIR-TO-AIR, each against the best on offer), a box
 //    on the right with its weapons (its fixed heat seekers and how many, its gun under them; a tile per special it can
 //    take, the one it carries filled in; under them the special's name, or No special weapon equipped, a line about it
-//    and bars: WEIGHT, DRAG, DAMAGE, RANGE), a card per aircraft along the bottom (a picture, no names),
+//    and a pentagon of its own: its axes by kind, main.js bars), a card per aircraft along the bottom (a picture, no names),
 //    and in the top bar, in the PLAY tab's place, the big white PLAY button (it opens the PLAY tab, never starts anything);
 //  - PLAY: the camera glides behind the jet to look out of the doors; a column of buttons on the left, one per game mode
 //    (MISSIONS, FREE FLIGHT, TUTORIAL; room below for more), each on its own, the picked one filled in and pointing at
@@ -46,7 +46,7 @@ const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5 V7.
 // stats(plane): { axes: [5 x { label, k (0..1), sub: [lines of the figures under it] }] (the pentagon, clockwise from the top) }
 // modes: [{ id, name, tiles (show its missions as numbered tiles), missions: [{ id, num, title, brief (one line), locked,
 //   foes: [{ img (red silhouette), name, n }], suits: [plane ids recommended] }] }]
-// bars(plane, special): { name, desc, bars: [{ label, k (0..1) }] } for the weapons box (null: bare)
+// bars(plane, special): { name, desc, axes: [5 x { label, k (0..1), sub: [figures] }] } for the weapons box (null: bare)
 export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap, special, onSpecial, bars }) {
   const root = document.createElement('div');
   root.id = 'lobby';
@@ -59,7 +59,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     <div class="box stats">
       <svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg>
     </div>
-    <div class="box arms"><div class="fixed"></div><div class="gun"></div><div class="specials"></div><div class="sel"><h3></h3><p></p><div class="bars"></div></div></div>
+    <div class="box arms"><div class="fixed"></div><div class="gun"></div><div class="specials"></div><div class="sel"><h3></h3><p></p><svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg></div></div>
     <div class="cards">${planes.map(p => `<button class="card" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false"></button>`).join('')}</div>
     <div class="modes">${modes.map(m => `<button class="mode" data-mode="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="box detail">
@@ -74,7 +74,8 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   document.body.appendChild(root);
   const $ = (s) => root.querySelector(s), $$ = (s) => [...root.querySelectorAll(s)];
   // a mode's mission to show first: the latest one unlocked (the first not yet beaten; all beaten: the last unlocked)
-  const latest = (M) => { const open = M.missions.filter(q => !q.locked); return (open.find(q => !q.done) || open[open.length - 1]).id; };
+  // (or the mode's own current one: free flight's map last flown)
+  const latest = (M) => { if (M.current && M.missions.some(q => q.id === M.current)) return M.current; const open = M.missions.filter(q => !q.locked); return (open.find(q => !q.done) || open[open.length - 1]).id; };
   let screen = 'hangar', mode = modes[0].id, mis = latest(modes[0]);
   let zoom = 1;   // (the lobby's zoom for this screen: fit())
   const modeOf = (id) => modes.find(m => m.id === id), misOf = (id) => modes.flatMap(m => m.missions).find(q => q.id === id);
@@ -82,7 +83,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   // what the jet carries, the box on the right: its fixed heat seekers (always there) and its gun under them, then a row
   // per special it can take (a side picture of the store, every picture at the same scale, and how many of it; bare
   // pylons: a pylon and no count), the one it has filled in (picking a row swaps it: onSpecial); under them the
-  // special's name (bare: No special weapon equipped), its line and its bars
+  // special's name (bare: No special weapon equipped), its line and its pentagon
   const pic = (k, p) => { if (k === 'none') return PYLON; k = MSL[p?.msl || 'west'][k] || k; return `<img src="ui/weapons/${k}.png" alt="" draggable="false" style="--m:${PIC_M[k]}">`; };
   const many = (k, n) => k === 'rocket' ? Math.round(n / 5) : n;   // (rockets: how many pods)
   function paintArms() {
@@ -93,7 +94,8 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     const B = bars?.(plane, cur);
     $('.arms .sel h3').textContent = B ? B.name : 'No special weapon equipped';
     $('.arms .sel p').textContent = B?.desc || '';
-    $('.arms .sel .bars').innerHTML = B ? B.bars.map(b => `<span>${b.label}</span><i><em style="width:${(Math.max(0.04, Math.min(1, b.k)) * 100).toFixed(1)}%"></em></i>`).join('') : '';
+    $('.arms .sel .penta').classList.toggle('off', !B);
+    if (B) armsPenta(B.axes);
     // (PLAY's box of the jet we have: its card's picture and what it carries, the special's stores under its heat seekers)
     $('.ours .pic').src = p.img;
     const n = p.specials.find(([k]) => k === cur)?.[1];
@@ -112,41 +114,46 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   // START: a red warning on it while the chosen jet isn't one of those recommended
   const wrongJet = () => { const m = misOf(mis); return !!m?.suits && !m.suits.includes(plane); };
   function paintWarn() { const w = wrongJet(); $('.start').classList.toggle('warn', w); $('.start .ico').innerHTML = w ? WARN : ICONS.play; }
-  // the jet's numbers: the pentagon (its shape eases from the last jet's to this one's) and the figures under it
+  // a pentagon (the jet's numbers; the special's in the weapons box): its five axes clockwise from the top, each 0..1,
+  // its shape easing from the last one shown to this one
   const R = 70, corner = (i, r) => { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; return [Math.cos(a) * r, Math.sin(a) * r]; };
   const ring = (r) => [0, 1, 2, 3, 4].map(i => corner(i, r).map(v => v.toFixed(1)).join(',')).join(' ');
-  let shape = null, shapeTo = null, shapeAnim = 0;
-  function paintStats() {
-    const S = stats?.(planes.find(q => q.id === plane)) || { axes: [] }, svg = $('.penta');
-    if (!svg.firstChild && S.axes.length === 5) {
-      // (the shape's fill by distance from the middle: a muted red there, then orange, yellow and green taking most of it, through blue, to navy blue at the outer ring)
-      svg.innerHTML = `<defs><radialGradient id="pentaFill" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${R}">`
-        + [['0', '#e88a8a'], ['0.07', '#e89a80'], ['0.2', '#e8b486'], ['0.42', '#e6df96'], ['0.68', '#96d4a7'], ['0.86', '#8eb4e6'], ['1', '#5a6aac']].map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')
-        + `</radialGradient></defs>`
-        + [1 / 3, 2 / 3, 1].map(f => `<polygon class="grid" points="${ring(R * f)}"/>`).join('')
-        + [0, 1, 2, 3, 4].map(i => `<line class="grid" x1="0" y1="0" x2="${corner(i, R)[0].toFixed(1)}" y2="${corner(i, R)[1].toFixed(1)}"/>`).join('')
-        + `<polygon class="shape"/>` + [0, 1, 2, 3, 4].map(() => `<circle class="dot" r="2.6"/>`).join('') + `<g class="labels"></g>`;
+  function pentagon(svg, fillId) {
+    let shape = null, shapeTo = null, anim = 0;
+    function draw() {
+      let moving = false;
+      shape = shape.map((v, i) => { const d = shapeTo[i] - v; if (Math.abs(d) > 0.002) moving = true; return v + d * 0.18; });
+      const pts = shape.map((k, i) => corner(i, R * k));
+      svg.querySelector('.shape')?.setAttribute('points', pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' '));
+      svg.querySelectorAll('.dot').forEach((c, i) => { c.setAttribute('cx', pts[i][0].toFixed(1)); c.setAttribute('cy', pts[i][1].toFixed(1)); });
+      anim = moving ? requestAnimationFrame(draw) : 0;
     }
-    // the axis names (white; a two-word one on two lines: AIR-TO / AIR) with their figures under them, smaller and
-    // fainter (the top one stacks upward, the upper sides centre on their corner, the lower ones hang down)
-    $('.penta .labels').innerHTML = S.axes.map((a, i) => {
-      const [x, y] = corner(i, R + 13), name = a.label.split('\n'), sub = a.sub || [], n = name.length + sub.length, h = (n - 1) * 11;
-      const y0 = y + 3.5 - (Math.abs(x) < 4 ? h : y < 0 ? h / 2 : 0);
-      const lines = [...name.map(l => ['name', l]), ...sub.map(l => ['sub', l])];
-      return `<text x="${x.toFixed(1)}" y="${y0.toFixed(1)}" text-anchor="${Math.abs(x) < 4 ? 'middle' : x > 0 ? 'start' : 'end'}">${lines.map(([c, l], k) => `<tspan class="${c}" x="${x.toFixed(1)}" dy="${k ? 11 : 0}">${l}</tspan>`).join('')}</text>`;
-    }).join('');
-    shapeTo = S.axes.map(a => Math.max(0.1, Math.min(1, a.k)));
-    if (!shape) shape = shapeTo.slice();
-    if (!shapeAnim) shapeAnim = requestAnimationFrame(drawShape);
+    return function set(axes) {
+      if (!svg.firstChild && axes.length === 5) {
+        // (the shape's fill by distance from the middle: a muted red there, then orange, yellow and green taking most of it, through blue, to navy blue at the outer ring)
+        svg.innerHTML = `<defs><radialGradient id="${fillId}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${R}">`
+          + [['0', '#e88a8a'], ['0.07', '#e89a80'], ['0.2', '#e8b486'], ['0.42', '#e6df96'], ['0.68', '#96d4a7'], ['0.86', '#8eb4e6'], ['1', '#5a6aac']].map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')
+          + `</radialGradient></defs>`
+          + [1 / 3, 2 / 3, 1].map(f => `<polygon class="grid" points="${ring(R * f)}"/>`).join('')
+          + [0, 1, 2, 3, 4].map(i => `<line class="grid" x1="0" y1="0" x2="${corner(i, R)[0].toFixed(1)}" y2="${corner(i, R)[1].toFixed(1)}"/>`).join('')
+          + `<polygon class="shape" fill="url(#${fillId})"/>` + [0, 1, 2, 3, 4].map(() => `<circle class="dot" r="2.6"/>`).join('') + `<g class="labels"></g>`;
+      }
+      if (axes.length !== 5) return;
+      // the axis names (white; a two-word one on two lines: AIR-TO / AIR) with any figures under them, smaller and
+      // fainter (the top one stacks upward, the upper sides centre on their corner, the lower ones hang down)
+      svg.querySelector('.labels').innerHTML = axes.map((a, i) => {
+        const [x, y] = corner(i, R + 13), name = a.label.split('\n'), sub = a.sub || [], n = name.length + sub.length, h = (n - 1) * 11;
+        const y0 = y + 3.5 - (Math.abs(x) < 4 ? h : y < 0 ? h / 2 : 0);
+        const lines = [...name.map(l => ['name', l]), ...sub.map(l => ['sub', l])];
+        return `<text x="${x.toFixed(1)}" y="${y0.toFixed(1)}" text-anchor="${Math.abs(x) < 4 ? 'middle' : x > 0 ? 'start' : 'end'}">${lines.map(([c, l], k) => `<tspan class="${c}" x="${x.toFixed(1)}" dy="${k ? 11 : 0}">${l}</tspan>`).join('')}</text>`;
+      }).join('');
+      shapeTo = axes.map(a => Math.max(0.1, Math.min(1, a.k)));
+      if (!shape) shape = shapeTo.slice();
+      if (!anim) anim = requestAnimationFrame(draw);
+    };
   }
-  function drawShape() {
-    let moving = false;
-    shape = shape.map((v, i) => { const d = shapeTo[i] - v; if (Math.abs(d) > 0.002) moving = true; return v + d * 0.18; });
-    const pts = shape.map((k, i) => corner(i, R * k));
-    $('.penta .shape')?.setAttribute('points', pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' '));
-    $$('.penta .dot').forEach((c, i) => { c.setAttribute('cx', pts[i][0].toFixed(1)); c.setAttribute('cy', pts[i][1].toFixed(1)); });
-    shapeAnim = moving ? requestAnimationFrame(drawShape) : 0;
-  }
+  const jetPenta = pentagon($('.stats .penta'), 'pentaFill'), armsPenta = pentagon($('.arms .penta'), 'pentaFillW');
+  function paintStats() { jetPenta((stats?.(planes.find(q => q.id === plane)) || { axes: [] }).axes); }
   // a mode picked: its button filled in, its missions as tiles (if it has them), the details of its first mission (or
   // the one last picked in it)
   function chooseMode(id) {
@@ -161,8 +168,18 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     $('.list').innerHTML = M.list ? M.missions.map(q => q.locked
       ? `<div class="bar locked"><i class="ico">${LOCK}</i></div>`
       : `<button class="bar" data-mis="${q.id}">${q.title}</button>`).join('') : '';
+    $('.list').scrollTop = 0;
     choose(M.missions.some(q => q.id === mis && !q.locked) ? mis : latest(M));
+    requestAnimationFrame(() => { $(`.bar[data-mis="${mis}"]`)?.scrollIntoView({ block: 'nearest' }); listEdges(); });
   }
+  // (a list longer than its box scrolls: it fades out at an edge with more beyond it)
+  function listEdges() {
+    const l = $('.list');
+    l.classList.toggle('up', l.scrollTop > 2);
+    l.classList.toggle('down', l.scrollTop + l.clientHeight < l.scrollHeight - 2);
+  }
+  $('.list').addEventListener('scroll', listEdges, { passive: true });
+  new ResizeObserver(listEdges).observe($('.list'));   // (also as the PLAY screen opens)
   // the carousel's arrows: the next mission that way that can be picked (dim when there is none)
   const stepTo = (d) => { const L = modeOf(mode).missions, i = L.findIndex(q => q.id === mis);
     for (let j = i + d; j >= 0 && j < L.length; j += d) if (!L[j].locked) return L[j].id; return null; };
@@ -254,7 +271,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   pick(plane, true); show('hangar');
   return {
     get screen() { return screen; },
-    refresh: paintStats,   // (the units changed)
+    refresh() { paintStats(); paintArms(); },   // (the units changed)
     loading(id, on) { root.querySelector(`.card[data-jet="${id}"]`)?.classList.toggle('loading', on); },
   };
 }

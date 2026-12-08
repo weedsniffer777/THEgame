@@ -7,7 +7,7 @@
 // logged in, else to the browser): once its SDK is initialised, before the game's modules start reading the save,
 // call useStore(portalStore()) and the save moves there (the cloud's copy wins; with none yet, this browser's goes up).
 const KEY = 'thegame.save', VERSION = 2;
-const DEFAULTS = () => ({ v: VERSION, tutorialDone: false, xp: 0, beaten: [], plane: 'f5', specials: {}, settings: {} });   // (specials: the special picked per jet, loadout.js)
+const DEFAULTS = () => ({ v: VERSION, tutorialDone: false, xp: 0, beaten: [], plane: 'f5', specials: {}, map: 'engadin', settings: {} });   // (specials: the special picked per jet, loadout.js; map: free flight's)
 
 const browser = (() => { try { return localStorage; } catch { return null; } })();   // (blocked storage: nothing is kept)
 let store = browser;
@@ -22,6 +22,7 @@ function migrate(r) {
   try {
     if (v < 1) { const old = JSON.parse(browser?.getItem('thegame.settings') || 'null'); if (old) s.settings = old; }   // (before the one save file)
     if (v < 2) { const p = browser?.getItem('thegame.devplane'); if (p) s.plane = p; }                                     // (the jet was a loose key)
+    const m = browser?.getItem('thegame.devmap'); if (m) s.map = m;                                                    // (free flight's map was the dev kit's loose key)
   } catch { /* */ }
   s.v = VERSION;
   return s;
@@ -29,7 +30,7 @@ function migrate(r) {
 
 export const save = migrate(read(store));
 // (the loose keys older builds kept: the jet moved into the save; the mode is no longer kept, see main.js MODE)
-try { browser?.removeItem('thegame.devplane'); browser?.removeItem('thegame.devmode'); browser?.removeItem('thegame.settings'); } catch { /* */ }
+try { browser?.removeItem('thegame.devplane'); browser?.removeItem('thegame.devmode'); browser?.removeItem('thegame.devmap'); browser?.removeItem('thegame.settings'); } catch { /* */ }
 writeSave();
 
 export function writeSave() {
