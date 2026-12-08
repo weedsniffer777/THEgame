@@ -15,8 +15,8 @@ export const ENEMY_FIGHTER = { g: 7, rollRate: 3.2, react: [0.45, 0.9], loopChan
   burst: [0.5, 1.1], burstGap: [0.6, 1.4], missiles: 2, mslRange: [1000, 3000], mslCone: 0.2, mslGap: 12, floor: 220, look: 4, lay: 0.8, scatter: 0.016 };
 
 const UP = new THREE.Vector3(0, 1, 0);
-export function fighterAI({ ac, terrain, hostile, area = null, S = null }) {
-  const F = ENEMY_FIGHTER;
+export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = null }) {
+  const F = { ...ENEMY_FIGHTER, ...tune };   // (a mission may make them easier: slower decisions, a weaker gun)
   const mid = area ? [area.reduce((n, p) => n + p[0], 0) / area.length, area.reduce((n, p) => n + p[1], 0) / area.length] : null;   // (the area's middle)
   const _to = new THREE.Vector3(), _of = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1);
   return {

@@ -29,6 +29,14 @@ export const LAYOUTS = {
     // a supply dump off to one side: a truck and a tent
     ['truck', -250, -190, 30, 1], ['tent', -270, -215, 120, 1],
   ],
+  // a small outpost (Mission 2's, on the LAKE): one hangar, two trucks before it, two tents beside it, its one
+  // anti-aircraft gun well out to the side
+  outpost: [
+    ['hangar', 0, -40, 0],
+    ['truck', -16, 10, 0], ['truck', 16, 14, 15],
+    ['tent', 45, -25, 90], ['tent', 61, -25, 90],
+    ['spaag', -170, 60, -60, 1], ['spaag', 150, -140, 120, 1],
+  ],
   friendly: [
     // four hangars in a row, an apron of trucks and cars before them, tents behind, towers at the corners
     ['hangar', -48, -40, 0], ['hangar', -16, -40, 0], ['hangar', 16, -40, 0], ['hangar', 48, -40, 0],
@@ -41,12 +49,12 @@ export const LAYOUTS = {
 // hit points per kind (a round of ours does 0.9-3; a rocket's or missile's burst ~27 at the middle: weapons.js groundBlast)
 export const BASE_HP = { hangar: 50, tower: 12, tent: 8, truck: 12, car: 9, spaag: 16 };
 // the anti-aircraft guns: reach, rounds a second (both barrels), bursts on and off, their scatter
-export const AA = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6], spread: 0.014, walk: 0.05, speed: 1000, dmg: 0.55 };
+export const AA0 = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6], spread: 0.014, walk: 0.05, speed: 1000, dmg: 0.55, lead: [0.5, 0.95] };   // (lead: the share of the lead it takes, per burst)
 // beyond these (m) a ground thing isn't drawn: hangars, everything else
 export const LOD = { big: 16000, small: 6500 };
 // how far the enemy layout's core reaches from its middle (for findFlat)
 export const BASE_SIZE = { x0: -120, x1: 175, z0: -120, z1: 80 };   // (its core: the guns and dump outside may stand on slopes)
-const SIZE = { 0: 26, hangar: 22, tower: 7, tent: 7, truck: 8, car: 7, spaag: 8 };   // (a target's reach: its sphere's radius; generous, so hits count)
+const SIZE = { 0: 26, hangar: 26, tower: 9, tent: 10, truck: 11, car: 10, spaag: 11 };   // (a target's reach: its sphere's radius; generous, so hits count)
 
 // where a base's anti-aircraft guns (sq false) and patrol vehicles (at their start, sq true) stand, without building it
 // (the lobby's briefing map): [x, z, sq]
@@ -62,7 +70,8 @@ export const PATROLS = { enemy: [['car', 230, 9, 0], ['truck', 300, 7, Math.PI]]
 // patrols may also be routes: { type, route: [[x, z], ...] (a closed loop, world metres), v (m/s), at (0..1 of the way
 // round to start) } (Mission 2's convoys driving between the bases). aa: how many of the layout's anti-aircraft guns
 // to keep (taken from `aaPick`, else the first ones)
-export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null, aa = null, aaPick = null } = {}) {
+export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null, aa = null, aaPick = null, aaTune = null } = {}) {
+  const AA = { ...AA0, ...aaTune };   // (a mission may make its guns easier: shorter bursts, a worse lead)
   let L0 = typeof layout === 'string' ? LAYOUTS[layout] : layout;
   if (aa != null) { const gi = L0.map((t, i) => t[0] === 'spaag' ? i : -1).filter(i => i >= 0), keep = new Set((aaPick || gi.map((_, k) => k)).slice(0, aa).map(k => gi[k])); L0 = L0.filter((t, i) => t[0] !== 'spaag' || keep.has(i)); }
   const P = patrols ?? (typeof layout === 'string' ? PATROLS[layout] || [] : []);
@@ -195,7 +204,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       if (g.t <= 0) {
         g.on = !g.on && sight && onTarget;
         g.t = g.on ? AA.burst[0] + Math.random() * (AA.burst[1] - AA.burst[0]) : AA.pause[0] + Math.random() * (AA.pause[1] - AA.pause[0]);
-        if (g.on) { g.lead = 0.5 + Math.random() * 0.45; g.walk = 1; g.bias.set(Math.random() - 0.5, Math.random() - 0.5).normalize(); }
+        if (g.on) { g.lead = AA.lead[0] + Math.random() * (AA.lead[1] - AA.lead[0]); g.walk = 1; g.bias.set(Math.random() - 0.5, Math.random() - 0.5).normalize(); }
       }
       if (!g.on || !sight) continue;
       g.walk = Math.max(0, g.walk - dt * 1.4);

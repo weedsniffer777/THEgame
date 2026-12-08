@@ -2,7 +2,35 @@ import * as THREE from 'three';
 import { bandArea } from './area.js';
 import { fighterAI } from './fighters.js';
 
-// Mission 2: destroy the enemy bases: three close together in a rough triangle on the floor of the PLAINS map's wide
+// The ground-attack missions (one module, a config each): Mission 2 (MISSION2: two small outposts on the LAKE's shore,
+// easy) and Mission 3 (MISSION3, below: the PLAINS' three bases, the hardest so far).
+//
+// Mission 2: destroy the enemy outposts: two small ones (base.js LAYOUTS.outpost: a hangar, two trucks, two tents, one
+// anti-aircraft gun out to the side) on the south shore of the LAKE map's middle basin (terrain/lucerne), ~4 km apart;
+// we start ~5.6 km short of the first, coming in over the water. A convoy drives the shore road between them, there and
+// back. One fighter circles high over the lake; a second is sent in once the first outpost is down. The guns and the
+// fighters are easier than Mission 3's (aaTune / fighterTune). Same rules otherwise.
+export const MISSION2 = {
+  map: 'lucerne',
+  heading: 115,
+  start: { x: -5800, z: 4600, alt: 1300, speed: 210 },
+  layout: 'outpost',
+  bases: [{ x: -700, z: 6950, aa: 1, aaPick: [0] }, { x: 3250, z: 7400, aa: 1, aaPick: [1] }],
+  area: { from: -3000, to: 12500, half: 6000, lim: 19600 },
+  // the shore road between the two (found on the lake's heights with probe_m2.html: the lowest dry ground near the line)
+  route: [[-401, 6965], [-251, 6957], [102, 6935], [502, 6942], [898, 6972], [1290, 7048], [1676, 7171], [2065, 7265], [2463, 7286], [2816, 7260], [2968, 7242],
+    [2816, 7260], [2463, 7286], [2065, 7265], [1676, 7171], [1290, 7048], [898, 6972], [502, 6936], [105, 6910], [-247, 6926]],
+  convoys: [{ at: 0.2, v: 8, types: ['truck', 'car', 'truck'] }],
+  fighters: [
+    { mid: true, out: 0, a: 0, r: 2200, up: 1800 },                                  // high over the lake
+    { late: true, along: 12000, side: 1500, up: 1200, after: 1e9, by: 'base' },      // sent once the first outpost is down
+  ],
+  aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.018 },
+  fighterTune: { react: [0.8, 1.4], g: 6, dmg: 0.6, spot: 5000 },   // (slower to decide, softer, and only sees us from 5 km)
+  lost: 0.2,
+};
+
+// Mission 3: destroy the enemy bases: three close together in a rough triangle on the floor of the PLAINS map's wide
 // valley (terrain/rhone), up the valley from where we start. Each base's strength is what of its core still stands
 // (base.js); its anti-aircraft guns and a supply dump stand off to the side. Convoys drive a loop between them.
 // Fighters: patrols circling over the bases and high over the middle from the start; more sent in later from beyond
@@ -10,8 +38,9 @@ import { fighterAI } from './fighters.js';
 // stays out of the area. Its layout is fixed (world metres; found on that map's heights with probe_m2.html: findFlat
 // for the bases, convoyRoute for the loop), so the lobby's briefing needs no terrain but its plain map picture
 // (public/ui/maps/rhone_plain.jpg, drawContours of the map).
-export const MISSION2 = {
+export const MISSION3 = {
   map: 'rhone',
+  layout: 'enemy',
   heading: 61,                                     // deg, up the valley
   start: { x: -9900, z: 7000, alt: 2000, speed: 220 },
   // the three enemy bases (flat dry spots: two on the valley floor, the left one staggered ~3 km further up on a terrace), nearest first; each with its own few anti-aircraft
@@ -42,8 +71,8 @@ export const MISSION2 = {
 
 // where it all is (also the lobby's briefing map, without a terrain: the fighters' heights are then left out): our
 // start, the bases' spots, the area, the fighters' posts, the convoys' route
-export function mission2Layout(terrain = null) {
-  const M = MISSION2, hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
+export function mission2Layout(M, terrain = null) {
+  const hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
   const sx = M.start.x, sz = M.start.z, H = (x, z) => terrain ? terrain.heightAt(x, z) : 0;
   const baseSpots = M.bases.map(b => ({ x: b.x, z: b.z, heading: M.heading + 180, aa: b.aa, aaPick: b.aaPick }));   // (their fronts, the hangars' doors, toward where we come from)
   const baseSpot = baseSpots[baseSpots.length - 1];
@@ -84,11 +113,10 @@ export function convoyRoute(terrain, spots) {
   return P;
 }
 
-export function createMission2({ weapons, ac, rig, terrain, hostile }) {
-  const M = MISSION2;
-  const { start: [sx, sz], baseSpots, area, posts, route } = mission2Layout(terrain);
+export function createMission2({ weapons, ac, rig, terrain, hostile, M }) {
+  const { start: [sx, sz], baseSpots, area, posts, route } = mission2Layout(M, terrain);
   const fighters = weapons.drones;
-  const ai = fighterAI({ ac, terrain, hostile, area, S: weapons.S });
+  const ai = fighterAI({ ac, terrain, hostile, area, S: weapons.S, tune: M.fighterTune });
   const state = { t: 0, done: false, doneT: 0, escaped: false };
 
   return {

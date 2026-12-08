@@ -3,7 +3,7 @@
 //  - building: tower (a guard tower), hangar (an arched shelter a jet fits in), tent (a large army tent);
 //  - vehicle: car (a small armoured car), truck (a six-wheeled army truck), spaag (a tracked anti-aircraft gun: its turret turns, its twin guns rise and
 //    its search radar spins: object.userData.rig, aim(yaw, pitch) in radians, tick(dt) spins the radar).
-// Sizes: the source's scale times SCALE, so each is its real size (the tent ~7 m long, the hangar ~20 m wide and ~36 m
+// Sizes: the source's scale times SCALE, so each is its real size (the tent ~9.8 m long, the car (APC) ~6.1 m, the hangar ~20 m wide and ~36 m
 // deep, the tower ~8.5 m tall, the truck ~7.6 m long, the spaag ~7.7 m).
 import * as THREE from 'three';
 import { loadGltfJson } from './gltf.js';
@@ -12,10 +12,10 @@ import { mergeStatic } from './hangar.js';
 export const GROUND = {
   tower: { kind: 'building', scale: 1.2 },
   hangar: { kind: 'building', scale: 0.016 },
-  tent: { kind: 'building', scale: 0.035 },
+  tent: { kind: 'building', scale: 0.049 },   // (~9.8 x 4.4 m, 3.4 m high: a large army tent)
   truck: { kind: 'vehicle', scale: 1 },
   spaag: { kind: 'vehicle', scale: 1, turn: Math.PI },   // (modelled facing -Z)
-  car: { kind: 'vehicle', scale: 1 },
+  car: { kind: 'vehicle', scale: 1.45 },      // (the APC: ~6.1 m long, 3.5 m wide, 3.2 m high)
 };
 
 const cache = {};
