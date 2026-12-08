@@ -169,8 +169,12 @@ export class Aircraft {
       tv[k + 'v'] = Math.max(-sl, Math.min(sl, tv[k + 'v'] + (w * w * (cmd - tv[k]) - 2 * w * tv[k + 'v']) * dt));
       tv[k] += tv[k + 'v'] * dt;
     }
-    const qdot = (c.vectorPitch || 0) * vec * tv.p * pm + qr * (c.pitchControl * lockP * pm * inp.pitch * ctl * rot - c.pitchStability * Math.sin(alpha) + wob * 0.3 * Math.sin(this.time * 0.9)) - c.pitchDamping * sq * (this.q - this.wFp);
-    const rdot = (c.vectorYaw || 0) * vec * tv.y * ym + qr * (c.yawControl * ym * inp.yaw * ctl - c.yawStability * ym * Math.sin(beta) + wob * 0.5 * Math.sin(this.time * 0.7)) - c.yawDamping * sq * this.r;
+    // (and like a fly-by-wire jet's, they damp their own rate and never push it past vectorMaxRate: with no air to
+    // damp it, a nozzle-driven pitch or yaw would otherwise build up until the jet tumbled)
+    const vq = (c.vectorMaxRate || 90) * DEG, vDamp = (c.vectorDamp || 0) * Math.min(vec, 1.2);
+    const capV = (m, w, mx) => m * (Math.sign(m) === Math.sign(w) ? Math.max(0, 1 - Math.abs(w) / mx) : 1);
+    const qdot = capV((c.vectorPitch || 0) * vec * tv.p * pm, this.q, vq) - vDamp * this.q + qr * (c.pitchControl * lockP * pm * inp.pitch * ctl * rot - c.pitchStability * Math.sin(alpha) + wob * 0.3 * Math.sin(this.time * 0.9)) - c.pitchDamping * sq * (this.q - this.wFp);
+    const rdot = capV((c.vectorYaw || 0) * vec * tv.y * ym, this.r, vq * 0.5) - vDamp * this.r + qr * (c.yawControl * ym * inp.yaw * ctl - c.yawStability * ym * Math.sin(beta) + wob * 0.5 * Math.sin(this.time * 0.7)) - c.yawDamping * sq * this.r;
     const D = this.damageFx;
     let pTarget = c.rollRate * DEG * inp.roll * rollAuthority(c, ias) * ctl * lockR * (1 - c.stallRoll * stall) * (1 - slow * (1 - powK) * stall)
       + (c.vectorRollRate || 0) * DEG * tv.r * slow * Math.min(pw, 1);   // (the nozzles' differential: roll by thrust)

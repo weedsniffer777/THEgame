@@ -105,13 +105,20 @@ export function instruct(ac, aimPoint, cfg, keys, dt) {
     const aligned = Math.max(0, Math.cos(rollErr));                                // lift pointing at the target?
     let qDes = cfg.aimRate * pitchErr * (push ? 1 : 0.35 + 0.65 * aligned * aligned);
     if (!push) qDes = Math.max(qDes, qDes * (1 - smooth(6 * DEG, 12 * DEG, off)));   // small corrections may push; big ones roll first, then pull
-    qDes = clamp(qDes, -cfg.maxRate * DEG, cfg.maxRate * DEG);
+    // (how much of the pitch authority is the nozzles' rather than the air's: slow, almost all of it. There a G
+    // command means nothing (no airflow to make it), so the nozzles are flown on the pitch rate instead, below)
+    const vAuth = (f.vectorPitch || 0) * twr * ps, aAuth = f.pitchControl * Math.max(ac.t.dyn || 0, 0) / (0.5 * 1.225 * f.refSpeed * f.refSpeed);
+    const wv = vAuth > 0 ? vAuth / (vAuth + aAuth) : 0;
+    qDes = clamp(qDes, -cfg.maxRate * (1 + wv) * DEG, cfg.maxRate * (1 + wv) * DEG);
     // load factor that gives that turn rate, plus what holds the flight path up against gravity
     const upY = Math.max(-1, Math.min(1, _u.set(0, 1, 0).applyQuaternion(ac.quat).y));
     const boost = f.turnBoost || 1;
     const gNeed = (qDes * V / G + upY) / boost;
     pitch = stickFor(ac, clamp(gNeed, push ? -cfg.maxNegG : -1, cfg.maxG), gNeed >= 0 ? maxAoA : cfg.maxNegAoA);   // (outside push mode, at most -1 G)
     pitch += cfg.rateGain * (1 + 1.5 * ps) * (qDes - (ac.q || 0));                                  // small trim on the actual pitch rate
+    // (the nozzles' share: the stick that gives the pitch acceleration closing the rate error in ~0.4 s)
+    if (wv > 0) pitch = pitch * (1 - wv) + clamp(((qDes - (ac.q || 0)) / 0.4 + (f.vectorDamp || 0) * Math.min(twr * ps, 1.2) * qDes) / vAuth, -1, 1) * wv;   // (plus what holds the rate against the nozzles' own damping)
+    ac._wv = wv;
 
     // rudder: fine sideways trim near the aim point, fading out in real turns
     yaw = clamp(cfg.yawGain * (1 + gk) * yawErr - cfg.yawDamp * (ac.r || 0), -1, 1) * (1 - turnW * (1 - 0.75 * gk));
@@ -132,7 +139,8 @@ export function instruct(ac, aimPoint, cfg, keys, dt) {
   const aoa = (ac.t.aoa || 0) * DEG;
   // (past the AoA limit the stick eases off in proportion, and harder while the nose is still rising: a firm push only
   // when it's needed, so a slow jet sinking past the limit isn't see-sawed between push and pull)
-  if (aoa > maxAoA * DEG) pitch -= (aoa - maxAoA * DEG) * 3 + Math.max(0, ac.q || 0) * 0.6;
+  // (eased off where the nozzles fly the jet: without airflow its angle of attack swings about and says little)
+  if (aoa > maxAoA * DEG) pitch -= ((aoa - maxAoA * DEG) * 3 + Math.max(0, ac.q || 0) * 0.6) * (1 - 0.8 * (ac._wv || 0));
   if (aoa < -cfg.maxNegAoA * DEG) pitch += (-cfg.maxNegAoA * DEG - aoa) * 6;
   const g = ac.t.g || 1;
   if (g > cfg.maxG) pitch -= (g - cfg.maxG) * 0.15;

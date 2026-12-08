@@ -387,7 +387,17 @@ export async function loadSu30(url, cfg) {
 
   // stations, each a missile hung under its pylon or rail: the wingtip rails and the outermost pylons carry heat
   // seekers (fixed); the four inner pylons (under the wings and the nacelles) take long-range missiles
-  const under = (c, rad) => body(c.center.x, c.box.min.y - rad - 0.01, c.center.z + 0.1);
+  // (each pylon or rail slopes ~2 deg nose-down as modelled: its slope from the whole body (y against z over all its
+  // vertices: its ends' rounded fairings would skew a fit of the underside alone), the missile hung right up against
+  // its lowest point along the middle 70 % of it, pitched with it (a station's .pitch, + nose-down: weapons.js))
+  const under = (c, rad) => {
+    const vs = vertsOf(g, c.tris), n = vs.length, mz = vs.reduce((t, v) => t + v.z, 0) / n, my = vs.reduce((t, v) => t + v.y, 0) / n;
+    const b = vs.reduce((t, v) => t + (v.z - mz) * (v.y - my), 0) / Math.max(vs.reduce((t, v) => t + (v.z - mz) ** 2, 0), 1e-6);
+    const z0 = c.box.min.z, L = c.box.max.z - z0, mid = vs.filter(v => v.z > z0 + 0.15 * L && v.z < z0 + 0.85 * L);
+    const off = Math.min(...mid.map(v => v.y - b * v.z));   // (the line y = off + b z touches its underside)
+    const pitch = -Math.atan(b), z = c.center.z + 0.1, yLine = off + b * z, r = rad + 0.004;
+    return Object.assign(body(c.center.x, yLine - r * Math.cos(pitch), z - r * Math.sin(pitch)), { pitch });
+  };
   const bx = (lo, hi) => pylons.filter(c => ax(c) > lo && ax(c) < hi).sort((a, b) => b.center.x - a.center.x);
   const tips = bx(7.2, 7.5), outerP = bx(6.0, 6.5), wingP = bx(3.2, 3.6), nacP = bx(1.1, 1.3);   // (nacP: the pylons under the intakes, not the strakes on the nacelles' sides at ~1.45)
   const ir = [...tips, ...outerP].map(c => under(c, R_IR)), lng = [...wingP, ...nacP].map(c => under(c, R_LONG));
