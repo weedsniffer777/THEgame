@@ -1,47 +1,65 @@
 import * as THREE from 'three';
 import { bandArea } from './area.js';
-import { findFlat } from './base.js';
-import { MISSION1 } from './mission1.js';
 import { fighterAI } from './fighters.js';
 
-// Mission 2: destroy the enemy bases (three, one after another down the valley). The same map as Mission 1 (the Engadin: its files are already in, and its
-// valley is long enough to fly down), the other way round: the player starts high over our own base's end of the valley
-// (Mission 1's base is up there) heading down it; the enemy base sits on the valley floor ~22 km down, by the
-// valley's lower bend, with anti-aircraft guns round it (mission/base.js 'enemy'). Two fighters circle over it from the
-// start; two more are sent up the valley once the first thing on the base is destroyed (or after a minute). Complete
-// once the base is destroyed (its strength down to `lost`); failed if the player is shot down or stays out of the area.
+// Mission 2: destroy the enemy bases: three close together in a rough triangle on the floor of the PLAINS map's wide
+// valley (terrain/rhone), up the valley from where we start. Each base's strength is what of its core still stands
+// (base.js); its anti-aircraft guns and a supply dump stand off to the side. Convoys drive a loop between them.
+// Fighters: patrols circling over the bases and high over the middle from the start; more sent in later from beyond
+// the bases and from behind us. Complete once every base is down to `lost`; failed if the player is shot down or
+// stays out of the area. Its layout is fixed (world metres; found on that map's heights with probe_m2.html: findFlat
+// for the bases, convoyRoute for the loop), so the lobby's briefing needs no terrain but its plain map picture
+// (public/ui/maps/rhone_plain.jpg, drawContours of the map).
 export const MISSION2 = {
-  heading: 221,                                   // deg, down the valley
-  start: { s: 27500, alt: 3600, speed: 220 },     // where we start: this far along Mission 1's line (m), height, speed
-  // the three enemy bases, close together and not in a line: the flattest spots near these (Mission 1's line, m;
-  // side + right), nearest first; each with its own few anti-aircraft guns (aa: how many, aaPick: which of the layout's)
-  bases: [{ s: 23500, side: 900, aa: 2, aaPick: [0, 2] }, { s: 20500, side: -1500, aa: 3, aaPick: [1, 3, 5] }, { s: 18000, side: 1300, aa: 2, aaPick: [4, 2] }],
-  radius: 1400,
-  area: { from: -2500, to: 13500, half: 7000, lim: 19600 },   // a rough square round them, from our start
+  map: 'rhone',
+  heading: 61,                                     // deg, up the valley
+  start: { x: -9900, z: 7000, alt: 2000, speed: 220 },
+  // the three enemy bases (flat dry spots on the valley floor), nearest first; each with its own few anti-aircraft
+  // guns (aa: how many, aaPick: which of the layout's)
+  bases: [{ x: -3350, z: 3400, aa: 2, aaPick: [0, 2] }, { x: 0, z: -200, aa: 3, aaPick: [1, 3, 5] }, { x: 1350, z: 2350, aa: 2, aaPick: [4, 2] }],
+  area: { from: -3500, to: 17500, half: 9500, lim: 19600 },   // a rough square round it all, from our start (~21 x 19 km)
+  // the convoys' loop (convoyRoute: base to base on the low ground, ~260 m beside each)
+  route: [[-2901, 3248], [-2821, 2958], [-2501, 2511], [-2094, 2050], [-1675, 1600], [-1256, 1150], [-852, 708], [-485, 340], [-142, 206], [203, 400], [526, 828],
+    [806, 1314], [1012, 1753], [1007, 2113], [695, 2394], [171, 2597], [-412, 2744], [-1000, 2875], [-1587, 3006], [-2163, 3149], [-2652, 3277]],
   // convoys driving the loop between the bases (along the valley floor between them): each a column of vehicles,
   // its own place round the loop
   convoys: [{ at: 0, v: 9, types: ['car', 'truck', 'truck'] }, { at: 0.34, v: 8, types: ['truck', 'car', 'truck'] }, { at: 0.67, v: 10, types: ['car', 'truck'] }],
-  patrol: { up: 2000, out: 1400 },                // the first two fighters: over the furthest base, this high, this far out
-  late: { after: 75, back: 7000, up: 2400 },      // the third: sent in after this many s (or the first thing destroyed), from this far beyond the base
-  lost: 0.1,                                      // the base counts as destroyed at this share of its strength
+  // the fighters: patrols circle a post (over base `base`, or `mid`: over the middle of the three; `out` m from it at
+  // angle `a` (rad, from +x toward +z), `r` the circle's radius, `up` m over the ground there); late ones wait at a spot
+  // (`along` our heading from the start, `side` m to the right of it) and are sent at us after `after` s, or sooner when `by` happens ('hit': the first
+  // thing destroyed; 'base': the first base down)
+  fighters: [
+    { base: 2, out: 1400, a: 0.6, r: 1500, up: 2000 },
+    { base: 2, out: 1400, a: 0.6 + Math.PI, r: 1500, up: 2250 },
+    { base: 1, out: 900, a: 2.4, r: 1100, up: 1300 },
+    { mid: true, out: 600, a: 4.2, r: 2600, up: 3800 },                  // high cover over the lot
+    { late: true, along: 16500, side: 600, up: 2400, after: 75, by: 'hit' },     // up the valley from beyond the bases
+    { late: true, along: -2500, side: 5000, up: 1600, after: 160, by: 'base' },  // round behind us, from the flank
+  ],
+  lost: 0.2,                                      // a base counts as destroyed at this share of its strength
 };
 
-// where it all is (also the lobby's briefing map): our start, the enemy base's spot, the area
-export function mission2Layout(terrain) {
-  const M = MISSION2, M1 = MISSION1;
-  const h1 = M1.heading * Math.PI / 180, f1 = [Math.sin(h1), -Math.cos(h1)], r1 = [Math.cos(h1), Math.sin(h1)];
-  const on1 = (s, o = 0) => [M1.start.x + f1[0] * s + r1[0] * o, M1.start.z + f1[1] * s + r1[1] * o];
-  const [sx, sz] = on1(M.start.s);
-  const baseSpots = M.bases.map(({ s, side }) => {
-    const [bx, bz] = on1(s, side);
-    const b = findFlat(terrain, bx, bz, { radius: M.radius, heading: M.heading + 180 }) || { x: bx, z: bz };
-    b.heading = M.heading + 180;          // (its front, the hangars' doors, toward where we come from)
-    return b;
-  });
-  const baseSpot = baseSpots[baseSpots.length - 1];   // (the last, furthest down: where the fighters are)
-  baseSpots.forEach((b, i) => { b.aa = M.bases[i].aa; b.aaPick = M.bases[i].aaPick; });
+// where it all is (also the lobby's briefing map, without a terrain: the fighters' heights are then left out): our
+// start, the bases' spots, the area, the fighters' posts, the convoys' route
+export function mission2Layout(terrain = null) {
+  const M = MISSION2, hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
+  const sx = M.start.x, sz = M.start.z, H = (x, z) => terrain ? terrain.heightAt(x, z) : 0;
+  const baseSpots = M.bases.map(b => ({ x: b.x, z: b.z, heading: M.heading + 180, aa: b.aa, aaPick: b.aaPick }));   // (their fronts, the hangars' doors, toward where we come from)
+  const baseSpot = baseSpots[baseSpots.length - 1];
   const area = bandArea([sx, sz], M.heading, M.area.from, M.area.to, M.area.half, M.area.lim);
-  return { start: [sx, sz], baseSpot, baseSpots, area, route: convoyRoute(terrain, baseSpots) };
+  // the fighters' posts: { x, y, z, r, a (patrols: where on its circle it starts, flying round it the way the angle
+  // grows), late, after, by } and where each faces at the start (dir: [x, z]; the late ones toward where we start)
+  const mid = [baseSpots.reduce((n, b) => n + b.x, 0) / baseSpots.length, baseSpots.reduce((n, b) => n + b.z, 0) / baseSpots.length];
+  const posts = M.fighters.map(F => {
+    if (F.late) {
+      const x = sx + f[0] * F.along + r[0] * F.side, z = sz + f[1] * F.along + r[1] * F.side, L = Math.hypot(sx - x, sz - z) || 1;
+      return { x, z, y: H(x, z) + F.up, late: true, after: F.after, by: F.by, at: [x, z], dir: [(sx - x) / L, (sz - z) / L] };
+    }
+    const c = F.mid ? mid : [baseSpots[F.base].x, baseSpots[F.base].z], x = c[0] + Math.cos(F.a) * F.out, z = c[1] + Math.sin(F.a) * F.out;
+    const a0 = F.a + 1.2;   // (where on its circle it starts)
+    return { x, z, y: H(c[0], c[1]) + F.up, r: F.r, a: a0, at: [x + Math.cos(a0) * F.r, z + Math.sin(a0) * F.r], dir: [-Math.sin(a0), Math.cos(a0)] };
+  });
+  return { start: [sx, sz], baseSpot, baseSpots, area, posts, route: M.route };
 }
 
 // the convoys' loop: base to base and back to the first, each leg kept to the low ground (every ~600 m along it, the
@@ -67,30 +85,18 @@ export function convoyRoute(terrain, spots) {
 
 export function createMission2({ weapons, ac, rig, terrain, hostile }) {
   const M = MISSION2;
-  const { start: [sx, sz], baseSpot, baseSpots, area, route } = mission2Layout(terrain);
+  const { start: [sx, sz], baseSpots, area, posts, route } = mission2Layout(terrain);
   const fighters = weapons.drones;
   const ai = fighterAI({ ac, terrain, hostile, area, S: weapons.S });
-  const state = { t: 0, done: false, doneT: 0, escaped: false, sent: false };
-  const down = new THREE.Vector3(Math.sin(M.heading * Math.PI / 180), 0, -Math.cos(M.heading * Math.PI / 180));
+  const state = { t: 0, done: false, doneT: 0, escaped: false };
 
   return {
     area, state, baseSpots, route, bases: [], fighters, start: { x: sx, z: sz }, heading: M.heading,
     start() {
-      const gy = terrain.heightAt(baseSpot.x, baseSpot.z);
       fighters.forEach((d, i) => {
-        d.ai = ai;
-        const late = i >= 2;   // (the third: sent in later)
-        if (!late) {
-          const a = i * Math.PI + 0.6;
-          d.post = { x: baseSpot.x + Math.cos(a) * M.patrol.out, y: gy + M.patrol.up + i * 250, z: baseSpot.z + Math.sin(a) * M.patrol.out };
-          d.sent = false; d.wait = false;
-        } else {
-          // (beyond the base, down the valley: they come up it toward us when sent)
-          const off = (i % 2 ? 1 : -1) * 500;
-          d.post = { x: baseSpot.x + down.x * M.late.back + down.z * off, y: gy + M.late.up, z: baseSpot.z + down.z * M.late.back - down.x * off };
-          d.sent = false; d.wait = true;
-        }
-        d.hidden = d.wait; d.noLock = d.wait;
+        const P = posts[i % posts.length];
+        d.ai = ai; d.post = P; d.sent = false; d.wait = !!P.late;
+        d.hidden = d.noLock = d.wait;
       });
       weapons.placeDrones();
       for (const d of fighters) if (d.wait) d.obj.visible = false;
@@ -98,20 +104,19 @@ export function createMission2({ weapons, ac, rig, terrain, hostile }) {
       ac.reset(new THREE.Vector3(sx, M.start.alt, sz), M.heading, M.start.speed);
       rig.reset(ac.quat);
       for (const b of this.bases) b.reset();
-      Object.assign(state, { t: 0, done: false, doneT: 0, escaped: false, sent: false });
+      Object.assign(state, { t: 0, done: false, doneT: 0, escaped: false });
     },
-    // the late pair sent in (from beyond the base, straight at us)
-    send() {
-      if (state.sent) return;
-      state.sent = true;
-      for (const d of fighters) if (d.wait) {
-        d.wait = false; d.sent = true; d.hidden = d.noLock = false; d.obj.visible = true;
-        if (d.fs) { d.fs.mode = 'attack'; d.fs.fwd.copy(down).negate(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); d.pos.set(d.post.x, d.post.y, d.post.z); }
-      }
+    // a late one sent in: from its spot, straight at us
+    send(d) {
+      d.wait = false; d.sent = true; d.hidden = d.noLock = false; d.obj.visible = true;
+      d.pos.set(d.post.x, d.post.y, d.post.z);
+      if (d.fs) { d.fs.mode = 'attack'; d.fs.t = 0; d.fs.fwd.set(ac.pos.x - d.pos.x, 0, ac.pos.z - d.pos.z).normalize(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); }
+      d.obj.position.copy(d.pos);
     },
     update(dt) {
       state.t += dt;
-      if (!state.sent && (state.t > M.late.after || this.bases.some(b => b.items.some(it => !it.alive)))) this.send();
+      const hit = this.bases.some(b => b.items.some(it => !it.alive)), baseDown = this.bases.some(b => b.frac() <= M.lost);
+      for (const d of fighters) if (d.wait && (state.t > d.post.after || (d.post.by === 'hit' ? hit : baseDown))) this.send(d);
       if (this.bases.length && !state.done && this.bases.every(b => b.frac() <= M.lost)) { state.done = true; state.doneT = 0; }
       if (state.done) state.doneT += dt;
       return state.done && state.doneT > 2;

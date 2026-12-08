@@ -23,7 +23,7 @@ const PAUSE = `<svg viewBox="0 0 24 24"><path d="M8.5 5v14M15.5 5v14" stroke-wid
 export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAirbrake, onGear, onFlare, onZoom, onPause, sensitivity = 1.6 }) {
   // the throttle: a plain black bar, a square grey block that slides in it, and notches down one side for the detents
   // (idle, every 10 %, a long one at full dry power where the afterburner begins)
-  if (!ab) MIL = 1;                                         // (no afterburner: the whole travel is dry power)
+  MIL = ab ? 0.84 : 1;                                      // (no afterburner: the whole travel is dry power; set every run: a jet before it may have had none)
   const PAD = 9;                                            // (the block's centre stops half its height from each end: flush with the bar's ends)
   const at = (f) => `bottom: calc(${PAD}px + (100% - ${2 * PAD}px) * ${f.toFixed(3)})`;   // a point on the lever's travel
   const ticks = Array.from({ length: 11 }, (_, k) => `<i class="tk${k % 5 ? '' : ' big'}" style="${at(k / 10 * MIL)}"></i>`).join('') + (ab ? `<i class="tk mil" style="${at(MIL)}"></i>` : '');

@@ -10,7 +10,7 @@ function spreadOut(cx, cy, x, y, r) {
 }
 const MAP = 1024;           // contour drawing resolution (whole terrain)
 
-function drawContours(terrain) {
+export function drawContours(terrain) {
   const c = document.createElement('canvas'); c.width = c.height = MAP;
   const g = c.getContext('2d'), img = g.createImageData(MAP, MAP), d = img.data;
   const W = terrain.w, H = terrain.h, hAt = (i, j) => terrain.hMin + terrain.hScale * terrain.raw(i, j);
@@ -170,7 +170,7 @@ export function createMap(root, terrain) {
   // big as fits maxW x maxH (css px); on it the area's red edge (outside it hatched), the enemies' routes as red lines
   // with an arrowhead at their end, the player's way in as a dashed white line to a white arrow where they start, the
   // enemies as red darts. Points are world [x, z].
-  update.drawBriefing = (cv, maxW, maxH, { area: poly, heading, start, pathIn = [], routes = [], foes = [], bases = [], fit = null, startUp = 0, res = 1 }) => {
+  update.drawBriefing = (cv, maxW, maxH, { area: poly, heading, start, pathIn = [], routes = [], foes = [], bases = [], fit = null, startUp = 0, res = 1, bg = null }) => {
     const dpr = Math.min(devicePixelRatio || 1, 2) * res, a = -heading * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     const R = ([x, z]) => { const dx = x - start[0], dz = z - start[1]; return [dx * ca - dz * sa, dx * sa + dz * ca]; };   // (metres, turned)
     // (framed on the area and the way in; or, given fit, on those points, filling the whole box round them)
@@ -187,7 +187,9 @@ export function createMap(root, terrain) {
     const g = cv.getContext('2d'), sc = k * dpr, Q = (p) => { const [u, v] = R(p); return [(u - x0) * sc, (v - y0) * sc]; };
     g.fillStyle = '#2b2e32'; g.fillRect(0, 0, W * dpr, H * dpr);
     g.save(); g.translate(-x0 * sc, -y0 * sc); g.scale(sc, sc); g.rotate(a); g.translate(-start[0], -start[1]);   // (world metres)
-    g.translate(terrain.ox, terrain.oz); g.scale(extent / MAP, extent / MAP); g.imageSmoothingEnabled = true; g.drawImage(src, 0, 0);
+    // (bg: another map's plain picture { img, ox, oz, extent }, or 'blank' while it loads; else this map's own)
+    if (bg?.img) { g.translate(bg.ox, bg.oz); g.scale(bg.extent / bg.img.naturalWidth, bg.extent / bg.img.naturalHeight); g.imageSmoothingEnabled = true; g.drawImage(bg.img, 0, 0); }
+    else if (!bg) { g.translate(terrain.ox, terrain.oz); g.scale(extent / MAP, extent / MAP); g.imageSmoothingEnabled = true; g.drawImage(src, 0, 0); }
     g.restore();
     const path = (pts) => { g.beginPath(); pts.forEach((p, i) => { const [u, v] = Q(p); if (i) g.lineTo(u, v); else g.moveTo(u, v); }); };
     // outside the area: darker, hatched; its edge in red
@@ -211,6 +213,7 @@ export function createMap(root, terrain) {
     if (pathIn.length > 1) { path(pathIn); g.setLineDash([6 * dpr, 6 * dpr]); g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1.6 * dpr; g.stroke(); g.setLineDash([]); }
     const dart = (p, col, glow, L) => {
       const [u, v] = Q(p); g.save(); g.translate(u, v);
+      if (p.length > 3) { const [u2, v2] = Q([p[0] + p[2] * 100, p[1] + p[3] * 100]); g.rotate(Math.atan2(u2 - u, v - v2)); }   // ([x, z, dx, dz]: pointing its way)
       g.beginPath(); g.moveTo(0, -L); g.lineTo(L * 0.62, L * 0.7); g.lineTo(0, L * 0.35); g.lineTo(-L * 0.62, L * 0.7); g.closePath();
       g.shadowColor = glow; g.shadowBlur = 7 * dpr; g.fillStyle = glow; g.fill(); g.shadowBlur = 0; g.fillStyle = col; g.fill(); g.restore();
     };

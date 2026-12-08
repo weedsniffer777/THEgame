@@ -25,7 +25,7 @@ import { held, press, release, releaseAll, actionsOf, isBound, codeOfMouse, capO
 import { paintEnemy } from './enemy.js';
 import { createMission1, MISSION1, FULL_SLOTS } from './mission/mission1.js';
 import { createMission2, MISSION2, mission2Layout } from './mission/mission2.js';
-import { createBase, baseMarkers } from './mission/base.js';
+import { createBase, baseMarkers, LAYOUTS } from './mission/base.js';
 import { createHostile } from './hostile.js';
 import { createLobby } from './ui/lobby.js';
 import { loadGround } from './ground.js';
@@ -156,12 +156,12 @@ const PLANE = ['su25', 'f16', 'f16old', 'su30'].includes(save.plane) && !(MODE =
 const KIND = PLANE === 'f16old' ? 'f16' : PLANE;
 const PCFG = KIND === 'su25' ? SU25 : KIND === 'f16' ? F16 : KIND === 'su30' ? SU30 : F5;
 const TUT_MODE = WANT === 'tutorial' || WANT === 'basic';
-// the map (public/terrain/<map>/, tools/terrain): the missions and the lobby are on the Engadin; free flight flies the
+// the map (public/terrain/<map>/, tools/terrain): Mission 1 and the lobby are on the Engadin, Mission 2 on the Rhone; free flight flies the
 // one picked in the lobby's FREE FLIGHT list (or the dev kit's MAP), kept in the save (save.map)
 const MAPS = ['engadin', 'jungfrau', 'zermatt', 'rhone', 'lucerne', 'ticino', 'jura'];
 // (the lobby's names: never the real places')
 const MAP_NAME = { engadin: 'VALLEY', jungfrau: 'GLACIER', zermatt: 'SUMMIT', rhone: 'PLAINS', lucerne: 'LAKE', ticino: 'GORGE', jura: 'RIDGE' };
-const MAP = MODE === 'free' && MAPS.includes(save.map) ? save.map : 'engadin';
+const MAP = MODE === 'free' && MAPS.includes(save.map) ? save.map : MODE === 'mission2' ? MISSION2.map : 'engadin';   // (Mission 2: the PLAINS)
 const BASIC = WANT === 'basic';   // (the lobby's Basic tutorial: the two lesson bombers only, done once both are down)
 // its special (loadout.js): the one picked for it in the lobby; the tutorial flies the default (its lessons need it)
 const SPECIAL = TUT_MODE ? planeOf(KIND).special : specialOf(save, KIND);
@@ -199,7 +199,7 @@ for (const p of [enemyProto, bomberProto]) bakeRigid(p);
 const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES, jet.hazeBig || 1);
 // another mode: this run ends and that one starts, in this page (lock: a click asked for it, the mouse is captured now)
 function relaunch(mode, lock = false) { boot(mode, lock); }
-const roster = MODE === 'mission2' ? [{ proto: enemyProto, count: 3 }] :   // (Mission 2: two fighters over the enemy bases, a third sent in later)
+const roster = MODE === 'mission2' ? [{ proto: enemyProto, count: MISSION2.fighters.length }] :   // (Mission 2: fighters over the enemy bases, more sent in later)
   MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, count: BASIC ? 2 : 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
   [{ proto: enemyProto, count: WEAPONS.drones - 1 }, { proto: bomberProto, count: 1 }];
 window.__loadStage = 'weapons';
@@ -1733,7 +1733,7 @@ if (MODE === 'lobby') {
   // map and cropped to its area: the formation where it starts, its route up the valley to where it would leave the
   // area, our way in (dashed, on from the bottom edge) to where we start, a quarter of the way up; free flight: the whole
   // valley, where we start
-  let prefetchT = 0, mission2Briefing = null;
+  let prefetchT = 0, mission2Briefing = null, m2Pic = null, lobbyRedraw = null;
   const drawMap = (cv, id, w, h, res = 1) => {
     if (id === 'mission1' || id === 'tutorial' || id === 'basic') {
       const M = MISSION1, hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
@@ -1749,11 +1749,13 @@ if (MODE === 'lobby') {
     }
     if (id === 'mission2') {
       // (down the valley from our start to the enemy base, the fighters circling over it)
-      const L = mission2Briefing ??= mission2Layout(terrain), B = [L.baseSpot.x, L.baseSpot.z], BS = L.baseSpots.map(b => [b.x, b.z]), hd = MISSION2.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)];
-      const foes = [[B[0] + 1400 * Math.cos(0.6), B[1] + 1400 * Math.sin(0.6)], [B[0] - 1400 * Math.cos(0.6), B[1] - 1400 * Math.sin(0.6)]];
+      // (its map isn't the lobby's: drawn over that map's plain picture, redrawn once it's in)
+      if (!m2Pic) { m2Pic = new Image(); m2Pic.onload = () => lobbyRedraw?.(); m2Pic.src = `ui/maps/${MISSION2.map}_plain.jpg`; }
+      const L = mission2Briefing ??= mission2Layout(), B = [L.baseSpot.x, L.baseSpot.z], BS = L.baseSpots.map(b => [b.x, b.z]), hd = MISSION2.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)];
+      const foes = L.posts.map(p => [...p.at, ...p.dir]);   // (each where it starts, facing its way: circling its post, or the late ones toward us)
       mapHud.drawBriefing(cv, w, h, { area: L.area, heading: MISSION2.heading, start: L.start,
         pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], bases: L.baseSpots.map(b => ({ p: [b.x, b.z], foe: true, guns: baseMarkers(b.x, b.z, b.heading, 'enemy', { aa: b.aa, aaPick: b.aaPick, patrols: [] }) })), foes,
-        fit: [L.start, ...BS, ...foes], startUp: 0.2, res });
+        fit: [L.start, ...BS, ...foes.map(f => f.slice(0, 2))], startUp: 0.2, res, bg: m2Pic.complete && m2Pic.naturalWidth ? { img: m2Pic, ox: -20000, oz: -20000, extent: 40000 } : 'blank' });
       return;
     }
     const S = WORLD.spawn, hd = S.heading * Math.PI / 180;
@@ -1827,8 +1829,9 @@ if (MODE === 'lobby') {
   };
   const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
   const M2 = MISSION2, nAA = M2.bases.reduce((n, b) => n + b.aa, 0), nConv = (t) => M2.convoys.reduce((n, c) => n + c.types.filter(x => x === t).length, 0);
-  const FIGHTERS = { img: 'ui/enemies/fighter.png', name: 'Fighter', n: 3 }, AAGUN = { img: 'ui/enemies/aagun.png', name: 'AA gun', n: nAA },
-    APC = { img: 'ui/enemies/apc.png', name: 'APC', n: nConv('car') }, TRUCK = { img: 'ui/enemies/truck.png', name: 'Truck', n: nConv('truck') + 5 * M2.bases.length };
+  const FIGHTERS = { img: 'ui/enemies/fighter.png', name: 'Fighter', n: MISSION2.fighters.length }, AAGUN = { img: 'ui/enemies/aagun.png', name: 'AA gun', n: nAA },
+    APC = { img: 'ui/enemies/apc.png', name: 'APC', n: nConv('car') }, TRUCK = { img: 'ui/enemies/truck.png', name: 'Truck', n: nConv('truck') + LAYOUTS.enemy.filter(t => t[0] === 'truck').length * M2.bases.length };
+  lobbyRedraw = () => ui.redrawMap();
   const ui = createLobby({
     stats,
     // (each jet's gun with its rate of fire, every barrel together)
@@ -1847,7 +1850,7 @@ if (MODE === 'lobby') {
     special: (id) => specialOf(save, id), onSpecial: setSpecial, bars,
     // (free flight's map picked and left picked for a moment: its files start downloading, so START finds them in, as
     // it does the Engadin's; not every map clicked past while browsing)
-    onChoose: (id) => { clearTimeout(prefetchT); if (id.startsWith('free:')) prefetchT = setTimeout(() => prefetchTerrain(`terrain/${id.slice(5)}/`), 1500); },
+    onChoose: (id) => { clearTimeout(prefetchT); const m = id.startsWith('free:') ? id.slice(5) : id === 'mission2' ? MISSION2.map : null; if (m) prefetchT = setTimeout(() => prefetchTerrain(`terrain/${m}/`), 1500); },
     onScreen: (sc) => {
       document.body.classList.toggle('lobby-mis', sc === 'missions');
       if (sc === 'missions') { hangarPose = { p: camera.position.clone(), t: controls.target.clone() }; glide(MIS_POSE); }

@@ -290,6 +290,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   return {
     get screen() { return screen; },
     refresh() { paintStats(); paintArms(); },   // (the units or the bindings changed)
+    redrawMap() { paintMap(); },                // (a picture it draws over came in)
     loading(id, on) { root.querySelector(`.card[data-jet="${id}"]`)?.classList.toggle('loading', on); },
   };
 }

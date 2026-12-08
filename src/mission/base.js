@@ -1,6 +1,7 @@
 // Bases: laid out from a layout (a list of things in the base's own frame: metres, front +Z) and set down on the
 // terrain at a spot and heading. Every building and vehicle is a target with hit points (in the units of a round's
-// damage: weapons.js S.ground); the base's strength is the sum of what's left of them. A thing destroyed burns and
+// damage: weapons.js S.ground); the base's strength is what of its core still stands (each by its full hit points;
+// anti-aircraft guns and a supply dump stand out to the side, targets but not counted). A thing destroyed burns and
 // smokes, blackened, with a blast; an anti-aircraft gun of an enemy base (side 'foe') turns on our jet when it's in
 // reach and in sight, and fires leading bursts (hostile.js fire).
 //   createBase({ terrain, x, z, heading, layout, side, weapons, hostile }) ->
@@ -11,20 +12,22 @@
 import * as THREE from 'three';
 import { loadGround } from '../ground.js';
 
-// [type, x, z, turn (deg; 0 = facing +Z, the base's front)]
+// [type, x, z, turn (deg; 0 = facing +Z, the base's front), out (1: off to the side, not counted in the base's strength)]
 export const LAYOUTS = {
   enemy: [
     // three hangars side by side, doors to the front
-    ['hangar', -32, -40, 0], ['hangar', 0, -40, 0], ['hangar', 32, -40, 0],
+    ['hangar', -46, -50, 0], ['hangar', 0, -50, 0], ['hangar', 46, -50, 0],
     // trucks parked in a row on the apron before them, facing out
-    ['truck', -24, 6, 0], ['truck', -16, 6, 0], ['truck', -8, 6, 0], ['truck', 18, 8, 15], ['truck', 27, 10, 15],
+    ['truck', -38, 10, 0], ['truck', -24, 10, 0], ['truck', -10, 10, 0], ['truck', 26, 14, 15], ['truck', 42, 18, 15],
     // two rows of tents to the right
-    ...[0, 1, 2, 3].flatMap(k => [['tent', 70 + k * 9, -20, 90], ['tent', 70 + k * 9, 0, 90]]),
+    ...[0, 1, 2, 3].flatMap(k => [['tent', 100 + k * 14, -34, 90], ['tent', 100 + k * 14, 0, 90]]),
     // a guard tower at each corner
-    ['tower', -75, -80, 45], ['tower', 115, -80, -45], ['tower', -75, 45, 135], ['tower', 115, 45, -135],
-    // anti-aircraft guns round the edge, facing out
-    ['spaag', -95, -10, -90], ['spaag', 40, 60, 0], ['spaag', 135, -30, 90], ['spaag', 20, -105, 180],
-    ['spaag', -60, 55, -30], ['spaag', 120, 60, 30],
+    ['tower', -110, -110, 45], ['tower', 165, -110, -45], ['tower', -110, 70, 135], ['tower', 165, 70, -135],
+    // (out: off to the side, not part of the base's strength) anti-aircraft guns well out round it, facing out
+    ['spaag', -300, -40, -90, 1], ['spaag', 110, 290, 0, 1], ['spaag', 390, -90, 90, 1], ['spaag', 30, -340, 180, 1],
+    ['spaag', -230, 240, -30, 1], ['spaag', 340, 240, 30, 1],
+    // a supply dump off to one side: two trucks and a tent
+    ['truck', -250, -190, 30, 1], ['truck', -236, -204, 30, 1], ['tent', -270, -215, 120, 1],
   ],
   friendly: [
     // four hangars in a row, an apron of trucks and cars before them, tents behind, towers at the corners
@@ -36,13 +39,13 @@ export const LAYOUTS = {
   ],
 };
 // hit points per kind (a round of ours does 0.9-3; a rocket's or missile's burst ~27 at the middle: weapons.js groundBlast)
-export const BASE_HP = { hangar: 90, tower: 22, tent: 14, truck: 22, car: 16, spaag: 30 };
+export const BASE_HP = { hangar: 50, tower: 12, tent: 8, truck: 12, car: 9, spaag: 16 };
 // the anti-aircraft guns: reach, rounds a second (both barrels), bursts on and off, their scatter
 export const AA = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6], spread: 0.014, walk: 0.05, speed: 1000, dmg: 0.55 };
 // beyond these (m) a ground thing isn't drawn: hangars, everything else
 export const LOD = { big: 16000, small: 6500 };
-// how far the enemy layout reaches from its middle (for findFlat)
-export const BASE_SIZE = { x0: -100, x1: 140, z0: -110, z1: 65 };
+// how far the enemy layout's core reaches from its middle (for findFlat)
+export const BASE_SIZE = { x0: -120, x1: 175, z0: -120, z1: 80 };   // (its core: the guns and dump outside may stand on slopes)
 const SIZE = { 0: 26, hangar: 22, tower: 7, tent: 7, truck: 8, car: 7, spaag: 8 };   // (a target's reach: its sphere's radius; generous, so hits count)
 
 // where a base's anti-aircraft guns (sq false) and patrol vehicles (at their start, sq true) stand, without building it
@@ -68,7 +71,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   group.name = 'base';
   const objs = await Promise.all(L.map(([type]) => loadGround(type)));
   const items = [], guns = [];
-  L.forEach(([type, lx, lz, turn], k) => {
+  L.forEach(([type, lx, lz, turn, out], k) => {
     const o = objs[k], wx = x + lx * c + lz * s, wz = z - lx * s + lz * c, yaw = hd + turn * Math.PI / 180;
     // on the ground: the lowest of its footprint's corners and middle, so a slope buries its uphill side a little
     // rather than leaving the downhill side in the air
@@ -82,6 +85,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     const sz = o.userData.ground.size;
     const it = { type, object: o, x: wx, z: wz, hp: BASE_HP[type] || 20, hp0: BASE_HP[type] || 20, alive: true, side,
       pos: new THREE.Vector3(wx, y + Math.min(sz.y * 0.45, 6), wz), r: SIZE[type] || Math.max(sz.x, sz.z) * 0.5 };
+    it.core = !out && k < L0.length;   // (the base proper: not the guns and dump out to the side, nor its patrols)
     it.hit = (dmg, at, by) => hitItem(it, dmg, at, by);
     it.obj = { position: it.pos };   // (what the camera's tracking looks at, as for an aircraft)
     if (o.userData.rig) {
@@ -121,6 +125,9 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   };
   for (const m of movers) drive(m, 0);
   const hpMax = items.reduce((n, it) => n + it.hp0, 0);
+  // its strength: what's still standing of its core, each thing by its size (a hangar counts for more than a tent)
+  const core = items.some(it => it.core) ? items.filter(it => it.core) : items, coreW = core.reduce((n, it) => n + it.hp0, 0);
+  const frac = () => core.reduce((n, it) => n + (it.alive ? it.hp0 : 0), 0) / coreW;
   const centre = new THREE.Vector3(x, 0, z);
   if (terrain) centre.y = terrain.heightAt(x, z);
   if (weapons) weapons.S.ground.push(...items);
@@ -214,7 +221,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     for (const m of movers) { m.a = m.a0; m.d = m.d0; drive(m, 0); }
   }
   const hp = () => items.reduce((n, it) => n + Math.max(0, it.hp), 0);
-  return { group, items, guns, movers, centre, side, hpMax, hp, frac: () => hp() / hpMax, tick, reset, set onDestroyed(f) { onDestroyed = f; } };
+  return { group, items, guns, movers, centre, side, hpMax, hp, frac, tick, reset, set onDestroyed(f) { onDestroyed = f; } };
 }
 
 // the flattest dry spot for a base near (cx, cz): candidate middles every `step` m within `radius`, each scored by the

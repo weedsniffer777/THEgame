@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { edgeDistance } from './area.js';
 
-export const ENEMY_FIGHTER = { g: 7, rollRate: 3.2, react: [0.45, 0.9], loopChance: 0.12, evadeRange: 2600, g0: 8, vMax: 270, edge: 3500, speed: [190, 250], accel: 12, spot: 9000, gunRange: 900, gunCone: 0.06, rate: 11, mv: 700, dmg: 0.8,
+export const ENEMY_FIGHTER = { g: 7, rollRate: 3.2, react: [0.45, 0.9], loopChance: 0.12, evadeRange: 2600, g0: 8, vMax: 270, speed: [190, 250], accel: 12, spot: 9000, gunRange: 900, gunCone: 0.06, rate: 11, mv: 700, dmg: 0.8,
   burst: [0.5, 1.1], burstGap: [0.6, 1.4], missiles: 2, mslRange: [1000, 3000], mslCone: 0.2, mslGap: 12, floor: 220, look: 4, lay: 0.8, scatter: 0.016 };
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -21,8 +21,8 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null }) {
   return {
     place(d) {
       const P = d.post || { x: d.pos.x, y: d.pos.y, z: d.pos.z };
-      const a = Math.random() * Math.PI * 2;
-      d.pos.set(P.x + Math.cos(a) * 1500, P.y, P.z + Math.sin(a) * 1500);
+      const a = P.a ?? Math.random() * Math.PI * 2, R = P.r || 1500;
+      d.pos.set(P.x + Math.cos(a) * R, P.y, P.z + Math.sin(a) * R);
       d.fs = { mode: d.sent ? 'attack' : 'patrol', t: 0, think: 1, loopR: new THREE.Vector3(), seen: null, fwd: new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)), speed: 220, bank: 0, burst: 0, gap: 1, msl: F.missiles, mslT: 4 + Math.random() * 6, breakDir: 1, acc: 0 };
       d.vel.copy(d.fs.fwd).multiplyScalar(220);
       d.obj.position.copy(d.pos);
@@ -78,7 +78,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null }) {
       } else {                                                                  // patrol: a wide circle round its post
         const P0 = d.post || d.pos;
         const off = _b.set(d.pos.x - P0.x, 0, d.pos.z - P0.z), r = off.length() || 1;
-        want.set(-off.z, 0, off.x).divideScalar(r).addScaledVector(off, -(r - 1500) / (r * 1200)).setY(THREE.MathUtils.clamp((P0.y - d.pos.y) / 800, -0.25, 0.25)).normalize();
+        want.set(-off.z, 0, off.x).divideScalar(r).addScaledVector(off, -(r - (P0.r || 1500)) / (r * 1200)).setY(THREE.MathUtils.clamp((P0.y - d.pos.y) / 800, -0.25, 0.25)).normalize();
       }
       // the ground: looking ahead, pull up hard enough to clear it; the area: turn back in
       const g0 = terrain.heightAt(d.pos.x, d.pos.z);
@@ -88,10 +88,10 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null }) {
         if (clear < F.floor) { want.y = Math.max(want.y, 0.35 + (F.floor - clear) / 300); want.normalize(); break; }
       }
       if (d.pos.y - g0 < F.floor * 0.6) { want.y = Math.max(want.y, 0.6); want.normalize(); }
-      // the area: from F.edge in, more and more of its way turned back toward the middle; outside, straight back in
-      if (area) {
-        const e = edgeDistance(area, d.pos.x, d.pos.z);
-        if (e < F.edge) { _b.set(mid[0] - d.pos.x, 0, mid[1] - d.pos.z).normalize(); const k = e < 0 ? 1 : 1 - e / F.edge; if (_b.dot(want) < 0.6) { want.lerp(_b, 0.35 + 0.65 * k).normalize(); } }
+      // the area: only once it has crossed the edge, turned back in toward the middle (inside, it flies as it likes)
+      if (area && edgeDistance(area, d.pos.x, d.pos.z) < 0) {
+        _b.set(mid[0] - d.pos.x, 0, mid[1] - d.pos.z).normalize();
+        if (_b.dot(want) < 0.6) want.lerp(_b, 0.7).normalize();
       }
       // turn toward it at most at its G (less what gravity takes), banked for the turn
       const fx = d.dmg.effects();

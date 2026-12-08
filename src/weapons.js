@@ -1231,7 +1231,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     return best;
   }
 
-  const ROCKET = { launch: 30, accel: 520, burn: 1.0, drag: 0.03, life: 8, blast: 26, warhead: 220, puffEvery: 4, smokeLife: 15 };
+  const ROCKET = { launch: 30, accel: 520, burn: 1.0, drag: 0.03, life: 8, blast: 45, warhead: 220, puffEvery: 4, smokeLife: 15 };
   const _rq = new THREE.Quaternion();
   function fireRocket(fwd) {
     for (let n = 0; n < podMeshes.length; n++) {
