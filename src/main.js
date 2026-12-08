@@ -625,7 +625,7 @@ function tutorialStep(dt) {
       capsStep(dt, (dt) => W.selected === 1 ? dt / 0.2 : 0, () => tutGo('close', 0.1));
       break;
     case 'close':
-      if (first) { overlay.say('Get closer'); overlay.spot([{ sel: gunBox, pad: 5 }], 0.2); }
+      if (first) { overlay.say('Get closer'); overlay.spot([{ sel: gunBox, pad: 5 }, foeSpot(tut.gt)], 0.2); }   // (the enemy lit too: off screen, the ring's pointer toward it)
       if (down(tut.gt)) { gunsDone(); break; }
       if (tut.gt.pos.distanceTo(ac.pos) <= WEAPONS.gunRange) tutGo('aim', 0);
       break;
