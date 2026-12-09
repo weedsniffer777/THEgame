@@ -1,6 +1,6 @@
 // Bases: laid out from a layout (a list of things in the base's own frame: metres, front +Z) and set down on the
 // terrain at a spot and heading. Every building and vehicle is a target with hit points (in the units of a round's
-// damage: weapons.js S.ground); the base's strength is what of its core still stands (each by its full hit points;
+// damage: weapons.js S.ground); the base's strength is what of it still stands, its anti-aircraft guns aside (each by its full hit points;
 // anti-aircraft guns and a supply dump stand out to the side, targets but not counted). A thing destroyed burns and
 // smokes, blackened, with a blast; an anti-aircraft gun of an enemy base (side 'foe') turns on our jet when it's in
 // reach and in sight, and fires leading bursts (hostile.js fire).
@@ -112,7 +112,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     const sz = o.userData.ground.size;
     const it = { type, object: o, x: wx, z: wz, hp: BASE_HP[type] || 20, hp0: BASE_HP[type] || 20, alive: true, side,
       pos: new THREE.Vector3(wx, y + Math.min(sz.y * 0.45, 6), wz), r: SIZE[type] || Math.max(sz.x, sz.z) * 0.5 };
-    it.core = !out && k < L0.length;   // (the base proper: not the guns and dump out to the side, nor its patrols)
+    it.core = type !== 'spaag' && k < L0.length;   // (the base's strength: everything of it, supply dump included, but its anti-aircraft guns and its patrols)
     it.hit = (dmg, at, by) => hitItem(it, dmg, at, by);
     it.obj = { position: it.pos };   // (what the camera's tracking looks at, as for an aircraft)
     if (o.userData.rig) {

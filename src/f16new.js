@@ -5,6 +5,7 @@ import { tagTextures } from './paint.js';
 import { viewerAnim, clipGeometry, afterburner } from './jet.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pieces, subset, pivotOn, ragged } from './rig.js';
+import { addPilots } from './pilot.js';
 
 // The new F-16, being worked on (the game's F-16; the old one is kept in f16.js as the dev kit's F-16 OLD) (from "FREE - Fighter Jet Collection - Low Poly" by bohmerang, CC-BY 4.0; converted by
 // tools/model/f16_pack.py, painted by tools/paint/f16n_paint.py). Same interface as loadJet (jet.js).
@@ -500,6 +501,7 @@ export async function loadF16New(url, cfg) {
   const beside = (sx, z) => Object.assign(body(sx * (4.678 + R_IR + 0.003), 1.803 - SLOPE * z, z), { pitch });
   const rails = [below(1, 3.026, 1.493, -0.454, -1.58, R_LONG), below(-1, 3.026, 1.493, -0.454, -1.58, R_LONG),
     below(1, 3.968, 1.5, -1.063, -2.19, R_LONG), below(-1, 3.968, 1.5, -1.063, -2.19, R_LONG), beside(1, -2.4), beside(-1, -2.4)];
+  await addPilots(model, [{ at: [0, 1.8, 2.74] }]);   // (the pilot in the seat: pilot.js)
   return { gearRig, surfaces: s, leFlaps: extra, brakes, stores,   // (surfaces / leFlaps / brakes: dev probes; stores: none)
     object, model, setPaint: async () => {},
     // the flare dispensers: under the strake ends beside the nozzle, either side, throwing down and out

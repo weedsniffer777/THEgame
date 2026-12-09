@@ -158,6 +158,7 @@ import { pieces } from './rig.js';
 import { splitAirframe, REGIONS } from './damage.js';
 import { tagTextures, loadTex } from './paint.js';
 import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js';
+import { addPilots } from './pilot.js';
 
 // Paint schemes for the player's jet: repainted textures (texture file -> repainted file, made by
 // tools/paint/f5_paints.py) and decals: numbers and lettering projected onto the skin at run time (the texture atlas is
@@ -489,6 +490,7 @@ export async function loadJet(url, cfg) {
   }
   await setPaint(F5_DEFAULT_PAINT);
 
+  await addPilots(model, [{ at: [0, 1.66, 2.25] }]);   // (the pilot in the seat: pilot.js)
   const SF = cfg.surfaces;
   // the stick that holds the stab's full-travel AoA (pitchControl * stick = pitchStability * sin(aoa), as the instructor uses)
   const stabFullUp = Math.sin(SF.stabFullAoA * DEG) * cfg.pitchStability / cfg.pitchControl;

@@ -26,7 +26,7 @@ export const MISSION1 = {
 // the bombing run: bombs a stick, s between them, how far ahead of the release the bays start opening (m), each bomb's
 // warhead and blast radius (weapons.js groundBlast), the most a bomber may be off to the side and still drop, the base
 // lost at this share of its strength
-export const BOMBING = { n: 6, every: 0.3, open: 3500, warhead: 900, blast: 55, cross: 800, lost: 0.05 };
+export const BOMBING = { n: 6, every: 0.3, open: 3500, warhead: 900, blast: 55, cross: 800, lost: 0.05, budget: 0.17 };   // (budget: the most one bomber can do to our base in all, a share of its strength)
 const bombGeo = new THREE.CylinderGeometry(0.22, 0.22, 2.2, 8).rotateX(Math.PI / 2);
 const bombMat = new THREE.MeshStandardMaterial({ color: 0x3d4238, roughness: 0.7, metalness: 0.2 });
 
@@ -83,6 +83,7 @@ export function createMission1({ weapons, ac, rig, terrain, scene }) {
       // AI (every bomber but the tutorial's two lesson stragglers): each is on its own and on alert; one that is hit but still flying may peel
       // off: a slow banked turn away from the formation, sinking as it goes (no orders, no word to the others)
       this.tutorial = tutorial; this.raid = false;
+      for (const d of bombers) d.budget = undefined;
       const A = M.area; this.area = bandArea([M.start.x, M.start.z], M.heading, A.from, A.to, A.half, A.lim);
       weapons.S.onHit = (d) => {
         if (!this.thinks(d) || d.track.free || Math.random() > PEEL.chance) return;
@@ -188,12 +189,13 @@ export function createMission1({ weapons, ac, rig, terrain, scene }) {
         if (b.p.y > terrain.heightAt(b.p.x, b.p.z)) continue;
         b.p.y = terrain.heightAt(b.p.x, b.p.z) + 1;
         weapons.explode(b.p.clone(), new THREE.Vector3(), 2.4, true);
-        weapons.groundBlast(b.p, BOMBING.warhead, BOMBING.blast, 'friend', 'bomb');
+        weapons.groundBlast(b.p, BOMBING.warhead, BOMBING.blast, 'friend', 'bomb', b.owner);
         scene?.remove(b.mesh); bombs.splice(i, 1);
       }
     },
     // one bomb out of d's bay, steered to land on its point of the base (its k-th of the stick along the run)
     drop(d, C, fx, fz, cross, tf) {
+      d.budget ??= (this.base?.hpMax || 300) * BOMBING.budget;
       const k = d.stick - (BOMBING.n - 1) / 2, step = BOMBING.every * M.speed * 0.55;
       const side = THREE.MathUtils.clamp(-cross * 0.12, -45, 45) + (Math.random() - 0.5) * 20;
       const tx = C.x + fx * k * step + fz * side + (Math.random() - 0.5) * 15, tz = C.z + fz * k * step - fx * side + (Math.random() - 0.5) * 15;
@@ -201,7 +203,7 @@ export function createMission1({ weapons, ac, rig, terrain, scene }) {
       const v = new THREE.Vector3((tx - p.x) / tf, d.vel.y, (tz - p.z) / tf);
       const mesh = new THREE.Mesh(bombGeo, bombMat); mesh.position.copy(p);
       scene?.add(mesh);
-      bombs.push({ p, v, mesh });
+      bombs.push({ p, v, mesh, owner: d });
     },
     // move the whole formation along its track by d metres (the tutorial keeps it just ahead while you learn to fly)
     shift(d) { for (const b of bombers) if (b.track) { b.track.t0 -= d / b.track.speed; if (b.track.turn) b.track.turn.t0 -= d / b.track.speed; } },

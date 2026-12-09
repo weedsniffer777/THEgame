@@ -43,8 +43,38 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion();
 
   // a hit on our jet: what it struck takes the damage (the same model as the enemies')
-  function playerHit(at, dmg) {
+  // (a round's line through the jet: where it strikes is picked among the airframe's parts by how near the line passes
+  // each one's middle, so hits land on the wings, tail and nose as they would, not always at the middle of the
+  // fuselage (the point nearest the jet's centre); a round's damage is a little more than it was against every jet,
+  // and a tough airframe's toughness counts for less against rounds: Su-25 ~1.4x the F-5's hits, not 2.2x)
+  const _pc = new THREE.Vector3(), _pq = new THREE.Vector3();
+  function strikePoint(a0, b0) {
+    const D = jet.damage, m = D.model, dir = _pq.subVectors(b0, a0).normalize(), a = a0.clone().addScaledVector(dir, -30), b = b0.clone().addScaledVector(dir, 30);   // (the round's line, either side of where it is this step)
+    if (!D._pc) {
+      m.updateMatrixWorld(true);
+      const inv = new THREE.Matrix4().copy(m.matrixWorld).invert();
+      D._pc = Object.entries(D.parts).map(([n, p]) => {
+        const box = new THREE.Box3();
+        p.obj.traverse(o => { if (o.isMesh && o.geometry?.attributes.position) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))); } });
+        return box.isEmpty() ? null : { n, c: box.getCenter(new THREE.Vector3()) };
+      }).filter(Boolean);
+      D._pc.push({ n: 'body', c: new THREE.Vector3() });
+    }
+    let sum = 0; const w = [];
+    for (const q of D._pc) {
+      if (q.n !== 'body' && D.parts[q.n]?.broken) { w.push(0); continue; }
+      const d = segDist(a, b, m.localToWorld(_pc.copy(q.c))), k = Math.exp(-((d / 2.6) ** 2));
+      w.push(k); sum += k;
+    }
+    let r = Math.random() * sum, i = 0;
+    for (; i < w.length - 1; i++) if ((r -= w[i]) <= 0) break;
+    const c = m.localToWorld(_pc.copy(D._pc[i].c));
+    return closest(a, b, c).lerp(c, 0.75);
+  }
+  function playerHit(at, dmg, a = null, b = null) {
     if (!PLAYER.alive) return;
+    if (a && b) at = strikePoint(a, b);
+    dmg *= 1.15 * Math.pow(jet.model.userData.toughness || 1, 0.4);
     jet.damage.hit(at, ac.vel, dmg); weapons.hitFx(at, ac.vel);
     S.onPlayerHit?.();
   }
@@ -118,7 +148,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       if (r.friend) {
         let hitD = null; for (const d of weapons.drones) if (d.alive && !d.hidden && segDist(r.prev, r.p, d.pos) < (d.def.hitRadius || 7) * 0.8) { hitD = d; break; }
         if (hitD) { r.t = 1e9; weapons.hitDrone(hitD, closest(r.prev, r.p, hitD.pos), r.dmg); continue; }
-      } else if (PLAYER.alive && segDist(r.prev, r.p, ac.pos) < H.round.hitR) { r.t = 1e9; playerHit(closest(r.prev, r.p, ac.pos), r.dmg); continue; }
+      } else if (PLAYER.alive && segDist(r.prev, r.p, ac.pos) < H.round.hitR) { r.t = 1e9; playerHit(closest(r.prev, r.p, ac.pos), r.dmg, r.prev, r.p); continue; }
       if (r.p.y < terrain.heightAt(r.p.x, r.p.z)) {
         r.t = 1e9;
         if (Math.random() < 0.3) S.fx.push({ kind: 'smoke', dust: 1, p: r.p.clone().setY(terrain.heightAt(r.p.x, r.p.z) + 0.5), v: new THREE.Vector3(0, 3, 0), t: 0, life: 1.4, s: 0.5, seed: Math.random(), spread: 1, fade: 0.5 });

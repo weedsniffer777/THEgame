@@ -12,6 +12,12 @@ const MMB = `<svg viewBox="0 0 24 34" width="22" height="31" aria-hidden="true">
 export const ICONS = { mouse: MOUSE, lmb: LMB, rmb: RMB, mmb: MMB, drag: DRAG, tap: TAP };
 const SVGNS = 'http://www.w3.org/2000/svg';
 
+function wireEnd(onReplay, onLobby) {
+  const end = document.getElementById('mend');
+  end.classList.add('on');
+  end.querySelector('.replay').addEventListener('click', () => { end.classList.remove('on'); onReplay(); });
+  end.querySelector('.lobby').addEventListener('click', () => { end.classList.remove('on'); onLobby?.(); });
+}
 export function createOverlay() {
   const root = document.createElement('div');
   root.id = 'tut';
@@ -219,22 +225,17 @@ export function createOverlay() {
       }
       drawSpots();
     },
-    // the end-of-mission card
-    showEnd(stats, onReplay) {
+    // the end-of-mission card: the time, then REPLAY and the prominent BACK TO LOBBY on the right
+    showEnd(stats, onReplay, onLobby) {
       const mm = Math.floor(stats.time / 60), ss = String(Math.floor(stats.time % 60)).padStart(2, '0');
-      end.innerHTML = `<div class="box"><div class="h">MISSION COMPLETE</div>
-        <div class="row"><span>KILLS</span><b>${stats.kills} / ${stats.total}</b></div>
-        <div class="row"><span>TIME</span><b>${mm}:${ss}</b></div>
-        <div class="row"><span>ACCURACY</span><b>${Math.round(stats.accuracy * 100)}%</b></div>
-        <button class="replay">REPLAY</button></div>`;
-      end.classList.add('on');
-      end.querySelector('.replay').addEventListener('click', () => { end.classList.remove('on'); onReplay(); });
+      end.innerHTML = `<div class="box"><div class="time">${mm}:${ss}</div>
+        <div class="btns"><button class="replay">REPLAY</button><button class="lobby big">BACK TO LOBBY</button></div></div>`;
+      wireEnd(onReplay, onLobby);
     },
-    // the death screen: just the way back in for now (back to menu and the match's stats come later)
-    showDeath(onRetry) {
-      end.innerHTML = `<div class="box"><button class="replay">RETRY</button></div>`;
-      end.classList.add('on');
-      end.querySelector('.replay').addEventListener('click', () => { end.classList.remove('on'); onRetry(); });
+    // the death / mission failed screen: BACK TO LOBBY on the left, the prominent REPLAY on the right
+    showDeath(onRetry, onLobby) {
+      end.innerHTML = `<div class="box"><div class="btns"><button class="lobby">BACK TO LOBBY</button><button class="replay big">REPLAY</button></div></div>`;
+      wireEnd(onRetry, onLobby);
     },
     hideEnd() { end.classList.remove('on'); },
   };

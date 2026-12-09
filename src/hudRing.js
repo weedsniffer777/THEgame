@@ -44,9 +44,11 @@ export function createRing(root) {
         // the label sits just outside the ring, kept upright
         const lx = Math.sin(ang) * 30, ly = -Math.cos(ang) * 22;
         p.lastChild.style.transform = `translate(calc(${lx.toFixed(1)}px - 50%), calc(${ly.toFixed(1)}px - 50%))`;
-        const txt = (it.star ? '*' : it.type) + '|' + it.dist;
+        const fr = it.star ? Math.round((it.frac ?? 1) * 40) / 40 : 0, txt = (it.star ? '*' + fr : it.type) + '|' + it.dist;
         if (txt !== p._txt) {
-          if (it.star) p._t.innerHTML = '<svg width="11" height="11" viewBox="-1 -1 2 2"><path d="M0 -1 L0.235 -0.324 L0.951 -0.309 L0.38 0.124 L0.588 0.809 L0 0.4 L-0.588 0.809 L-0.38 0.124 L-0.951 -0.309 L-0.235 -0.324 Z"/></svg>';
+          // (a base: its marker in small, the ring emptying clockwise into grey round the star, as over the base itself)
+          if (it.star) { const C = 2 * Math.PI * 0.84;
+            p._t.innerHTML = `<svg width="18" height="18" viewBox="-1 -1 2 2"><circle class="rb" r="0.84"/><circle class="rh" r="0.84" transform="rotate(-90)" stroke-dasharray="${(C * fr).toFixed(3)} ${C.toFixed(3)}"/><path transform="scale(0.5)" d="M0 -1 L0.235 -0.324 L0.951 -0.309 L0.38 0.124 L0.588 0.809 L0 0.4 L-0.588 0.809 L-0.38 0.124 L-0.951 -0.309 L-0.235 -0.324 Z"/></svg>`; }
           else p._t.textContent = it.type;
           p._d.innerHTML = it.dist; p._txt = txt;
         }

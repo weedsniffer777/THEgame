@@ -102,7 +102,7 @@ export function groundContact(ac, terrain, damage, dt, brake) {
     if (kind === 'wheel') {
       _fwd.set(0, 0, 1).applyQuaternion(q); _fwd.addScaledVector(_n, -_fwd.dot(_n)).normalize();
       const side = new THREE.Vector3().crossVectors(_n, _fwd).normalize();
-      fr(_fwd, brake ? 0.45 : 0.05);                                 // (rolling: tyres and runway take some speed off)
+      fr(_fwd, brake ? 0.7 : ac.throttle < 0.05 ? 0.12 : 0.07);       // (rolling: tyres, runway and the wheel brakes' drag at idle take the speed off: it never rolls on for ever)
       fr(side, 0.8);
     } else {
       const sp = vt.length();
@@ -128,11 +128,12 @@ export function groundContact(ac, terrain, damage, dt, brake) {
     _t1.copy(_w).applyQuaternion(_qi);
     ac.q = -_t1.x; ac.r = -_t1.y; ac.p = _t1.z;
     // nosewheel steering: with the nose wheel on the ground the rudder input turns it, strongest at taxi speed and
-    // fading out by ~100 kt, where the rudder itself has taken over (tightest turn ~10 m radius)
+    // fading out by ~100 kt, where the rudder itself has taken over (tightest turn a few metres' radius at a crawl)
     if (noseDown) {
       const ias = ac.t.ias || 0, k = 1 - Math.min(Math.max((ias - 25) / 27, 0), 1);
-      const want = (ac.input.yaw || 0) * Math.min(0.6, Math.max(ac.vel.length(), 2) / 10);
-      ac.r += (want - ac.r) * Math.min(1, dt * 8) * k;
+      // (at a crawl it turns almost on the spot, up to ~1 rad/s: a few metres' radius; faster, held to ~0.6 G sideways)
+      const v = ac.vel.length(), want = (ac.input.yaw || 0) * Math.min(1, Math.max(v, 2) / 3, 6 / Math.max(v, 1));
+      ac.r += (want - ac.r) * Math.min(1, dt * 10) * k;
     }
   }
   ac.onGround = touching > 0;

@@ -19,7 +19,7 @@ export const MISSION2 = {
   bases: [{ x: -1878, z: 6486, aa: 3 }],
   runway: { a: [-2962, 7362], b: [-1025, 6450], half: 45 },    // (its two ends, from the aerial photo; the fighters take off from it)
   // two more guns on the ridge between our start and the base (its two highest points on our way in)
-  hillAA: [[-4519, 5382], [-3159, 6016]],
+  hillAA: [[-4573, 5267], [-3100, 5700]],                  // (on the ridge's tops between our start and the base: the front spur on our line in, ~930 m, and the summit, ~990 m)
   area: { from: -3000, to: 16000, half: 8000, lim: 19600 },     // (~19 x 16 km)
   route: null, convoys: [],
   fighters: [

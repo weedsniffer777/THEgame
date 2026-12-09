@@ -33,7 +33,7 @@ const G = 9.81;
 // for a round of damage 1 (scaled by the cube root of its damage), at most `share` of the round's damage
 const SHELL = { reach: 9, min: 6, max: 13, share: 0.6 };
 const IGNITE = 0.12;   // s after release before the motor lights
-const _q2 = new THREE.Vector3();
+const _q2 = new THREE.Vector3(), _q3 = new THREE.Vector3();
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 
 // ---------------------------------------------------------------- glow / streak sprites (one draw call per blend mode)
@@ -955,6 +955,35 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     if (Math.random() < 0.25) S.fx.push({ kind: 'ball', burn: 1, p: p.clone(), v: carry.clone(), t: 0, life: 0.35, s: 0.6, seed: Math.random() });
   }
 
+  // ---------------- aim assist
+  // the enemy thing on the ground nearest the nose, in gun range and inside the assist's outer cone (no air target's
+  // gun solution in reach: that comes first)
+  function groundAssistTarget(fwd) {
+    if (S.lead && S.target && S.target.pos.distanceTo(ac.pos) <= cfg.gunRange) return null;
+    let best = null, bc = Math.cos(cfg.assistAngle * S.hitScale * Math.PI / 180);
+    for (const g of S.ground) {
+      if (!g.alive || g.side !== 'foe') continue;
+      const d = g.pos.distanceTo(ac.pos); if (d > cfg.gunRange || d < 30) continue;
+      const c = _q2.subVectors(g.pos, ac.pos).dot(fwd) / d; if (c > bc) { bc = c; best = g; }
+    }
+    return best;
+  }
+  // a round's direction: bent onto the air target's lead, or onto a ground target (over it by the rounds' drop),
+  // fully inside the inner cone and fading out by the outer one
+  function assisted(muzzle, fwd, g) {
+    let toLead;
+    if (S.lead && S.target && S.target.pos.distanceTo(ac.pos) <= cfg.gunRange) toLead = _q2.subVectors(S.lead, muzzle).normalize();
+    else if (g) {
+      // (the round leaves with the jet's own velocity added: the direction whose muzzle velocity, with that, carries it
+      // onto the thing, its drop allowed for)
+      _q2.subVectors(g.pos, muzzle); const d = _q2.length(), t = d / Math.max(200, cfg.muzzleVelocity + ac.vel.dot(_q2) / d);
+      _q3.copy(_q2).divideScalar(t); _q3.y += 0.5 * G * t; toLead = _q3.sub(ac.vel).normalize();
+    } else return fwd;
+    const ang = Math.acos(THREE.MathUtils.clamp(toLead.dot(fwd), -1, 1)) * 180 / Math.PI;
+    const k = 1 - THREE.MathUtils.smoothstep(ang, cfg.assistFull * S.hitScale, cfg.assistAngle * S.hitScale);
+    return k > 0 ? fwd.clone().lerp(toLead, k).normalize() : fwd;
+  }
+
   // ---------------- per physics step
   function step(dt, now) {
     collisions();
@@ -968,20 +997,16 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // guns
     S.flash[0] = Math.max(0, S.flash[0] - dt); S.flash[1] = Math.max(0, S.flash[1] - dt);
     if (S.firing && S.sel === 'gun' && S.allow.gun) {
+      const gTarget = groundAssistTarget(fwd);
       S.gunAcc += dt * cfg.gunRate;
       while (S.gunAcc >= 1) {
         S.gunAcc -= 1;
         const side = S.gunSide ^= 1;
         const muzzle = MUZZLES[side].clone().applyQuaternion(ac.quat).add(ac.pos);
-        let aimDir = fwd;
         // aim assist: rounds fired with the nose near the gun solution are bent onto the predicted intercept,
         // fully inside the inner cone and fading out by the outer one; a target that breaks hard still makes them miss
-        if (S.lead && S.target && S.target.pos.distanceTo(ac.pos) <= cfg.gunRange) {
-          const toLead = _q2.subVectors(S.lead, muzzle).normalize();
-          const ang = Math.acos(THREE.MathUtils.clamp(toLead.dot(fwd), -1, 1)) * 180 / Math.PI;
-          const k = 1 - THREE.MathUtils.smoothstep(ang, cfg.assistFull * S.hitScale, cfg.assistAngle * S.hitScale);
-          if (k > 0) aimDir = fwd.clone().lerp(toLead, k).normalize();
-        }
+        // (an enemy thing on the ground the same, aimed over it by the rounds' drop)
+        const aimDir = assisted(muzzle, fwd, gTarget);
         const dir = aimDir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0).multiplyScalar(cfg.gunSpread).applyQuaternion(ac.quat)).normalize();
         const v = dir.multiplyScalar(cfg.muzzleVelocity).add(ac.vel);
         S.rounds.push({ p: muzzle, prev: muzzle.clone(), start: muzzle.clone(), v, t: 0, dark: (S.tracerN = (S.tracerN || 0) + 1) % (cfg.tracerEvery || 1) !== 0 }); S.shots++;   // (a fast gun: only every tracerEvery-th round a tracer)
@@ -995,13 +1020,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         while (gp.acc >= 1) {
           gp.acc -= 1; gp.side = (gp.side + 1) % gp.muzzles.length;
           const muzzle = gp.muzzles[gp.side].clone().applyQuaternion(ac.quat).add(ac.pos);
-          let aimDir = fwd;
-          if (S.lead && S.target && S.target.pos.distanceTo(ac.pos) <= cfg.gunRange) {
-            const toLead = _q2.subVectors(S.lead, muzzle).normalize();
-            const ang = Math.acos(THREE.MathUtils.clamp(toLead.dot(fwd), -1, 1)) * 180 / Math.PI;
-            const k = 1 - THREE.MathUtils.smoothstep(ang, cfg.assistFull * S.hitScale, cfg.assistAngle * S.hitScale);
-            if (k > 0) aimDir = fwd.clone().lerp(toLead, k).normalize();
-          }
+          const aimDir = assisted(muzzle, fwd, gTarget);
           const dir = aimDir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0).multiplyScalar(cfg.gunSpread * 1.3).applyQuaternion(ac.quat)).normalize();
           const v = dir.multiplyScalar(cfg.muzzleVelocity).add(ac.vel);
           S.rounds.push({ p: muzzle, prev: muzzle.clone(), start: muzzle.clone(), v, t: 0, dmg: GP.damage, w: GP.tracerWidthPx, dark: (gp.n = (gp.n || 0) + 1) % (GP.tracerEvery || 1) !== 0 }); S.shots++;
@@ -1140,7 +1159,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (!r.foe) for (const d of drones) if (d.alive && segDist(r.prev, r.p, d.pos) < (d.def.hitRadius || cfg.hitRadius) * 0.8) { hit = closestOnSeg(r.prev, r.p, d.pos); hitD = d; break; }
       const ground = terrain.heightAt(r.p.x, r.p.z);
       if (!hit && r.p.y < ground) hit = r.p.clone().setY(ground);
-      if (hit || r.t > ROCKET.life) { rocketBurst(hit || r.p, r.v, !hit && r.t > ROCKET.life, hitD, r.foe); r.t = 1e9; }
+      if (hit || r.t > ROCKET.life) { rocketBurst(hit || r.p, r.v, !hit && r.t > ROCKET.life, hitD, r.foe, r.owner); r.t = 1e9; }
     }
     for (const r of S.rocketsInFlight) if (r.t >= 1e9) scene.remove(r.obj);
     S.rocketSmoke = S.rocketSmoke.filter(q => S.simT - q.t < ROCKET.smokeLife);
@@ -1294,7 +1313,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     d.lastHit = by; S.hits++;
     if (d.dmg.dead) killDrone(d); else S.onHit?.(d);
   }
-  function rocketBurst(p, vel, air, target = null, foe = false) {
+  function rocketBurst(p, vel, air, target = null, foe = false, owner = null) {
     const wet = !air && terrain.isWater(p.x, p.z);
     if (wet) splash(p, vel, 2.4);                                  // on water: a white column of spray, no fireball or soot
     else explode(p, vel.clone().multiplyScalar(air ? 0.3 : 0.05), air ? 1.1 : 1.5, !air);
@@ -1303,17 +1322,26 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // its warhead: the same kind of blast as a missile's (a hit kills by the damage it does), on anything near
     // (an enemy's rocket (foe): only our side's things on the ground)
     if (!foe) for (const d of drones) if (d.alive && (d === target || d.pos.distanceTo(p) < ROCKET.blast + (d.def.hitRadius || 7))) warheadBlast(d, p, ROCKET.warhead, ROCKET.blast, 'rocket');
-    groundBlast(p, ROCKET.warhead * (foe ? ROCKET.foeK : 1), ROCKET.blast, foe ? 'friend' : 'foe', 'rocket');
+    groundBlast(p, ROCKET.warhead * (foe ? ROCKET.foeK : 1), ROCKET.blast, foe ? 'friend' : 'foe', 'rocket', owner);
   }
   // a blast near the ground: everything of that side within reach of it takes damage falling off with distance from
   // its outline (the base's buildings and vehicles: their hit points are in the same units as a round's damage, so a
   // warhead's 220 at the burst is worth ~1/8 of that here)
-  function groundBlast(p, D, R, side, by) {
+  // (owner: an enemy aircraft whose bombs or rockets these are: what it can do to our base in all is capped by its
+  // own budget (owner.budget, in the things' hit points); once spent its weapons still go off, harmlessly)
+  function groundBlast(p, D, R, side, by, owner = null) {
+    const hits = [];
     for (const g of S.ground) {
       if (!g.alive || g.side !== side) continue;
       const d = Math.max(0, g.pos.distanceTo(p) - g.r);
-      if (d < R) g.hit(D * (1 - d / R) / 8, p, by);
+      if (d < R) hits.push([g, D * (1 - d / R) / 8]);
     }
+    let k = 1;
+    if (owner && owner.budget != null) {
+      const sum = hits.reduce((n, [g, dm]) => n + Math.min(dm, Math.max(0, g.hp)), 0);
+      if (sum > 0) { k = Math.min(1, Math.max(0, owner.budget) / sum); owner.budget -= sum * k; }
+    }
+    if (k > 0) for (const [g, dm] of hits) g.hit(dm * k, p, by);
   }
   const _ip = new THREE.Vector3(), _iv = new THREE.Vector3(), _id = new THREE.Vector3();
   function rocketImpact(fwd) {
@@ -1747,9 +1775,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // turns, breaks) and their flight, nothing of ours
     // an enemy's rocket (an attacker's pods): from p along dir, carried by its velocity; it bursts on the ground and
     // hurts only our side's things there
-    enemyRocket(p, vel, dir) {
+    enemyRocket(p, vel, dir, owner = null) {
       const obj = makeRocket(); scene.add(obj);
-      S.rocketsInFlight.push({ obj, p: p.clone(), prev: p.clone(), v: vel.clone().addScaledVector(dir, ROCKET.launch), dir: dir.clone(), t: 0, sd: -3, foe: true });
+      S.rocketsInFlight.push({ obj, p: p.clone(), prev: p.clone(), v: vel.clone().addScaledVector(dir, ROCKET.launch), dir: dir.clone(), t: 0, sd: -3, foe: true, owner });
     },
     // a round of our side's (the friendly anti-aircraft guns) hitting an enemy aircraft
     hitDrone(d, at, dmg) {

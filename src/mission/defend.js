@@ -18,27 +18,32 @@ export const DEFEND = {
   valley: 41,                                    // deg, the valley's heading (up it, to the NE)
   area: { from: -19500, to: 14500, half: 10000, lim: 19600 },   // a band along the valley round the airfield (~34 x 20 km)
   // where the waves come in from: m along the valley from the runway's middle, m to its right
-  entries: { sw: [-18000, 0], ne: [13500, 0], nw: [1500, -9500] },
-  // the waves: each sent at `at` s, or sooner, 8 s after the one before is all down; groups of a type, from an entry,
-  // with escorts (esc: how many F-5s stay with them)
+  entries: { sw: [-18000, 0], ne: [13500, 0], nw: [1500, -9500], se: [1500, 9500], wnw: [-11000, -9000], wsw: [-11000, 9000], ene: [9000, -9000], ese: [9000, 9000] },
+  // the waves: each sent at `at` s, or sooner, 8 s after the one before is all down; each from its own direction (never
+  // the last few's), all its groups from there: groups of a type, with escorts (esc: how many F-5s stay with them).
+  // Attackers after attackers, two bomber waves
   waves: [
-    { at: 0, groups: [{ type: 'attacker', n: 2, from: 'sw', esc: 1 }] },
-    { at: 60, groups: [{ type: 'bomber', n: 3, from: 'ne', esc: 2 }] },
-    { at: 120, groups: [{ type: 'attacker', n: 2, from: 'nw', esc: 1 }, { type: 'fighter', n: 2, from: 'sw' }] },
-    { at: 180, groups: [{ type: 'attacker', n: 3, from: 'ne', esc: 2 }, { type: 'bomber', n: 2, from: 'sw', esc: 1 }] },
-    { at: 240, groups: [{ type: 'fighter', n: 2, from: 'ne' }, { type: 'fighter', n: 2, from: 'nw' }] },
-    { at: 300, groups: [{ type: 'bomber', n: 2, from: 'sw', esc: 1 }, { type: 'attacker', n: 2, from: 'ne', esc: 1 }] },
-    { at: 360, groups: [{ type: 'attacker', n: 3, from: 'sw', esc: 2 }, { type: 'bomber', n: 2, from: 'ne', esc: 1 }] },
+    { at: 0, from: 'sw', groups: [{ type: 'attacker', n: 2, esc: 1 }] },
+    { at: 45, from: 'nw', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
+    { at: 90, from: 'ne', groups: [{ type: 'bomber', n: 3, esc: 2 }] },
+    { at: 135, from: 'se', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
+    { at: 180, from: 'wnw', groups: [{ type: 'attacker', n: 2, esc: 1 }, { type: 'fighter', n: 2 }] },
+    { at: 225, from: 'ese', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
+    { at: 270, from: 'wsw', groups: [{ type: 'attacker', n: 3, esc: 1 }, { type: 'fighter', n: 2 }] },
+    { at: 315, from: 'ene', groups: [{ type: 'bomber', n: 3, esc: 2 }] },
+    { at: 360, from: 'sw', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
+    { at: 405, from: 'nw', groups: [{ type: 'attacker', n: 3, esc: 1 }, { type: 'fighter', n: 2 }] },
+    { at: 450, from: 'se', groups: [{ type: 'attacker', n: 4, esc: 1 }] },
   ],
   bomberAlt: 9500,       // m (~31,000 ft: contrails)
   attackerAgl: 260,      // m over the ground, running in
   lost: 0.25,            // the airfield counts as destroyed at this share of its strength
   // the escorts: quicker and better turning than the plain fighters
-  escortTune: { g: 8.5, g0: 9.5, rollRate: 4.6, accel: 24, vMax: 310, speed: [215, 285], react: [0.35, 0.7], spot: 5000 },
+  escortTune: { g: 8.5, g0: 10, rollRate: 5, accel: 28, vMax: 320, speed: [235, 300], react: [0.3, 0.6], spot: 5000, evadeRange: 3400 },   // (vMax under Mach 1 low down)
 };
-export const ATTACK = { g: 6.5, gEvade: 8, rollRate: 3.6, speed: 205, vMax: 250, accel: 14, floor: 110, look: 4, passes: 2, salvo: 6, every: 0.13,
-  ip: 5200, pop: 3200, fire: [2300, 1100], spread: 0.012, seeMsl: 2000, jink: 1500 };
-export const BOMB = { n: 5, every: 0.35, warhead: 500, blast: 55, open: 4000, cross: 700, speed: 140 };
+export const ATTACK = { g: 7, gEvade: 9, rollRate: 4.2, speed: 235, vMax: 280, accel: 18, floor: 110, look: 4, passes: 2, salvo: 6, every: 0.13,
+  ip: 5200, pop: 3200, fire: [2300, 1100], spread: 0.012, seeMsl: 3000, jink: 2000, budget: 0.06 };   // (vMax ~Mach 0.83 low down: never supersonic)
+export const BOMB = { n: 5, every: 0.35, warhead: 500, blast: 55, open: 4000, cross: 700, speed: 140, budget: 0.09 };   // (budget: the most one can do to the airfield in all, a share of its strength; ATTACK.budget the same)
 // how many of each the waves need (main.js loads them)
 export function defendRoster(M) {
   const n = { attacker: 0, bomber: 0, fighter: 0, escort: 0 };
@@ -126,7 +131,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       const want = _c, agl = d.pos.y - terrain.heightAt(d.pos.x, d.pos.z);
       const toUs = _a.subVectors(ac.pos, d.pos), dUs = toUs.length();
       if (s.think <= 0) {
-        s.think = 0.3 + Math.random() * 0.4;
+        s.think = 0.2 + Math.random() * 0.25;
         const msl = missileAt(d, ATTACK.seeMsl);
         const behind = P.alive && dUs < ATTACK.jink && toUs.dot(s.fwd) < -0.5 * dUs && _b.set(0, 0, 1).applyQuaternion(ac.quat).dot(toUs) < -0.8 * dUs;
         if (msl && s.mode !== 'evade') { s.prev = s.prev || s.mode; s.mode = 'evade'; s.mt = 0; s.dir = Math.random() < 0.5 ? -1 : 1; }
@@ -159,7 +164,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
             s.gap = ATTACK.every; s.fired++;
             const side = s.fired % 2 ? 1 : -1, p = _a.copy(d.pos).addScaledVector(right, 2.6 * side); p.y -= 1;
             const dir = want.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2).multiplyScalar(ATTACK.spread)).normalize();
-            weapons.enemyRocket(p, d.vel, dir);
+            weapons.enemyRocket(p, d.vel, dir, d);
             want.copy(dir);
           }
         }
@@ -224,7 +229,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
     const p = d.pos.clone(); p.y -= 2.5;
     const v = new THREE.Vector3((tx - p.x) / tf, d.vel.y, (tz - p.z) / tf);
     const mesh = new THREE.Mesh(bombGeo, bombMat); mesh.position.copy(p); scene.add(mesh);
-    bombs.push({ p, v, mesh });
+    bombs.push({ p, v, mesh, owner: d });
   }
   function bombsStep(dt) {
     for (let i = bombs.length - 1; i >= 0; i--) {
@@ -234,7 +239,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       if (b.p.y > terrain.heightAt(b.p.x, b.p.z)) continue;
       b.p.y = terrain.heightAt(b.p.x, b.p.z) + 1;
       weapons.explode(b.p.clone(), new THREE.Vector3(), 2.4, true);
-      weapons.groundBlast(b.p, BOMB.warhead, BOMB.blast, 'friend', 'bomb');
+      weapons.groundBlast(b.p, BOMB.warhead, BOMB.blast, 'friend', 'bomb', b.owner);
       scene.remove(b.mesh); bombs.splice(i, 1);
     }
   }
@@ -269,6 +274,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
   }
   // out of hiding at (x, y, z), heading (fx, fz)
   function show(d, x, y, z, fx, fz, speed) {
+    d.budget = d.def.label === 'Bomber' ? target().hpMax * BOMB.budget : target().hpMax * ATTACK.budget;
     d.hidden = d.noLock = false; d.gone = false; d.obj.visible = true; d.prefill = 22;   // (already flying: its contrail behind it)
     d.pos.set(x, y, z);
     d.fs = { mode: 'in', t: 0, mt: 0, think: 0, fwd: new THREE.Vector3(fx, 0, fz), speed, target: speed, bank: 0, roll: ATTACK.rollRate, accel: ATTACK.accel, vMax: ATTACK.vMax, dir: 1 };
@@ -312,7 +318,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       const live = drones.some(d => !d.wait && d.alive && !d.falling && !d.gone);
       if (state.wave > 0 && !live && state.lastClear === Infinity) state.lastClear = state.t;
       if (state.wave < W.length && (state.t >= W[state.wave].at || state.t > state.lastClear + 8)) {
-        for (const G of W[state.wave].groups) sendGroup(G);
+        for (const G of W[state.wave].groups) sendGroup({ from: W[state.wave].from, ...G });
         state.wave++; state.lastClear = Infinity;
       }
       bombsStep(dt);

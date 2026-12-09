@@ -221,7 +221,7 @@ if (DEF) {
   const [su, f5] = await Promise.all([loadSu25('models/jets/su25.gltf.json', SU25), loadJet('models/jets/f5.gltf.json', F5)]);
   if (gone()) return;
   await f5.setPaint('camo');
-  attackerProto = await foeJet(su, 'rocket', { speed: [180, 240], radius: [1000, 2000], hitRadius: 8, toughness: 1.6, crippled: 'fighter', label: 'Attacker' }, 1.6);
+  attackerProto = await foeJet(su, 'rocket', { speed: [180, 240], radius: [1000, 2000], hitRadius: 8, toughness: 2.4, crippled: 'fighter', label: 'Attacker' }, 2.4);   // (tougher than our own Su-25 airframe)
   escortProto = await foeJet(f5, 'none', { speed: [200, 280], radius: [1000, 2000], hitRadius: 7, toughness: 1, crippled: 'fighter', label: 'Fighter' }, 1);
   attackerProto.userData.role = 'attacker'; escortProto.userData.role = 'escort'; enemyProto.userData.role = 'fighter'; bomberProto.userData.role = 'bomber';
 }
@@ -316,32 +316,39 @@ function startEnding(win = true) {
     let nd = Infinity;
     for (const b of bases) { if (b.side !== 'foe' || b.convoy) continue; const dd = b.centre.distanceToSquared(ac.pos); if (dd < nd) { nd = dd; bs = { b, T: BASE_SHOT, booms: 0, placed: false }; } }
   }
+  // (failed because our own base fell (Mission 1's base, Mission 3's airfield): the same shot of it going up)
+  if (!win && !BASIC && mission?.base?.frac && mission.base.frac() <= 0.3) bs = { b: mission.base, T: BASE_SHOT, booms: 0, placed: false };
   Object.assign(ending, { on: true, win, kill, t: 0, d, card: false, placed: false, banner: false, fire: null, bs });
   const away = _ew.subVectors(camera.position, d.obj.position); ending.yaw = Math.atan2(away.x, away.z);
   weapons.setFiring(false); rig.zooming = false;
   if (BASIC && win) { tut.step = 'off'; overlay.clear(); tutFinished = true; save.tutorialDone = true; writeSave(); }   // (the Basic tutorial done, wherever its lessons were)
   document.body.classList.add('ending');
 }
-// the mission over, our jet flies on by itself: on along its heading, wings level, and clear of the ground: the ground
-// along its path over the next ~10 s looked at, it levels out, or climbs away from anything within ~450 m under it
+// the mission over, our jet flies on by itself: on along its heading, wings level, at full dry power, and actively clear
+// of the ground: the climb it needs to pass ~250 m over everything along its path over the next ~20 s (steeper the
+// nearer), and pulling up hard at once when anything is close under or ahead of it
 function endingFly(dt) {
   const v = ac.vel, sp = Math.max(80, v.length()), h = Math.hypot(v.x, v.z) || 1, fx = v.x / h, fz = v.z / h;
-  let lo = -Infinity;
-  for (const s of [0, 1, 2, 3.5, 5, 7, 10]) lo = Math.max(lo, terrain.heightAt(ac.pos.x + fx * sp * s, ac.pos.z + fz * sp * s));
-  const p = THREE.MathUtils.clamp((450 - (ac.pos.y - lo)) / 500, 0, 0.5);
-  rig.recenter(_n.set(fx * Math.cos(p), Math.sin(p), fz * Math.cos(p)), Math.min(1, dt * 2.5));
+  let p = 0;
+  for (const s of [0, 0.5, 1, 1.5, 2, 3, 4, 5, 6.5, 8, 10, 13, 16, 20]) {
+    const d = sp * s, g = terrain.heightAt(ac.pos.x + fx * d, ac.pos.z + fz * d) + 250 - ac.pos.y;
+    if (g > 0) p = Math.max(p, Math.atan2(g, Math.max(d, 60)) * 1.3);
+  }
+  p = THREE.MathUtils.clamp(p, 0, 1.2);
+  ac.throttle = Math.max(ac.throttle, PCFG.afterburner === 'none' ? 1 : 0.95);
+  rig.recenter(_n.set(fx * Math.cos(p), Math.sin(p), fz * Math.cos(p)), Math.min(1, dt * (p > 0.3 ? 10 : 4)));
 }
 function endingStep(dt) {
   ending.t += dt;
   if (ending.t > (ending.win ? 0.3 : 0.1) && !ending.banner) { ending.banner = true; showBanner(ending.win ? 'Mission complete' : 'Mission failed', ending.win ? 'win' : 'fail', 4.2); }
-  if (ending.t > (ending.win ? 5.5 + (ending.kill ? END_HOLD - 1 : 1.5) + (ending.bs ? ending.bs.T : 0) : 5.5) && !ending.card) {   // the results (or retry), over a softened picture (after the last kill's shot: as long after its hold as ever)
+  if (ending.t > (ending.win ? 5.5 + (ending.kill ? END_HOLD - 1 : 1.5) + (ending.bs ? ending.bs.T : 0) : 5.5 + (ending.bs ? ending.bs.T : 0)) && !ending.card) {   // the results (or retry), over a softened picture (after the last kill's shot: as long after its hold as ever)
     ending.card = true; missionEnded = true;
     document.body.classList.add('ending-blur');
     // (won for good by now: kept, so the lobby opens on the next mission not yet beaten)
     const won = BASIC ? 'basic' : MODE;
     if (ending.win && !save.beaten.includes(won)) { save.beaten.push(won); writeSave(); }
-    if (ending.win) overlay.showEnd(mission.stats(), () => { spawn(); resume(); });
-    else overlay.showDeath(() => { spawn(); resume(); });
+    if (ending.win) overlay.showEnd(mission.stats(), () => { spawn(); resume(); }, () => relaunch('lobby'));
+    else overlay.showDeath(() => { spawn(); resume(); }, () => relaunch('lobby'));
     if (document.pointerLockElement) document.exitPointerLock();
   }
   // the last kill always burns, whatever took it down, laid down as it falls (until it hits the ground): the whole
@@ -1058,7 +1065,7 @@ function physics(dt) {
   // grows as it goes); let go before the end and it drops back to full dry
   if (th > 0 && ac.throttle >= 1 && PCFG.afterburner !== 'none') { if (ac.throttle < 1.1) { abHold += dt; ac.throttle = Math.min(1.1, 1 + 0.1 * abHold / 0.25); } }
   else { if (ac.throttle > 1 && ac.throttle < 1.1) ac.throttle = 1; abHold = 0; if (th) ac.throttle = THREE.MathUtils.clamp(Math.min(ac.throttle, 1) + th * 1.2 * dt, 0, 1); }
-  const kb = { pitch: axis('pitchDown', 'pitchUp'), roll: axis('rollLeft', 'rollRight'), yaw: axis('yawLeft', 'yawRight') };
+  const kb = ending.on ? { pitch: 0, roll: 0, yaw: 0 } : { pitch: axis('pitchDown', 'pitchUp'), roll: axis('rollLeft', 'rollRight'), yaw: axis('yawLeft', 'yawRight') };   // (the mission over: it flies itself)
   kb.active = !!(kb.pitch || kb.roll || kb.yaw);   // any flying key takes over from mouse aim (the camera eases back after)
   // touch screens with the gear down: gentler steering (small bank, more rudder), and the wings level themselves
   // whenever the finger isn't moving the aim
@@ -1070,7 +1077,8 @@ function physics(dt) {
   // has been turned to look at something else)
   if (manual && !kb.active && rig.fwd.angleTo(_n.set(0, 0, 1).applyQuaternion(ac.quat)) > 25 * Math.PI / 180) recentre = 0;
   manual = kb.active;
-  aimPoint.copy(camera.position).addScaledVector(rig.fwd, CAMERA.aimDistance);
+  // (the mission over, the camera is off on its own shots: the aim taken from the jet itself)
+  aimPoint.copy(ending.on ? ac.pos : camera.position).addScaledVector(rig.fwd, CAMERA.aimDistance);
   const lost = jet.damage.dead;
   // the fuselage is the real health bar: once it is gone the jet is destroyed on the spot (it blows apart in the air)
   if (jet.damage.bodyHp <= 0) { crash(false, true); return; }
@@ -1409,7 +1417,7 @@ function hud(dt = 1 / 60) {
         const at = b.centre.clone().setY(b.centre.y + THREE.MathUtils.clamp(ac.pos.y - b.centre.y, BMARK.lo, BMARK.hi));
         const q = screenOf(at);
         if (q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight) continue;
-        items.push({ pos: at, kind, star: true, type: '', dist: distText(at.distanceTo(ac.pos)) });
+        items.push({ pos: at, kind, star: true, frac: b.frac(), type: '', dist: distText(at.distanceTo(ac.pos)) });
       }
     }
     ringHud(screenOf(_n.copy(camera.position).addScaledVector(rig.fwd, D)), items, camera);
@@ -1610,7 +1618,7 @@ function frameBody(now) {
       } else if (dead > 0.1 && !deathBanner && !ending.on) { deathBanner = true; showBanner('Mission failed', 'fail', 4); }
       if (dead > 2.2 && !deathShown && !tut.revive && !window.__holdWreck && !ending.on) {   // (__holdWreck: dev tests watch the wreck to rest)
         deathShown = true; document.body.classList.add('dead-blur');
-        overlay.showDeath(() => { spawn(); resume(); });
+        overlay.showDeath(() => { spawn(); resume(); }, () => relaunch('lobby'));
         if (document.pointerLockElement) document.exitPointerLock();
       }
     } else while (acc >= STEP && !dead) { prevPos.copy(ac.pos); prevQuat.copy(ac.quat); physics(STEP); acc -= STEP; }   // (stop stepping the moment it crashes)
@@ -1862,7 +1870,7 @@ if (MODE === 'lobby') {
     }
     if (id === 'mission3') {
       // (our airfield in the middle, its guns round it; the enemy's ways in, each an arrow toward it)
-      const L = defendLayout(DEFEND), C = L.centre, used = [...new Set(DEFEND.waves.flatMap(w => w.groups.map(g => g.from)))];
+      const L = defendLayout(DEFEND), C = L.centre, used = [...new Set(DEFEND.waves.map(w => w.from))];
       const foes = used.map(k => { const E = L.entries[k], dx = C[0] - E[0], dz = C[1] - E[1], n = Math.hypot(dx, dz); return [E[0], E[1], dx / n, dz / n]; });
       const routes = foes.map(([x, z, dx, dz]) => { const n = Math.hypot(C[0] - x, C[1] - z); return [[x + dx * 600, z + dz * 600], [x + dx * n * 0.55, z + dz * n * 0.55]]; });
       mapHud.drawBriefing(cv, w, h, { area: L.area, heading: DEFEND.valley, start: L.start, routes, foes,
