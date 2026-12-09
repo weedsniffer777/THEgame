@@ -23,7 +23,7 @@ import { loadGltfJson } from './gltf.js';
 import { applyLayout } from './ui/touchLayout.js';
 import { held, press, release, releaseAll, actionsOf, isBound, codeOfMouse, capOf, primary, bindings, onBindings, keyLabel } from './controls.js';
 import { paintEnemy } from './enemy.js';
-import { createMission1, MISSION1, FULL_SLOTS } from './mission/mission1.js';
+import { createMission1, MISSION1, FULL_SLOTS, BOMBING } from './mission/mission1.js';
 import { createMission2, MISSION2, MISSION4, mission2Layout } from './mission/mission2.js';
 import { createDefence, DEFEND, defendLayout, defendRoster } from './mission/defend.js';
 import { createBase, baseMarkers, LAYOUTS } from './mission/base.js';
@@ -1258,11 +1258,17 @@ const baseEls = bases.map(b => {
   if (b.convoy) return null;   // (the convoys: their vehicles are boxed, no base marker)
   const el = document.createElement('div');
   el.className = 'bmark' + (b.side === 'foe' ? ' foe' : '');
-  el.innerHTML = `<svg viewBox="-20 -20 40 40"><circle class="bg" r="15"/><circle class="hp" r="15" transform="rotate(-90)"/><path class="star" d="${starPath(8.5, 3.6)}"/></svg>`;
+  el.innerHTML = `<svg viewBox="-20 -20 40 40"><circle class="bg" r="15"/><circle class="hp" r="15" transform="rotate(-90)"/><path class="star" d="${starPath(8.5, 3.6)}"/></svg><b></b>`;
   underAim(el);
-  el._hp = el.querySelector('.hp'); el._k = -1;
+  el._hp = el.querySelector('.hp'); el._k = -1; el._b = el.querySelector('b'); el._txt = '';   // (b: its distance, as on an aircraft's label)
   return el;
 });
+// a base's strength as its ring shows it: the mission's own reading (emptying at the point it falls), and never quite
+// empty while it still stands
+function baseShown(b) {
+  const k = mission?.shown ? mission.shown(b) : b.frac();
+  return b.frac() > (b.side === 'foe' ? GM?.lost ?? 0 : DEF ? DEFEND.lost : BOMBING.lost) ? Math.max(k, 0.08) : k;
+}
 function starPath(R, r) { let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r : R; d += `${i ? 'L' : 'M'}${(Math.cos(a) * q).toFixed(2)} ${(Math.sin(a) * q).toFixed(2)}`; } return d + 'Z'; }
 const _bm = new THREE.Vector3(), BMARK = { lo: 60, hi: 200, max: 1.15 };   // (base markers: the lowest and highest they float over the base (m), their biggest)
 const gboxEls = [], _gb = new THREE.Vector3();   // (ground targets' boxes: hud below)
@@ -1278,7 +1284,8 @@ function baseMarks() {
     // (smaller the further it is: ~0.85x from ~7 km out, growing as it nears up to BMARK.max)
     const sc = THREE.MathUtils.clamp(Math.sqrt(5000 / dist), 0.85, BMARK.max).toFixed(2);
     if (el._sc !== sc) { el._sc = sc; el.style.setProperty('--bs', sc); }
-    const k = mission?.shown ? mission.shown(b) : b.frac(), C = 2 * Math.PI * 15;
+    const txt = distText(b.centre.distanceTo(ac.pos)); if (txt !== el._txt) { el._b.innerHTML = txt; el._txt = txt; }
+    const k = baseShown(b), C = 2 * Math.PI * 15;
     if (Math.abs(k - el._k) > 1e-3) { el._k = k; el._hp.style.strokeDasharray = `${(k * C).toFixed(2)} ${C.toFixed(2)}`; el._hp.style.strokeDashoffset = (-(1 - k) * C).toFixed(2); }
   });
 }
@@ -1423,7 +1430,7 @@ function hud(dt = 1 / 60) {
         const at = b.centre.clone().setY(b.centre.y + THREE.MathUtils.clamp(ac.pos.y - b.centre.y, BMARK.lo, BMARK.hi));
         const q = screenOf(at);
         if (q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight) continue;
-        items.push({ pos: at, kind, star: true, frac: b.frac(), type: '', dist: distText(at.distanceTo(ac.pos)) });
+        items.push({ pos: at, kind, star: true, frac: baseShown(b), type: '', dist: distText(at.distanceTo(ac.pos)) });
       }
     }
     ringHud(screenOf(_n.copy(camera.position).addScaledVector(rig.fwd, D)), items, camera);

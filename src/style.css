@@ -185,6 +185,9 @@ body.clean #perf { display: none; }
 #hud .bmark .bg { fill: rgba(0,0,0,0.25); stroke: rgba(150,150,150,0.85); stroke-width: 3.2; }
 #hud .bmark .hp { fill: none; stroke: var(--bc); stroke-width: 3.2; }
 #hud .bmark .star { fill: var(--bc); }
+#hud .bmark b { position: absolute; left: -30px; top: calc(19px * var(--hk, 1) * var(--bs, 1)); width: 60px; text-align: center; font: 700 10px/1 ui-monospace, monospace; color: #fff; opacity: 0.9; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
+#hud .bmark b small { font-size: 8px; margin-left: 2px; opacity: 0.85; }
+body.hud-green #hud .bmark b { color: var(--hg); }
 /* the controls guide (PC): bottom left, a keycap and a word a row; under them, small, grey and slanted, the key that hides it */
 #guide { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: 18px; zoom: var(--hk, 1); display: flex; flex-direction: column; gap: 6px; color: #fff; font: 600 13px/1 system-ui, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,0.8); pointer-events: none; }
 #guide[hidden] { display: none; }

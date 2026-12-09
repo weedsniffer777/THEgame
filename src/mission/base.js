@@ -38,6 +38,14 @@ export const LAYOUTS = {
     ['tent', 110, -40, 90], ['tent', 125, -40, 90], ['tent', -130, -90, 0], ['tent', -130, -70, 0],
     ['tower', -170, -150, 45], ['tower', 170, 110, -135],
     ['spaag', 0, 135, 0, 1], ['spaag', -195, 20, -90, 1], ['spaag', 190, -100, 90, 1],
+    // (outlying groups round it, ~250-400 m out, so the base covers ground: a vehicle park, a tent camp with its tower,
+    // a fuel dump, a hangar with its trucks, a forward post)
+    ['truck', 290, 210, 30], ['truck', 305, 228, 30], ['car', 330, 200, 120], ['tent', 270, 245, 30],
+    ['tent', 300, -250, 0], ['tent', 320, -250, 0], ['tent', 340, -250, 0], ['tower', 365, -285, 45],
+    ['truck', -300, 170, -40], ['truck', -285, 190, -40], ['truck', -318, 192, -40], ['car', -340, 160, 10],
+    ['hangar', -330, -240, 30], ['truck', -280, -205, 60],
+    ['tent', -20, -360, 0], ['tent', 0, -360, 0], ['truck', 25, -345, 90], ['tower', 40, -380, 0],
+    ['car', 10, 330, 90], ['truck', -20, 345, 90],
   ],
   friendly: [
     // four hangars in a row, an apron of trucks and cars before them, tents behind, towers at the corners
