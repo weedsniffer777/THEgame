@@ -13,7 +13,7 @@
 //    (MISSIONS, FREE FLIGHT, TUTORIAL; room below for more), each on its own, the picked one filled in and pointing at
 //    the box beside it: a carousel of numbered mission tiles along its top (MISSIONS: small squares, just the number, as
 //    many in view as fit, the ones to come dim with a lock in a corner; white arrows either side step to the next one that
-//    can be picked, and the strip drags by mouse or finger; it opens on the latest unlocked mission not yet beaten); under
+//    can be picked, and the strip drags by mouse or finger; it opens on the highest unlocked mission); under
 //    it on the left the briefing map (TUTORIAL: a list of the tutorials instead, one bar each: Basic tutorial, then dim
 //    locked bars for the ones to come), beside it the picked one's name and one line about it, its enemies on a row of
 //    their own (red silhouettes, the type in plain words and how many), the aircraft recommended for it on the row below
@@ -77,9 +77,8 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     </div>`;
   document.body.appendChild(root);
   const $ = (s) => root.querySelector(s), $$ = (s) => [...root.querySelectorAll(s)];
-  // a mode's mission to show first: the latest one unlocked (the first not yet beaten; all beaten: the last unlocked)
-  // (or the mode's own current one: free flight's map last flown)
-  const latest = (M) => { if (M.current && M.missions.some(q => q.id === M.current)) return M.current; const open = M.missions.filter(q => !q.locked); return (open.find(q => !q.done) || open[open.length - 1]).id; };
+  // a mode's mission to show first: the highest one unlocked (or the mode's own current one: free flight's map last flown)
+  const latest = (M) => { if (M.current && M.missions.some(q => q.id === M.current)) return M.current; const open = M.missions.filter(q => !q.locked); return open[open.length - 1].id; };
   let screen = 'hangar', mode = modes[0].id, mis = latest(modes[0]);
   let zoom = 1;   // (the lobby's zoom for this screen: fit())
   const modeOf = (id) => modes.find(m => m.id === id), misOf = (id) => modes.flatMap(m => m.missions).find(q => q.id === id);
@@ -182,7 +181,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     $('.list').scrollTop = 0;
     // (every entry's picture fetched as the mode opens, so picking one shows it at once)
     for (const q of M.missions) if (q.pic && !pics.has(q.pic)) { const im = new Image(); im.src = q.pic; pics.set(q.pic, im); }
-    choose(M.missions.some(q => q.id === mis && !q.locked) ? mis : latest(M));
+    choose(latest(M));   // (opened from another tab or mode: always the highest unlocked)
     requestAnimationFrame(() => { $(`.bar[data-mis="${mis}"]`)?.scrollIntoView({ block: 'nearest' }); listEdges(); });
   }
   // (a list longer than its box scrolls: it fades out at an edge with more beyond it)
