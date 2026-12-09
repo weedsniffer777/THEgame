@@ -29,6 +29,23 @@ export const LAYOUTS = {
     // a supply dump off to one side: a truck and a tent
     ['truck', -250, -190, 30, 1], ['tent', -270, -215, 120, 1],
   ],
+  // Mission 4's bases on the PLAINS: the enemy layout (its guns the same, so a mission's aaPick holds) with groups round
+  // it ~150-230 m out, as Mission 2's base has, so each covers ground: a vehicle park, a tent camp with its tower, a fuel
+  // dump, a forward post
+  plains: [
+    ['hangar', -26, -50, 0], ['hangar', 26, -50, 0],
+    ['truck', -18, 12, 0], ['truck', 20, 16, 15], ['car', 45, 30, -20],
+    ['tent', 100, -20, 90], ['tent', 115, -20, 90], ['tent', 130, -20, 90],
+    ['tower', -90, -100, 45], ['tower', 160, 60, -135],
+    ['spaag', -300, -40, -90, 1], ['spaag', 110, 290, 0, 1], ['spaag', 390, -90, 90, 1], ['spaag', 30, -340, 180, 1],
+    ['spaag', -230, 240, -30, 1], ['spaag', 340, 240, 30, 1],
+    ['truck', -250, -190, 30], ['tent', -270, -215, 120],
+    ['truck', 170, 160, 30], ['truck', 185, 178, 30], ['car', 210, 150, 120], ['tent', 150, 195, 30],
+    ['tent', 170, -170, 0], ['tent', 190, -170, 0], ['tower', 215, -200, 45],
+    ['truck', -185, 110, -40], ['truck', -170, 130, -40], ['car', -205, 100, 10],
+    ['tent', -10, -220, 0], ['tent', 10, -220, 0], ['truck', 32, -205, 90],
+    ['car', 5, 175, 90], ['truck', -25, 190, 90],
+  ],
   // Mission 2's base on the LAKE: spread out over ~350 x 270 m, two hangars, trucks and APCs parked about, tents in
   // pairs, a tower at two corners; its three anti-aircraft guns right next to it (out: not counted in its strength)
   lake: [
@@ -38,14 +55,14 @@ export const LAYOUTS = {
     ['tent', 110, -40, 90], ['tent', 125, -40, 90], ['tent', -130, -90, 0], ['tent', -130, -70, 0],
     ['tower', -170, -150, 45], ['tower', 170, 110, -135],
     ['spaag', 0, 135, 0, 1], ['spaag', -195, 20, -90, 1], ['spaag', 190, -100, 90, 1],
-    // (outlying groups round it, ~250-400 m out, so the base covers ground: a vehicle park, a tent camp with its tower,
+    // (outlying groups round it, ~180-270 m out, so the base covers ground: a vehicle park, a tent camp with its tower,
     // a fuel dump, a hangar with its trucks, a forward post)
-    ['truck', 290, 210, 30], ['truck', 305, 228, 30], ['car', 330, 200, 120], ['tent', 270, 245, 30],
-    ['tent', 300, -250, 0], ['tent', 320, -250, 0], ['tent', 340, -250, 0], ['tower', 365, -285, 45],
-    ['truck', -300, 170, -40], ['truck', -285, 190, -40], ['truck', -318, 192, -40], ['car', -340, 160, 10],
-    ['hangar', -330, -240, 30], ['truck', -280, -205, 60],
-    ['tent', -20, -360, 0], ['tent', 0, -360, 0], ['truck', 25, -345, 90], ['tower', 40, -380, 0],
-    ['car', 10, 330, 90], ['truck', -20, 345, 90],
+    ['truck', 206, 150, 30], ['truck', 221, 168, 30], ['car', 246, 140, 120], ['tent', 186, 185, 30],
+    ['tent', 210, -177, 0], ['tent', 230, -177, 0], ['tent', 250, -177, 0], ['tower', 275, -212, 45],
+    ['truck', -215, 120, -40], ['truck', -200, 140, -40], ['truck', -233, 142, -40], ['car', -255, 110, 10],
+    ['hangar', -245, -178, 30], ['truck', -195, -143, 60],
+    ['tent', -23, -260, 0], ['tent', -3, -260, 0], ['truck', 22, -245, 90], ['tower', 37, -280, 0],
+    ['car', 11, 235, 90], ['truck', -19, 250, 90],
   ],
   friendly: [
     // four hangars in a row, an apron of trucks and cars before them, tents behind, towers at the corners

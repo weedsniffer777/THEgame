@@ -46,7 +46,7 @@ export const MISSION2 = {
 // (public/ui/maps/rhone_plain.jpg, drawContours of the map).
 export const MISSION4 = {
   map: 'rhone',
-  layout: 'enemy',
+  layout: 'plains',
   heading: 61,                                     // deg, up the valley
   start: { x: -9900, z: 7000, alt: 2000, speed: 220 },
   // the three enemy bases (flat dry spots: two on the valley floor, the left one staggered ~3 km further up on a terrace), nearest first; each with its own few anti-aircraft
