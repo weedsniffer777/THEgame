@@ -1249,14 +1249,21 @@ const ringHud = createRing(document.getElementById('hud'));
 // in the middle, ours in the HUD's colour and theirs red; the circle is its strength, emptying clockwise into grey
 // enemy markers (base rings, aircraft labels, ground boxes) go in under the targeting UI: before #aim, so the aim,
 // seeker, lock, target box, gun solution and rocket pipper all draw over them
-function underAim(el) { const h = document.getElementById('hud'); h.insertBefore(el, document.getElementById('aim')); }
+// (markers go in before the tag layer, so every distance readout, on a layer of its own after them all, draws over every
+// red marker and box)
+const tagLayer = document.createElement('div'); tagLayer.className = 'tags';
+document.getElementById('hud').insertBefore(tagLayer, document.getElementById('aim'));
+function underAim(el) { tagLayer.parentNode.insertBefore(el, tagLayer); }
+// a marker's distance, on the tag layer: placed wherever its marker is (sync after placing it)
+function tagFor(cls) { const t = document.createElement('div'); t.className = 'mtag ' + cls; t.innerHTML = '<b></b>'; tagLayer.appendChild(t); t._b = t.firstChild; return t; }
+function syncTag(el) { const t = el._tag; if (t.style.transform !== el.style.transform) t.style.transform = el.style.transform; const d = el.hidden ? 'none' : el.style.display; if (t.style.display !== d) t.style.display = d; }
 const baseEls = bases.map(b => {
   if (b.convoy) return null;   // (the convoys: their vehicles are boxed, no base marker)
   const el = document.createElement('div');
   el.className = 'bmark' + (b.side === 'foe' ? ' foe' : '');
-  el.innerHTML = `<svg viewBox="-20 -20 40 40"><circle class="bg" r="15"/><circle class="hp" r="15" transform="rotate(-90)"/><path class="star" d="${starPath(8.5, 3.6)}"/></svg><b></b>`;
+  el.innerHTML = `<svg viewBox="-20 -20 40 40"><circle class="bg" r="15"/><circle class="hp" r="15" transform="rotate(-90)"/><path class="star" d="${starPath(8.5, 3.6)}"/></svg>`;
   underAim(el);
-  el._hp = el.querySelector('.hp'); el._k = -1; el._b = el.querySelector('b'); el._txt = '';   // (b: its distance, as on an aircraft's label)
+  el._tag = tagFor('bm'); el._hp = el.querySelector('.hp'); el._k = -1; el._b = el._tag._b; el._txt = '';   // (b: its distance, as on an aircraft's label)
   return el;
 });
 // a base's strength as its ring shows it (the mission's own reading: empty at the point it falls); where it falls
@@ -1275,11 +1282,11 @@ function baseMarks() {
     // never lower than BMARK.lo over the base nor higher than BMARK.hi
     _bm.copy(b.centre).setY(b.centre.y + THREE.MathUtils.clamp(ac.pos.y - b.centre.y, BMARK.lo, BMARK.hi));
     const dist = _bm.distanceTo(ac.pos);
-    if (!show) { el.style.display = 'none'; return; }
-    place(el, _bm);
+    if (!show) { el.style.display = 'none'; syncTag(el); return; }
+    place(el, _bm); syncTag(el);
     // (smaller the further it is: ~0.85x from ~7 km out, growing as it nears up to BMARK.max)
     const sc = THREE.MathUtils.clamp(Math.sqrt(5000 / dist), 0.85, BMARK.max).toFixed(2);
-    if (el._sc !== sc) { el._sc = sc; el.style.setProperty('--bs', sc); }
+    if (el._sc !== sc) { el._sc = sc; el.style.setProperty('--bs', sc); el._tag.style.setProperty('--bs', sc); }
     const txt = distText(b.centre.distanceTo(ac.pos)); if (txt !== el._txt) { el._b.innerHTML = txt; el._txt = txt; }
     const k = baseShown(b), C = 2 * Math.PI * 15;
     if (Math.abs(k - el._k) > 1e-3) { el._k = k; el._hp.style.strokeDasharray = `${(k * C).toFixed(2)} ${C.toFixed(2)}`; el._hp.style.strokeDashoffset = (-(1 - k) * C).toFixed(2); }
@@ -1361,14 +1368,14 @@ function hud(dt = 1 / 60) {
     let el = tgtEls[k];
     if (!el) {
       el = tgtEls[k] = document.createElement('div');
-      el.className = 'mark'; el.innerHTML = '<i></i><b></b>';
+      el.className = 'mark'; el.innerHTML = '<i></i>';
       el.firstChild.textContent = d.def.label || 'Fighter';
       underAim(el);
-      el._b = el.lastChild; el._txt = '';
+      el._tag = tagFor('m'); el._b = el._tag._b; el._txt = '';
     }
     el.hidden = !d.alive || d.falling || !running || d.hidden;
-    if (el.hidden) return;
-    place(el, d.obj.position);
+    if (el.hidden) { syncTag(el); return; }
+    place(el, d.obj.position); syncTag(el);
     const sel = (W.sel === 'gun' && d === W.target) || (msl && d === W.seeker);   // (a selected target always shows it)
     const txt = d === nearD || d === midD || sel ? distText(d.pos.distanceTo(ac.pos)) : '';
     if (txt !== el._txt) { el._b.innerHTML = txt; el._txt = txt; }

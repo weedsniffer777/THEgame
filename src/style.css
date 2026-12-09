@@ -163,14 +163,15 @@ body.clean #devkit, body.clean #devmenu, body.clean .lil-gui, body.clean #hud, b
 /* enemy markers: what kind of aircraft it is, floating above it, distance in km under that */
 #hud .mark { position: absolute; left: 0; top: 0; will-change: transform; width: 0; height: 0; }
 #hud .mark i { position: absolute; left: -40px; top: -34px; width: 80px; text-align: center; font: 600 9px/1 ui-monospace, monospace; font-style: normal; letter-spacing: 0.02em; color: #ff5a4a; text-shadow: 0 1px 2px rgba(0,0,0,0.85), 0 0 1px rgba(0,0,0,0.9); }
-#hud .mark b { position: absolute; left: -30px; top: -24px; opacity: 0.9; width: 60px; text-align: center; font: 700 10px/1 ui-monospace, monospace; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
+#hud .mtag { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; pointer-events: none; }   /* (a marker's distance, on a layer over every marker: main.js tagFor) */
+#hud .mtag.m b { position: absolute; left: -30px; top: -24px; opacity: 0.9; width: 60px; text-align: center; font: 700 10px/1 ui-monospace, monospace; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
 #hud .mark.sel i { color: #ff7a6c; }
 #hud .gbox { position: absolute; left: 0; top: 0; border: 1.2px solid #ff5541; opacity: 0.85; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); pointer-events: none; }
 #hud .gbox[hidden] { display: none; }
 #hud .gbox.friend { border-color: #3d8bff; }   /* (our own anti-aircraft guns) */
 /* the gun-solution target: a square around the aircraft itself */
 #selbox { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -12.6px 0 0 -12.6px; border: 1.6px solid #ff5541; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); }
-#hud .mark b small { font-size: 8px; margin-left: 2px; opacity: 0.85; }
+#hud .mtag.m b small { font-size: 8px; margin-left: 2px; opacity: 0.85; }
 #gunsol { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 1.5px rgba(0,0,0,0.6)); }
 #gunsol rect, #gunsol circle, #gunsol line { fill: none; stroke: #ff5541; stroke-width: 1.6; }
 #perf { position: fixed; top: 40px; right: 10px; z-index: 20; font: 700 10px/1.35 ui-monospace, monospace; color: #fff; text-align: right; white-space: pre; text-shadow: 0 1px 2px rgba(0,0,0,0.8); pointer-events: none; }
@@ -185,9 +186,9 @@ body.clean #perf { display: none; }
 #hud .bmark .bg { fill: rgba(0,0,0,0.25); stroke: rgba(150,150,150,0.85); stroke-width: 3.2; }
 #hud .bmark .hp { fill: none; stroke: var(--bc); stroke-width: 3.2; }
 #hud .bmark .star { fill: var(--bc); }
-#hud .bmark b { position: absolute; left: -30px; top: calc(19px * var(--hk, 1) * var(--bs, 1)); width: 60px; text-align: center; font: 700 10px/1 ui-monospace, monospace; color: #fff; opacity: 0.9; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
-#hud .bmark b small { font-size: 8px; margin-left: 2px; opacity: 0.85; }
-body.hud-green #hud .bmark b { color: var(--hg); }
+#hud .mtag.bm b { position: absolute; left: -30px; top: calc(19px * var(--hk, 1) * var(--bs, 1)); width: 60px; text-align: center; font: 700 10px/1 ui-monospace, monospace; color: #fff; opacity: 0.9; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
+#hud .mtag.bm b small { font-size: 8px; margin-left: 2px; opacity: 0.85; }
+body.hud-green #hud .mtag.bm b { color: var(--hg); }
 /* the controls guide (PC): bottom left, a keycap and a word a row; under them, small, grey and slanted, the key that hides it */
 #guide { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: 18px; zoom: var(--hk, 1); display: flex; flex-direction: column; gap: 6px; color: #fff; font: 600 13px/1 system-ui, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,0.8); pointer-events: none; }
 #guide[hidden] { display: none; }
@@ -485,7 +486,7 @@ body.bigmap #ring { visibility: hidden; }
 #minimap, #arms, #xray, #notes, #warns, #banner { zoom: var(--hk, 1); }
 #minimap canvas, #bigmap canvas { display: block; opacity: 0.92; }
 #bigmap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 6px; border: 1.5px solid rgba(236,246,238,0.85); background: rgba(8,12,18,0.85); display: none; z-index: 5; }
-body.bigmap #hud .mark, body.bigmap #gunsol { visibility: hidden; }
+body.bigmap #hud .mark, body.bigmap #hud .mtag.m, body.bigmap #gunsol { visibility: hidden; }
 #bigmap.on { display: block; }
 body.touch #arms .col { pointer-events: auto; cursor: pointer; }
 
@@ -503,7 +504,7 @@ body.hud-green #arms svg, body.hud-green #arms .msl i svg path, body.hud-green #
 body.hud-green #arms .key { border-color: var(--hg); }
 body.hud-green #arms .col.sel { border-bottom-color: var(--hg); }
 body.hud-green #ring .circ circle { stroke: rgba(77,255,124,0.3); }
-body.hud-green #hud .mark b, body.hud-green #ring .ptr b span { color: var(--hg); }
+body.hud-green #hud .mtag.m b, body.hud-green #ring .ptr b span { color: var(--hg); }
 body.hud-green #hud .mmark { --mc: #8affa8; }
 body.hud-green #hud .mmark.foe { --mc: #ff6a5a; }
 body.hud-green #hud .mmark b { color: var(--hg); }
