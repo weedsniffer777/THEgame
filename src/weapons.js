@@ -1295,6 +1295,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const _wb = new THREE.Box3(), _wc = new THREE.Vector3();
   function warheadBlast(d, p, D, R, by) {
     if (!d.alive) return;
+    if (by === 'missile') D *= d.def.missileK ?? 1;   // (an armoured type shrugs off part of a missile's blast: the attackers)
     const P = d.dmg.parts, model = d.dmg.model;
     model.updateMatrixWorld(true);
     let nearest = Math.max(0, d.pos.distanceTo(p) - 0.6 * (d.def.hitRadius || cfg.hitRadius));   // (from the airframe, not its middle: a big bomber is mostly wing)

@@ -221,7 +221,7 @@ if (DEF) {
   const [su, f5] = await Promise.all([loadSu25('models/jets/su25.gltf.json', SU25), loadJet('models/jets/f5.gltf.json', F5)]);
   if (gone()) return;
   await f5.setPaint('camo');
-  attackerProto = await foeJet(su, 'rocket', { speed: [180, 240], radius: [1000, 2000], hitRadius: 8, toughness: 2.4, crippled: 'fighter', label: 'Attacker' }, 2.4);   // (tougher than our own Su-25 airframe)
+  attackerProto = await foeJet(su, 'rocket', { speed: [180, 240], radius: [1000, 2000], hitRadius: 8, toughness: 1.25, missileK: 0.22, crippled: 'fighter', label: 'Attacker' }, 1.25);   // (a little tougher than a fighter against guns; armoured against missiles: weapons.js warheadBlast missileK, one heat seeker often isn't enough)
   escortProto = await foeJet(f5, 'none', { speed: [200, 280], radius: [1000, 2000], hitRadius: 7, toughness: 1, crippled: 'fighter', label: 'Fighter' }, 1);
   attackerProto.userData.role = 'attacker'; escortProto.userData.role = 'escort'; enemyProto.userData.role = 'fighter'; bomberProto.userData.role = 'bomber';
 }
@@ -1746,6 +1746,7 @@ if (MODE === 'lobby') {
     if (done.has(o.material)) return; done.add(o.material);
     h.userData.shaft?.apply(o.material); o.material.needsUpdate = true; });   // (its reflections: the shelter itself, captureEnv below)
   const park = (j) => {
+    j.object.traverse(o => { if (o.userData.pilot) o.visible = false; });   // (parked: nobody in the seat)
     j.object.quaternion.copy(q); j.object.position.copy(V.set(0, (j.cg?.y ?? 1.9) + 0.02, 1).applyQuaternion(q).add(at));
     dress(j.object);
     // its outline for the camera: the skin (the mesh with the most triangles), padded

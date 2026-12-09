@@ -419,7 +419,7 @@ export async function loadSu30(url, cfg) {
   const tips = bx(7.2, 7.5), outerP = bx(6.0, 6.5), wingP = bx(3.2, 3.6), nacP = bx(1.1, 1.3);   // (nacP: the pylons under the intakes, not the strakes on the nacelles' sides at ~1.45)
   const ir = [...tips, ...outerP].map(c => under(c, R_IR)), lng = [...wingP, ...nacP].map(c => under(c, R_LONG));
   const rails = [...lng, ...ir];
-  await addPilots(model, [{ at: [0, 2.65, 4.68] }, { at: [0, 2.8, 3.1] }]);   // (the pilot in the seat: pilot.js)
+  await addPilots(model, [{ at: [0, 2.75, 4.92] }, { at: [0, 2.89, 3.46] }]);   // (the pilot in the seat: pilot.js)
   return { gearRig, surfaces: s, stores: new THREE.Group(), mslSet: 'east',
     object, model, setPaint: async () => {},
     // the flare dispensers: on top of the tail stinger between the nozzles, throwing up and out

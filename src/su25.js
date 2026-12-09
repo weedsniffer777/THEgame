@@ -298,7 +298,7 @@ export async function loadSu25(url, cfg) {
   const stabFullDown = Math.sin(SFc.stabFullNegAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
   let flapDeg = 0;
   const nozzles = [new THREE.Vector3(0.8, 1.3, -4.5), new THREE.Vector3(-0.8, 1.3, -4.5)];
-  await addPilots(model, [{ at: [0, 1.72, 2.04] }]);   // (the pilot in the seat: pilot.js)
+  await addPilots(model, [{ at: [0, 2.0, 2.42], lean: 1 }]);   // (the pilot in the seat: pilot.js)
   return { gearRig, _bits: bits, mslSet: 'east',   // (_bits: dev probes)
     object, model, setPaint: async () => {},
     cg: CG.clone(), nozzles,

@@ -1,6 +1,6 @@
 // The pilot in the seat: one low-poly seated pilot (tools/model/pilot_pack.py: from the MiG-21 source by NETRUNNER_pl,
-// CC-BY), plain coloured, put in each seat a jet lists (seat: [x, y, z] in its model's space, where the seat back meets
-// the cushion; s: a scale for a roomier or tighter cockpit; lean: deg turned forward about its hips, default 8).
+// CC-BY), plain coloured, put in each seat a jet lists (at: [x, y, z] in its model's space, where the seat back meets
+// the cushion; s: a scale for a roomier or tighter cockpit; lean: deg reclined further back about that point).
 //   await addPilots(model, [{ at: [x, y, z], s, lean }, ...])
 import * as THREE from 'three';
 
@@ -26,13 +26,10 @@ export async function addPilots(model, seats) {
   const g = await load(); if (!g || !seats?.length) return [];
   const out = [];
   for (const S of seats) {
-    // (sat a little more upright than the source's reclined pose: turned forward about its hips, 8 deg unless the seat
-    // says otherwise)
-    const p = new THREE.Group(), body = g.clone(), lean = (S.lean ?? 8) * Math.PI / 180, hip = new THREE.Vector3(0, 0.2, 0.2);
-    body.position.copy(hip).negate(); p.add(body);
-    const hold = new THREE.Group(); hold.position.copy(hip); hold.rotation.x = lean; hold.add(p);
-    const seat = new THREE.Group(); seat.add(hold);
-    seat.position.fromArray(S.at); seat.scale.setScalar(S.s || 1);
+    // (its origin is its own seat point; scaled up to a full-size pilot (1.12: ~0.93 m from the cushion to the helmet's
+    // top); lean: deg turned back (+) or forward (-) about the seat point, for a seat reclined more or less than its own)
+    const seat = g.clone();
+    seat.position.fromArray(S.at); seat.scale.setScalar(1.12 * (S.s || 1)); seat.rotation.x = -(S.lean || 0) * Math.PI / 180;
     seat.userData.pilot = true; seat.name = 'pilot';
     model.add(seat); out.push(seat);
   }

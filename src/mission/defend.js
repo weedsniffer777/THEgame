@@ -41,8 +41,8 @@ export const DEFEND = {
   // the escorts: quicker and better turning than the plain fighters
   escortTune: { g: 8.5, g0: 10, rollRate: 5, accel: 28, vMax: 320, speed: [235, 300], react: [0.3, 0.6], spot: 5000, evadeRange: 3400 },   // (vMax under Mach 1 low down)
 };
-export const ATTACK = { g: 7, gEvade: 9, rollRate: 4.2, speed: 235, vMax: 280, accel: 18, floor: 110, look: 4, passes: 2, salvo: 6, every: 0.13,
-  ip: 5200, pop: 3200, fire: [2300, 1100], spread: 0.012, seeMsl: 3000, jink: 2000, budget: 0.06 };   // (vMax ~Mach 0.83 low down: never supersonic)
+export const ATTACK = { g: 7, gEvade: 9, gJink: 6, rollRate: 4.2, speed: 235, vMax: 280, accel: 18, floor: 110, look: 4, passes: 2, salvo: 6, every: 0.13,
+  ip: 5200, pop: 3200, fire: [2300, 1100], spread: 0.012, seeMsl: 3000, jink: 1200, budget: 0.06 };   // (vMax ~Mach 0.83 low down: never supersonic)
 export const BOMB = { n: 5, every: 0.35, warhead: 500, blast: 55, open: 4000, cross: 700, speed: 140, budget: 0.09 };   // (budget: the most one can do to the airfield in all, a share of its strength; ATTACK.budget the same)
 // how many of each the waves need (main.js loads them)
 export function defendRoster(M) {
@@ -137,7 +137,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
         if (msl && s.mode !== 'evade') { s.prev = s.prev || s.mode; s.mode = 'evade'; s.mt = 0; s.dir = Math.random() < 0.5 ? -1 : 1; }
         else if (s.mode === 'evade' && (!msl || msl.t >= 1e9) && s.mt > 3) s.mode = s.prev || 'in', s.prev = null;
         else if (behind && s.mode !== 'jink' && s.mode !== 'evade' && s.jinkCool <= 0) { s.prev = s.mode; s.mode = 'jink'; s.mt = 0; s.dir = Math.random() < 0.5 ? -1 : 1; }
-        else if (s.mode === 'jink' && (!behind || s.mt > 7)) { s.mode = s.prev || 'in'; s.prev = null; s.jinkCool = 6; }
+        else if (s.mode === 'jink' && (!behind || s.mt > 4)) { s.mode = s.prev || 'in'; s.prev = null; s.jinkCool = 10; }
       }
       s.mt += dt; s.jinkCool -= dt;
       let g = ATTACK.g, floor = ATTACK.floor; s.target = ATTACK.speed;
@@ -146,7 +146,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
         want.copy(s.fwd).addScaledVector(right, 3 * s.dir).add(_a.set(0, agl > 200 ? -0.6 : 0, 0)).normalize(); g = ATTACK.gEvade; s.target = ATTACK.vMax; floor = 70;
       } else if (s.mode === 'jink') {                          // (hard turns one way, then the other)
         if (s.mt % 2.2 < dt) s.dir = -s.dir;
-        want.copy(s.fwd).addScaledVector(right, 2.5 * s.dir).normalize(); g = ATTACK.gEvade; s.target = ATTACK.vMax; floor = 80;
+        want.copy(s.fwd).addScaledVector(right, 1.5 * s.dir).normalize(); g = ATTACK.gJink; s.target = ATTACK.vMax; floor = 80;
       } else if (s.mode === 'in') {                            // low toward the IP
         const ip = _a.set(C.x + Math.cos(s.side) * ATTACK.ip, 0, C.z + Math.sin(s.side) * ATTACK.ip);
         want.set(ip.x - d.pos.x, 0, ip.z - d.pos.z); const L = want.length(); want.divideScalar(Math.max(L, 1));
@@ -262,12 +262,15 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
     }
     for (let i = 0; i < (G.esc || 0); i++) {
       const d = take('escort'); if (!d) break;
-      const lead = charges[i % Math.max(1, charges.length)];
-      d.guard = lead || null; d.slot = [(i % 2 ? -1 : 1) * (350 + 150 * Math.floor(i / 2)), 350, G.type === 'bomber' ? 300 : 350];
+      // (a bomber group's escorts out to either side of the whole formation, level with its middle, a little above it;
+      // an attacker group's each behind and above the one it guards)
+      const bomb = G.type === 'bomber', half = Math.ceil((charges.length - 1) / 2), lead = bomb ? charges[0] : charges[i % Math.max(1, charges.length)];
+      d.guard = lead || null;
+      d.slot = bomb ? [(i % 2 ? -1 : 1) * (half * 320 + 550 + 250 * Math.floor(i / 2)), half * 130, 120] : [(i % 2 ? -1 : 1) * (350 + 150 * Math.floor(i / 2)), 350, 350];
       d.pickGuard = () => charges.find(c => c.alive && !c.falling && !c.gone) || null;
       d.ai.place(d);
       const p = lead ? lead.pos : new THREE.Vector3(E[0], terrain.heightAt(E[0], E[1]) + 1500, E[1]);
-      placeAt(d, p.x - fx * 350 - fz * d.slot[0], p.y + d.slot[2], p.z - fz * 350 + fx * d.slot[0], fx, fz);
+      placeAt(d, p.x - fx * d.slot[1] - fz * d.slot[0], p.y + d.slot[2], p.z - fz * d.slot[1] + fx * d.slot[0], fx, fz);
       d.fs.mode = d.guard ? 'escort' : 'attack';
       d.fs.speed = lead ? lead.fs.speed + 10 : 230;
     }

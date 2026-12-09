@@ -490,7 +490,7 @@ export async function loadJet(url, cfg) {
   }
   await setPaint(F5_DEFAULT_PAINT);
 
-  await addPilots(model, [{ at: [0, 1.66, 2.25] }]);   // (the pilot in the seat: pilot.js)
+  await addPilots(model, [{ at: [0, 1.71, 2.77], lean: 7 }]);   // (the pilot in the seat: pilot.js)
   const SF = cfg.surfaces;
   // the stick that holds the stab's full-travel AoA (pitchControl * stick = pitchStability * sin(aoa), as the instructor uses)
   const stabFullUp = Math.sin(SF.stabFullAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
