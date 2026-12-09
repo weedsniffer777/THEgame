@@ -129,9 +129,12 @@ export function createMap(root, terrain) {
         const [ix, iy] = b.convoy ? P(it.x, it.z) : spreadOut(bx, by, ...P(it.x, it.z), r), q = 1.6 * dpr;
         g.fillStyle = col; if (it.type === 'spaag') { g.beginPath(); g.arc(ix, iy, q, 0, Math.PI * 2); g.fill(); } else g.fillRect(ix - q, iy - q, q * 2, q * 2);
       }
-      if (b.convoy) continue;
+      if (b.convoy || b.fallen) continue;   // (a base that has fallen is gone from the maps: only its guns still standing show)
+      // (its ring empties clockwise into grey as it's knocked down, as its marker over the base does)
+      const k = Math.max(0, Math.min(1, shown ? shown(b) : b.frac()));
       g.save(); g.translate(bx, by); g.shadowColor = foe ? 'rgba(255,70,55,0.8)' : 'rgba(61,139,255,0.8)'; g.shadowBlur = 4 * dpr;
-      g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.strokeStyle = col; g.lineWidth = 1.5 * dpr; g.stroke();
+      g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fill(); g.strokeStyle = 'rgba(150,150,150,0.85)'; g.lineWidth = 1.5 * dpr; g.stroke();
+      if (k > 0) { g.beginPath(); g.arc(0, 0, r, -Math.PI / 2 + (1 - k) * Math.PI * 2, Math.PI * 1.5); g.strokeStyle = col; g.stroke(); }
       g.beginPath(); for (let i = 0; i < 10; i++) { const a2 = -Math.PI / 2 + i * Math.PI / 5, q = (i % 2 ? 0.42 : 1) * r * 0.62; g.lineTo(Math.cos(a2) * q, Math.sin(a2) * q); } g.closePath();
       g.fillStyle = col; g.fill(); g.restore();
     }
@@ -149,7 +152,7 @@ export function createMap(root, terrain) {
     // the player: a white arrow along the heading
     glowDart(...P(ac.pos.x, ac.pos.z), Math.atan2(ac.vel.x, -ac.vel.z), 7 * dpr, '#ffffff', 'rgba(255,255,255,0.75)', null);
   };
-  let held = false, area = null, bases = [];
+  let held = false, area = null, bases = [], shown = null;
   // the big map, while its key is held (main.js: the 'map' binding)
   const setBig = (on) => { held = !!on; big.classList.toggle('on', held); document.body.classList.toggle('bigmap', held); };
   addEventListener('blur', () => setBig(false));
@@ -163,7 +166,7 @@ export function createMap(root, terrain) {
   };
   update.setBig = setBig;
   update.setArea = (poly) => { area = poly; };   // the mission area (world [x, z] points), or null
-  update.setBases = (list) => { bases = list || []; };   // (mission/base.js bases: shown on both maps)
+  update.setBases = (list, fn = null) => { bases = list || []; shown = fn; };   // (fn: a base's strength as its ring shows it)   // (mission/base.js bases: shown on both maps)
   // a still map of the whole region on any canvas (the lobby's briefing): an area (or none), the player's start, enemies
   update.drawTo = (cv, size, poly, start, foes = [], res = 1) => { const a = area; area = poly; resK = res; draw(cv, size, 1e9, start, foes); area = a; resK = 1; };
   // a mission's briefing map (the lobby): the map turned so the mission's heading points up and cropped to its area, as

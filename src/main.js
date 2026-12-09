@@ -1319,7 +1319,7 @@ function hud(dt = 1 / 60) {
   notes(dt);
   if (bannerT > 0 && (bannerT -= dt) <= 0) hideBanner();
   if (mission) mapHud.setArea(mission.area);
-  mapHud.setBases(bases);
+  mapHud.setBases(bases, (b) => baseShown(b));
   if (running && !dead) { flightHud(ac, camera, rig); mapHud(ac, weapons.drones, weapons.S.missiles); touchUi?.setPct(flightHud.pct, flightHud.ab); }
   const D = CAMERA.aimDistance;
   place(aimEl, _p.copy(camera.position).addScaledVector(rig.fwd, D));
