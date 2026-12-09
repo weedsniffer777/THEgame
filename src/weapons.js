@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { startCrippled, stepCrippled } from './flight/crippled.js';
-import { Damage, attachToPart } from './damage.js';
+import { Damage, attachToPart, FATAL } from './damage.js';
 import { FOG_GLSL, fogUniforms } from './world/sky.js';
 
 // the renderer's tone mapping and output colour space, as a function (so opacity can be applied after it)
@@ -1295,7 +1295,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const _wb = new THREE.Box3(), _wc = new THREE.Vector3();
   function warheadBlast(d, p, D, R, by) {
     if (!d.alive) return;
-    if (by === 'missile') D *= d.def.missileK ?? 1;   // (an armoured type shrugs off part of a missile's blast: the attackers)
+    // (a tough type may come through a missile's burst: with chance def.missileSave, the damage that would bring it
+    // down isn't done (no fatal part torn off, the airframe left with a sliver), everything else is: the attackers)
+    const save = by === 'missile' && Math.random() < (d.def.missileSave || 0);
+    const fatal = save ? new Set([...FATAL, ...(model.userData.regions?.fatal || [])]) : null;
     const P = d.dmg.parts, model = d.dmg.model;
     model.updateMatrixWorld(true);
     let nearest = Math.max(0, d.pos.distanceTo(p) - 0.6 * (d.def.hitRadius || cfg.hitRadius));   // (from the airframe, not its middle: a big bomber is mostly wing)
@@ -1309,8 +1312,12 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     }
     const fall = (x) => Math.max(0, 1 - x / R);
     hits.sort((a, b) => a[1] - b[1]);
-    for (const [n, dist] of hits) { const part = P[n]; if (part.broken) continue; if ((part.hp -= D * fall(dist)) <= 0) d.dmg.breakPart(n, d.vel, 6); }
+    for (const [n, dist] of hits) { const part = P[n]; if (part.broken) continue; part.hp -= D * fall(dist);
+      if (part.hp > 0) continue;
+      if (save && (fatal.has(n) || ((n === 'stabL' || n === 'stabR') && P[n === 'stabL' ? 'stabR' : 'stabL']?.broken))) { part.hp = 0.5; continue; }
+      d.dmg.breakPart(n, d.vel, 6); }
     d.dmg.bodyHp -= D * fall(nearest);
+    if (save) d.dmg.bodyHp = Math.max(d.dmg.bodyHp, 1);
     d.lastHit = by; S.hits++;
     if (d.dmg.dead) killDrone(d); else S.onHit?.(d);
   }

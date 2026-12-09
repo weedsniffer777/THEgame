@@ -221,7 +221,7 @@ if (DEF) {
   const [su, f5] = await Promise.all([loadSu25('models/jets/su25.gltf.json', SU25), loadJet('models/jets/f5.gltf.json', F5)]);
   if (gone()) return;
   await f5.setPaint('camo');
-  attackerProto = await foeJet(su, 'rocket', { speed: [180, 240], radius: [1000, 2000], hitRadius: 8, toughness: 1.25, missileK: 0.22, crippled: 'fighter', label: 'Attacker' }, 1.25);   // (a little tougher than a fighter against guns; armoured against missiles: weapons.js warheadBlast missileK, one heat seeker often isn't enough)
+  attackerProto = await foeJet(su, 'rocket', { speed: [180, 240], radius: [1000, 2000], hitRadius: 8, toughness: 1.25, missileSave: 0.35, crippled: 'fighter', label: 'Attacker' }, 1.25);   // (a little tougher than a fighter against guns; a missile's would-be fatal damage misses 35 % of the time: weapons.js warheadBlast missileSave)
   escortProto = await foeJet(f5, 'none', { speed: [200, 280], radius: [1000, 2000], hitRadius: 7, toughness: 1, crippled: 'fighter', label: 'Fighter' }, 1);
   attackerProto.userData.role = 'attacker'; escortProto.userData.role = 'escort'; enemyProto.userData.role = 'fighter'; bomberProto.userData.role = 'bomber';
 }
@@ -236,6 +236,9 @@ const roster = DEF ? [{ proto: attackerProto, count: DN.attacker }, { proto: esc
 window.__loadStage = 'weapons';
 const weapons = await createWeapons(scene, jet, ac, WCFG, terrain, roster);
 if (gone()) return;
+// (bombers outside the tutorials come through a missile's would-be fatal damage 35 % of the time, as the attackers do:
+// weapons.js warheadBlast missileSave)
+if (!TUT_MODE) for (const d of weapons.drones) if (d.obj.userData.role === 'bomber') d.def = { ...d.def, missileSave: 0.35 };
 loading.mark('weapons'); await loading.frame();
 // what the enemy shoots at us (fighters' cannon and heat seekers, the bases' guns) and our flares
 const hostile = createHostile({ scene, weapons, ac, jet, terrain, cfg: WCFG });
