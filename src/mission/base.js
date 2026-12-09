@@ -59,7 +59,7 @@ export const LAYOUTS = {
 // hit points per kind (a round of ours does 0.9-3; a rocket's or missile's burst ~27 at the middle: weapons.js groundBlast)
 export const BASE_HP = { hangar: 50, tower: 12, tent: 8, truck: 12, car: 9, spaag: 16 };
 // the anti-aircraft guns: reach, rounds a second (both barrels), bursts on and off, their scatter
-export const AA0 = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6], spread: 0.014, walk: 0.05, speed: 1000, dmg: 0.55, lead: [0.5, 0.95], friendDmg: 0.5 };   // (lead: the share of the lead it takes, per burst)
+export const AA0 = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6], spread: 0.011, walk: 0.05, speed: 1000, dmg: 0.55, lead: [0.5, 0.95], friendDmg: 0.5 };   // (lead: the share of the lead it takes, per burst)
 // beyond these (m) a ground thing isn't drawn: hangars, everything else
 export const LOD = { big: 16000, small: 6500 };
 // how far the enemy layout's core reaches from its middle (for findFlat)

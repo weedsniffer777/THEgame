@@ -31,7 +31,7 @@ export const MISSION2 = {
     ...[40, 100, 160, 220].map(after => ({ late: true, from: 'runway', after })),
     ...[70, 150, 230].map(after => ({ late: true, from: 'edge', up: 1500, after })),
   ],
-  aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.018 },
+  aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.014 },
   fighterTune: { react: [0.8, 1.4], g: 6, dmg: 0.6, spot: 5000 },   // (slower to decide, softer, and only sees us from 5 km)
   lost: 0.2,
 };
