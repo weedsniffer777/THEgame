@@ -296,14 +296,26 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       if (it.object.visible !== vis) it.object.visible = vis;
     }
   }
-  // fallen (its strength down to where the mission counts it destroyed): everything of it still standing goes up, one
-  // after another over ~1.5 s, its guns included
-  let fallQ = null;
+  // fallen (its strength down to where the mission counts it destroyed): the base shot's blasts (one huge one in its
+  // middle, then more across it over the next second: blast) and everything of it still standing goes up, one after
+  // another over ~1.5 s; its anti-aircraft guns stay (they fight on)
+  let fallQ = null, boomQ = [], onBoom = null;
+  function blast(t0 = 0) {
+    boomQ.push({ t: t0, big: true });
+    for (let k = 1; k < 9; k++) boomQ.push({ t: t0 + k * 0.13 });
+  }
   function fall() {
     if (fallQ) return;
-    fallQ = items.filter(it => it.alive).map(it => ({ it, t: Math.random() * 1.5 })).sort((a, b) => a.t - b.t);
+    blast(0);
+    fallQ = items.filter(it => it.alive && it.type !== 'spaag').map(it => ({ it, t: 0.2 + Math.random() * 1.5 })).sort((a, b) => a.t - b.t);
   }
   function tick(dt) {
+    if (boomQ.length) for (let i = boomQ.length - 1; i >= 0; i--) {
+      const q = boomQ[i]; if ((q.t -= dt) > 0) continue; boomQ.splice(i, 1);
+      if (q.big) weapons?.explode(new THREE.Vector3(centre.x, centre.y + 8, centre.z), new THREE.Vector3(), 6, true);
+      else { const its = items.filter(it => it.core); const it = its[Math.floor(Math.random() * its.length)]; if (it) weapons?.explode(it.pos.clone(), new THREE.Vector3(), 2.6 + Math.random() * 1.6, true); }
+      onBoom?.(q.big);
+    }
     if (fallQ?.length) { for (const q of fallQ) q.t -= dt; while (fallQ.length && fallQ[0].t <= 0) { const { it } = fallQ.shift(); hitItem(it, 1e9, it.pos, 'fall'); } }
     if (hostile && (lodT -= dt) <= 0) { lodT = 0.5; lod(hostile.PLAYER.pos); }
     for (const m of movers) if (m.it.alive) drive(m, dt);
@@ -360,7 +372,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   }
   // everything whole again (a restart)
   function reset() {
-    fallQ = null;
+    fallQ = null; boomQ = [];
     for (const it of items) {
       it.hp = it.hp0; it.alive = true;
       it.object.traverse(o => { if (o.isMesh && o.userData.mat0) { o.material = o.userData.mat0; delete o.userData.mat0; } });
@@ -371,7 +383,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     for (const m of movers) { m.a = m.a0; m.d = m.d0; drive(m, 0); }
   }
   const hp = () => items.reduce((n, it) => n + Math.max(0, it.hp), 0);
-  return { group, items, guns, movers, centre, side, hpMax, hp, frac, tick, reset, fall, get fallen() { return !!fallQ; }, set onDestroyed(f) { onDestroyed = f; } };
+  return { group, items, guns, movers, centre, side, hpMax, hp, frac, tick, reset, fall, get fallen() { return !!fallQ; }, blast, set onBoom(f) { onBoom = f; }, set onDestroyed(f) { onDestroyed = f; } };
 }
 
 // the flattest dry spot for a base near (cx, cz): candidate middles every `step` m within `radius`, each scored by the

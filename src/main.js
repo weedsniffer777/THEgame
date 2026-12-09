@@ -433,12 +433,7 @@ function baseShot(dt) {
   const cx = C.x + Math.cos(B.a) * 420, cz = C.z + Math.sin(B.a) * 420;
   camera.position.set(cx, Math.max(terrain.heightAt(cx, cz), C.y) + 30, cz); camera.up.set(0, 1, 0);
   camera.lookAt(_el.set(C.x, C.y + 25, C.z));
-  if (tt > 0.35 && B.booms === 0) { B.booms = 1; weapons.explode(new THREE.Vector3(C.x, C.y + 8, C.z), new THREE.Vector3(), 6, true); shake = Math.max(shake, 0.9); }
-  if (tt > 0.35 && B.booms < 9 && tt > 0.35 + B.booms * 0.13) {
-    const its = B.b.items.filter(it => it.core !== false); const it = its[Math.floor(Math.random() * its.length)];
-    if (it) weapons.explode(it.pos.clone(), new THREE.Vector3(), 2.6 + Math.random() * 1.6, true);
-    B.booms++;
-  }
+  if (tt > 0.35 && B.booms === 0) { B.booms = 1; B.b.blast(0); shake = Math.max(shake, 0.9); }   // (the same blasts as any base falling: base.js blast)
 }
 function endingCamera(dt) {
   if (ending.bs && ending.t < ending.bs.T) { baseShot(dt); return; }
