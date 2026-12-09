@@ -850,13 +850,15 @@ function trackTarget() {
   const ok = (d) => d && d.alive && !d.falling && !d.hidden;
   if (isMsl(weapons.S.sel) && ok(weapons.S.seeker)) return weapons.S.seeker;
   if (ok(weapons.S.target)) return weapons.S.target;
-  // else whatever is nearest the middle of the screen, aircraft or ground target (a boxed one: in sight), within a
-  // third of the screen's height of it; else the nearest aircraft
+  // else whatever is nearest the middle of the screen within a third of the screen's height of it: first an aircraft
+  // or an enemy base (its middle, the view turning to the base as a whole, a little over it); none there, a single
+  // ground target (a boxed one: in sight), the view on it alone; else the nearest aircraft
   let mid = null, mp = innerHeight / 3;
   const consider = (t, p) => { const q = screenOf(p); if (!q) return; const px = Math.hypot(q[0] - innerWidth / 2, q[1] - innerHeight / 2); if (px < mp) { mp = px; mid = t; } };
   for (const d of weapons.drones) if (ok(d)) consider(d, d.obj.position);
-  // (a ground target in the middle: the view turns to its base as a whole, centred a little over it; a convoy's vehicle itself)
-  for (const b of bases) if (b.side === 'foe') for (const it of b.items) if (it.alive && it.seen) consider(b.convoy ? it : baseTarget(b), it.pos);
+  for (const b of bases) if (b.side === 'foe' && !b.convoy) { const t = baseTarget(b); if (t.alive) consider(t, t.pos); }
+  if (mid) return mid;
+  for (const b of bases) if (b.side === 'foe') for (const it of b.items) if (it.alive && it.seen) consider(it, it.pos);
   if (mid) return mid;
   let best = null, bd = Infinity;
   for (const d of weapons.drones) if (ok(d)) { const dd = d.pos.distanceToSquared(ac.pos); if (dd < bd) { bd = dd; best = d; } }
