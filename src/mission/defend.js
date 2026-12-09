@@ -41,7 +41,7 @@ export const DEFEND = {
   // the escorts: quicker and better turning than the plain fighters
   escortTune: { g: 8.5, g0: 10, rollRate: 5, accel: 28, vMax: 320, speed: [235, 300], react: [0.3, 0.6], spot: 5000, evadeRange: 3400 },   // (vMax under Mach 1 low down)
 };
-export const ATTACK = { g: 7, gEvade: 9, gJink: 6, rollRate: 4.2, speed: 235, vMax: 280, accel: 18, floor: 110, look: 4, passes: 2, salvo: 6, every: 0.13,
+export const ATTACK = { g: 7, gEvade: 9, gJink: 6, rollRate: 4.2, speed: 235, vMax: 280, accel: 18, floor: 110, look: 4, passes: Infinity, salvo: 6, every: 0.13,
   ip: 5200, pop: 3200, fire: [2300, 1100], spread: 0.012, seeMsl: 3000, jink: 1200, budget: 0.06 };   // (vMax ~Mach 0.83 low down: never supersonic)
 export const BOMB = { n: 5, every: 0.35, warhead: 500, blast: 55, open: 4000, cross: 700, speed: 140, budget: 0.09 };   // (budget: the most one can do to the airfield in all, a share of its strength; ATTACK.budget the same)
 // how many of each the waves need (main.js loads them)
@@ -120,8 +120,8 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
   const outside = (d) => edgeDistance(area, d.pos.x, d.pos.z) < -500;
 
   // the ground-attack jets: in low toward a point short of the airfield (its IP, each pass from a new side), then a
-  // pop-up and a dive at one of its things, a salvo of rockets, a hard pull off and out, round for the next pass; out of
-  // passes, away out of the area. A missile of ours coming: a hard break, diving; us on its tail close: jinking
+  // pop-up and a dive at one of its things, a salvo of rockets, a hard pull off and out, round for the next pass, again
+  // and again until it's shot down or the airfield falls (ATTACK.passes: no limit). A missile of ours coming: a hard break, diving; us on its tail close: jinking
   const attacker = {
     place(d) {},
     step(d, dt) {
