@@ -83,6 +83,90 @@ export const PATROLS = { enemy: [['car', 230, 9, 0], ['truck', 300, 7, Math.PI]]
 // extra: things of the base's standing apart from it, in world metres ([type, x, z]: guns on a ridge); keepOut: strips
 // nothing may stand on (an airfield's runway: { a: [x, z], b: [x, z], half (m) }): anything of the layout that would,
 // moved straight out to the side it's on, clear of it
+// never on water: a spot wet anywhere within r of it moves to the nearest dry one (rings out to 600 m)
+const wetAt = (T, x, z, r) => { if (T.isWater(x, z)) return true; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; if (T.isWater(x + Math.cos(a) * r, z + Math.sin(a) * r)) return true; } return false; };
+function dryAt(T, x, z, r) {
+  if (!T?.isWater || !wetAt(T, x, z, r)) return [x, z];
+  for (let R = 15; R <= 600; R += 15) for (let k = 0, n = Math.max(8, Math.round(R / 10)); k < n; k++) {
+    const a = k / n * Math.PI * 2, px = x + Math.cos(a) * R, pz = z + Math.sin(a) * R;
+    if (!wetAt(T, px, pz, r)) return [px, pz];
+  }
+  return [x, z];
+}
+// a route kept on dry land: every stretch that would cross water goes round it instead, by the shortest way over a
+// 25 m grid of the ground near the route (the water kept ~15 m off), drawn as few straight lines as see each other
+const dried = new WeakMap();   // (worked out once per route: a convoy's vehicles share theirs)
+export function dryRoute(T, pts) {
+  if (!T?.isWater) return pts;
+  if (!dried.has(pts)) dried.set(pts, dryRoute0(T, pts));
+  return dried.get(pts);
+}
+function dryRoute0(T, pts) {
+  const N = pts.length, C = 25, M = 900;
+  const clear = (a, b) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 12); for (let k = 0; k <= n; k++) if (wetAt(T, a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, 8)) return false; return true; };
+  const P = pts.map(([x, z]) => dryAt(T, x, z, 8));
+  if (P.every((a, i) => clear(a, P[(i + 1) % N]))) return P;
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const [x, z] of P) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+  x0 -= M; z0 -= M; const W = Math.ceil((x1 + M - x0) / C) + 1, H = Math.ceil((z1 + M - z0) / C) + 1;
+  const wet = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) wet[j * W + i] = wetAt(T, x0 + i * C, z0 + j * C, 15) ? 1 : 0;
+  const cell = ([x, z]) => [Math.max(0, Math.min(W - 1, Math.round((x - x0) / C))), Math.max(0, Math.min(H - 1, Math.round((z - z0) / C)))];
+  // (the dry land the route mostly lies on, as one connected piece: a point on an island or a spit cut off by water is
+  // moved to the nearest of it, so the route never has to wade out to it)
+  const comp = new Int32Array(W * H).fill(-1), sizes = [];
+  for (let k0 = 0; k0 < W * H; k0++) {
+    if (wet[k0] || comp[k0] >= 0) continue;
+    const id = sizes.length, st = [k0]; comp[k0] = id; let n = 0;
+    while (st.length) { const k = st.pop(); n++; const ci = k % W, cj = (k / W) | 0;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ni = ci + di, nj = cj + dj; if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue; const m = nj * W + ni; if (!wet[m] && comp[m] < 0) { comp[m] = id; st.push(m); } } }
+    sizes.push(n);
+  }
+  const votes = new Map();
+  for (const p of P) { const [i, j] = cell(p), c = comp[j * W + i]; if (c >= 0) votes.set(c, (votes.get(c) || 0) + 1); }
+  const main = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (main != null) for (let q = 0; q < N; q++) {
+    const [i, j] = cell(P[q]); if (comp[j * W + i] === main) continue;
+    let best = null, bd = Infinity;
+    for (let k = 0; k < W * H; k++) if (comp[k] === main) { const d = (k % W - i) ** 2 + (((k / W) | 0) - j) ** 2; if (d < bd) { bd = d; best = k; } }
+    if (best != null) P[q] = [x0 + (best % W) * C, z0 + ((best / W) | 0) * C];
+  }
+  const path = (a, b) => {   // (A* from a to b over the dry cells, 8 ways round)
+    const [ai, aj] = cell(a), [bi, bj] = cell(b), s0 = aj * W + ai, goal = bj * W + bi;
+    const g = new Float32Array(W * H).fill(Infinity), from = new Int32Array(W * H).fill(-1), done = new Uint8Array(W * H);
+    g[s0] = 0;
+    const h = (k) => Math.hypot(k % W - bi, ((k / W) | 0) - bj);
+    // (a binary heap of [f, cell])
+    const Q = [];
+    const push = (f, k) => { Q.push([f, k]); let i = Q.length - 1; while (i) { const p = (i - 1) >> 1; if (Q[p][0] <= Q[i][0]) break; [Q[p], Q[i]] = [Q[i], Q[p]]; i = p; } };
+    const pop = () => { const top = Q[0], last = Q.pop(); if (Q.length) { Q[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < Q.length && Q[l][0] < Q[m][0]) m = l; if (r < Q.length && Q[r][0] < Q[m][0]) m = r; if (m === i) break; [Q[m], Q[i]] = [Q[i], Q[m]]; i = m; } } return top; };
+    push(0, s0);
+    while (Q.length) {
+      const [, k] = pop();
+      if (done[k]) continue; done[k] = 1;
+      if (k === goal) break;
+      const ci = k % W, cj = (k / W) | 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const ni = ci + di, nj = cj + dj; if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+        const n = nj * W + ni;
+        const ng = g[k] + (di && dj ? 1.414 : 1) * (wet[n] && n !== goal ? 60 : 1);   // (water only where there's no way round it: a river, crossed where it's narrowest)
+        if (ng < g[n]) { g[n] = ng; from[n] = k; push(ng + h(n), n); }
+      }
+    }
+    if (from[goal] < 0) return null;
+    const out = []; for (let k = goal; k !== s0 && k >= 0; k = from[k]) out.push([x0 + (k % W) * C, z0 + ((k / W) | 0) * C]);
+    out.reverse(); out.pop();   // (the cells between: the end is the next route point itself)
+    // (as few straight lines as see each other)
+    const L = [a, ...out, b], keep = [];
+    for (let i = 0; i < L.length - 1;) { let j = L.length - 1; while (j > i + 1 && !clear(L[i], L[j])) j--; if (i) keep.push(L[i]); i = j; }
+    return keep;
+  };
+  const R = [];
+  for (let i = 0; i < N; i++) { const a = P[i], b = P[(i + 1) % N]; R.push(a); if (!clear(a, b)) R.push(...(path(a, b) || [])); }
+  return R;
+}
+
 export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null, aa = null, aaPick = null, aaTune = null, extra = [], keepOut = [] } = {}) {
   const AA = { ...AA0, ...aaTune };   // (a mission may make its guns easier: shorter bursts, a worse lead)
   let L0 = typeof layout === 'string' ? LAYOUTS[layout] : layout;
@@ -100,6 +184,11 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       if (Math.abs(side) < need) { const sg = side < 0 ? -1 : 1, push = sg * need - side; wx += -uz * push; wz += ux * push; }
     }
     return [type, ...local(wx, wz), ...t.slice(3)];
+  });
+  // (nothing on water: anything whose footprint would be moves to the nearest dry spot)
+  if (terrain?.isWater) L0 = L0.map(t => {
+    const [type, lx, lz] = t, wx = x + lx * c + lz * s, wz = z - lx * s + lz * c, [dx, dz] = dryAt(terrain, wx, wz, (SIZE[type] || 10) * 0.6);
+    return dx === wx && dz === wz ? t : [type, ...local(dx, dz), ...t.slice(3)];
   });
   const L = [...L0, ...P.map(q => [q.type || q[0], 0, 0, 0])];   // (the patrols' vehicles, placed on their loops below)
   const group = new THREE.Group();
@@ -133,9 +222,15 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   // with compasses), on the ground, facing its way
   const movers = P.map((q, k) => {
     const it = items[L0.length + k];
-    if (!q.route) { const [, R, v, a0] = q; return { it, R, v, a: a0, a0, w: 0.15 + Math.random() * 0.1 }; }
+    if (!q.route) {
+      let [, R, v, a0] = q; const w = 0.15 + Math.random() * 0.1;
+      // (a loop that would cross water drawn in tighter, until it's dry all round)
+      const wet = (R) => terrain?.isWater && Array.from({ length: 48 }, (_, j) => j / 48 * Math.PI * 2).some(a => { const r = R * (1 + w * Math.sin(3 * a + a0)); return terrain.isWater(x + Math.cos(a) * r, z + Math.sin(a) * r); });
+      for (let n = 0; n < 8 && wet(R); n++) R *= 0.85;
+      return { it, R, v, a: a0, a0, w };
+    }
     // a route: its length so far at each point (closed: back to the first)
-    const pts = q.route, cum = [0];
+    const pts = dryRoute(terrain, q.route), cum = [0];
     for (let i = 1; i <= pts.length; i++) { const a = pts[i - 1], b = pts[i % pts.length]; cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
     const len = cum[pts.length], d0 = (q.at || 0) * len;
     return { it, route: pts, cum, len, v: q.v, d: d0, d0 };
@@ -201,7 +296,15 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       if (it.object.visible !== vis) it.object.visible = vis;
     }
   }
+  // fallen (its strength down to where the mission counts it destroyed): everything of it still standing goes up, one
+  // after another over ~1.5 s, its guns included
+  let fallQ = null;
+  function fall() {
+    if (fallQ) return;
+    fallQ = items.filter(it => it.alive).map(it => ({ it, t: Math.random() * 1.5 })).sort((a, b) => a.t - b.t);
+  }
   function tick(dt) {
+    if (fallQ?.length) { for (const q of fallQ) q.t -= dt; while (fallQ.length && fallQ[0].t <= 0) { const { it } = fallQ.shift(); hitItem(it, 1e9, it.pos, 'fall'); } }
     if (hostile && (lodT -= dt) <= 0) { lodT = 0.5; lod(hostile.PLAYER.pos); }
     for (const m of movers) if (m.it.alive) drive(m, dt);
     for (const g of guns) {
@@ -257,6 +360,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   }
   // everything whole again (a restart)
   function reset() {
+    fallQ = null;
     for (const it of items) {
       it.hp = it.hp0; it.alive = true;
       it.object.traverse(o => { if (o.isMesh && o.userData.mat0) { o.material = o.userData.mat0; delete o.userData.mat0; } });
@@ -267,7 +371,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     for (const m of movers) { m.a = m.a0; m.d = m.d0; drive(m, 0); }
   }
   const hp = () => items.reduce((n, it) => n + Math.max(0, it.hp), 0);
-  return { group, items, guns, movers, centre, side, hpMax, hp, frac, tick, reset, set onDestroyed(f) { onDestroyed = f; } };
+  return { group, items, guns, movers, centre, side, hpMax, hp, frac, tick, reset, fall, get fallen() { return !!fallQ; }, set onDestroyed(f) { onDestroyed = f; } };
 }
 
 // the flattest dry spot for a base near (cx, cz): candidate middles every `step` m within `radius`, each scored by the

@@ -284,6 +284,16 @@ export class Damage {
     return { part: 'body' };
   }
 
+  hitPart(name, vel, dmg = 1) {   // (a named part takes the hit; 'body', or one already gone, the airframe)
+    const part = this.parts[name];
+    if (part && !part.broken) {
+      if ((part.hp -= dmg) <= 0) { this.breakPart(name, vel); if (part.broken) return { part: name, broke: true }; }
+      return { part: name };
+    }
+    this.bodyHp -= dmg;
+    return { part: 'body' };
+  }
+
   breakPart(name, vel = new THREE.Vector3(), fling = 0, force = false) {   // fling: extra outward speed (m/s), e.g. blown apart
     const part = this.parts[name];
     if (!part || part.broken) return;

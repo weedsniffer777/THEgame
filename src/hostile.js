@@ -56,26 +56,34 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       D._pc = Object.entries(D.parts).map(([n, p]) => {
         const box = new THREE.Box3();
         p.obj.traverse(o => { if (o.isMesh && o.geometry?.attributes.position) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))); } });
-        return box.isEmpty() ? null : { n, c: box.getCenter(new THREE.Vector3()) };
+        if (box.isEmpty()) return null;
+        const z = box.getSize(new THREE.Vector3());
+        return { n, c: box.getCenter(new THREE.Vector3()), s: z.x * z.z + 0.5 * z.y * z.z };   // (s: how much of it there is to hit, its planform and side)
       }).filter(Boolean);
-      D._pc.push({ n: 'body', c: new THREE.Vector3() });
+      // (the rest of the airframe, the fuselage's middle: about a third as much as all the parts together)
+      D._pc.push({ n: 'body', c: new THREE.Vector3(), s: 0.35 * D._pc.reduce((t, q) => t + q.s, 0) });
     }
+    // (each part by how much of it there is, and by how near the round's line passes its middle, gently: a round that
+    // reaches the jet at all may strike a wing as readily as the fuselage)
     let sum = 0; const w = [];
     for (const q of D._pc) {
       if (q.n !== 'body' && D.parts[q.n]?.broken) { w.push(0); continue; }
-      const d = segDist(a, b, m.localToWorld(_pc.copy(q.c))), k = Math.exp(-((d / 2.6) ** 2));
+      const d = segDist(a, b, m.localToWorld(_pc.copy(q.c))), k = q.s * Math.exp(-((d / 6) ** 2));
       w.push(k); sum += k;
     }
     let r = Math.random() * sum, i = 0;
     for (; i < w.length - 1; i++) if ((r -= w[i]) <= 0) break;
     const c = m.localToWorld(_pc.copy(D._pc[i].c));
-    return closest(a, b, c).lerp(c, 0.75);
+    return { at: closest(a, b, c).lerp(c, 0.75), part: D._pc[i].n };
   }
   function playerHit(at, dmg, a = null, b = null) {
     if (!PLAYER.alive) return;
-    if (a && b) at = strikePoint(a, b);
+    let part = null;
+    if (a && b) ({ at, part } = strikePoint(a, b));
     dmg *= 1.15 * Math.pow(jet.model.userData.toughness || 1, 0.4);
-    jet.damage.hit(at, ac.vel, dmg); weapons.hitFx(at, ac.vel);
+    // (the part the round was picked to strike takes it: the point alone, sorted by the regions, nearly always read as fuselage)
+    if (part) jet.damage.hitPart(part, ac.vel, dmg); else jet.damage.hit(at, ac.vel, dmg);
+    weapons.hitFx(at, ac.vel);
     S.onPlayerHit?.();
   }
   // a blast near our jet: the nearest parts and the airframe take it, falling off with distance

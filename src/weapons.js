@@ -971,7 +971,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // a round's direction: bent onto the air target's lead, or onto a ground target (over it by the rounds' drop),
   // fully inside the inner cone and fading out by the outer one
   function assisted(muzzle, fwd, g) {
-    let toLead;
+    let toLead; S.assistK = 0;
     if (S.lead && S.target && S.target.pos.distanceTo(ac.pos) <= cfg.gunRange) toLead = _q2.subVectors(S.lead, muzzle).normalize();
     else if (g) {
       // (the round leaves with the jet's own velocity added: the direction whose muzzle velocity, with that, carries it
@@ -981,7 +981,29 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     } else return fwd;
     const ang = Math.acos(THREE.MathUtils.clamp(toLead.dot(fwd), -1, 1)) * 180 / Math.PI;
     const k = 1 - THREE.MathUtils.smoothstep(ang, cfg.assistFull * S.hitScale, cfg.assistAngle * S.hitScale);
+    S.assistK = g ? 0 : k;   // (how well the round was aimed at the air target: its homing in flight)
     return k > 0 ? fwd.clone().lerp(toLead, k).normalize() : fwd;
+  }
+  // (the homing a round takes from the shot just aimed: only well inside the assist, more the better it was aimed)
+  function homing() {
+    const k = S.assistK || 0;
+    return k > 0.3 && S.target ? { home: S.target, bent: 0, homeMax: cfg.homeDeg * Math.PI / 180 * k } : {};
+  }
+  // a well-aimed round follows its air target a little in flight: turned toward where the target will be when it gets
+  // there (its drop allowed for) at homeRate, a few degrees at most in all, so a break is partly made up for, never visibly
+  function home(r, dt) {
+    const d = r.home;
+    if (!d.alive || r.bent >= r.homeMax) return;
+    _q2.subVectors(d.pos, r.p); const dist = _q2.length(), sp = r.v.length();
+    const close = sp - d.vel.dot(_q2) / dist; if (close < 100 || dist < 5) { r.home = null; return; }
+    const t = dist / close;
+    _q2.addScaledVector(d.vel, t); _q2.y += 0.5 * G * t * t; _q2.normalize();
+    _q3.copy(r.v).divideScalar(sp);
+    if (_q2.dot(_q3) < Math.cos(8 * Math.PI / 180)) { r.home = null; return; }   // (well off: missed, let it go)
+    const ang = Math.acos(THREE.MathUtils.clamp(_q2.dot(_q3), -1, 1)), step = Math.min(ang, cfg.homeRate * Math.PI / 180 * dt, r.homeMax - r.bent);
+    if (step <= 1e-6) return;
+    r.bent += step;
+    _q3.lerp(_q2, step / ang).normalize(); r.v.copy(_q3).multiplyScalar(sp);
   }
 
   // ---------------- per physics step
@@ -1009,7 +1031,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         const aimDir = assisted(muzzle, fwd, gTarget);
         const dir = aimDir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0).multiplyScalar(cfg.gunSpread).applyQuaternion(ac.quat)).normalize();
         const v = dir.multiplyScalar(cfg.muzzleVelocity).add(ac.vel);
-        S.rounds.push({ p: muzzle, prev: muzzle.clone(), start: muzzle.clone(), v, t: 0, dark: (S.tracerN = (S.tracerN || 0) + 1) % (cfg.tracerEvery || 1) !== 0 }); S.shots++;   // (a fast gun: only every tracerEvery-th round a tracer)
+        S.rounds.push({ p: muzzle, prev: muzzle.clone(), start: muzzle.clone(), v, t: 0, dark: (S.tracerN = (S.tracerN || 0) + 1) % (cfg.tracerEvery || 1) !== 0, ...homing() }); S.shots++;   // (a fast gun: only every tracerEvery-th round a tracer)
         S.flash[side] = 0.05;
       }
       // the gun pods with it, each at its own rate from its own muzzles (alternating on a twin)
@@ -1023,7 +1045,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
           const aimDir = assisted(muzzle, fwd, gTarget);
           const dir = aimDir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0).multiplyScalar(cfg.gunSpread * 1.3).applyQuaternion(ac.quat)).normalize();
           const v = dir.multiplyScalar(cfg.muzzleVelocity).add(ac.vel);
-          S.rounds.push({ p: muzzle, prev: muzzle.clone(), start: muzzle.clone(), v, t: 0, dmg: GP.damage, w: GP.tracerWidthPx, dark: (gp.n = (gp.n || 0) + 1) % (GP.tracerEvery || 1) !== 0 }); S.shots++;
+          S.rounds.push({ p: muzzle, prev: muzzle.clone(), start: muzzle.clone(), v, t: 0, dmg: GP.damage, w: GP.tracerWidthPx, dark: (gp.n = (gp.n || 0) + 1) % (GP.tracerEvery || 1) !== 0, ...homing() }); S.shots++;
           gp.flash = 0.05; gp.flashAt = gp.side;
         }
       }
@@ -1031,6 +1053,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     for (const gp of gunPodMeshes) gp.flash = Math.max(0, gp.flash - dt);
     for (const r of S.rounds) {
       r.prev.copy(r.p);
+      if (r.home) home(r, dt);
       r.v.y -= G * dt;
       r.p.addScaledVector(r.v, dt);
       r.t += dt;

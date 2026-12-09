@@ -135,12 +135,12 @@ portraitQuery.addEventListener('change', haltSync);
 const haltCheck = (on) => {
   redraw = 3;
   // (the mission over: halted without the pause menu, and back to the ending by itself)
-  if (on && running && !halt.has('menu')) { if (document.pointerLockElement) document.exitPointerLock(); setRunning(false, !ending.on); }
-  else if (!on && !running && started && ending.on) setRunning(true);
+  if (on && running && !halt.has('menu')) { if (document.pointerLockElement) document.exitPointerLock(); setRunning(false, !over()); }
+  else if (!on && !running && started && over()) setRunning(true);
 };
 onEnd(onHalt(haltCheck));
 function togglePause() {                                                 // the pause binding (P): pause / resume
-  if (viewer.on || (ending.on && running)) return;                        // (no pausing once the mission is over)
+  if (viewer.on || (over() && running)) return;                           // (no pausing once the mission is over, or we're down)
   if (running) { if (document.pointerLockElement) document.exitPointerLock(); else setRunning(false); }
   else if (started) resume();
 }
@@ -148,7 +148,7 @@ document.addEventListener('pointerlockchange', () => {
   const was = locked;
   locked = !!document.pointerLockElement;
   if (!ready) return;   // (still loading: at the end it starts if the mouse is still captured, else asks for a click)
-  if (was && !locked && !isTouch && !overlay?.open && !overlay?.endOpen && !ending.on) setRunning(false);   // (the end card frees the mouse without pausing)
+  if (was && !locked && !isTouch && !overlay?.open && !overlay?.endOpen && !over()) setRunning(false);   // (the end card frees the mouse without pausing)
 });
 
 // the player's aircraft: the one last chosen (the lobby's cards, or the dev kit), kept in the save; the jet-specific numbers come from the jet and its config
@@ -538,6 +538,7 @@ function tutRevive() {
   tutGo(guns ? 'select1' : msl ? 'spotB' : st, 0.8);
 }
 let dead = 0, deathShown = false, deathBanner = false;
+function over() { return ending.on || dead > 0; }   // (the mission over, or our jet down: the end screens; no pausing)
 let shake = 0, shakeT = 0, machSide = null, buffet = 0;   // (screen shake: how much, its clock; which side of Mach 1 the jet was)
 weapons.S.onBoom = (p, size) => {             // an explosion: shakes the view, more the bigger and nearer it is
   const d = p.distanceTo(camera.position), reach = 260 + 220 * size;
@@ -909,7 +910,7 @@ addEventListener('mousemove', e => {
   cursorX = e.clientX; cursorY = e.clientY;
   if (running && locked) { const k = settings.mouseSens || 1; mouseDX += e.movementX * k; mouseDY += e.movementY * k; }
 });
-addEventListener('keydown', e => { if (e.code === 'Escape' && !locked && !ending.on) setRunning(false); });   // (no pausing once the mission is over)
+addEventListener('keydown', e => { if (e.code === 'Escape' && !locked && !over()) setRunning(false); });   // (no pausing once the mission is over)
 function cursorSteer(dt) {
   if (locked || cursorX === null || isTouch) return;   // phones fake mouse moves on taps: never steer from those
   const s = Math.min(innerWidth, innerHeight) / 2;
@@ -1263,18 +1264,18 @@ const baseEls = bases.map(b => {
   el._hp = el.querySelector('.hp'); el._k = -1; el._b = el.querySelector('b'); el._txt = '';   // (b: its distance, as on an aircraft's label)
   return el;
 });
-// a base's strength as its ring shows it: the mission's own reading (emptying at the point it falls), and never quite
-// empty while it still stands
-function baseShown(b) {
-  const k = mission?.shown ? mission.shown(b) : b.frac();
-  return b.frac() > (b.side === 'foe' ? GM?.lost ?? 0 : DEF ? DEFEND.lost : BOMBING.lost) ? Math.max(k, 0.08) : k;
-}
+// a base's strength as its ring shows it (the mission's own reading: empty at the point it falls); where it falls
+function baseShown(b) { return mission?.shown ? mission.shown(b) : b.frac(); }
+function baseLost(b) { return b.side === 'foe' ? GM?.lost ?? 0 : DEF ? DEFEND.lost : BOMBING.lost; }
 function starPath(R, r) { let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r : R; d += `${i ? 'L' : 'M'}${(Math.cos(a) * q).toFixed(2)} ${(Math.sin(a) * q).toFixed(2)}`; } return d + 'Z'; }
 const _bm = new THREE.Vector3(), BMARK = { lo: 60, hi: 200, max: 1.15 };   // (base markers: the lowest and highest they float over the base (m), their biggest)
 const gboxEls = [], _gb = new THREE.Vector3();   // (ground targets' boxes: hud below)
 function baseMarks() {
   bases.forEach((b, i) => {
-    const el = baseEls[i], show = running && !dead && !ending.on; if (!el) return;
+    const el = baseEls[i]; if (!el) return;
+    // (fallen: everything of it left goes up, base.js fall, and its marker goes)
+    if (!b.fallen && b.frac() <= baseLost(b)) b.fall();
+    const show = running && !dead && !ending.on && !b.fallen;
     // always shown, floating over the base at our own height (so flying low it sits on the horizon, clear of the targets),
     // never lower than BMARK.lo over the base nor higher than BMARK.hi
     _bm.copy(b.centre).setY(b.centre.y + THREE.MathUtils.clamp(ac.pos.y - b.centre.y, BMARK.lo, BMARK.hi));
@@ -1422,7 +1423,7 @@ function hud(dt = 1 / 60) {
       for (const b of bases) {
         if (b.convoy) continue;
         if (b.side !== 'foe') { ours ??= b; continue; }
-        if (b.frac() <= (GM?.lost ?? 0)) continue;
+        if (b.fallen || b.frac() <= (GM?.lost ?? 0)) continue;
         const dd = b.centre.distanceToSquared(ac.pos); if (dd < fd) { fd = dd; foe = b; }
       }
       for (const [b, kind] of [[ours, 'friend'], [foe, 'foebase']]) {
@@ -2190,7 +2191,7 @@ if (isTouch) {
     onFlare: (on) => { touchFlare = on; },
     onZoom: (on) => { rig.zooming = on; },
     onGear: () => { if (running && !dead) toggleGear(); },
-    onPause: () => { if (running && !ending.on) { if (document.pointerLockElement) document.exitPointerLock(); else setRunning(false); } },   // (freeing the mouse pauses too)
+    onPause: () => { if (running && !over()) { if (document.pointerLockElement) document.exitPointerLock(); else setRunning(false); } },   // (freeing the mouse pauses too)
   });
   applyLayout();                                         // (the player's own button positions, if moved)
 }

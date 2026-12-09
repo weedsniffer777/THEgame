@@ -248,6 +248,8 @@ export const WEAPONS = {
   missileBlast: 30,       // m
   assistFull: 1.5,        // deg: nose within this of the gun solution -> rounds fly to the intercept
   assistAngle: 4,         // deg: assist fades out by here (both x1.5 on touch screens)
+  homeDeg: 2,             // deg: a well-aimed round (fired with the nose near the gun solution) bends in flight after its air target by at most this
+  homeRate: 3,            // deg/s: how quickly it bends (so a hard break is followed only a little, never visibly)
   hitRadius: 7,           // m around a target's centre that a round counts as a hit (x1.5 on touch screens)
   magnetism: 0.35,        // touch screens: how strongly aim is pulled onto the lead point when close to it
   drones: 8,              // test targets circling near the player
