@@ -80,7 +80,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     if (!PLAYER.alive) return;
     let part = null;
     if (a && b) ({ at, part } = strikePoint(a, b));
-    dmg *= 1.15 * Math.pow(jet.model.userData.toughness || 1, 0.4);
+    dmg *= 1.75 * Math.pow(jet.model.userData.toughness || 1, 0.4);   // (every enemy round on us: fighters and anti-aircraft guns)
     // (the part the round was picked to strike takes it: the point alone, sorted by the regions, nearly always read as fuselage)
     if (part) jet.damage.hitPart(part, ac.vel, dmg); else jet.damage.hit(at, ac.vel, dmg);
     weapons.hitFx(at, ac.vel);
