@@ -1,7 +1,7 @@
 // Weapon panel (bottom right, beside the X-ray): one column per weapon, its key number on top, the weapon pointing up.
 // Guns: the cannon, infinite ammo. Missiles: each kind (heat seekers, long-range missiles) a column of its own, one standing
 // silhouette per missile in a row; spent ones go hollow.
-// Rockets (a jet with pods): one pod silhouette per pod, white up to how many rockets it has left.
+// Rockets (a jet with pods): small rocket silhouettes in two stacked rows; spent ones go hollow.
 
 // side view traced from the missile model itself (triangles projected sideways and rasterised), nose to the right
 export const MISSILE = `<svg viewBox="0 0 200 34" width="60" height="10.2" aria-hidden="true"><path d="M137 0h6v1h-6zM1 1h28v1h-28zM137 1h7v1h-7zM1 2h29v1h-29zM137 2h7v1h-7zM1 3h30v1h-30zM137 3h7v1h-7zM1 4h31v1h-31zM138 4h7v1h-7zM1 5h32v1h-32zM138 5h8v1h-8zM1 6h33v1h-33zM138 6h10v1h-10zM1 7h34v1h-34zM138 7h13v1h-13zM1 8h35v1h-35zM138 8h15v1h-15zM1 9h36v1h-36zM138 9h17v1h-17zM1 10h37v1h-37zM139 10h19v1h-19zM1 11h38v1h-38zM139 11h21v1h-21zM1 12h39v1h-39zM139 12h24v1h-24zM0 13h192v1h-192zM0 14h198v1h-198zM0 15h199v1h-199zM0 16h200v1h-200zM0 17h200v1h-200zM0 18h199v1h-199zM0 19h198v1h-198zM1 20h188v1h-188zM1 21h39v1h-39zM139 21h22v1h-22zM1 22h38v1h-38zM139 22h20v1h-20zM1 23h37v1h-37zM138 23h19v1h-19zM1 24h36v1h-36zM138 24h16v1h-16zM1 25h35v1h-35zM138 25h14v1h-14zM1 26h34v1h-34zM138 26h12v1h-12zM1 27h33v1h-33zM138 27h9v1h-9zM1 28h32v1h-32zM138 28h7v1h-7zM1 29h31v1h-31zM138 29h6v1h-6zM1 30h30v1h-30zM137 30h7v1h-7zM1 31h29v1h-29zM137 31h7v1h-7zM137 32h7v1h-7zM137 33h6v1h-6z"/></svg>`;
@@ -42,8 +42,7 @@ export function createArmsHud(root, slots, onSelect) {
     const k = i + 1;
     if (s.type === 'gun') return col(k, `<span class="gun">${GUN}</span>`);
     // (rockets in stacked rows of at most ten: two rows, three past twenty)
-    // (rockets: one pod per icon, filled white from the tail by how many rockets it has left, refilling as it reloads)
-    if (s.type === 'rocket') return col(k, `<span class="msl pod">${Array.from({ length: s.count }, () => `<i>${POD_ICON}${fill(POD_ICON)}</i>`).join('')}</span>`);
+    if (s.type === 'rocket') { const rows = s.count > 20 ? 3 : 2; return col(k, `<span class="rkt r${rows}">${Array.from({ length: rows }, () => `<span>${Array.from({ length: Math.ceil(s.count / rows) }, () => `<i>${ROCKET}${fill(ROCKET)}</i>`).join('')}</span>`).join('')}</span>`); }
     const icon = s.type === 'long' ? MISSILE_LONG : s.type === 'heavy' ? MISSILE_HEAVY : s.type === 'bomb' ? (s.small ? FAB_ICON : BOMB_ICON) : MISSILE;   // (bombs: one column like a missile kind's)
     return col(k, `<span class="msl ${s.type}${s.count > 8 ? ' many' : ''}" data-kind="${s.type}">${Array.from({ length: s.count }, () => `<i>${icon}${fill(icon)}</i>`).join('')}</span>`);
   }).join('');
@@ -51,8 +50,8 @@ export function createArmsHud(root, slots, onSelect) {
   cols.forEach(r => r.addEventListener('pointerdown', (e) => { e.preventDefault(); onSelect?.(+r.dataset.w); }));   // (touch screens: tap a weapon to select it)
   const groups = [...root.querySelectorAll('.msl')].map(g => ({ kind: g.dataset.kind, icons: [...g.querySelectorAll('i')], last: -1 }));
   // rockets go top row first (left to right), then the bottom row
-  const pods = [...root.querySelectorAll('.pod i')];
-  let lastSel = -1, lastLock = null;
+  const rk = [...root.querySelectorAll('.rkt i')];
+  let lastSel = -1, lastLock = null, lastR = -1;
   // the icons being reloaded fill up with white from the tail: --r is the progress (0..1)
   // (span: how far along the icon the fill has got when the reload is done; the rocket's thin nose reads as nothing at
   // this size, so its fill stops where the nose starts and the icon only looks full once the rockets are ready)
@@ -62,9 +61,8 @@ export function createArmsHud(root, slots, onSelect) {
   });
   // stocks: { ir, long } missiles left of each kind; reload: { ir, long, rocket } progress of what's reloading (0: nothing)
   return (selected, stocks, locked, rockets = 0, reload = {}) => {
-    // (each pod: full, or dim with white up to its share of rockets left, the one reloading counted in part)
-    pods.forEach((m, i) => { const f = Math.round(Math.min(1, reload.pods?.[i] ?? 0) * 50) / 50, sp = f < 1;
-      if (m._f !== f) { m._f = f; m.classList.toggle('spent', sp); m.classList.toggle('rl', sp && f > 0); m.style.setProperty('--r', f); } });
+    if (rockets !== lastR) { rk.forEach((m, k) => m.classList.toggle('spent', k >= rockets)); lastR = rockets; }
+    setFill(rk, rockets, rk.length, reload.rocket || 0, 48 / 60);   // (the whole load reloads together: every empty rocket fills at once)
     if (selected !== lastSel) { cols.forEach(r => r.classList.toggle('sel', +r.dataset.w === selected)); lastSel = selected; }
     for (const g of groups) { const n = stocks[g.kind] || 0; if (n !== g.last) { g.icons.forEach((m, k) => m.classList.toggle('spent', k >= n)); g.last = n; } setFill(g.icons, n, g.kind === 'bomb' ? g.icons.length : n + 1, reload[g.kind] || 0); }   // (bombs: the whole load fills together)
     if (locked !== lastLock) { root.classList.toggle('locked', locked); lastLock = locked; }

@@ -6,8 +6,8 @@
 // portal's cloud save. CrazyGames' SDK v3 has exactly that (SDK.data, saved to the player's account when they're
 // logged in, else to the browser): once its SDK is initialised, before the game's modules start reading the save,
 // call useStore(portalStore()) and the save moves there (the cloud's copy wins; with none yet, this browser's goes up).
-const KEY = 'thegame.save', VERSION = 2;
-const DEFAULTS = () => ({ v: VERSION, tutorialDone: false, xp: 0, beaten: [], plane: 'f5', specials: {}, map: 'engadin', settings: {} });   // (specials: the special picked per jet, loadout.js; map: free flight's)
+const KEY = 'thegame.save', VERSION = 3;
+const DEFAULTS = () => ({ v: VERSION, tutorialDone: false, xp: 0, beaten: [], unlocked: { planes: [], missions: [], maps: [] }, fresh: [], plane: 'f5', specials: {}, map: 'engadin', settings: {} });   // (specials: the special picked per jet, loadout.js; map: free flight's)
 
 const browser = (() => { try { return localStorage; } catch { return null; } })();   // (blocked storage: nothing is kept)
 let store = browser;
@@ -24,9 +24,38 @@ function migrate(r) {
     if (v < 2) { const p = browser?.getItem('thegame.devplane'); if (p) s.plane = p; }                                     // (the jet was a loose key)
     const m = browser?.getItem('thegame.devmap'); if (m) s.map = m;                                                    // (free flight's map was the dev kit's loose key)
   } catch { /* */ }
+  if (!s.unlocked || typeof s.unlocked !== 'object') s.unlocked = { planes: [], missions: [], maps: [] };
+  if (!Array.isArray(s.fresh)) s.fresh = [];
+  unlockFor(s, v >= 3);   // (an older save: what its missions beaten have earned, all at once and not flagged as new)
   s.v = VERSION;
   return s;
 }
+
+// what's unlocked (save.unlocked: the jets, missions and free flight's maps the player can pick), earned by the missions
+// beaten; each step: what beating its mission opens (by: null, what's open from the start; maps '*': every map)
+export const UNLOCKS = [
+  { by: null, planes: ['f5'], missions: ['mission1'], maps: ['engadin'] },
+  { by: 'mission1', planes: ['su25'], missions: ['mission2'] },
+  { by: 'mission2', planes: ['f16', 'su30'], missions: ['mission3', 'mission4'], maps: ['*'] },
+];
+// brings save.unlocked up to date with save.beaten; anything newly opened goes on save.fresh (the lobby marks it until
+// it's been picked) when flag is set; returns what was newly opened, as the lobby's ids (a jet, 'mission2', 'free:<map>')
+function unlockFor(s, flag) {
+  const U = s.unlocked, added = [];
+  for (const u of UNLOCKS) {
+    if (u.by && !s.beaten.includes(u.by)) continue;
+    for (const k of ['planes', 'missions', 'maps']) for (const id of u[k] || []) if (!(U[k] ||= []).includes(id)) {
+      U[k].push(id); if (k !== 'maps' || id !== '*') added.push(k === 'maps' ? `free:${id}` : id);
+      else added.push('free:*');
+    }
+  }
+  if (flag) for (const id of added) if (!s.fresh.includes(id)) s.fresh.push(id);
+  return added;
+}
+export const unlock = () => { const a = unlockFor(save, true); if (a.length) writeSave(); return a; };
+export const isUnlocked = (kind, id) => { const L = save.unlocked?.[kind] || []; return L.includes(id) || (kind === 'maps' && L.includes('*')); };
+// (seen in the lobby: no longer marked as new)
+export const seen = (id) => { const i = save.fresh.indexOf(id); if (i >= 0) { save.fresh.splice(i, 1); writeSave(); } };
 
 export const save = migrate(read(store));
 // (the loose keys older builds kept: the jet moved into the save; the mode is no longer kept, see main.js MODE)

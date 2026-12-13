@@ -49,7 +49,10 @@ const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5 V7.
 //   foes: [{ img (red silhouette), name, n }], need: { aa, ag } (the recommended loadout: 0..1 on the pentagon's scale) }] }]
 // bars(plane, special): { name, desc, axes: [5 x { label, k (0..1), sub: [figures] }] } for the weapons box (null: bare)
 // onChoose(id): a mission or map picked (free flight's map starts downloading then)
-export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap, special, onSpecial, bars, onChoose }) {
+export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap, special, onSpecial, bars, onChoose, fresh = [], onSeen }) {
+  // (what's just been unlocked, save.fresh: marked until it's picked, then onSeen; free flight's every map at once: 'free:*')
+  const isNew = (id) => fresh.includes(id) || (id.startsWith('free:') && fresh.includes('free:*'));
+  const markSeen = (id) => { for (const k of [id, ...(id.startsWith('free:') ? ['free:*'] : [])]) if (fresh.includes(k)) { if (onSeen) onSeen(k); else fresh.splice(fresh.indexOf(k), 1); }   /* (onSeen takes it off the save's own list, the same array) */ root.querySelectorAll(`[data-jet="${id}"], [data-mis="${id}"]`).forEach(b => b.classList.remove('new')); if (id.startsWith('free:')) root.querySelectorAll('.bar.new').forEach(b => { if (!isNew(b.dataset.mis)) b.classList.remove('new'); }); };
   const root = document.createElement('div');
   root.id = 'lobby';
   root.innerHTML = `
@@ -63,7 +66,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
       <div class="flares"></div>
     </div>
     <div class="box arms"><div class="gun"></div><div class="fixed"></div><div class="specials"></div><div class="sel"><h3></h3><p></p><svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg></div></div>
-    <div class="cards">${planes.map(p => `<button class="card" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false"></button>`).join('')}</div>
+    <div class="cards">${planes.map(p => `<button class="card${p.locked ? ' locked' : ''}${isNew(p.id) ? ' new' : ''}" data-jet="${p.id}" aria-label="Aircraft"${p.locked ? ' disabled' : ''}><img src="${p.img}" alt="" draggable="false">${p.locked ? `<i class="ico">${LOCK}</i>` : ''}</button>`).join('')}</div>
     <div class="modes">${modes.map(m => `<button class="mode" data-mode="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="box detail">
       <div class="carousel"><button class="arr" data-step="-1" aria-label="Previous">${ARROW(-1)}</button><div class="tiles"></div><button class="arr" data-step="1" aria-label="Next">${ARROW(1)}</button></div>
@@ -111,7 +114,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     paintArms();
     paintStats();
     paintWarn();
-    if (!quiet) onPick?.(p.id);
+    if (!quiet) { onPick?.(p.id); markSeen(p.id); }
   }
   // the map: drawn by main.js (it knows the terrain), fitted into the space the box leaves it
   function paintMap() { const b = $('.map'); if (modeOf(mode).list) return; drawMap?.($('.map canvas'), mis, b.clientWidth, b.clientHeight, zoom); }   // (zoom: drawn at the screen's own resolution)
@@ -197,13 +200,13 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     $$('.mode[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === id));
     $('.tiles').innerHTML = M.tiles ? M.missions.map(q => q.locked
       ? `<div class="tile locked"><b>${q.num}</b><i class="ico">${LOCK}</i></div>`
-      : `<button class="tile" data-mis="${q.id}"><b>${q.num}</b></button>`).join('') : '';
+      : `<button class="tile${isNew(q.id) ? ' new' : ''}" data-mis="${q.id}"><b>${q.num}</b></button>`).join('') : '';
     $('.tiles').scrollLeft = 0;
     // (a mode whose entries are a list: one bar each, in place of the map; the ones to come dim with a lock)
     $('.detail').dataset.kind = M.list ? 'list' : 'map';
     $('.list').innerHTML = M.list ? M.missions.map(q => q.locked
-      ? `<div class="bar locked"><i class="ico">${LOCK}</i></div>`
-      : `<button class="bar" data-mis="${q.id}">${q.title}</button>`).join('') : '';
+      ? `<div class="bar locked${q.named ? ' named' : ''}">${q.named ? `<span>${q.title}</span>` : ''}<i class="ico">${LOCK}</i></div>`
+      : `<button class="bar${isNew(q.id) ? ' new' : ''}" data-mis="${q.id}">${q.title}</button>`).join('') : '';
     $('.list').scrollTop = 0;
     // (every entry's picture fetched as the mode opens, so picking one shows it at once)
     for (const q of M.missions) if (q.pic && !pics.has(q.pic)) { const im = new Image(); im.src = q.pic; pics.set(q.pic, im); }
@@ -285,7 +288,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     if (b.dataset.jet) { if (b.dataset.jet !== plane) pick(b.dataset.jet); }
     else if (b.dataset.sp) { if (!b.classList.contains('on')) { onSpecial?.(plane, b.dataset.sp); paintArms(); paintStats(); paintWarn(); } }
     else if (b.dataset.mode) chooseMode(b.dataset.mode);
-    else if (b.dataset.mis) choose(b.dataset.mis);
+    else if (b.dataset.mis) { choose(b.dataset.mis); markSeen(b.dataset.mis); }
     else if (b.dataset.step) { const id = stepTo(+b.dataset.step); if (id) choose(id); }
     else if (b.dataset.tab) show(b.dataset.tab);
     else if (b.dataset.act === 'settings') onSettings?.();

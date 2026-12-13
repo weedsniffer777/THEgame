@@ -35,7 +35,7 @@ import { createRing, ringPointer } from './hudRing.js';
 import { edgeDistance, bandArea } from './mission/area.js';
 import { confirmBox } from './ui/confirm.js';
 import { createOverlay } from './ui/tutorial.js';
-import { save, writeSave, clearSave } from './save.js';
+import { save, writeSave, clearSave, unlock, isUnlocked, seen } from './save.js';
 import { units, settings, onSetting, applyHud, setSetting } from './settings.js';
 import { jetPerf } from './flight/perf.js';
 import { createClouds } from './world/clouds.js';
@@ -160,7 +160,9 @@ const MODE = ['free', 'lobby', 'mission2', 'mission3', 'mission4'].includes(WANT
 // our airfield (defend.js), on the VALLEY
 const GM = MODE === 'mission2' ? MISSION2 : MODE === 'mission4' ? MISSION4 : null;
 const DEF = MODE === 'mission3';
-const PLANE = ['su25', 'f16', 'f16old', 'su30'].includes(save.plane) && !(MODE === 'lobby' && save.plane === 'f16old') ? save.plane : save.plane === 'f16old' ? 'f16' : 'f5';
+const PLANE0 = ['su25', 'f16', 'f16old', 'su30'].includes(save.plane) && !(MODE === 'lobby' && save.plane === 'f16old') ? save.plane : save.plane === 'f16old' ? 'f16' : 'f5';
+// (the lobby never parks a jet not yet unlocked: the F-5, always open, in its place; the dev kit flies anything)
+const PLANE = MODE === 'lobby' && !isUnlocked('planes', PLANE0 === 'f16old' ? 'f16' : PLANE0) ? 'f5' : PLANE0;
 const KIND = PLANE === 'f16old' ? 'f16' : PLANE;
 const PCFG = KIND === 'su25' ? SU25 : KIND === 'f16' ? F16 : KIND === 'su30' ? SU30 : F5;
 const TUT_MODE = WANT === 'tutorial' || WANT === 'basic';
@@ -359,7 +361,7 @@ function endingStep(dt) {
     document.body.classList.add('ending-blur');
     // (won for good by now: kept, so the lobby opens on the next mission not yet beaten)
     const won = BASIC ? 'basic' : MODE;
-    if (ending.win && !save.beaten.includes(won)) { save.beaten.push(won); writeSave(); }
+    if (ending.win && !save.beaten.includes(won)) { save.beaten.push(won); writeSave(); unlock(); }   // (and what beating it opens: save.js UNLOCKS)
     if (ending.win) overlay.showEnd(mission.stats(), () => { spawn(); resume(); }, () => relaunch('lobby'));
     else overlay.showDeath(() => { spawn(); resume(); }, () => relaunch('lobby'));
     if (document.pointerLockElement) document.exitPointerLock();
@@ -1167,7 +1169,7 @@ let areaK = 0, areaLast = 0;   // outside the mission area: the 'plane lost' loo
 const _p = new THREE.Vector3();
 const _n = new THREE.Vector3(), fpvEl = document.getElementById('fpv');
 const seekerEl = document.getElementById('seeker'), lockEl = document.getElementById('lockc'), tgtEl = document.getElementById('tgt'), tgtEls = [], mslEls = [];
-const armsHud = createArmsHud(document.getElementById('arms'), weapons.S.slots.map(t => ({ type: t, count: t === 'rocket' ? weapons.S.podCount : weapons.S.stocks[t] || 0, small: t === 'bomb' && jet.bombType === 'fab250' })), (k) => { if (running) pickWeapon(k); });
+const armsHud = createArmsHud(document.getElementById('arms'), weapons.S.slots.map(t => ({ type: t, count: t === 'rocket' ? weapons.S.rockets : weapons.S.stocks[t] || 0, small: t === 'bomb' && jet.bombType === 'fab250' })), (k) => { if (running) pickWeapon(k); });
 const rpipEl = document.getElementById('rpip');
 const gunSvg = document.getElementById('gunsol'), [gunBox, gunLine, gunCirc] = gunSvg.children;
 
@@ -2007,17 +2009,17 @@ if (MODE === 'lobby') {
   const ui = createLobby({
     stats,
     // (each jet's gun with its rate of fire, every barrel together)
-    planes: HANGAR.map(p => ({ ...p, gun: p.gun && { ...p.gun, rpm: Math.round(JCFG[p.id][1].gunRate * 60) } })), plane: HANGAR.some(p => p.id === PLANE) ? PLANE : HANGAR[0].id, drawMap, xp: save.xp || 0,
+    planes: HANGAR.map(p => ({ ...p, gun: p.gun && { ...p.gun, rpm: Math.round(JCFG[p.id][1].gunRate * 60) }, locked: !isUnlocked('planes', p.id) })), fresh: save.fresh, onSeen: seen, plane: HANGAR.some(p => p.id === PLANE) ? PLANE : HANGAR[0].id, drawMap, xp: save.xp || 0,
     // (each mission's recommended loadout, set by hand on the pentagon's scale (window.__roles lists every jet and special's): Missions 1 and 3 want air-to-air, 2 and 4 air-to-ground)
     modes: [
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
-        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], need: { aa: 0.3 }, done: save.beaten.includes('mission1') },
-        { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy base', foes: foesOf(MISSION2), need: { ag: 0.2 }, done: save.beaten.includes('mission2') },
-        { id: 'mission3', num: 3, title: 'MISSION 3', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.33 }, done: save.beaten.includes('mission3') },
-        { id: 'mission4', num: 4, title: 'MISSION 4', brief: 'Destroy the enemy bases', foes: foesOf(MISSION4), need: { ag: 0.6 }, done: save.beaten.includes('mission4') },
+        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], need: { aa: 0.3 }, done: save.beaten.includes('mission1'), locked: !isUnlocked('missions', 'mission1') },
+        { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy base', foes: foesOf(MISSION2), need: { ag: 0.2 }, done: save.beaten.includes('mission2'), locked: !isUnlocked('missions', 'mission2') },
+        { id: 'mission3', num: 3, title: 'MISSION 3', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.33 }, done: save.beaten.includes('mission3'), locked: !isUnlocked('missions', 'mission3') },
+        { id: 'mission4', num: 4, title: 'MISSION 4', brief: 'Destroy the enemy bases', foes: foesOf(MISSION4), need: { ag: 0.6 }, done: save.beaten.includes('mission4'), locked: !isUnlocked('missions', 'mission4') },
         { num: 5, locked: true }] },
       // (free flight: its maps as a list, as the tutorials are; it opens on the one last flown)
-      { id: 'free', name: 'FREE FLIGHT', list: true, current: `free:${MAPS.includes(save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m], pic: `ui/maps/${m}.jpg` })) },
+      { id: 'free', name: 'FREE FLIGHT', list: true, current: `free:${MAPS.includes(save.map) && isUnlocked('maps', save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m], pic: `ui/maps/${m}.jpg`, locked: !isUnlocked('maps', m), named: true })) },
       // (the tutorials as a list: the Basic tutorial (the lessons on their two bombers), then room for more to come)
       { id: 'tutorial', name: 'TUTORIAL', list: true, missions: [{ id: 'basic', title: 'BASIC TUTORIAL', foes: [{ ...BOMBERS, n: 2 }] }, { locked: true }, { locked: true }] }],
     onPick: showJet,

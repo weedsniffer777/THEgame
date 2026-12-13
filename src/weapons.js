@@ -475,7 +475,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     ground: [],   // targets on the ground (mission/bases.js): { pos, r, side 'foe' | 'friend', alive, hit(dmg, at, by) }
   };
   S.bombs = bombsFalling;   // (the maps draw them)
-  S.podFill = S.reloadK.pods = podMeshes.map(() => 1); S.podCount = podMeshes.length;   // (each pod's share of rockets left, the HUD's pods)
+  S.podFill = S.reloadK.pods = podMeshes.map(() => 1); S.podCount = podMeshes.length;   // (each pod's share of rockets left, the HUD's pods) S.rockets = podMeshes.length * POD.rockets;   // (before the first step: the HUD's rocket count)
 
   // ---------------- damage: player and drone share the same model and effects
   // smoke and flame are laid down by distance travelled (plus a slow tick when standing still),
