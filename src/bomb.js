@@ -10,7 +10,7 @@ export const BOMB = { length: 3.28, radius: 0.229, lugs: 0.356, mass: 925,
   // as a weapon (weapons.js): each empty station reloads in `reload` s, one at a time; one let go per press, another
   // every `interval` s while held; drag per m/s of speed (falls at up to ~500 m/s); ground damage at the burst
   // (weapons.js groundBlast: worth 1/8 of it in the things' hit points) falling off to nothing at `blast` m
-  reload: 18, interval: 0.35, drag: 4e-5, warhead: 1200, blast: 70 };
+  reload: 18, interval: 0.35, drag: 4e-5, warhead: 1200, blast: 100 };
 
 let mats = null;
 const std = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });

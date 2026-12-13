@@ -82,8 +82,8 @@ body.viewing #game { cursor: grab; }
 #arms .msl.long i { width: 9px; height: 77px; }
 #arms .msl.long i svg { width: 77px; height: 10px; }
 #arms .msl.bomb { height: 56px; gap: 2px; }
-#arms .msl.bomb i { width: 13px; height: 56px; }
-#arms .msl.bomb i svg { width: 56px; height: 13.4px; }
+#arms .msl.bomb i { width: 10px; height: 56px; }
+#arms .msl.bomb i svg { width: 56px; height: 8.7px; }
 #arms .rkt { display: flex; flex-direction: column; gap: 4px; height: 64px; }
 #arms .rkt > span { display: flex; gap: 1px; height: 30px; }
 #arms .rkt i { position: relative; width: 5px; height: 30px; }
@@ -695,8 +695,9 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 .slice .edge { fill: none; stroke: rgba(255,255,255,0.85); stroke-width: 1.4; stroke-linejoin: round; }
 .slice .have { fill: rgba(96,214,124,0.8); }
 .slice .have.idle { fill: rgba(236,246,238,0.32); }
-.slice .gap { fill: rgba(255,82,66,0.82); }
-.slice .want { fill: none; stroke: #fff; stroke-width: 2; stroke-linejoin: round; }
+.slice .gap { fill: rgba(255,82,66,0.85); }
+.slice .need { fill: rgba(255,255,255,0.88); }
+.slice .want { fill: none; stroke: #fff; stroke-width: 1.4; stroke-linejoin: round; }
 .slice.short span { color: #ff8a7c; }
 .confirm .cextra { margin: 4px 0 16px; }
 .confirm .cextra .slices { justify-content: center; gap: 30px; }

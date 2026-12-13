@@ -138,15 +138,15 @@ export function createMap(root, terrain) {
       g.beginPath(); for (let i = 0; i < 10; i++) { const a2 = -Math.PI / 2 + i * Math.PI / 5, q = (i % 2 ? 0.42 : 1) * r * 0.62; g.lineTo(Math.cos(a2) * q, Math.sin(a2) * q); } g.closePath();
       g.fillStyle = col; g.fill(); g.restore();
     }
-    // missiles in flight: a short glowing line along each one's path
+    // missiles in flight: a short glowing line along each one's path (a falling bomb shorter and fatter)
     g.lineCap = 'round';
     for (const m of missiles) {
       const [x, y] = P(m.p.x, m.p.z); if (x < -8 || y < -8 || x > px + 8 || y > px + 8) continue;
-      const h = Math.hypot(m.v.x, m.v.z) || 1, L = 4.5 * dpr, dx = m.v.x / h * L, dy = m.v.z / h * L;
+      const h = Math.hypot(m.v.x, m.v.z) || 1, L = (m.bomb ? 2.6 : 4.5) * dpr, dx = m.v.x / h * L, dy = m.v.z / h * L;
       const ours = m.owner === 'player', glow = ours ? 'rgba(255,255,255,0.8)' : '#ff5a48';   // ours white (like the player), the enemy's red
       g.beginPath(); g.moveTo(x - dx, y - dy); g.lineTo(x, y);
-      g.shadowColor = glow; g.shadowBlur = 5 * dpr; g.strokeStyle = glow; g.lineWidth = 1.7 * dpr; g.stroke(); g.stroke();
-      g.shadowBlur = 0; g.strokeStyle = ours ? '#ffffff' : '#ffd9d4'; g.lineWidth = 0.7 * dpr; g.stroke();   // white-hot core
+      g.shadowColor = glow; g.shadowBlur = 5 * dpr; g.strokeStyle = glow; g.lineWidth = (m.bomb ? 2.8 : 1.7) * dpr; g.stroke(); g.stroke();
+      g.shadowBlur = 0; g.strokeStyle = ours ? '#ffffff' : '#ffd9d4'; g.lineWidth = (m.bomb ? 1.4 : 0.7) * dpr; g.stroke();   // white-hot core
     }
     g.shadowBlur = 0;
     // the player: a white arrow along the heading

@@ -134,8 +134,10 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
       have = Math.max(0.06, Math.min(1, have)); want = Math.min(1, want || 0);
       return `<div class="slice${want && have < want - 1e-3 ? ' short' : ''}"><svg viewBox="${-KR / 2 - 2} ${-KR - 3} ${KR + 4} ${KR + 5}" aria-hidden="true">`
         + [1 / 3, 2 / 3].map(f => `<polygon class="g" points="${kite(f)}"/>`).join('')
-        + (want > have ? `<polygon class="gap" points="${kite(want)}"/>` : '')
-        + `<polygon class="${want ? 'have' : 'have idle'}" points="${kite(have)}"/>`
+        // (needed: what the mission needs white; more than that green round it; short of it, the missing part red over the white)
+        + (!want ? `<polygon class="have idle" points="${kite(have)}"/>`
+          : have >= want ? `<polygon class="have" points="${kite(have)}"/><polygon class="need" points="${kite(want)}"/>`
+          : `<polygon class="gap" points="${kite(want)}"/><polygon class="need" points="${kite(have)}"/>`)
         + `<polygon class="edge" points="${kite(1)}"/>`
         + (want ? `<polygon class="want" points="${kite(want)}"/>` : '')
         + `</svg><span>${label}</span></div>`;

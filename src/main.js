@@ -834,8 +834,7 @@ function pickWeapon(k) {
   if (!tutAllow['w' + k]) return;
   const kind = weapons.S.slots[k - 1];                  // (the slot's weapon: 'gun', 'ir', 'long' or 'rocket')
   if (!kind) return;
-  if ((kind === 'ir' || kind === 'long') && !weapons.S.stocks[kind]) { outT = 2.5; outWhat = kind; return; }
-  if (kind === 'rocket' && weapons.S.rockets === 0) { outT = 2.5; outWhat = kind; return; }
+  if (kind !== 'gun' && !inStock(kind)) { outT = 2.5; outWhat = kind; return; }   // (every weapon but the gun runs dry)
   weapons.select(k);
 }
 // landing gear up / down: not before the tutorial is done, and never up while sitting on it
@@ -1200,8 +1199,7 @@ warnsEl.addEventListener('pointerdown', e => { const r = e.target.closest('.rdy'
 function notes(dt) {
   // the selected weapon ran dry: back to guns, and say so
   // (the trigger is let go: still holding fire doesn't start the guns, it takes a fresh press)
-  if (isMsl(weapons.S.sel) && !weapons.S.stocks[weapons.S.sel] && running && !dead) { weapons.setFiring(false); outWhat = weapons.S.sel; weapons.select(1); outT = 2.5; }
-  if (weapons.S.sel === 'rocket' && weapons.S.rockets === 0 && running && !dead) { weapons.setFiring(false); weapons.select(1); outT = 2.5; outWhat = 'rocket'; }
+  if (weapons.S.sel && weapons.S.sel !== 'gun' && OUT_OF[weapons.S.sel] && !inStock(weapons.S.sel) && running && !dead) { weapons.setFiring(false); outWhat = weapons.S.sel; weapons.select(1); outT = 2.5; }
   outT = Math.max(0, outT - dt);
   // reloaded: a weapon that was out has one again
   weapons.S.slots.forEach((kind, i) => {
@@ -1330,7 +1328,7 @@ function hud(dt = 1 / 60) {
   if (bannerT > 0 && (bannerT -= dt) <= 0) hideBanner();
   if (mission) mapHud.setArea(mission.area);
   mapHud.setBases(bases, (b) => baseShown(b));
-  if (running && !dead) { flightHud(ac, camera, rig); mapHud(ac, weapons.drones, weapons.S.missiles); touchUi?.setPct(flightHud.pct, flightHud.ab); }
+  if (running && !dead) { flightHud(ac, camera, rig); mapHud(ac, weapons.drones, weapons.S.bombs.length ? weapons.S.missiles.concat(weapons.S.bombs.map(b => ({ p: b.obj.position, v: b.v, owner: 'player', bomb: true }))) : weapons.S.missiles); touchUi?.setPct(flightHud.pct, flightHud.ab); }
   const D = CAMERA.aimDistance;
   place(aimEl, _p.copy(camera.position).addScaledVector(rig.fwd, D));
   aimEl.style.opacity = manual ? 0.25 : weapons.S.sel === 'gun' ? 0.45 : 1;   // (guns: the gun cross is what aims, the steering circle steps back)

@@ -23,17 +23,35 @@ const R_LONG = 0.089, R_IR = 0.0635;   // its long-range missile and heat seeker
 const GUN = { x: 0.74, y: 2.1, z: 2.3 };
 // the inner pylons (built: the model has none): at x 2.08 (as on the real jet), the wing's underside there (y at z,
 // measured off the skin), their front and back, the flat bottom, their thickness
-const PYL_IN = { x: 2.08, under: [[-3.2, 1.927], [-2.8, 1.913], [-2.4, 1.901], [-2.0, 1.897], [-1.6, 1.895], [-1.2, 1.898], [-0.8, 1.909], [-0.4, 1.927]], z0: -0.5, z1: -3.05, bottom: 1.62, t: 0.1 };
+const PYL_IN = { x: 2.08, under: [[-3.2, 1.927], [-2.8, 1.913], [-2.4, 1.901], [-2.0, 1.897], [-1.6, 1.895], [-1.2, 1.898], [-0.8, 1.909], [-0.4, 1.927]], z0: -0.5, z1: -3.05, bottom: 1.55, t: 0.1, hang: -1.72 };
 const MID_PYL = { x: 3.026, bottom: 1.708, z: -1.95 };   // (the middle pylon as modelled: its underside, where a bomb's lugs go)
 function innerPylon() {
   const U = PYL_IN.under, wy = (z) => { if (z >= U[U.length - 1][0]) return U[U.length - 1][1]; if (z <= U[0][0]) return U[0][1];
     for (let i = 1; i < U.length; i++) if (z <= U[i][0]) { const t = (z - U[i - 1][0]) / (U[i][0] - U[i - 1][0]); return U[i - 1][1] + t * (U[i][1] - U[i - 1][1]); } };
   const yb = PYL_IN.bottom, pts = [];
   for (let k = 0; k <= 12; k++) { const z = PYL_IN.z0 + (PYL_IN.z1 - PYL_IN.z0) * k / 12; pts.push([z, wy(z) + 0.02]); }   // (the top, front to back)
-  pts.push([-2.85, yb + 0.07], [-2.7, yb], [-0.85, yb], [-0.68, yb + 0.03], [-0.57, yb + 0.1], [-0.51, yb + 0.2]);
+  pts.length = 0;   // (after the old F-16's: a long blade, attached from ~1.3 m back, its leading edge swept down to a point at the bottom front)
+  for (let k = 0; k <= 8; k++) { const z = -1.3 + (-2.85 + 1.3) * k / 8; pts.push([z, wy(z) + 0.02]); }
+  pts.push([-2.88, yb + 0.06], [-2.8, yb], [-0.66, yb], [-0.47, yb + 0.005], [-0.6, yb + 0.06], [-0.92, wy(-0.92) - 0.02], [-1.12, wy(-1.12) + 0.0]);
   const sh = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(-z, y)));
   // (shape x is -z: turned a quarter about y, it lies along the jet with its thickness across)
   return new THREE.ExtrudeGeometry(sh, { depth: PYL_IN.t, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2, curveSegments: 4 }).rotateY(Math.PI / 2).translate(0, 0, 0);
+}
+// a bomb rack (an ejector rack's slim body under a pylon, its two pairs of sway braces reaching down onto the bomb's
+// shoulders): origin at its top middle, +Z forward; RACK.h deep, the bomb's top RACK.gap under it
+const RACK = { len: 1.25, h: 0.1, w: 0.09, gap: 0.006 };
+function bombRack() {
+  const L = RACK.len / 2, h = RACK.h, sh = new THREE.Shape([[L, 0], [L - 0.05, -h * 0.75], [L - 0.14, -h], [-L + 0.1, -h], [-L + 0.02, -h * 0.6], [-L, 0]].map(([z, y]) => new THREE.Vector2(z, y)));
+  const g = [new THREE.ExtrudeGeometry(sh, { depth: RACK.w, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 1 }).rotateY(-Math.PI / 2).translate(RACK.w / 2, 0, 0)];
+  // (the braces: a strut from the rack's lower edge out and down to a pad on the bomb's shoulder)
+  const r = BOMB.radius, top = -h - RACK.gap, px = 0.13, py = top - (r - Math.sqrt(r * r - px * px));
+  for (const z of [-0.36, 0.36]) for (const sx of [1, -1]) {
+    const a = new THREE.Vector3(sx * RACK.w * 0.45, -h * 0.85, z), b = new THREE.Vector3(sx * px, py + 0.012, z), d = b.clone().sub(a);
+    const st = new THREE.CylinderGeometry(0.012, 0.012, d.length(), 6); st.translate(0, d.length() / 2, 0);
+    st.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize())); st.translate(a.x, a.y, a.z); g.push(st.toNonIndexed());
+    const pad = new THREE.BoxGeometry(0.05, 0.014, 0.06); pad.rotateZ(sx * Math.atan2(px, r)); pad.translate(b.x, b.y - 0.004, b.z); g.push(pad.toNonIndexed());
+  }
+  return mergeGeometries(g.map(x => { x = x.index ? x.toNonIndexed() : x; for (const k of Object.keys(x.attributes)) if (k !== 'position' && k !== 'normal') x.deleteAttribute(k); return x; }));
 }   // the cannon's port, above the left strake (modelled)
 // (no stab region: the stabilators are pieces of their own and come off alone, no fuselage with them; the outer wing
 // breaks off outboard of the middle pylon, so losing it takes only the outer pylon's missile and the wingtip one)
@@ -490,6 +508,12 @@ export async function loadF16New(url, cfg) {
       m.position.x = sx * PYL_IN.x - PYL_IN.t / 2;
       model.add(m); model.updateMatrixWorld(true); model.getObjectByName('part:' + partOf(new THREE.Vector3(sx * PYL_IN.x, 1.85, -1.6)))?.attach(m);
     }
+    // a bomb rack under each pylon that carries one (middle and inner), only with bombs on
+    for (const [x, y, z] of [[MID_PYL.x, MID_PYL.bottom, MID_PYL.z], [PYL_IN.x, PYL_IN.bottom, PYL_IN.hang]]) for (const sx of [1, -1]) {
+      const m = new THREE.Mesh(bombRack(), under); m.name = 'bombRack'; m.userData.onlyWith = 'bomb'; m.userData.noSplit = true;
+      m.position.set(sx * x, y + 0.005, z);
+      model.add(m); model.updateMatrixWorld(true); model.getObjectByName('part:' + partOf(new THREE.Vector3(sx * x, 1.85, z)))?.attach(m);
+    }
     for (const { k, material, geos } of byPart.values()) {
       const m = new THREE.Mesh(geos.length > 1 ? mergeGeometries(geos) : geos[0], material); m.userData.noSplit = true; m.name = 'bits' + (k ? ':' + k : '');
       if (material.transparent) m.userData.noBulk = true;
@@ -544,8 +568,8 @@ export async function loadF16New(url, cfg) {
       // (bombs: the middle pylons (their launch rails off) and the built inner ones, each hung by its lugs right under
       // the pylon: bomb.js puts its origin between the lugs, the body's top BOMB.radius above it)
       special: { long: rails.slice(0, 4),
-        bomb: [[MID_PYL.x, MID_PYL.bottom, MID_PYL.z], [-MID_PYL.x, MID_PYL.bottom, MID_PYL.z], [PYL_IN.x, PYL_IN.bottom, -1.6], [-PYL_IN.x, PYL_IN.bottom, -1.6]]
-          .map(([x, y, z]) => body(x, y - BOMB.radius - 0.008, z)) } },
+        bomb: [[MID_PYL.x, MID_PYL.bottom, MID_PYL.z], [-MID_PYL.x, MID_PYL.bottom, MID_PYL.z], [PYL_IN.x, PYL_IN.bottom, PYL_IN.hang], [-PYL_IN.x, PYL_IN.bottom, PYL_IN.hang]]
+          .map(([x, y, z]) => body(x, y + 0.005 - RACK.h - RACK.gap - BOMB.radius, z)) } },
     muzzles: [body(GUN.x, GUN.y, GUN.z), body(GUN.x, GUN.y, GUN.z)],                      // the rotary cannon, above the left strake (one port: both 'sides' fire from it)
     contacts: {
       wheels: [body(1.10, 0.05, -1.87), body(-1.10, 0.05, -1.87), body(0, 0.05, 2.16)],

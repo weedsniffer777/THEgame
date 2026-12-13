@@ -470,6 +470,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     loaded: Array(RAILS.length).fill(true), lost: Array(RAILS.length).fill(false),
     ground: [],   // targets on the ground (mission/bases.js): { pos, r, side 'foe' | 'friend', alive, hit(dmg, at, by) }
   };
+  S.bombs = bombsFalling;   // (the maps draw them)
 
   // ---------------- damage: player and drone share the same model and effects
   // smoke and flame are laid down by distance travelled (plus a slow tick when standing still),
@@ -1361,7 +1362,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   function bombBurst(p, vel) {
     if (terrain.isWater(p.x, p.z)) { splash(p, vel, 4.5); splash(p.clone().add(_v.set(6, 0, -4)), vel, 3); }
     else {
-      explode(p.clone().add(_v.set(0, 3, 0)), _v.set(0, 0, 0), 3.4, true);
+      explode(p.clone().add(_v.set(0, 3, 0)), _v.set(0, 0, 0), 4.2, true);
       explode(p.clone().add(_v.set((Math.random() - 0.5) * 16, 6, (Math.random() - 0.5) * 16)), new THREE.Vector3(), 2.2, true);
       // a tall dark cloud where it went off, lingering
       for (let n = 0; n < 14; n++) S.rocketSmoke.push({ p: p.clone().add(_w.set(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).multiplyScalar(18)), t: S.simT + n * 0.05, seed: Math.random(), s0: 5 + Math.random() * 4, burst: 1, drift: new THREE.Vector3(Math.random() - 0.5, 1.2 + Math.random() * 1.5, Math.random() - 0.5) });
