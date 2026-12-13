@@ -84,6 +84,9 @@ body.viewing #game { cursor: grab; }
 #arms .msl.bomb { height: 56px; gap: 2px; }
 #arms .msl.bomb i { width: 10px; height: 56px; }
 #arms .msl.bomb i svg { width: 56px; height: 8.7px; }
+#arms .msl.pod { height: 46px; gap: 2px; }
+#arms .msl.pod i { width: 8px; height: 46px; }
+#arms .msl.pod i svg { width: 44px; height: 7.5px; }
 #arms .rkt { display: flex; flex-direction: column; gap: 4px; height: 64px; }
 #arms .rkt > span { display: flex; gap: 1px; height: 30px; }
 #arms .rkt i { position: relative; width: 5px; height: 30px; }
@@ -503,7 +506,7 @@ body.hud-green #gunsol rect, body.hud-green #gunsol circle, body.hud-green #guns
 body.hud-green #fhud .tk, body.hud-green #fhud .box { stroke: var(--hgs); }
 body.hud-green #fhud text, body.hud-green #fhud .chev:not(.ab), body.hud-green #fhud .eng { fill: var(--hgs); }
 body.hud-green #arms { color: var(--hg); }
-body.hud-green #arms svg, body.hud-green #arms .msl i svg path, body.hud-green #arms .rkt i svg path { fill: var(--hg); }
+body.hud-green #arms svg, body.hud-green #arms .msl i svg path, body.hud-green #arms .msl.pod i svg path, body.hud-green #arms .rkt i svg path { fill: var(--hg); }
 body.hud-green #arms .key { border-color: var(--hg); }
 body.hud-green #arms .col.sel { border-bottom-color: var(--hg); }
 body.hud-green #ring .circ circle { stroke: rgba(77,255,124,0.3); }

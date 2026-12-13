@@ -48,33 +48,31 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
   // fuselage (the point nearest the jet's centre); a round's damage is a little more than it was against every jet,
   // and a tough airframe's toughness counts for less against rounds: Su-25 ~1.4x the F-5's hits, not 2.2x)
   const _pc = new THREE.Vector3(), _pq = new THREE.Vector3();
+  // where a round that reached us strikes: its own line traced against the airframe's meshes, and the part that mesh
+  // belongs to takes it (the rest of the airframe: 'body'). A line that passes beside the jet (a round counted as reaching
+  // us within hitR) is moved in toward the jet's middle a step at a time, and takes whatever it meets first: beside a
+  // wing, the wing; above the spine, the fin or the spine.
+  const _ray = new THREE.Raycaster(), _o = new THREE.Vector3(), _off = new THREE.Vector3();
   function strikePoint(a0, b0) {
-    const D = jet.damage, m = D.model, dir = _pq.subVectors(b0, a0).normalize(), a = a0.clone().addScaledVector(dir, -30), b = b0.clone().addScaledVector(dir, 30);   // (the round's line, either side of where it is this step)
-    if (!D._pc) {
-      m.updateMatrixWorld(true);
-      const inv = new THREE.Matrix4().copy(m.matrixWorld).invert();
-      D._pc = Object.entries(D.parts).map(([n, p]) => {
-        const box = new THREE.Box3();
-        p.obj.traverse(o => { if (o.isMesh && o.geometry?.attributes.position) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))); } });
-        if (box.isEmpty()) return null;
-        const z = box.getSize(new THREE.Vector3());
-        return { n, c: box.getCenter(new THREE.Vector3()), s: z.x * z.z + 0.5 * z.y * z.z };   // (s: how much of it there is to hit, its planform and side)
-      }).filter(Boolean);
-      // (the rest of the airframe, the fuselage's middle: about a third as much as all the parts together)
-      D._pc.push({ n: 'body', c: new THREE.Vector3(), s: 0.35 * D._pc.reduce((t, q) => t + q.s, 0) });
+    const D = jet.damage, m = D.model, dir = _pq.subVectors(b0, a0).normalize();
+    if (!D._partOf) { D._partOf = new Map(); for (const [n, p] of Object.entries(D.parts)) D._partOf.set(p.obj, n); }
+    const meshes = [];
+    (function walk(o) {
+      if (!o.visible || o.userData.pilot) return;
+      if (o.isMesh && o.geometry?.attributes.position && !(o.material?.blending === THREE.AdditiveBlending) && o.material?.depthWrite !== false) meshes.push(o);
+      for (const c of o.children) walk(c);
+    })(m);
+    const a = _o.copy(a0).addScaledVector(dir, -40);
+    _off.subVectors(ac.pos, closest(a0, b0, ac.pos));
+    for (const f of [0, 0.3, 0.55, 0.75, 0.9, 1]) {
+      _ray.set(_a.copy(a).addScaledVector(_off, f), dir); _ray.far = 120;
+      const hit = _ray.intersectObjects(meshes, false)[0];
+      if (!hit) continue;
+      let o = hit.object, part = 'body';
+      while (o && o !== m) { const n = D._partOf.get(o); if (n) { part = n; break; } o = o.parent; }
+      return { at: hit.point.clone(), part };
     }
-    // (each part by how much of it there is, and by how near the round's line passes its middle, gently: a round that
-    // reaches the jet at all may strike a wing as readily as the fuselage)
-    let sum = 0; const w = [];
-    for (const q of D._pc) {
-      if (q.n !== 'body' && D.parts[q.n]?.broken) { w.push(0); continue; }
-      const d = segDist(a, b, m.localToWorld(_pc.copy(q.c))), k = q.s * Math.exp(-((d / 6) ** 2));
-      w.push(k); sum += k;
-    }
-    let r = Math.random() * sum, i = 0;
-    for (; i < w.length - 1; i++) if ((r -= w[i]) <= 0) break;
-    const c = m.localToWorld(_pc.copy(D._pc[i].c));
-    return { at: closest(a, b, c).lerp(c, 0.75), part: D._pc[i].n };
+    return { at: ac.pos.clone(), part: 'body' };
   }
   function playerHit(at, dmg, a = null, b = null) {
     if (!PLAYER.alive) return;

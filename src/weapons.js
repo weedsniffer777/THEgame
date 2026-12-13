@@ -462,7 +462,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const SLOTS = ['gun', ...['ir', 'long'].filter(t => KIND.includes(t)), ...(PODS.length ? ['rocket'] : []), ...(BOMBS.length ? ['bomb'] : [])];
   const isMsl = (t) => t === 'ir' || t === 'long';
   const S = {
-    selected: 1, sel: 'gun', slots: SLOTS, seekerFov: cfg.seekerFov, lockTime: cfg.lockTime, reloadK: { ir: 0, long: 0, rocket: 0, bomb: 0 }, stocks: { ir: KIND.filter(t => t === 'ir').length, long: KIND.filter(t => t === 'long').length, bomb: BOMBS.length }, bombMax: BOMBS.length, bombAcc: 0, firing: false,
+    selected: 1, sel: 'gun', slots: SLOTS, seekerFov: cfg.seekerFov, lockTime: cfg.lockTime, reloadK: { ir: 0, long: 0, rocket: 0, bomb: 0, pods: [] }, stocks: { ir: KIND.filter(t => t === 'ir').length, long: KIND.filter(t => t === 'long').length, bomb: BOMBS.length }, bombMax: BOMBS.length, bombAcc: 0, firing: false,
     rounds: [], missiles: [], fx: [], kills: [], shots: 0, hits: 0, allow: { gun: true, missile: true },
     rockets: PODS.length * POD.rockets, rocketMax: PODS.length * POD.rockets, rocketsInFlight: [], rocketSmoke: [], podBlasts: [], rocketAcc: 1, podNext: 0, rocketPip: null,
     stock: cfg.missiles, reload: 0, gunAcc: 0, gunSide: 0, flash: [0, 0],
@@ -471,6 +471,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     ground: [],   // targets on the ground (mission/bases.js): { pos, r, side 'foe' | 'friend', alive, hit(dmg, at, by) }
   };
   S.bombs = bombsFalling;   // (the maps draw them)
+  S.podFill = S.reloadK.pods = podMeshes.map(() => 1); S.podCount = podMeshes.length;   // (each pod's share of rockets left, the HUD's pods)
 
   // ---------------- damage: player and drone share the same model and effects
   // smoke and flame are laid down by distance travelled (plus a slow tick when standing still),
@@ -1210,22 +1211,23 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // wing section is gone for good); what's reloaded fades in on its station
     {
       const RT = cfg.reloadTime || 5;
+      const ROCKET_WAIT = 2;
       for (const kind of ['ir', 'long']) {
         const k = S.loaded.findIndex((l, i) => !l && !S.lost[i] && KIND[i] === kind);
         if (k < 0) { S.reloadK[kind] = 0; continue; }
         S.reloadK[kind] += dt / (kind === 'long' ? cfg.longRange.reloadTime || RT : RT);   // (long-range missiles take longer)
         if (S.reloadK[kind] >= 1) { S.reloadK[kind] = 0; S.loaded[k] = true; fadeIn(railMeshes[k]); }
       }
-      // (rocket pods reload as a group: while any is empty one reload runs, and every empty pod refills when it's done)
-      const empty = podMeshes.filter(m => m.userData.left === 0 && !m.userData.dropAt && onJet(m));
-      if (!empty.length) S.reloadK.rocket = 0;
-      else {
-        S.reloadK.rocket += dt / (cfg.podReloadTime || RT);
-        if (S.reloadK.rocket >= 1) {
-          S.reloadK.rocket = 0;
-          for (const pod of empty) { pod.userData.left = POD.rockets; pod.userData.tips.forEach(t => { t.visible = true; }); pod.visible = true; fadeIn(pod); }
+      // (rocket pods: each its own, one rocket at a time, a full pod in podReloadTime; starting ROCKET_WAIT s after that
+      // pod last fired, so holding the trigger drains them all evenly before any refills)
+      podMeshes.forEach((pod, i) => {
+        const u = pod.userData;
+        if (!onJet(pod) || u.left >= POD.rockets) { u.k = 0; }
+        else if (S.simT - (u.fired || -1e9) > ROCKET_WAIT && (u.k = (u.k || 0) + dt * POD.rockets / (cfg.podReloadTime || RT)) >= 1) {
+          u.k = 0; u.left++; u.tips[POD.rockets - u.left].visible = true;   // (the mouth that fired last is filled first)
         }
-      }
+        S.podFill[i] = onJet(pod) ? (u.left + (u.k || 0)) / POD.rockets : 0;
+      });
       // (bombs: each empty station in turn)
       {
         const k = bombLoaded.findIndex((l, i) => !l && onJet(bombMeshes[i]));
@@ -1376,7 +1378,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (pod.userData.left <= 0 || !onJet(pod)) continue;
       S.podNext = (k + 1) % podMeshes.length;
       const i = POD.rockets - pod.userData.left; pod.userData.left--;
-      if (!pod.userData.left) pod.userData.dropAt = S.simT + 0.35;
+      pod.userData.fired = S.simT;   // (its reload waits a moment after its last shot)
       pod.userData.tips[i].visible = false;
       const p = pod.localToWorld(pod.userData.mouths[i].clone());
       const obj = makeRocket(); scene.add(obj);
@@ -1914,7 +1916,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       for (const f of fades) for (const m of f.mats) { m.opacity = m.userData.op0; m.transparent = m.userData.tr0; }
       fades.length = 0;
       podMeshes.forEach(m => {
-        m.userData.left = POD.rockets; m.userData.dropAt = 0; m.userData.tips.forEach(t => { t.visible = true; });
+        m.userData.left = POD.rockets; m.userData.dropAt = 0; m.userData.k = 0; m.userData.fired = -1e9; m.userData.tips.forEach(t => { t.visible = true; });
         const H = podHome.get(m); if (m.parent !== H.parent) { H.parent.add(m); m.position.copy(H.pos); m.quaternion.copy(H.quat); }
         m.visible = true;
       });
