@@ -95,13 +95,13 @@ export async function loadSu25(url, cfg) {
   // bombs (FAB-250 style, 24): a triple rack under each of the eight deep pylons (the drop tanks off), two bombs side by
   // side under its crossbar and one under them on its middle beam; dropped bottom ones first, outer pylons first,
   // alternating sides (weapons.js takes the stations in this order)
-  const TRI = { r: 0.1625, dx: 0.2, bar: 0.06, gap: 0.008, dy: 0.3 };
-  const triPylons = [0, 1, 2, 3].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean);
-  const triAt = (c) => { const y0 = c.box.min.y, yu = y0 + 0.01 - TRI.bar - TRI.gap - TRI.r; return { x: c.center.x, y0, yu, yl: yu - TRI.dy, z: c.center.z + 0.05 }; };
+  const TRI = { r: 0.1625, dx: 0.21, bar: 0.06, gap: 0.008, dy: 0.34, aft: 0.17 };   // (aft: the lower bomb sits that much further back, and every other rack that much further forward, so the ringed tails clear each other)
+  const triPylons = [0, 1, 2, 3].flatMap(k => [bySide(1)[k], bySide(-1)[k]].filter(Boolean).map(c => ({ c, k })));
+  const triAt = ({ c, k }) => { const y0 = c.box.min.y, yu = y0 + 0.01 - TRI.bar - TRI.gap - TRI.r, z = c.center.z + 0.05 + (k % 2 ? TRI.aft : 0); return { x: c.center.x, y0, yu, yl: yu - TRI.dy, z, zl: z - TRI.aft }; };
   const bombPts = [];
   for (const k of [0, 1, 2]) for (const c of triPylons) {
-    const t = triAt(c), sx = Math.sign(c.center.x);
-    bombPts.push(k === 0 ? new THREE.Vector3(t.x, t.yl, t.z) : new THREE.Vector3(t.x + sx * (k === 1 ? 1 : -1) * TRI.dx, t.yu, t.z));
+    const t = triAt(c), sx = Math.sign(c.c.center.x);
+    bombPts.push(k === 0 ? new THREE.Vector3(t.x, t.yl, t.zl) : new THREE.Vector3(t.x + sx * (k === 1 ? 1 : -1) * TRI.dx, t.yu, t.z));
   }
   // ---- canopy: its frame pieces and the glass aft of the windscreen, hinged along the right-hand sill (the pilot's
   // right, -X): it tilts over to the right, the way in being from the left
@@ -286,11 +286,11 @@ export async function loadSu25(url, cfg) {
         g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize())); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); return g; };
       const top = 0.01, barY = top - TRI.bar / 2, yu = t.yu - t.y0, yl = t.yl - t.y0;
       parts.push(new THREE.BoxGeometry(2 * TRI.dx + 0.1, TRI.bar, 0.85).translate(0, barY, 0));
-      parts.push(new THREE.BoxGeometry(0.06, (top - TRI.bar) - (yl + R + 0.006), 0.7).translate(0, ((top - TRI.bar) + (yl + R + 0.006)) / 2, 0));
+      parts.push(new THREE.BoxGeometry(0.06, (top - TRI.bar) - (yl + R + 0.006), 0.7).translate(0, ((top - TRI.bar) + (yl + R + 0.006)) / 2, -TRI.aft / 2));
       for (const z of [-0.22, 0.22]) for (const sx of [1, -1]) {
         const a = Math.PI * 40 / 180;
         parts.push(strut(new THREE.Vector3(sx * (TRI.dx + 0.05), top - TRI.bar, z), new THREE.Vector3(sx * (TRI.dx + R * Math.sin(a)), yu + R * Math.cos(a), z)));
-        parts.push(strut(new THREE.Vector3(sx * 0.03, yl + R + 0.01, z), new THREE.Vector3(sx * R * Math.sin(Math.PI / 4), yl + R * Math.cos(Math.PI / 4), z)));
+        parts.push(strut(new THREE.Vector3(sx * 0.03, yl + R + 0.01, z - TRI.aft), new THREE.Vector3(sx * R * Math.sin(Math.PI / 4), yl + R * Math.cos(Math.PI / 4), z - TRI.aft)));
       }
       const m = new THREE.Mesh(mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g).map(g => { for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal') g.deleteAttribute(n); return g; })), grey);
       m.position.set(t.x, t.y0, t.z); m.name = 'bombRack'; m.userData.onlyWith = 'bomb250'; m.userData.noSplit = true;

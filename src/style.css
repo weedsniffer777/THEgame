@@ -89,7 +89,7 @@ body.viewing #game { cursor: grab; }
 #arms .msl.bomb i svg { width: 56px; height: 8.7px; }
 #arms .msl.bomb.many { flex-wrap: wrap; width: 76px; height: auto; gap: 3px 3px; }
 #arms .msl.bomb.many i { width: 6.5px; height: 30px; }
-#arms .msl.bomb.many i svg { width: 30px; height: 5.7px; }
+#arms .msl.bomb.many i svg { width: 30px; height: 6.5px; }
 #arms .msl.pod { height: 46px; gap: 2px; }
 #arms .msl.pod i { width: 8px; height: 46px; }
 #arms .msl.pod i svg { width: 44px; height: 7.5px; }

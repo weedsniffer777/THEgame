@@ -17,17 +17,57 @@ export const BOMB = { length: 3.28, radius: 0.229, lugs: 0.356, mass: 925,
 // within the body's width (racks hang them side by side), two lugs on top 0.25 m apart, a lifting strap on each side.
 // As a weapon: a smaller blast than the big bomb's, dropped as a long stick while held (interval)
 export const FAB250 = { length: 1.92, radius: 0.1625, lugs: 0.25, mass: 250,
-  reload: 35, interval: 0.12, drag: 5e-5, warhead: 450, blast: 55 };
+  reload: 35, interval: 0.12, drag: 5e-5, warhead: 700, blast: 75 };
 // each kind as a weapon; the big bomb's whole load (the F-16's 4) back in `reload` s too (weapons.js: a whole load at once)
 export const BOMB_TYPES = { mk84: BOMB, fab250: FAB250 };
 Object.assign(BOMB, { reload: 30 });
 
-let mats = null;
+let mats = null, wear = null;
+// a worn paint finish, made once in code and shared: a soft mottle, scuffs, grime streaks running aft and a few
+// chips; it multiplies the paint's colour (light grey ~0.8-1)
+function wearTexture() {
+  if (wear) return wear;
+  const W = 256, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  x.fillStyle = 'rgb(236,236,236)'; x.fillRect(0, 0, W, H);
+  const blob = (cx, cy, r, col) => { for (const ox of [-W, 0, W]) { const gr = x.createRadialGradient(cx + ox, cy, 0, cx + ox, cy, r); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(cx + ox - r, cy - r, 2 * r, 2 * r); } };
+  for (let k = 0; k < 90; k++) blob(rnd() * W, rnd() * H, 20 + rnd() * 60, rnd() < 0.5 ? `rgba(255,255,255,${0.1 + rnd() * 0.12})` : `rgba(40,38,30,${0.06 + rnd() * 0.1})`);   // (the mottle)
+  for (let k = 0; k < 70; k++) {                                   // (grime streaks running aft: v grows toward the tail)
+    const sx = rnd() * W, sy = rnd() * H, len = 40 + rnd() * 160, w = 1 + rnd() * 3.5;
+    const gr = x.createLinearGradient(0, sy, 0, sy + len); gr.addColorStop(0, `rgba(45,40,30,${0.1 + rnd() * 0.14})`); gr.addColorStop(1, 'rgba(45,40,30,0)');
+    x.fillStyle = gr; for (const ox of [-W, 0, W]) x.fillRect(sx + ox, sy, w, len);
+  }
+  for (let k = 0; k < 90; k++) {                                   // (scuffs and small chips, the metal showing lighter)
+    const sx = rnd() * W, sy = rnd() * H, r = 0.6 + rnd() * 2.2;
+    x.fillStyle = rnd() < 0.5 ? `rgba(30,28,24,${0.08 + rnd() * 0.12})` : `rgba(255,255,255,${0.18 + rnd() * 0.25})`;
+    for (const ox of [-W, 0, W]) { x.beginPath(); x.ellipse(sx + ox, sy, r * (1 + rnd() * 2), r, rnd() * Math.PI, 0, Math.PI * 2); x.fill(); }
+  }
+  const img = x.getImageData(0, 0, W, H), d = img.data;                // (a fine grain over it all)
+  for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  x.putImageData(img, 0, 0);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 4;
+  return wear = { map };
+}
 const std = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
+const worn = (color, metalness, roughness) => { const W = typeof document !== 'undefined' ? wearTexture() : null;
+  return std(color, metalness, roughness, W ? { map: W.map } : {}); };
 const getMats = () => mats ||= {
-  olive: std(0x5a5b3c, 0.15, 0.62), oliveDark: std(0x46472f, 0.2, 0.6), yellow: std(0xd6a51c, 0.08, 0.5),
+  olive: worn(0x63644a, 0.15, 0.7), oliveDark: worn(0x4c4d34, 0.2, 0.68), yellow: worn(0xdcab22, 0.08, 0.6),
   metal: std(0x9fa2a3, 0.75, 0.35), lug: std(0x7d7f7c, 0.7, 0.4), dark: std(0x1d1e1a, 0.3, 0.7),
-  grey: std(0x6d746d, 0.2, 0.7), greyDark: std(0x565c56, 0.25, 0.68),
+  grey: worn(0x78807a, 0.2, 0.75), greyDark: worn(0x5e655e, 0.25, 0.72),
+};
+// texture coordinates for a whole bomb, from where each point lies: round it (u) and along it (v: 1 per 1.6 m), so the
+// wear wraps round the body and its fins alike, its streaks running aft
+const wrapUV = (geo) => {
+  const P = geo.attributes.position, uv = new Float32Array(P.count * 2);
+  for (let i = 0; i < P.count; i++) { uv[2 * i] = Math.atan2(P.getY(i), P.getX(i)) / (2 * Math.PI) + 0.5; uv[2 * i + 1] = -P.getZ(i) / 1.6; }
+  for (let t = 0; t + 2 < P.count; t += 3) {          // (a face across the seam behind: its small u's moved on a whole turn, no smeared strip)
+    const a = uv[2 * t], b = uv[2 * t + 2], c = uv[2 * t + 4];
+    if (Math.max(a, b, c) - Math.min(a, b, c) > 0.5) for (const k of [t, t + 1, t + 2]) if (uv[2 * k] < 0.5) uv[2 * k] += 1;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return geo;
 };
 
 // a lathed body: the profile [[r, s]...] (s: metres back from the nose tip), turned round the Z axis (nose +Z)
@@ -63,7 +103,7 @@ export function makeBomb(type = 'mk84') {
   const lug = new THREE.TorusGeometry(0.024, 0.0075, 6, 10, Math.PI).rotateY(Math.PI / 2);
   put(M.lug, lug.clone().translate(0, R - 0.004, BOMB.lugs / 2), lug.clone().translate(0, R - 0.004, -BOMB.lugs / 2));
   const g = new THREE.Group(); g.name = 'bomb';
-  for (const [mat, gs] of by) { const m = new THREE.Mesh(mergeGeometries(gs.map(x => x.index ? x.toNonIndexed() : x)), mat); m.castShadow = true; g.add(m); }
+  for (const [mat, gs] of by) { const m = new THREE.Mesh(wrapUV(mergeGeometries(gs.map(x => x.index ? x.toNonIndexed() : x).map(x => { for (const n of Object.keys(x.attributes)) if (n !== 'position' && n !== 'normal') x.deleteAttribute(n); return x; }))), mat); m.castShadow = true; g.add(m); }
   return g;
 }
 
@@ -82,15 +122,17 @@ function makeFab250() {
   put(M.greyDark, L([[R + 0.002, 1.31], [R + 0.002, 1.29]]));               // (the joint where the tail cone starts)
   // four plate fins in an X off the cone: root along it, a slanted leading edge, the trailing edge straight across
   const rc = (s) => R - (R - 0.07) * (s - 1.3) / 0.52;
-  const fin = new THREE.Shape([[rc(1.36) - 0.01, 1.36], [0.215, 1.56], [0.215, 1.86], [rc(1.82) - 0.01, 1.86]].map(([r, s]) => new THREE.Vector2(r, F0 - s)));
+  const fin = new THREE.Shape([[rc(1.36) - 0.01, 1.36], [0.197, 1.58], [0.197, 1.86], [rc(1.82) - 0.01, 1.86]].map(([r, s]) => new THREE.Vector2(r, F0 - s)));
   const f0 = new THREE.ExtrudeGeometry(fin, { depth: 0.008, bevelEnabled: false }).translate(0, 0, -0.004).rotateX(Math.PI / 2);
   put(M.grey, [1, 3, 5, 7].map(k => f0.clone().rotateZ(k * Math.PI / 4)));
+  // the ring round the fins' rear ends (a short open tube joining their tips: the M-62's tail), walled inside and out
+  put(M.grey, L([[0.205, 1.88], [0.205, 1.74], [0.199, 1.735], [0.193, 1.74], [0.193, 1.88], [0.205, 1.88]], 32));
   // two lugs on top in square sockets; a lifting strap down each side ahead of the tail
   const lug = new THREE.TorusGeometry(0.02, 0.006, 6, 10, Math.PI).rotateY(Math.PI / 2);
   const sock = new THREE.BoxGeometry(0.06, 0.012, 0.07);
   for (const z of [FAB250.lugs / 2, -FAB250.lugs / 2]) { put(M.lug, lug.clone().translate(0, R + 0.004, z)); put(M.greyDark, sock.clone().translate(0, R - 0.003, z)); }
   for (const x of [1, -1]) put(M.greyDark, new THREE.BoxGeometry(0.018, 0.035, 0.3).translate(x * (R + 0.004), 0.03, F0 - 1.12));
   const g = new THREE.Group(); g.name = 'bomb';
-  for (const [mat, gs] of by) { const m = new THREE.Mesh(mergeGeometries(gs.map(x => x.index ? x.toNonIndexed() : x)), mat); m.castShadow = true; g.add(m); }
+  for (const [mat, gs] of by) { const m = new THREE.Mesh(wrapUV(mergeGeometries(gs.map(x => x.index ? x.toNonIndexed() : x).map(x => { for (const n of Object.keys(x.attributes)) if (n !== 'position' && n !== 'normal') x.deleteAttribute(n); return x; }))), mat); m.castShadow = true; g.add(m); }
   return g;
 }

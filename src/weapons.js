@@ -1391,7 +1391,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   function bombBurst(p, vel) {
     if (terrain.isWater(p.x, p.z)) { splash(p, vel, 4.5); splash(p.clone().add(_v.set(6, 0, -4)), vel, 3); }
     else {
-      const K = BT === BOMB ? 1 : 0.62;   // (a smaller bomb, a smaller blast to look at)
+      const K = BT === BOMB ? 1 : 0.8;    // (a smaller bomb, a smaller blast to look at)
       explode(p.clone().add(_v.set(0, 3, 0)), _v.set(0, 0, 0), 4.2 * K, true);
       explode(p.clone().add(_v.set((Math.random() - 0.5) * 16 * K, 6 * K, (Math.random() - 0.5) * 16 * K)), new THREE.Vector3(), 2.2 * K, true);
       // a tall dark cloud where it went off, lingering

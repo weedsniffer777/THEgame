@@ -1782,7 +1782,7 @@ if (MODE === 'lobby') {
     fits.set(j, { inv, box: new THREE.Box3().setFromObject(skin, true).applyMatrix4(inv).expandByScalar(0.5) });
   };
   // (the flown jet's stores as the lobby hangs them, so its special can be swapped: the game's own put away)
-  jet.model.traverse(o => { if (o.userData.missile || o.userData.left !== undefined || o.userData.gunpod) o.visible = false; });
+  jet.model.traverse(o => { if (o.userData.missile || o.userData.left !== undefined || o.userData.gunpod || o.userData.bomb) o.visible = false; });
   await hangStores(jet); if (gone()) return;
   park(jet);
   const jets = { [PLANE]: jet }, loads = {};

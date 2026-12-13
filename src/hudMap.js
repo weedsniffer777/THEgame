@@ -109,15 +109,39 @@ export function createMap(root, terrain) {
     const glowDart = (x, y, hd, L, fill, glow, rim) => {
       g.save(); g.translate(x, y); g.rotate(hd);
       dart(L);
-      g.shadowColor = glow; g.shadowBlur = 7 * dpr; g.fillStyle = glow; g.fill(); g.fill();   // (twice: a stronger halo)
+      g.shadowColor = glow; g.shadowBlur = 7 * dpr; g.fillStyle = glow; g.fill(); g.fill();   // (twice: a stronger halo; only the player's own arrow now)
       g.shadowBlur = 0; g.fillStyle = fill; g.fill();
       if (rim) { g.strokeStyle = rim; g.lineWidth = 0.9 * dpr; g.lineJoin = 'round'; g.stroke(); }
       g.restore();
     };
+    // the glows of the enemies and of everything in flight go on a layer of their own, solid, and the layer is blurred
+    // once onto the map: where many overlap they merge into one halo instead of stacking up into a glowing ball
+    if (!G || G.canvas.width !== px || G.canvas.height !== px) { const c = document.createElement('canvas'); c.width = c.height = px; G = c.getContext('2d'); }
+    G.setTransform(1, 0, 0, 1, 0, 0); G.clearRect(0, 0, px, px); G.lineCap = 'round';
+    const cores = [], flying = [];
     for (const d of drones) {
       if (!d.alive || d.falling || d.hidden) continue;
       const [x, y] = P(d.pos.x, d.pos.z); if (x < -8 || y < -8 || x > px + 8 || y > px + 8) continue;
-      glowDart(x, y, Math.atan2(d.vel.x, -d.vel.z), 5.5 * dpr, '#ff4b3e', 'rgba(255,70,55,0.9)', d.priority ? 'rgba(255,255,255,0.9)' : null);   // (white rim: priority targets only)
+      const hd = Math.atan2(d.vel.x, -d.vel.z), L = 5.5 * dpr;
+      G.save(); G.translate(x, y); G.rotate(hd); G.beginPath(); G.moveTo(0, -L * 1.15); G.lineTo(L * 0.75, L * 0.8); G.lineTo(-L * 0.75, L * 0.8); G.closePath(); G.fillStyle = '#ff4637'; G.fill(); G.restore();
+      cores.push([x, y, hd, L, d.priority]);
+    }
+    for (const m of missiles) {
+      const [x, y] = P(m.p.x, m.p.z); if (x < -8 || y < -8 || x > px + 8 || y > px + 8) continue;
+      const h = Math.hypot(m.v.x, m.v.z) || 1, L = (m.bomb ? 2.6 : 4.5) * dpr, dx = m.v.x / h * L, dy = m.v.z / h * L, ours = m.owner === 'player';
+      G.beginPath(); G.moveTo(x - dx, y - dy); G.lineTo(x, y); G.strokeStyle = ours ? '#ffffff' : '#ff5a48'; G.lineWidth = (m.bomb ? 3.4 : 2.4) * dpr; G.stroke();
+      flying.push([x, y, dx, dy, ours, m.bomb]);
+    }
+    if (cores.length || flying.length) {
+      g.save();
+      if ('filter' in g) { g.filter = `blur(${(3 * dpr).toFixed(1)}px)`; g.globalAlpha = 0.95; g.drawImage(G.canvas, 0, 0); g.drawImage(G.canvas, 0, 0); }   // (twice: a fuller halo, still one halo however many overlap)
+      else { g.globalAlpha = 0.45; g.drawImage(G.canvas, 0, 0); }
+      g.restore();
+    }
+    for (const [x, y, hd, L, pri] of cores) {
+      g.save(); g.translate(x, y); g.rotate(hd); dart(L); g.fillStyle = '#ff4b3e'; g.fill();
+      if (pri) { g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 0.9 * dpr; g.lineJoin = 'round'; g.stroke(); }   // (white rim: priority targets only)
+      g.restore();
     }
     // bases (a ring with a star: theirs red, ours blue) and, on theirs, what's still standing to shoot at: anti-aircraft
     // guns a red dot, vehicles a small red square
@@ -138,21 +162,18 @@ export function createMap(root, terrain) {
       g.beginPath(); for (let i = 0; i < 10; i++) { const a2 = -Math.PI / 2 + i * Math.PI / 5, q = (i % 2 ? 0.42 : 1) * r * 0.62; g.lineTo(Math.cos(a2) * q, Math.sin(a2) * q); } g.closePath();
       g.fillStyle = col; g.fill(); g.restore();
     }
-    // missiles in flight: a short glowing line along each one's path (a falling bomb shorter and fatter)
+    // missiles in flight: a short glowing line along each one's path (a falling bomb shorter and fatter), its glow on the layer above
     g.lineCap = 'round';
-    for (const m of missiles) {
-      const [x, y] = P(m.p.x, m.p.z); if (x < -8 || y < -8 || x > px + 8 || y > px + 8) continue;
-      const h = Math.hypot(m.v.x, m.v.z) || 1, L = (m.bomb ? 2.6 : 4.5) * dpr, dx = m.v.x / h * L, dy = m.v.z / h * L;
-      const ours = m.owner === 'player', glow = ours ? 'rgba(255,255,255,0.8)' : '#ff5a48';   // ours white (like the player), the enemy's red
+    for (const [x, y, dx, dy, ours, bomb] of flying) {
       g.beginPath(); g.moveTo(x - dx, y - dy); g.lineTo(x, y);
-      g.shadowColor = glow; g.shadowBlur = 5 * dpr; g.strokeStyle = glow; g.lineWidth = (m.bomb ? 2.8 : 1.7) * dpr; g.stroke(); g.stroke();
-      g.shadowBlur = 0; g.strokeStyle = ours ? '#ffffff' : '#ffd9d4'; g.lineWidth = (m.bomb ? 1.4 : 0.7) * dpr; g.stroke();   // white-hot core
+      g.strokeStyle = ours ? 'rgba(255,255,255,0.85)' : '#ff5a48'; g.lineWidth = (bomb ? 2.8 : 1.7) * dpr; g.stroke();
+      g.strokeStyle = ours ? '#ffffff' : '#ffd9d4'; g.lineWidth = (bomb ? 1.4 : 0.7) * dpr; g.stroke();   // white-hot core
     }
     g.shadowBlur = 0;
     // the player: a white arrow along the heading
     glowDart(...P(ac.pos.x, ac.pos.z), Math.atan2(ac.vel.x, -ac.vel.z), 7 * dpr, '#ffffff', 'rgba(255,255,255,0.75)', null);
   };
-  let held = false, area = null, bases = [], shown = null;
+  let held = false, area = null, bases = [], shown = null, G = null;   // (G: the glow layer)
   // the big map, while its key is held (main.js: the 'map' binding)
   const setBig = (on) => { held = !!on; big.classList.toggle('on', held); document.body.classList.toggle('bigmap', held); };
   addEventListener('blur', () => setBig(false));
