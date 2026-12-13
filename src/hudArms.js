@@ -24,6 +24,9 @@ export const ROCKET = `<svg viewBox="0 0 60 10" aria-hidden="true"><path d="M0 2
 // the long-range missile, the same way: longer and slimmer, mid-body wings and tail fins, nose to the right
 export const MISSILE_LONG = `<svg viewBox="0 0 200 26" width="77" height="10.0" aria-hidden="true"><path d="M0 1h5v1h-5zM1 2h7v1h-7zM1 3h9v1h-9zM92 3h2v1h-2zM1 4h12v1h-12zM92 4h4v1h-4zM2 5h13v1h-13zM92 5h7v1h-7zM2 6h15v1h-15zM92 6h9v1h-9zM3 7h17v1h-17zM92 7h11v1h-11zM3 8h186v1h-186zM3 9h188v1h-188zM3 10h191v1h-191zM3 11h194v1h-194zM3 12h197v1h-197zM3 13h197v1h-197zM3 14h194v1h-194zM3 15h191v1h-191zM3 16h188v1h-188zM3 17h186v1h-186zM3 18h17v1h-17zM92 18h11v1h-11zM2 19h15v1h-15zM92 19h9v1h-9zM2 20h13v1h-13zM92 20h7v1h-7zM1 21h12v1h-12zM92 21h4v1h-4zM1 22h9v1h-9zM92 22h2v1h-2zM1 23h7v1h-7zM0 24h5v1h-5z"/></svg>`;
 
+// a general-purpose bomb, side view, nose to the right: ogive nose, straight body, tapered tail with swept fins
+export const BOMB_ICON = `<svg viewBox="0 0 100 24" aria-hidden="true"><path d="M1 9 L22 5.5 H70 Q91 6 99 12 Q91 18 70 18.5 H22 L1 15 Z M0 1 H8 L24 6.2 H15 Z M0 23 H8 L24 17.8 H15 Z"/></svg>`;
+
 // slots: [{ type: 'gun' | 'ir' | 'long' | 'rocket', count }] in key order (each kind of weapon its own column)
 export function createArmsHud(root, slots, onSelect) {
   const fill = (svg) => svg.replace('<svg ', '<svg class="fill" ');   // (the reload: a white copy, clipped to its progress)
@@ -33,7 +36,8 @@ export function createArmsHud(root, slots, onSelect) {
     if (s.type === 'gun') return col(k, `<span class="gun">${GUN}</span>`);
     // (rockets in stacked rows of at most ten: two rows, three past twenty)
     if (s.type === 'rocket') { const rows = s.count > 20 ? 3 : 2; return col(k, `<span class="rkt r${rows}">${Array.from({ length: rows }, () => `<span>${Array.from({ length: Math.ceil(s.count / rows) }, () => `<i>${ROCKET}${fill(ROCKET)}</i>`).join('')}</span>`).join('')}</span>`); }
-    return col(k, `<span class="msl ${s.type}" data-kind="${s.type}">${Array.from({ length: s.count }, () => `<i>${s.type === 'long' ? MISSILE_LONG : MISSILE}${fill(s.type === 'long' ? MISSILE_LONG : MISSILE)}</i>`).join('')}</span>`);
+    const icon = s.type === 'long' ? MISSILE_LONG : s.type === 'bomb' ? BOMB_ICON : MISSILE;   // (bombs: one column like a missile kind's)
+    return col(k, `<span class="msl ${s.type}" data-kind="${s.type}">${Array.from({ length: s.count }, () => `<i>${icon}${fill(icon)}</i>`).join('')}</span>`);
   }).join('');
   const cols = [...root.querySelectorAll('.col')];
   cols.forEach(r => r.addEventListener('pointerdown', (e) => { e.preventDefault(); onSelect?.(+r.dataset.w); }));   // (touch screens: tap a weapon to select it)

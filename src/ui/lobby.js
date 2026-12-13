@@ -17,7 +17,7 @@
 //    it on the left the briefing map (TUTORIAL: a list of the tutorials instead, one bar each: Basic tutorial, then dim
 //    locked bars for the ones to come), beside it the picked one's name and one line about it, its enemies on a row of
 //    their own (red silhouettes, the type in plain words and how many), the aircraft recommended for it on the row below
-//    (RECOMMENDED AIRPLANE: each seen from above, compact); along the bottom the jet we have (a box: its card's picture,
+//    (RECOMMENDED LOADOUT: the pentagon's AIR-TO-AIR and AIR-TO-GROUND slices, the mission's line on each); along the bottom the jet we have (a box: its card's picture,
 //    what it carries in a column beside it, HANGAR) and START (a red warning on it when the chosen jet isn't one
 //    recommended: pressing it asks first). The PLAY tab and the hangar's PLAY button only open this screen.
 // Nothing here knows the game: main.js hands in the aircraft and modes and what to do on a pick / a start / settings.
@@ -36,7 +36,7 @@ const ICONS = {
 // the mission carousel's arrows (a bit taller than wide)
 const ARROW = (d) => `<svg viewBox="0 0 14 24" aria-hidden="true"><path d="${d < 0 ? 'M11 2 L3 12 L11 22' : 'M3 2 L11 12 L3 22'}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 // the weapon pictures' widths in metres (public/ui/weapons/, all at one scale: probe_weapon.html), so each shows at its real size
-const PIC_M = { aim9: 2.95, aim120: 3.73, r60: 2.17, r77: 3.68, rocket: 2.82, 'gunpod-rotary': 5.19, 'gunpod-twin': 3.34 };
+const PIC_M = { bomb: 3.34, aim9: 2.95, aim120: 3.73, r60: 2.17, r77: 3.68, rocket: 2.82, 'gunpod-rotary': 5.19, 'gunpod-twin': 3.34 };
 // (a jet's heat seeker / long-range missile: its side's, config.js HANGAR msl)
 const MSL = { west: { ir: 'aim9', long: 'aim120' }, east: { ir: 'r60', long: 'r77' } };
 // bare stations: a pylon seen from the side
@@ -46,7 +46,7 @@ const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5 V7.
 // stats(plane): { axes: [5 x { label, k (0..1), sub: [lines of the figures under it] }] (the pentagon, clockwise from the top),
 //   flares: { key (its key's label, PC; null on touch), n } }
 // modes: [{ id, name, tiles (show its missions as numbered tiles), missions: [{ id, num, title, brief (one line), locked,
-//   foes: [{ img (red silhouette), name, n }], suits: [plane ids recommended] }] }]
+//   foes: [{ img (red silhouette), name, n }], need: { aa, ag } (the recommended loadout: 0..1 on the pentagon's scale) }] }]
 // bars(plane, special): { name, desc, axes: [5 x { label, k (0..1), sub: [figures] }] } for the weapons box (null: bare)
 // onChoose(id): a mission or map picked (free flight's map starts downloading then)
 export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap, special, onSpecial, bars, onChoose }) {
@@ -116,8 +116,32 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   // the map: drawn by main.js (it knows the terrain), fitted into the space the box leaves it
   function paintMap() { const b = $('.map'); if (modeOf(mode).list) return; drawMap?.($('.map canvas'), mis, b.clientWidth, b.clientHeight, zoom); }   // (zoom: drawn at the screen's own resolution)
   // START: a red warning on it while the chosen jet isn't one of those recommended
-  const wrongJet = () => { const m = misOf(mis); return !!m?.suits && !m.suits.includes(plane); };
-  function paintWarn() { const w = wrongJet(); $('.start').classList.toggle('warn', w); $('.start .ico').innerHTML = w ? WARN : ICONS.play; }
+  // (a mission's need: { aa, ag } on the pentagon's scale; what the jet and special picked have, from its pentagon)
+  const roleOf = () => { const a = stats?.(planes.find(q => q.id === plane))?.axes || []; return { aa: a[4]?.k || 0, ag: a[1]?.k || 0 }; };
+  const wrongJet = () => { const m = misOf(mis), h = roleOf(); return !!m?.need && (h.aa < (m.need.aa || 0) - 1e-3 || h.ag < (m.need.ag || 0) - 1e-3); };
+  function paintWarn() {
+    const w = wrongJet(); $('.start').classList.toggle('warn', w); $('.start .ico').innerHTML = w ? WARN : ICONS.play;
+    const m = misOf(mis);
+    $('.suits').innerHTML = m?.need ? `<span class="lbl">RECOMMENDED LOADOUT</span>${slices(m.need)}` : '';
+  }
+  // the recommended loadout: the jet pentagon's AIR-TO-AIR and AIR-TO-GROUND corners on their own, each a slice of it
+  // (the corner's kite, upright): white outline, a white line where the mission wants it, the jet and special picked
+  // filled green up to theirs, the gap to the line red (a corner the mission doesn't need: grey)
+  const KR = 40, kite = (k) => { const r = KR * k; return `0,0 ${(0.476 * r).toFixed(1)},${(-0.655 * r).toFixed(1)} 0,${(-r).toFixed(1)} ${(-0.476 * r).toFixed(1)},${(-0.655 * r).toFixed(1)}`; };
+  function slices(need) {
+    const h = roleOf();
+    const one = (label, have, want) => {
+      have = Math.max(0.06, Math.min(1, have)); want = Math.min(1, want || 0);
+      return `<div class="slice${want && have < want - 1e-3 ? ' short' : ''}"><svg viewBox="${-KR / 2 - 2} ${-KR - 3} ${KR + 4} ${KR + 5}" aria-hidden="true">`
+        + [1 / 3, 2 / 3].map(f => `<polygon class="g" points="${kite(f)}"/>`).join('')
+        + (want > have ? `<polygon class="gap" points="${kite(want)}"/>` : '')
+        + `<polygon class="${want ? 'have' : 'have idle'}" points="${kite(have)}"/>`
+        + `<polygon class="edge" points="${kite(1)}"/>`
+        + (want ? `<polygon class="want" points="${kite(want)}"/>` : '')
+        + `</svg><span>${label}</span></div>`;
+    };
+    return `<div class="slices">${one('AIR-TO-AIR', h.aa, need.aa)}${one('AIR-TO-GROUND', h.ag, need.ag)}</div>`;
+  }
   // a pentagon (the jet's numbers; the special's in the weapons box): its five axes clockwise from the top, each 0..1,
   // its shape easing from the last one shown to this one
   const R = 70, corner = (i, r) => { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; return [Math.cos(a) * r, Math.sin(a) * r]; };
@@ -225,9 +249,6 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     const m = misOf(id);
     $('.detail h2').textContent = m.title; $('.detail .head p').textContent = m.brief || '';
     $('.foes').innerHTML = m.foes?.length ? `<span class="lbl">ENEMIES</span>${m.foes.map(f => `<div class="foe"><img src="${f.img}" alt="" draggable="false"><span>${f.name}</span><b>×${f.n}</b></div>`).join('')}` : '';
-    const rec = planes.filter(p => m.suits?.includes(p.id));
-    // (the recommended aircraft seen from above, compact)
-    $('.suits').innerHTML = rec.length ? `<span class="lbl">RECOMMENDED AIRPLANE</span><div class="row"><div class="mini">${rec.map(p => `<span><img src="${p.top || p.img}" alt="" draggable="false"></span>`).join('')}</div></div>` : '';
     // (a list entry with a picture of its own: free flight's maps, the whole map with where we start)
     $('.detail').classList.toggle('haspic', !!m.pic);
     if (m.pic) $('.mpic img').src = m.pic;
@@ -250,7 +271,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   const start = (sure) => {
     if (screen !== 'missions' || root.classList.contains('go') || asking) return;
     if (!sure && wrongJet()) {
-      asking = confirmBox({ title: 'Wrong aircraft type!', text: 'Other aircraft are better suited for this mission.', buttons: [
+      asking = confirmBox({ title: 'Wrong loadout!', text: 'There are better loadouts for this mission!', extra: slices(misOf(mis).need), buttons: [
         { label: 'START', icon: ICONS.play, main: true, act: () => start(true) }, { label: 'HANGAR', act: () => show('hangar') }],
         onClose: () => { asking = null; } });
       return;
@@ -260,7 +281,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.jet) { if (b.dataset.jet !== plane) pick(b.dataset.jet); }
-    else if (b.dataset.sp) { if (!b.classList.contains('on')) { onSpecial?.(plane, b.dataset.sp); paintArms(); paintStats(); } }
+    else if (b.dataset.sp) { if (!b.classList.contains('on')) { onSpecial?.(plane, b.dataset.sp); paintArms(); paintStats(); paintWarn(); } }
     else if (b.dataset.mode) chooseMode(b.dataset.mode);
     else if (b.dataset.mis) choose(b.dataset.mis);
     else if (b.dataset.step) { const id = stepTo(+b.dataset.step); if (id) choose(id); }

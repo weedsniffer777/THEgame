@@ -2,6 +2,7 @@ import { realm, begin, end, onEnd, rawTimeout } from './realm.js';
 import * as THREE from 'three';
 import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, FEATURES, loadTuning } from './config.js';
 import { arm, armedCfg, specialOf, planeOf, countOf, storesOf, showTanks } from './loadout.js';
+import { BOMB } from './bomb.js';
 import { loadSu25 } from './su25.js';
 import { loadF16 } from './f16.js';
 import { loadF16New } from './f16new.js';
@@ -321,7 +322,7 @@ function startEnding(win = true) {
   }
   // (failed because our own base fell (Mission 1's base, Mission 3's airfield): the same shot of it going up)
   if (!win && !BASIC && mission?.base?.frac && mission.base.frac() <= 0.3) bs = { b: mission.base, T: BASE_SHOT, booms: 0, placed: false };
-  Object.assign(ending, { on: true, win, kill, t: 0, d, card: false, placed: false, banner: false, fire: null, bs });
+  Object.assign(ending, { on: true, win, kill, t: 0, d, card: false, skip: false, placed: false, banner: false, fire: null, bs });
   const away = _ew.subVectors(camera.position, d.obj.position); ending.yaw = Math.atan2(away.x, away.z);
   weapons.setFiring(false); rig.zooming = false;
   if (BASIC && win) { tut.step = 'off'; overlay.clear(); tutFinished = true; save.tutorialDone = true; writeSave(); }   // (the Basic tutorial done, wherever its lessons were)
@@ -341,10 +342,19 @@ function endingFly(dt) {
   ac.throttle = Math.max(ac.throttle, PCFG.afterburner === 'none' ? 1 : 0.95);
   rig.recenter(_n.set(fx * Math.cos(p), Math.sin(p), fz * Math.cos(p)), Math.min(1, dt * (p > 0.3 ? 10 : 4)));
 }
+// (once the banner is gone, Space, a click or a tap skips the rest of the ending's shots straight to the results)
+const SKIP_AFTER = 2.9;
+function skipEnding(e) {
+  if (!ending.on || ending.card || ending.t < SKIP_AFTER || halt.on) return;
+  if (e.type === 'keydown' && e.code !== 'Space') return;
+  ending.skip = true;
+}
+addEventListener('keydown', skipEnding);
+addEventListener('pointerdown', skipEnding);
 function endingStep(dt) {
   ending.t += dt;
-  if (ending.t > (ending.win ? 0.3 : 0.1) && !ending.banner) { ending.banner = true; showBanner(ending.win ? 'Mission complete' : 'Mission failed', ending.win ? 'win' : 'fail', 4.2); }
-  if (ending.t > (ending.win ? 5.5 + (ending.kill ? END_HOLD - 1 : 1.5) + (ending.bs ? ending.bs.T : 0) : 5.5 + (ending.bs ? ending.bs.T : 0)) && !ending.card) {   // the results (or retry), over a softened picture (after the last kill's shot: as long after its hold as ever)
+  if (ending.t > (ending.win ? 0.3 : 0.1) && !ending.banner) { ending.banner = true; showBanner(ending.win ? 'Mission complete' : 'Mission failed', ending.win ? 'win' : 'fail', 2.4); }
+  if ((ending.skip || ending.t > (ending.win ? 5.5 + (ending.kill ? END_HOLD - 1 : 1.5) + (ending.bs ? ending.bs.T : 0) : 5.5 + (ending.bs ? ending.bs.T : 0))) && !ending.card) {   // the results (or retry), over a softened picture (after the last kill's shot: as long after its hold as ever)
     ending.card = true; missionEnded = true;
     document.body.classList.add('ending-blur');
     // (won for good by now: kept, so the lobby opens on the next mission not yet beaten)
@@ -1335,7 +1345,7 @@ function hud(dt = 1 / 60) {
   const W = weapons.S, msl = isMsl(W.sel);
   noseEl.style.visibility = msl ? 'hidden' : '';
   // rockets (and bombs later): while the impact pipper shows, the nose cross fades out (the pipper is what aims)
-  { const o = W.sel === 'rocket' && W.rocketPip ? '0' : '1'; if (noseEl.style.opacity !== o) noseEl.style.opacity = o; }
+  { const o = (W.sel === 'rocket' || W.sel === 'bomb') && W.rocketPip ? '0' : '1'; if (noseEl.style.opacity !== o) noseEl.style.opacity = o; }
   seekerEl.hidden = lockEl.hidden = !msl;
   if (msl) {
     const nosePt = _n.set(0, 0, 1).applyQuaternion(drawQuat).multiplyScalar(D).add(drawPos);
@@ -1513,7 +1523,7 @@ function hud(dt = 1 / 60) {
     }
   }
   // rockets: the impact pipper where they'd land
-  const rp = running && !dead && W.sel === 'rocket' && W.rocketPip ? screenOf(W.rocketPip) : null;
+  const rp = running && !dead && (W.sel === 'rocket' || W.sel === 'bomb') && W.rocketPip ? screenOf(W.rocketPip) : null;
   rpipEl.style.display = rp ? '' : 'none';
   if (rp) rpipEl.style.transform = `translate(${rp[0]}px, ${rp[1]}px)`;
   xray();
@@ -1923,10 +1933,14 @@ if (MODE === 'lobby') {
   for (const p of HANGAR) for (const [k] of p.specials) {
     const [c, w, tough] = JCFG[p.id], n = countOf(p.id, k), G = STORES[k]?.gun;
     perfOf[`${p.id}:${k}`] = { ...jetPerf(armedCfg(c, p.id, k), { alt: MISSION1.playerAlt, maxG: c.maxG ?? INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
-      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.5 * n : 0), agm: k === 'rocket' ? 0.2 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
+      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.5 * n : 0), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.4 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
   }
   const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;   // (against the best jet and special on offer)
-  const stats = (p) => { const q = perfOf[`${p.id}:${specialOf(save, p.id)}`];
+  // (each mission's recommended loadout: how much air-to-air and air-to-ground it wants, on the pentagon's own scale;
+  // the lobby sets these against the jet and special picked)
+  const roles = (id, k) => { const a = stats({ id }, k).axes; return { aa: a[4].k, ag: a[1].k }; };
+  window.__roles = () => Object.fromEntries(Object.keys(perfOf).map(key => [key, roles(...key.split(':'))]));   // (dev: every jet and special's)
+  const stats = (p, sp = specialOf(save, p.id)) => { const q = perfOf[`${p.id}:${sp}`];
     const GW = 0.4, g = GW * q.gun / best('gun');   // (the gun's share of both: its damage a second, the jet's gun and its gun pods together)
     const aa = g + (1 - GW) * q.aam / best('aam'), ag = g + (1 - GW) * (q.agm ? q.agm / best('agm') : 0);
     return {
@@ -1949,7 +1963,7 @@ if (MODE === 'lobby') {
   // missiles: AGILITY (G), RANGE (lock range), POWER (warhead), SPEED (top speed at burnout), LOAD. (Bombs to come:
   // POWER, RADIUS, CAPACITY, ACCURACY, LOAD.)
   const ARMS_REF = { rpm: 8000, round: 2, mv: 1100, spread: 0.003, gunReach: 3000, rockets: 40, warhead: 300, rocketRpm: 1200, rocketReach: 8000,
-    g: 40, lock: 40000, mach: 5, kg: 3000, drag: 0.3 };
+    g: 40, lock: 40000, mach: 5, kg: 3000, drag: 0.3, bombWarhead: 1500, bombs: 8, radius: 100 };
   const c01 = (x) => Math.max(0.05, Math.min(1, x));
   const dist = (m) => `${units.dist(m).toFixed(1)} ${units.distLabel()}`;
   // (a long-range missile's top speed: launched at ~250 m/s, its motor against its drag)
@@ -1967,6 +1981,10 @@ if (MODE === 'lobby') {
       axes = [{ label: 'POWER', k: S.gun.damage / Rf.round, sub: [`${S.mm} MM`] }, { label: 'RANGE', k: W.gunRange / Rf.gunReach, sub: [dist(W.gunRange)] },
         { label: 'ACCURACY', k: 0.5 * mv / Rf.mv + 0.5 * (1 - W.gunSpread / Rf.spread), sub: [`${Math.round(units.alt(mv))} ${units.altLabel()}/S`] },
         load, { label: 'RATE OF\nFIRE', k: rpm / Rf.rpm, sub: [`${rpm} RPM`] }];
+    } else if (k === 'bomb') {
+      // (unguided: ACCURACY low, in RANGE's corner; RADIUS the blast's reach; POWER with the bomb's weight class)
+      axes = [{ label: 'POWER', k: BOMB.warhead / Rf.bombWarhead, sub: [`${Math.round(units.mass(BOMB.mass) / 10) * 10} ${units.massLabel()}`] }, { label: 'ACCURACY', k: 0.35 },
+        { label: 'CAPACITY', k: n / Rf.bombs, sub: [`${n}`] }, load, { label: 'RADIUS', k: BOMB.blast / Rf.radius, sub: [`${Math.round(units.alt(BOMB.blast))} ${units.altLabel()}`] }];
     } else if (k === 'rocket') {
       const rpm = (JCFG[id][0].rocketRate || 10) * 60;
       axes = [{ label: 'POWER', k: WEAPONS.missileWarhead / Rf.warhead }, { label: 'RANGE', k: 4000 / Rf.rocketReach, sub: [dist(4000)] },
@@ -1990,13 +2008,13 @@ if (MODE === 'lobby') {
     stats,
     // (each jet's gun with its rate of fire, every barrel together)
     planes: HANGAR.map(p => ({ ...p, gun: p.gun && { ...p.gun, rpm: Math.round(JCFG[p.id][1].gunRate * 60) } })), plane: HANGAR.some(p => p.id === PLANE) ? PLANE : HANGAR[0].id, drawMap, xp: save.xp || 0,
-    // (what each mission recommends is set by hand: Mission 1 wants air-to-air jets, not the ground-attack one)
+    // (each mission's recommended loadout, set by hand on the pentagon's scale (window.__roles lists every jet and special's): Missions 1 and 3 want air-to-air, 2 and 4 air-to-ground)
     modes: [
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
-        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], suits: ['f5', 'f16', 'su30'], done: save.beaten.includes('mission1') },
-        { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy base', foes: foesOf(MISSION2), suits: ['su25', 'f5'], done: save.beaten.includes('mission2') },
-        { id: 'mission3', num: 3, title: 'MISSION 3', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, suits: ['f16', 'su30', 'f5'], done: save.beaten.includes('mission3') },
-        { id: 'mission4', num: 4, title: 'MISSION 4', brief: 'Destroy the enemy bases', foes: foesOf(MISSION4), suits: ['su25'], done: save.beaten.includes('mission4') },
+        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], need: { aa: 0.3 }, done: save.beaten.includes('mission1') },
+        { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy base', foes: foesOf(MISSION2), need: { ag: 0.2 }, done: save.beaten.includes('mission2') },
+        { id: 'mission3', num: 3, title: 'MISSION 3', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.33 }, done: save.beaten.includes('mission3') },
+        { id: 'mission4', num: 4, title: 'MISSION 4', brief: 'Destroy the enemy bases', foes: foesOf(MISSION4), need: { ag: 0.6 }, done: save.beaten.includes('mission4') },
         { num: 5, locked: true }] },
       // (free flight: its maps as a list, as the tutorials are; it opens on the one last flown)
       { id: 'free', name: 'FREE FLIGHT', list: true, current: `free:${MAPS.includes(save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m], pic: `ui/maps/${m}.jpg` })) },

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { startCrippled, stepCrippled } from './flight/crippled.js';
-import { Damage, attachToPart, FATAL } from './damage.js';
+import { Damage, attachToPart, FATAL, PART_HP, BODY_HP } from './damage.js';
 import { FOG_GLSL, fogUniforms } from './world/sky.js';
 
 // the renderer's tone mapping and output colour space, as a function (so opacity can be applied after it)
@@ -383,11 +383,13 @@ class Trails {
 import { makePod, makeRocket, POD } from './rocketPod.js';
 import { makeGunPod, GUNPOD } from './gunPod.js';
 import { makeMissile, MISSILE, MSL_SET } from './missiles.js';
+import { makeBomb, BOMB } from './bomb.js';
 // a store on its own, as a model (nose +Z, centred on its middle): 'ir' / 'long' (the heat seeker and long-range
 // missile of a jet's side: set 'west' (default) or 'east', missiles.js), or a missile by its own name ('aim9', 'r77'...),
 // 'rocket' (our rocket pod), 'gunpod-rotary' / 'gunpod-twin' (our gun pods)
 export async function storeModel(kind, set = 'west') {
   if (kind === 'rocket') return makePod();
+  if (kind === 'bomb') return makeBomb();
   if (kind.startsWith('gunpod-')) return makeGunPod(kind.slice(7));
   if (MISSILE[kind]) return makeMissile(kind);
   return makeMissile(MSL_SET[set][kind === 'long' ? 'long' : 'ir']);
@@ -399,6 +401,7 @@ export async function hangStores(jet) {
   const g = jet.storeGroup = new THREE.Group(); g.name = 'stores';   // (any it had before are the caller's to take off)
   (jet.rails || RAILS_F5).forEach((r, k) => { const m = (jet.railKinds?.[k] === 'long' ? long || ir : ir).clone(true); m.position.copy(r).add(JCG); m.rotation.x = r.pitch || 0; g.add(m); });   // (r.pitch: a station whose missile hangs nose-down along its rail)
   for (const p of jet.podStations || []) { const m = makePod(); m.position.copy(p).add(JCG).add(new THREE.Vector3(0, -(POD.radius - 0.075), 0)); g.add(m); }
+  for (const p of jet.bombStations || []) { const m = makeBomb(); m.position.copy(p).add(JCG); g.add(m); }
   for (const { p, type } of jet.gunPods || []) { const m = makeGunPod(type); m.position.copy(p).add(JCG).add(new THREE.Vector3(0, -(GUNPOD[type].radius - 0.075), 0)); g.add(m); }
   jet.model.add(g);
   return g;
@@ -438,6 +441,11 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     const muzzles = m.userData.muzzles.map(q => q.clone().add(m.position).sub(JCG));   // (body space: taken before it's moved onto its wing part)
     jet.model.add(m); attachToPart(jet.model, m);
     return { m, muzzles, acc: Math.random(), side: 0, flash: 0 }; });
+  // bombs (a jet with a bomb special: the F-16's), one on each station, dropped one a press (another every
+  // BOMB.interval while held) from alternating sides; each empty station reloads, one at a time (BOMB.reload s each)
+  const BOMBS = jet.bombStations || [];
+  const bombMeshes = BOMBS.map(p => { const m = ownMats(makeBomb()); m.position.copy(p).add(JCG); m.userData.bomb = true; jet.model.add(m); attachToPart(jet.model, m); return m; });
+  const bombLoaded = BOMBS.map(() => true), bombsFalling = [];
   // a reloaded missile or pod appearing on its station
   const fades = [];
   const fadeIn = (o) => {
@@ -451,10 +459,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // the weapon panel's slots, in key order: the gun, then each kind of missile the stations carry (heat seekers, then
   // long-range missiles), then rockets if there are pods; S.selected is the slot's number (1..), S.sel its kind
   const KIND = RAILS.map((_, k) => jet.railKinds?.[k] === 'long' ? 'long' : 'ir');
-  const SLOTS = ['gun', ...['ir', 'long'].filter(t => KIND.includes(t)), ...(PODS.length ? ['rocket'] : [])];
+  const SLOTS = ['gun', ...['ir', 'long'].filter(t => KIND.includes(t)), ...(PODS.length ? ['rocket'] : []), ...(BOMBS.length ? ['bomb'] : [])];
   const isMsl = (t) => t === 'ir' || t === 'long';
   const S = {
-    selected: 1, sel: 'gun', slots: SLOTS, seekerFov: cfg.seekerFov, lockTime: cfg.lockTime, reloadK: { ir: 0, long: 0, rocket: 0 }, stocks: { ir: KIND.filter(t => t === 'ir').length, long: KIND.filter(t => t === 'long').length }, firing: false,
+    selected: 1, sel: 'gun', slots: SLOTS, seekerFov: cfg.seekerFov, lockTime: cfg.lockTime, reloadK: { ir: 0, long: 0, rocket: 0, bomb: 0 }, stocks: { ir: KIND.filter(t => t === 'ir').length, long: KIND.filter(t => t === 'long').length, bomb: BOMBS.length }, bombMax: BOMBS.length, bombAcc: 0, firing: false,
     rounds: [], missiles: [], fx: [], kills: [], shots: 0, hits: 0, allow: { gun: true, missile: true },
     rockets: PODS.length * POD.rockets, rocketMax: PODS.length * POD.rockets, rocketsInFlight: [], rocketSmoke: [], podBlasts: [], rocketAcc: 1, podNext: 0, rocketPip: null,
     stock: cfg.missiles, reload: 0, gunAcc: 0, gunSide: 0, flash: [0, 0],
@@ -1159,6 +1167,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         scene.remove(f.m); podFalling.splice(k, 1);
       }
     }
+    bombStep(dt);
     S.rockets = podMeshes.reduce((n, m) => n + m.userData.left, 0);
     if (S.firing && S.sel === 'rocket' && S.allow.gun && S.rockets > 0) {
       S.rocketAcc += dt * (cfg.rocketRate || 10);
@@ -1191,7 +1200,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     S.podBlasts = S.podBlasts.filter(b => S.simT - b.t < 0.22);
     S.rocketsInFlight = S.rocketsInFlight.filter(r => r.t < 1e9);
     // where they'd land if fired now (for the pipper): the same flight, stepped ahead
-    S.rocketPip = S.sel === 'rocket' && S.rockets > 0 ? rocketImpact(fwd) : null;
+    S.rocketPip = S.sel === 'rocket' && S.rockets > 0 ? rocketImpact(fwd) : S.sel === 'bomb' && S.stocks.bomb > 0 ? bombImpact() : null;
 
     // reload
     // a station whose wing section broke off is gone (its missile went down with the piece)
@@ -1216,6 +1225,12 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
           for (const pod of empty) { pod.userData.left = POD.rockets; pod.userData.tips.forEach(t => { t.visible = true; }); pod.visible = true; fadeIn(pod); }
         }
       }
+      // (bombs: each empty station in turn)
+      {
+        const k = bombLoaded.findIndex((l, i) => !l && onJet(bombMeshes[i]));
+        if (k < 0) S.reloadK.bomb = 0;
+        else if ((S.reloadK.bomb += dt / BOMB.reload) >= 1) { S.reloadK.bomb = 0; bombLoaded[k] = true; bombMeshes[k].visible = true; fadeIn(bombMeshes[k]); }
+      }
       for (let i = fades.length - 1; i >= 0; i--) {
         const f = fades[i]; f.t += dt / 0.4;
         const op = Math.min(1, f.t);
@@ -1226,6 +1241,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     S.stock = S.loaded.filter((l, k) => l && !S.lost[k]).length;
     S.stocks.ir = S.loaded.filter((l, k) => l && !S.lost[k] && KIND[k] === 'ir').length;
     S.stocks.long = S.loaded.filter((l, k) => l && !S.lost[k] && KIND[k] === 'long').length;
+    S.stocks.bomb = bombLoaded.filter((l, k) => l && onJet(bombMeshes[k])).length;
 
     // missiles in flight
     for (const m of S.missiles) {
@@ -1295,6 +1311,64 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
 
   const ROCKET = { launch: 30, accel: 520, burn: 1.0, drag: 0.03, life: 8, range: 4000, blast: 45, warhead: 220, puffEvery: 4, smokeLife: 15, foeK: 0.35 };   // (foeK: an enemy rocket's warhead against our things, a share of ours)
   const _rq = new THREE.Quaternion();
+  // ---------------- bombs: unguided, gravity and a little drag, the nose turned into the flight path; they go off on
+  // the ground (or the water) with a big blast: everything of the enemy's within BOMB.blast takes damage falling off
+  // with distance (and any aircraft caught low near it)
+  const bombFall = (v, dt) => { v.y -= G * dt; v.multiplyScalar(1 - BOMB.drag * v.length() * dt); };
+  function bombStep(dt) {
+    if (BOMBS.length) {
+      if (S.firing && S.sel === 'bomb' && S.allow.gun && S.stocks.bomb > 0) {
+        if ((S.bombAcc -= dt) <= 0) { S.bombAcc = BOMB.interval; dropBomb(); }
+      } else S.bombAcc = 0;                                            // (the first one goes the moment fire is pressed)
+    }
+    for (let k = bombsFalling.length - 1; k >= 0; k--) {
+      const b = bombsFalling[k];
+      b.t += dt; bombFall(b.v, dt);
+      b.obj.position.addScaledVector(b.v, dt);
+      // (nose into the flight path, once clear of the jet: the fins swing it round)
+      if (b.t > 0.25) b.obj.quaternion.slerp(_bbq.setFromUnitVectors(_bbz.set(0, 0, 1), _bbd.copy(b.v).normalize()), Math.min(1, dt * 2.5));
+      const P = b.obj.position, gy = terrain.heightAt(P.x, P.z);
+      if (P.y <= gy + 0.3 || b.t > 90) { if (b.t <= 90) { P.y = Math.max(P.y, gy); bombBurst(P.clone(), b.v); } scene.remove(b.obj); bombsFalling.splice(k, 1); }
+    }
+  }
+  const _bbq = new THREE.Quaternion(), _bbz = new THREE.Vector3(), _bbd = new THREE.Vector3();
+  let bombNext = 0;
+  function dropBomb() {
+    for (let n = 0; n < bombMeshes.length; n++) {
+      const k = (bombNext + n) % bombMeshes.length, m = bombMeshes[k];
+      if (!bombLoaded[k] || !onJet(m)) continue;
+      bombNext = (k + 1) % bombMeshes.length;
+      bombLoaded[k] = false; m.visible = false;
+      // (a copy falls from where it hung, pushed off down and away from the jet)
+      const o = makeBomb(); m.updateMatrixWorld(); m.matrixWorld.decompose(o.position, o.quaternion, o.scale); scene.add(o);
+      bombsFalling.push({ obj: o, v: ac.vel.clone().add(_v.set(0, -2.5, 0).applyQuaternion(ac.quat)), t: 0 });
+      S.shots++;
+      return;
+    }
+  }
+  // where the next bomb would land if let go now (the pipper): the same fall, stepped ahead
+  function bombImpact() {
+    const p = _bbp.copy(ac.pos).add(_v.set(0, -1.2, 0).applyQuaternion(ac.quat)), v = _bbv.copy(ac.vel).add(_v.set(0, -2.5, 0).applyQuaternion(ac.quat));
+    const dt = 0.05;
+    for (let t = 0; t < 60; t += dt) {
+      bombFall(v, dt); p.addScaledVector(v, dt);
+      const gy = terrain.heightAt(p.x, p.z);
+      if (p.y <= gy) { p.y = gy; return p.clone(); }
+    }
+    return null;
+  }
+  const _bbp = new THREE.Vector3(), _bbv = new THREE.Vector3();
+  function bombBurst(p, vel) {
+    if (terrain.isWater(p.x, p.z)) { splash(p, vel, 4.5); splash(p.clone().add(_v.set(6, 0, -4)), vel, 3); }
+    else {
+      explode(p.clone().add(_v.set(0, 3, 0)), _v.set(0, 0, 0), 3.4, true);
+      explode(p.clone().add(_v.set((Math.random() - 0.5) * 16, 6, (Math.random() - 0.5) * 16)), new THREE.Vector3(), 2.2, true);
+      // a tall dark cloud where it went off, lingering
+      for (let n = 0; n < 14; n++) S.rocketSmoke.push({ p: p.clone().add(_w.set(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).multiplyScalar(18)), t: S.simT + n * 0.05, seed: Math.random(), s0: 5 + Math.random() * 4, burst: 1, drift: new THREE.Vector3(Math.random() - 0.5, 1.2 + Math.random() * 1.5, Math.random() - 0.5) });
+    }
+    for (const d of drones) if (d.alive && d.pos.distanceTo(p) < BOMB.blast + (d.def.hitRadius || 7)) warheadBlast(d, p, BOMB.warhead / 4, BOMB.blast, 'bomb');
+    groundBlast(p, BOMB.warhead, BOMB.blast, 'foe', 'bomb');
+  }
   function fireRocket(fwd) {
     for (let n = 0; n < podMeshes.length; n++) {
       const k = (S.podNext + n) % podMeshes.length, pod = podMeshes[k];
@@ -1321,10 +1395,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   function warheadBlast(d, p, D, R, by) {
     if (!d.alive) return;
     // (a tough type may come through a missile's burst: with chance def.missileSave, the damage that would bring it
-    // down isn't done (no fatal part torn off, the airframe left with a sliver), everything else is: the attackers)
+    // down isn't done (no fatal part torn off; those parts and the airframe left with a quarter of their strength), everything else is: the attackers)
     const save = by === 'missile' && Math.random() < (d.def.missileSave || 0);
     const P = d.dmg.parts, model = d.dmg.model;
-    const fatal = save ? new Set([...FATAL, ...(model.userData.regions?.fatal || [])]) : null;
+    const fatal = save ? new Set([...FATAL, 'wingOuterL', 'wingOuterR', ...(model.userData.regions?.fatal || [])]) : null;   // (an enemy goes down on losing any wing section: flyDrone)
     model.updateMatrixWorld(true);
     let nearest = Math.max(0, d.pos.distanceTo(p) - 0.6 * (d.def.hitRadius || cfg.hitRadius));   // (from the airframe, not its middle: a big bomber is mostly wing)
     const hits = [];
@@ -1339,10 +1413,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     hits.sort((a, b) => a[1] - b[1]);
     for (const [n, dist] of hits) { const part = P[n]; if (part.broken) continue; part.hp -= D * fall(dist);
       if (part.hp > 0) continue;
-      if (save && (fatal.has(n) || ((n === 'stabL' || n === 'stabR') && P[n === 'stabL' ? 'stabR' : 'stabL']?.broken))) { part.hp = 0.5; continue; }
+      if (save && (fatal.has(n) || ((n === 'stabL' || n === 'stabR') && P[n === 'stabL' ? 'stabR' : 'stabL']?.broken))) { part.hp = 0.25 * (PART_HP[n] || 5) * (model.userData.toughness || 1); continue; }
       d.dmg.breakPart(n, d.vel, 6); }
     d.dmg.bodyHp -= D * fall(nearest);
-    if (save) d.dmg.bodyHp = Math.max(d.dmg.bodyHp, 1);
+    if (save) d.dmg.bodyHp = Math.max(d.dmg.bodyHp, 0.25 * BODY_HP * (model.userData.toughness || 1));   // (a quarter left: it takes another missile, or a burst of the gun, to finish it)
     d.lastHit = by; S.hits++;
     if (d.dmg.dead) killDrone(d); else S.onHit?.(d);
   }
@@ -1834,7 +1908,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     rocketBurst: (p, v, air = false) => rocketBurst(p, v, air),   // (dev: test a rocket burst)
     rearm() {
       S.loaded.fill(true); S.firing = false; podFalling.forEach(f => scene.remove(f.m)); podFalling.length = 0;
-      S.reloadK.ir = S.reloadK.long = S.reloadK.rocket = 0;
+      S.reloadK.ir = S.reloadK.long = S.reloadK.rocket = S.reloadK.bomb = 0;
+      bombLoaded.fill(true); bombMeshes.forEach(m => { m.visible = true; }); bombsFalling.forEach(b => scene.remove(b.obj)); bombsFalling.length = 0;
       for (const f of fades) for (const m of f.mats) { m.opacity = m.userData.op0; m.transparent = m.userData.tr0; }
       fades.length = 0;
       podMeshes.forEach(m => {

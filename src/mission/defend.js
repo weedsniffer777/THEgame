@@ -333,7 +333,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       // won once the last wave is sent and every plane of every wave is down (nothing else is waiting to come)
       if (state.wave >= W.length && !live && !state.done) { state.done = true; state.doneT = 0; }
       if (state.done) state.doneT += dt;
-      return state.done && state.doneT > 1.5;
+      return state.done;   // (at once: the last kill's shot starts on the kill itself)
     },
     // the airfield's strength as shown (its circle): empty at `lost`
     shown(b) { return THREE.MathUtils.clamp((b.frac() - M.lost) / (1 - M.lost), 0, 1); },

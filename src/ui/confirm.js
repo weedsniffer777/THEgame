@@ -7,11 +7,12 @@ export { WARN };
 
 // buttons: [{ label, icon (svg, optional), main (the filled one), act }]; onClose: when it goes, however; gives back a
 // function that closes it
-export function confirmBox({ title, text, buttons = [], onClose }) {
+export function confirmBox({ title, text, extra, buttons = [], onClose }) {   // (extra: our own markup under the line)
   const el = document.createElement('div'); el.className = 'confirm';
   el.innerHTML = `<div class="cbox"><button class="cx" aria-label="Close">${X}</button><h3><i>${WARN}</i><span></span></h3><p></p><div class="cbtns"></div></div>`;
   el.querySelector('h3 span').textContent = title;
   const p = el.querySelector('p'); if (text) p.textContent = text; else p.remove();
+  if (extra) el.querySelector('.cbtns').insertAdjacentHTML('beforebegin', `<div class="cextra">${extra}</div>`);
   const close = () => { if (!el.isConnected) return; el.remove(); removeEventListener('keydown', key, true); onClose?.(); };
   const key = (e) => { if (e.code === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
   for (const b of buttons) {

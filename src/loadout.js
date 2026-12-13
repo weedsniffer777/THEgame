@@ -44,6 +44,7 @@ export function arm(jet, kind) {
   jet.rails = [...(kind === 'long' ? at : []), ...st.rails];
   jet.railKinds = [...(kind === 'long' ? at.map(() => 'long') : []), ...st.kinds];
   jet.podStations = kind === 'rocket' ? at : [];
+  jet.bombStations = kind === 'bomb' ? at : [];
   jet.gunPods = kind.startsWith('gunpod-') ? at.map(p => ({ p, type: kind.slice(7) })) : [];
   jet.special = kind;
   return jet;
@@ -52,5 +53,10 @@ export function arm(jet, kind) {
 // when the special's stores show (the lobby swaps them once the new ones are ready)
 export function showTanks(jet) {
   const off = !!jet.stations?.noTanks?.includes(jet.special);
-  jet.model.traverse(o => { if (o.userData.droptank) o.visible = !off; });
+  jet.model.traverse(o => {
+    if (o.userData.droptank) o.visible = !off;
+    // pieces that come and go with a special (the F-16's inner pylons only with bombs; its middle rails without them)
+    if (o.userData.onlyWith) o.visible = o.userData.onlyWith === jet.special;
+    if (o.userData.offWith) o.visible = o.userData.offWith !== jet.special;
+  });
 }

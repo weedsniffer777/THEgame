@@ -6,6 +6,7 @@ import { viewerAnim, clipGeometry, afterburner } from './jet.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pieces, subset, pivotOn, ragged } from './rig.js';
 import { addPilots } from './pilot.js';
+import { BOMB } from './bomb.js';
 
 // The new F-16, being worked on (the game's F-16; the old one is kept in f16.js as the dev kit's F-16 OLD) (from "FREE - Fighter Jet Collection - Low Poly" by bohmerang, CC-BY 4.0; converted by
 // tools/model/f16_pack.py, painted by tools/paint/f16n_paint.py). Same interface as loadJet (jet.js).
@@ -19,7 +20,21 @@ import { addPilots } from './pilot.js';
 const CG = new THREE.Vector3(0, 2.0, -1.29);   // (ahead of the main wheels at z -1.87: it sits on its nose wheel)
 const body = (x, y, z) => new THREE.Vector3(x, y, z).sub(CG);
 const R_LONG = 0.089, R_IR = 0.0635;   // its long-range missile and heat seeker (missiles.js aim120 / aim9): their bodies' radius (m)
-const GUN = { x: 0.74, y: 2.1, z: 2.3 };   // the cannon's port, above the left strake (modelled)
+const GUN = { x: 0.74, y: 2.1, z: 2.3 };
+// the inner pylons (built: the model has none): at x 2.08 (as on the real jet), the wing's underside there (y at z,
+// measured off the skin), their front and back, the flat bottom, their thickness
+const PYL_IN = { x: 2.08, under: [[-3.2, 1.927], [-2.8, 1.913], [-2.4, 1.901], [-2.0, 1.897], [-1.6, 1.895], [-1.2, 1.898], [-0.8, 1.909], [-0.4, 1.927]], z0: -0.5, z1: -3.05, bottom: 1.62, t: 0.1 };
+const MID_PYL = { x: 3.026, bottom: 1.708, z: -1.95 };   // (the middle pylon as modelled: its underside, where a bomb's lugs go)
+function innerPylon() {
+  const U = PYL_IN.under, wy = (z) => { if (z >= U[U.length - 1][0]) return U[U.length - 1][1]; if (z <= U[0][0]) return U[0][1];
+    for (let i = 1; i < U.length; i++) if (z <= U[i][0]) { const t = (z - U[i - 1][0]) / (U[i][0] - U[i - 1][0]); return U[i - 1][1] + t * (U[i][1] - U[i - 1][1]); } };
+  const yb = PYL_IN.bottom, pts = [];
+  for (let k = 0; k <= 12; k++) { const z = PYL_IN.z0 + (PYL_IN.z1 - PYL_IN.z0) * k / 12; pts.push([z, wy(z) + 0.02]); }   // (the top, front to back)
+  pts.push([-2.85, yb + 0.07], [-2.7, yb], [-0.85, yb], [-0.68, yb + 0.03], [-0.57, yb + 0.1], [-0.51, yb + 0.2]);
+  const sh = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(-z, y)));
+  // (shape x is -z: turned a quarter about y, it lies along the jet with its thickness across)
+  return new THREE.ExtrudeGeometry(sh, { depth: PYL_IN.t, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2, curveSegments: 4 }).rotateY(Math.PI / 2).translate(0, 0, 0);
+}   // the cannon's port, above the left strake (modelled)
 // (no stab region: the stabilators are pieces of their own and come off alone, no fuselage with them; the outer wing
 // breaks off outboard of the middle pylon, so losing it takes only the outer pylon's missile and the wingtip one)
 REGIONS.f16n = { bulkheads: true, wingCaps: { y: 1.96 }, jag: 0.18, jagWings: true, noseZ: 4.8, tail: { z: -6.25 }, fin: { y: 2.98, z: -3.9 },
@@ -439,7 +454,7 @@ export async function loadF16New(url, cfg) {
   // the small pieces of the airframe (rails, antennas, lights, wicks...), the pylons, the cockpit, the lights' glass:
   // each onto the part it sits on
   {
-    const R = REGIONS.f16n, byPart = new Map();
+    const R = REGIONS.f16n, byPart = new Map(), midRails = {};
     const put = (k, geo, material) => { const key = k + '|' + material.uuid; if (!byPart.has(key)) byPart.set(key, { k, material, geos: [] }); byPart.get(key).geos.push(geo); };
     const partOf = (p) => { const n = classify(p, R); return model.getObjectByName('part:' + n) ? n : ''; };
     // (the static wicks off the stabilators' and the rudder's trailing edges ride their surface: they turn with it)
@@ -456,9 +471,24 @@ export async function loadF16New(url, cfg) {
       for (const c of pieces(og)) {
         const geo = subset(og, c.tris).toNonIndexed(), hud = name === 'InstrGlass' && Math.abs(c.center.x) < 0.1 && c.center.z > 3.6 && c.center.z < 4;
         if (name === 'Cockpit') pitColours(c, geo);
+        // (the middle pylons' launch rails, under the pylons themselves: a mesh of their own a side, off with bombs, which
+        // hang straight under the pylon)
+        if (name === 'WeaponRails' && Math.abs(c.center.x) > 2.85 && Math.abs(c.center.x) < 3.2 && c.center.y < 1.78) { (midRails[partOf(c.center)] ||= []).push(geo); continue; }
         put(partOf(c.center), geo, hud ? hudMat : o.material);
       }
       o.removeFromParent();
+    }
+    for (const [k, geos] of Object.entries(midRails)) {
+      const m = new THREE.Mesh(mergeGeometries(geos), under); m.name = 'midrail'; m.userData.offWith = 'bomb'; m.userData.noSplit = true;
+      model.add(m); model.updateMatrixWorld(true); if (k) model.getObjectByName('part:' + k).attach(m);
+    }
+    // the inner (heavy) pylons, which the model doesn't have: built here, in the underside grey, only with bombs on.
+    // Their top follows the wing's underside at 2.08 m out (measured from the skin, sunk 2 cm into it); a flat bottom
+    // 0.28 m under the wing, a rounded front, the back tapering up to the trailing edge
+    for (const sx of [1, -1]) {
+      const m = new THREE.Mesh(innerPylon(), under); m.name = 'innerPylon'; m.userData.onlyWith = 'bomb'; m.userData.noSplit = true;
+      m.position.x = sx * PYL_IN.x - PYL_IN.t / 2;
+      model.add(m); model.updateMatrixWorld(true); model.getObjectByName('part:' + partOf(new THREE.Vector3(sx * PYL_IN.x, 1.85, -1.6)))?.attach(m);
     }
     for (const { k, material, geos } of byPart.values()) {
       const m = new THREE.Mesh(geos.length > 1 ? mergeGeometries(geos) : geos[0], material); m.userData.noSplit = true; m.name = 'bits' + (k ? ':' + k : '');
@@ -511,7 +541,11 @@ export async function loadF16New(url, cfg) {
     // what it carries (loadout.js arm): its fixed heat seekers on the wingtip rails; a special on the four underwing
     // pylons: long-range missiles
     stations: { rails: rails.slice(4), kinds: ['ir', 'ir'],
-      special: { long: rails.slice(0, 4) } },
+      // (bombs: the middle pylons (their launch rails off) and the built inner ones, each hung by its lugs right under
+      // the pylon: bomb.js puts its origin between the lugs, the body's top BOMB.radius above it)
+      special: { long: rails.slice(0, 4),
+        bomb: [[MID_PYL.x, MID_PYL.bottom, MID_PYL.z], [-MID_PYL.x, MID_PYL.bottom, MID_PYL.z], [PYL_IN.x, PYL_IN.bottom, -1.6], [-PYL_IN.x, PYL_IN.bottom, -1.6]]
+          .map(([x, y, z]) => body(x, y - BOMB.radius - 0.008, z)) } },
     muzzles: [body(GUN.x, GUN.y, GUN.z), body(GUN.x, GUN.y, GUN.z)],                      // the rotary cannon, above the left strake (one port: both 'sides' fire from it)
     contacts: {
       wheels: [body(1.10, 0.05, -1.87), body(-1.10, 0.05, -1.87), body(0, 0.05, 2.16)],

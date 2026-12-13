@@ -15,8 +15,10 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 function wireEnd(onReplay, onLobby) {
   const end = document.getElementById('mend');
   end.classList.add('on');
-  end.querySelector('.replay').addEventListener('click', () => { end.classList.remove('on'); onReplay(); });
-  end.querySelector('.lobby').addEventListener('click', () => { end.classList.remove('on'); onLobby?.(); });
+  // (a click within a moment of it showing is the one that skipped the ending's shots, not a pick)
+  const t0 = performance.now(), ok = () => performance.now() - t0 > 450;
+  end.querySelector('.replay').addEventListener('click', () => { if (!ok()) return; end.classList.remove('on'); onReplay(); });
+  end.querySelector('.lobby').addEventListener('click', () => { if (!ok()) return; end.classList.remove('on'); onLobby?.(); });
 }
 export function createOverlay() {
   const root = document.createElement('div');

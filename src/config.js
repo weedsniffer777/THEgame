@@ -338,7 +338,7 @@ export const HANGAR = [
   { id: 'su25', img: 'ui/jets/su25.png', top: 'ui/jets/top/su25.png', msl: 'east', fixed: { ir: 2 }, gun: { n: 1, mm: 30 }, special: 'rocket',
     specials: [['none', 0], ['rocket', 30], ['gunpod-twin', 4]] },
   { id: 'f16', img: 'ui/jets/f16.png', top: 'ui/jets/top/f16.png', fixed: { ir: 2 }, gun: { n: 1, mm: 20 }, special: 'long',
-    specials: [['none', 0], ['long', 4]] },
+    specials: [['none', 0], ['long', 4], ['bomb', 4]] },
   { id: 'su30', img: 'ui/jets/su30.png', top: 'ui/jets/top/su30.png', msl: 'east', fixed: { ir: 4 }, gun: { n: 1, mm: 30 }, special: 'long',
     specials: [['none', 0], ['long', 4]] },
 ];
@@ -350,8 +350,9 @@ export const DEV_LOADOUTS = [];
 // a tracer every n-th round; the jet's own muzzle speed, so the gun solution holds; mm: its calibre); name and desc:
 // what the hangar's weapons box says of it (desc: a line about it, still to be written)
 export const STORES = {
-  long: { mass: 152, drag: 0.016, name: 'Long Range Missile', desc: '' },
+  long: { mass: 152, drag: 0.016, name: 'Long Range Missiles', desc: '' },
   rocket: { mass: 250, drag: 0.04, rockets: 5, name: 'Rockets', desc: '' },
-  'gunpod-rotary': { mass: 780, drag: 0.04, gun: { rate: 50, damage: 0.9, tracerEvery: 2 }, mm: 20, name: 'Gun Pod', desc: '' },
-  'gunpod-twin': { mass: 218, drag: 0.034, gun: { rate: 28, damage: 1.4, tracerEvery: 1, tracerWidthPx: 3.0 }, mm: 23, name: 'Gun Pod', desc: '' },   // (23 mm: 20 mm-sized tracers)
+  'gunpod-rotary': { mass: 780, drag: 0.04, gun: { rate: 50, damage: 0.9, tracerEvery: 2 }, mm: 20, name: 'Gun Pods', desc: '' },
+  bomb: { mass: 925, drag: 0.05, name: 'Bombs', desc: '' },   // (a 2,000 lb class bomb; the F-16's inner pylons, only there with bombs, are in its config weight)
+  'gunpod-twin': { mass: 218, drag: 0.034, gun: { rate: 28, damage: 1.4, tracerEvery: 1, tracerWidthPx: 3.0 }, mm: 23, name: 'Gun Pods', desc: '' },   // (23 mm: 20 mm-sized tracers)
 };
