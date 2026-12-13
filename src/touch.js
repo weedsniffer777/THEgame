@@ -1,4 +1,4 @@
-import { MISSILE, MISSILE_LONG, ROCKET } from './hudArms.js';
+import { MISSILE, MISSILE_LONG, MISSILE_HEAVY, ROCKET } from './hudArms.js';
 import { save } from './save.js';
 // Touch controls (phones, tablets). The buttons are under the left thumb; the right thumb aims (and zooms). Icons, plus GEAR and BRAKE.
 //  - drag anywhere else to move the aim, like the mouse; tap and then touch again and hold to zoom in on an enemy (as the
@@ -98,11 +98,11 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
     setLocked(on) { fire.classList.toggle('locked', on); },
     // the flares left, under FLARE (dim when there are none)
     setFlares(n) { const t = String(n); if (flareN.textContent !== t) { flareN.textContent = t; flare.classList.toggle('empty', !n); } },
-    // the fire button's icon: the selected weapon's kind ('gun', 'ir', 'long', 'rocket'; 0: nothing selected, empty)
+    // the fire button's icon: the selected weapon's kind ('gun', 'ir', 'long', 'heavy', 'rocket', 'bomb'; 0: nothing selected, empty)
     setWeapon(k) {
       if (k === fire._w) return; fire._w = k;
       fire.classList.toggle('none', !k);                         // (nothing selected: an empty button, not the cannon's bullet)
-      fire.innerHTML = !k ? '' : k === 'ir' ? MISSILE.replace('<svg ', '<svg class="wpn msl" ') : k === 'long' ? MISSILE_LONG.replace('<svg ', '<svg class="wpn msl" ')
+      fire.innerHTML = !k ? '' : k === 'ir' ? MISSILE.replace('<svg ', '<svg class="wpn msl" ') : k === 'long' ? MISSILE_LONG.replace('<svg ', '<svg class="wpn msl" ') : k === 'heavy' ? MISSILE_HEAVY.replace('<svg ', '<svg class="wpn msl" ')
         : k === 'rocket' ? ROCKET.replace('<svg ', '<svg class="wpn rkt" fill="#fff" ') : k === 'bomb' ? BOMB : BULLET;
     },
     // the gear button: shown only when it makes sense (slow or low, or the gear is already down); lit while down

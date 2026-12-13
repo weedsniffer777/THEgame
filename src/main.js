@@ -820,13 +820,13 @@ function tutorialStep(dt) {
   }
 }
 // selecting a weapon: not until the tutorial has taught it, and never an empty one (that says so instead)
-const isMsl = (t) => t === 'ir' || t === 'long';
+const isMsl = (t) => t === 'ir' || t === 'long' || t === 'heavy';
 let outT = 0, outWhat = 'ir';
 // what the warning says, by weapon kind
-const OUT_OF = { ir: 'Out of missiles!', long: 'Out of long range missiles!', rocket: 'Out of rockets!', bomb: 'Out of bombs!', agm: 'Out of air to ground missiles!' };   // how long the "out of missiles / rockets" notice still shows
+const OUT_OF = { ir: 'Out of missiles!', long: 'Out of long range missiles!', heavy: 'Out of heavy missiles!', rocket: 'Out of rockets!', bomb: 'Out of bombs!', agm: 'Out of air to ground missiles!' };   // how long the "out of missiles / rockets" notice still shows
 // a weapon that had run dry back in stock (reloaded): its key over '... ready!' high in the centre, under the warnings,
 // for a few seconds (gone once it's picked); on touch a tap on it picks it
-const READY = { ir: 'Missiles ready!', long: 'Long range missiles ready!', rocket: 'Rockets ready!', bomb: 'Bombs ready!', agm: 'Air to ground missiles ready!' };
+const READY = { ir: 'Missiles ready!', long: 'Long range missiles ready!', heavy: 'Heavy missiles ready!', rocket: 'Rockets ready!', bomb: 'Bombs ready!', agm: 'Air to ground missiles ready!' };
 const READY_T = 3;
 let reloaded = [], hadStock = {}, readyId = 0;
 const inStock = (kind) => kind === 'rocket' ? weapons.S.rockets > 0 : weapons.S.stocks[kind] > 0;
@@ -1931,7 +1931,7 @@ if (MODE === 'lobby') {
   for (const p of HANGAR) for (const [k] of p.specials) {
     const [c, w, tough] = JCFG[p.id], n = countOf(p.id, k), G = STORES[k]?.gun;
     perfOf[`${p.id}:${k}`] = { ...jetPerf(armedCfg(c, p.id, k), { alt: MISSION1.playerAlt, maxG: c.maxG ?? INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
-      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.5 * n : 0), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.4 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
+      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.5 * n : k === 'heavy' ? 2.5 * n : 0), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.4 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
   }
   const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;   // (against the best jet and special on offer)
   // (each mission's recommended loadout: how much air-to-air and air-to-ground it wants, on the pentagon's own scale;
@@ -1960,12 +1960,12 @@ if (MODE === 'lobby') {
   // reach), LOAD. Rockets: CAPACITY, POWER (warhead), FIRE RATE, RANGE (4 km: weapons.js ROCKET.range), LOAD. Long-range
   // missiles: AGILITY (G), RANGE (lock range), POWER (warhead), SPEED (top speed at burnout), LOAD. (Bombs to come:
   // POWER, RADIUS, CAPACITY, ACCURACY, LOAD.)
-  const ARMS_REF = { rpm: 8000, round: 2, mv: 1100, spread: 0.003, gunReach: 3000, rockets: 40, warhead: 300, rocketRpm: 1200, rocketReach: 8000,
+  const ARMS_REF = { rpm: 8000, round: 2, mv: 1100, spread: 0.003, gunReach: 3000, rockets: 40, warhead: 340, rocketRpm: 1200, rocketReach: 8000,
     g: 40, lock: 40000, mach: 5, kg: 3000, drag: 0.3, bombWarhead: 1500, bombs: 8, radius: 100 };
   const c01 = (x) => Math.max(0.05, Math.min(1, x));
   const dist = (m) => `${units.dist(m).toFixed(1)} ${units.distLabel()}`;
   // (a long-range missile's top speed: launched at ~250 m/s, its motor against its drag)
-  const lrTop = (() => { const L = WEAPONS.longRange; let v = 250; for (let t = 0; t < L.motorTime; t += 0.01) v += (L.thrust - L.drag * v * v) * 0.01; return v; })();
+  const topOf = (L) => { let v = 250; for (let t = 0; t < L.motorTime; t += 0.01) v += (L.thrust - L.drag * v * v) * 0.01; return v; };
   const bars = (id, k) => {
     const S = STORES[k]; if (!S) return null;
     const n = countOf(id, k), m = storesOf(k, n), W = JCFG[id][1], Rf = ARMS_REF;
@@ -1988,9 +1988,10 @@ if (MODE === 'lobby') {
       axes = [{ label: 'POWER', k: WEAPONS.missileWarhead / Rf.warhead }, { label: 'RANGE', k: 4000 / Rf.rocketReach, sub: [dist(4000)] },
         { label: 'CAPACITY', k: n / Rf.rockets, sub: [`${n}`] }, load, { label: 'RATE OF\nFIRE', k: rpm / Rf.rocketRpm, sub: [`${rpm} RPM`] }];
     } else {
-      const L = WEAPONS.longRange, mach = lrTop / 340;
-      axes = [{ label: 'POWER', k: WEAPONS.missileWarhead / Rf.warhead }, { label: 'RANGE', k: L.lockRange / Rf.lock, sub: [dist(L.lockRange)] },
-        { label: 'SPEED', k: mach / Rf.mach, sub: [`MACH ${mach.toFixed(1)}`] }, load, { label: 'AGILITY', k: WEAPONS.missileMaxG / Rf.g, sub: [`${WEAPONS.missileMaxG} G`] }];
+      // (long-range or heavy: each its own motor, warhead and turn)
+      const L = k === 'heavy' ? WEAPONS.heavy : WEAPONS.longRange, mach = topOf(L) / 340, g = L.maxG ?? WEAPONS.missileMaxG;
+      axes = [{ label: 'POWER', k: (L.warhead ?? WEAPONS.missileWarhead) / Rf.warhead }, { label: 'RANGE', k: L.lockRange / Rf.lock, sub: [dist(L.lockRange)] },
+        { label: 'SPEED', k: mach / Rf.mach, sub: [`MACH ${mach.toFixed(1)}`] }, load, { label: 'AGILITY', k: g / Rf.g, sub: [`${g} G`] }];
     }
     return { name: S.name, desc: S.desc, axes: axes.map(a => ({ ...a, k: c01(a.k) })) };
   };

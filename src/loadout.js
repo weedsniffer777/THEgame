@@ -41,8 +41,9 @@ const F5_STATIONS = {
 // rocket pods; jet.gunPods: gun pods), its fixed heat seekers kept
 export function arm(jet, kind) {
   const st = jet.stations || F5_STATIONS, at = (kind !== 'none' && st.special[kind]) || [];
-  jet.rails = [...(kind === 'long' ? at : []), ...st.rails];
-  jet.railKinds = [...(kind === 'long' ? at.map(() => 'long') : []), ...st.kinds];
+  const msl = kind === 'long' || kind === 'heavy';   // (missile specials: hung on rails like the fixed heat seekers)
+  jet.rails = [...(msl ? at : []), ...st.rails];
+  jet.railKinds = [...(msl ? at.map(() => kind) : []), ...st.kinds];
   jet.podStations = kind === 'rocket' ? at : [];
   jet.bombStations = kind === 'bomb' ? at : [];
   jet.gunPods = kind.startsWith('gunpod-') ? at.map(p => ({ p, type: kind.slice(7) })) : [];

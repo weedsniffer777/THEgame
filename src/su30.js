@@ -418,6 +418,21 @@ export async function loadSu30(url, cfg) {
   const bx = (lo, hi) => pylons.filter(c => ax(c) > lo && ax(c) < hi).sort((a, b) => b.center.x - a.center.x);
   const tips = bx(7.2, 7.5), outerP = bx(6.0, 6.5), wingP = bx(3.2, 3.6), nacP = bx(1.1, 1.3);   // (nacP: the pylons under the intakes, not the strakes on the nacelles' sides at ~1.45)
   const ir = [...tips, ...outerP].map(c => under(c, R_IR)), lng = [...wingP, ...nacP].map(c => under(c, R_LONG));
+  // the heavy missiles (R-37 style, only with that special): two in tandem under the tunnel between the nacelles, each
+  // on a launcher built here (a slim beam, its top buried in the belly, its underside level at `bot`), the missile right
+  // up under it (missiles.js r37: its upper tail fins folded down clear of the belly)
+  const R_HEAVY = 0.19, LAUNCH = [{ z0: -2.6, z1: 0.2, bot: 1.72, top: 1.95, zc: -1.2 }, { z0: -6.9, z1: -4.2, bot: 1.86, top: 2.05, zc: -5.6 }];
+  const launchMat = new THREE.MeshStandardMaterial({ color: 0x6f767b, metalness: 0.35, roughness: 0.6 });
+  const heavy = LAUNCH.map(L => {
+    const len = L.z1 - L.z0, hgt = L.top - L.bot, w = 0.13, sh = new THREE.Shape();
+    // (side outline, z along x: its lower edge straight, both ends sloping up into the belly)
+    sh.moveTo(0, hgt); sh.lineTo(0.22, 0); sh.lineTo(len - 0.35, 0); sh.lineTo(len, hgt); sh.lineTo(0, hgt);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2 })
+      .translate(0, 0, -w / 2).rotateY(-Math.PI / 2).translate(0, L.bot, L.z0);
+    const m = new THREE.Mesh(geo, launchMat); m.name = 'heavyLauncher'; m.userData.onlyWith = 'heavy'; m.userData.noSplit = true;
+    model.add(m);
+    return Object.assign(body(0, L.bot - R_HEAVY - 0.006, L.zc), { pitch: 0 });
+  });
   const rails = [...lng, ...ir];
   await addPilots(model, [{ at: [0, 2.75, 4.92] }, { at: [0, 2.89, 3.46] }]);   // (the pilot in the seat: pilot.js)
   return { gearRig, surfaces: s, stores: new THREE.Group(), mslSet: 'east',
@@ -426,7 +441,7 @@ export async function loadSu30(url, cfg) {
     flareSpots: [{ p: [0.12, 2.72, -9.0], d: [0.5, 1, -0.3] }, { p: [-0.12, 2.72, -9.0], d: [-0.5, 1, -0.3] }],
     cg: CG.clone(), nozzles: nozzles.map(n => n.exit), plumeLen: 5.5, hazeBig: 1.4,
     rails, railKinds: [...lng.map(() => 'long'), ...ir.map(() => 'ir')],
-    stations: { rails: ir, kinds: ir.map(() => 'ir'), special: { long: lng } },
+    stations: { rails: ir, kinds: ir.map(() => 'ir'), special: { long: lng, heavy } },
     muzzles: [body(GUN.x, GUN.y, GUN.z), body(GUN.x, GUN.y, GUN.z)],
     contacts: {
       wheels: [body(2.14, 0.05, -3.27), body(-2.14, 0.05, -3.27), body(0, 0.05, 2.88)],

@@ -382,7 +382,7 @@ class Trails {
 // ---------------------------------------------------------------- the weapons
 import { makePod, makeRocket, POD } from './rocketPod.js';
 import { makeGunPod, GUNPOD } from './gunPod.js';
-import { makeMissile, MISSILE, MSL_SET } from './missiles.js';
+import { makeMissile, MISSILE, MSL_SET, unfoldFins } from './missiles.js';
 import { makeBomb, BOMB } from './bomb.js';
 // a store on its own, as a model (nose +Z, centred on its middle): 'ir' / 'long' (the heat seeker and long-range
 // missile of a jet's side: set 'west' (default) or 'east', missiles.js), or a missile by its own name ('aim9', 'r77'...),
@@ -392,14 +392,15 @@ export async function storeModel(kind, set = 'west') {
   if (kind === 'bomb') return makeBomb();
   if (kind.startsWith('gunpod-')) return makeGunPod(kind.slice(7));
   if (MISSILE[kind]) return makeMissile(kind);
-  return makeMissile(MSL_SET[set][kind === 'long' ? 'long' : 'ir']);
+  return makeMissile(MSL_SET[set][kind === 'long' || kind === 'heavy' ? kind : 'ir']);
 }
 // a jet's stores for show (the lobby): its missiles on their stations, its rocket and gun pods, as the game hangs them
 // (loadout.js arm sets the stations); all in one group (jet.storeGroup, named 'stores') so they can be swapped
 export async function hangStores(jet) {
-  const [ir, long] = await Promise.all([jet.missileProto ? jet.missileProto : storeModel('ir', jet.mslSet), storeModel('long', jet.mslSet)]), JCG = jet.cg || CG;
+  const [ir, long, heavy] = await Promise.all([jet.missileProto ? jet.missileProto : storeModel('ir', jet.mslSet), storeModel('long', jet.mslSet), storeModel('heavy', jet.mslSet)]), JCG = jet.cg || CG;
+  const byKind = { ir, long, heavy };
   const g = jet.storeGroup = new THREE.Group(); g.name = 'stores';   // (any it had before are the caller's to take off)
-  (jet.rails || RAILS_F5).forEach((r, k) => { const m = (jet.railKinds?.[k] === 'long' ? long || ir : ir).clone(true); m.position.copy(r).add(JCG); m.rotation.x = r.pitch || 0; g.add(m); });   // (r.pitch: a station whose missile hangs nose-down along its rail)
+  (jet.rails || RAILS_F5).forEach((r, k) => { const m = (byKind[jet.railKinds?.[k]] || ir).clone(true); m.position.copy(r).add(JCG); m.rotation.x = r.pitch || 0; g.add(m); });   // (r.pitch: a station whose missile hangs nose-down along its rail)
   for (const p of jet.podStations || []) { const m = makePod(); m.position.copy(p).add(JCG).add(new THREE.Vector3(0, -(POD.radius - 0.075), 0)); g.add(m); }
   for (const p of jet.bombStations || []) { const m = makeBomb(); m.position.copy(p).add(JCG); g.add(m); }
   for (const { p, type } of jet.gunPods || []) { const m = makeGunPod(type); m.position.copy(p).add(JCG).add(new THREE.Vector3(0, -(GUNPOD[type].radius - 0.075), 0)); g.add(m); }
@@ -413,10 +414,11 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const SET = MSL_SET[jet.mslSet || 'west'];
   const proto = ownCopy(makeMissile(SET.ir));                // the heat seeker
   const longProto = ownCopy(makeMissile(SET.long));          // the long-range missile (a jet's pylons, where it says so)
+  const heavyProto = ownCopy(makeMissile(SET.heavy));        // the heavy missile (the Su-30's belly, where it says so)
   // the jet's own stations, gun ports and missile, where it has them (the MiG-21); else the F-5's
   const RAILS = jet.rails || RAILS_F5, MUZZLES = jet.muzzles || MUZZLES_F5, JCG = jet.cg || CG, mproto = jet.missileProto || proto;
   // what each station carries: the jet's missile, or per station ('ir' / 'long': jet.railKinds)
-  const protoAt = (k) => jet.railKinds?.[k] === 'long' ? longProto : mproto;
+  const protoAt = (k) => jet.railKinds?.[k] === 'long' ? longProto : jet.railKinds?.[k] === 'heavy' ? heavyProto : mproto;
 
   const glow = new Sprites(2500, true), smoke = new Sprites(5000, false), trails = new Trails(), tracers = new Tracers(600, cfg.tracer), vortices = new Vortices();
   scene.add(glow.mesh, smoke.mesh, trails.mesh, tracers.mesh, vortices.mesh);
@@ -458,11 +460,12 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
 
   // the weapon panel's slots, in key order: the gun, then each kind of missile the stations carry (heat seekers, then
   // long-range missiles), then rockets if there are pods; S.selected is the slot's number (1..), S.sel its kind
-  const KIND = RAILS.map((_, k) => jet.railKinds?.[k] === 'long' ? 'long' : 'ir');
-  const SLOTS = ['gun', ...['ir', 'long'].filter(t => KIND.includes(t)), ...(PODS.length ? ['rocket'] : []), ...(BOMBS.length ? ['bomb'] : [])];
-  const isMsl = (t) => t === 'ir' || t === 'long';
+  const KIND = RAILS.map((_, k) => ['long', 'heavy'].includes(jet.railKinds?.[k]) ? jet.railKinds[k] : 'ir');
+  const MK = (t) => t === 'long' ? cfg.longRange : t === 'heavy' ? cfg.heavy : null;   // (a missile kind's own numbers; heat seekers: cfg's)
+  const SLOTS = ['gun', ...['ir', 'long', 'heavy'].filter(t => KIND.includes(t)), ...(PODS.length ? ['rocket'] : []), ...(BOMBS.length ? ['bomb'] : [])];
+  const isMsl = (t) => t === 'ir' || t === 'long' || t === 'heavy';
   const S = {
-    selected: 1, sel: 'gun', slots: SLOTS, seekerFov: cfg.seekerFov, lockTime: cfg.lockTime, reloadK: { ir: 0, long: 0, rocket: 0, bomb: 0, pods: [] }, stocks: { ir: KIND.filter(t => t === 'ir').length, long: KIND.filter(t => t === 'long').length, bomb: BOMBS.length }, bombMax: BOMBS.length, bombAcc: 0, firing: false,
+    selected: 1, sel: 'gun', slots: SLOTS, seekerFov: cfg.seekerFov, lockTime: cfg.lockTime, reloadK: { ir: 0, long: 0, heavy: 0, rocket: 0, bomb: 0, pods: [] }, stocks: { ir: KIND.filter(t => t === 'ir').length, long: KIND.filter(t => t === 'long').length, heavy: KIND.filter(t => t === 'heavy').length, bomb: BOMBS.length }, bombMax: BOMBS.length, bombAcc: 0, firing: false,
     rounds: [], missiles: [], fx: [], kills: [], shots: 0, hits: 0, allow: { gun: true, missile: true },
     rockets: PODS.length * POD.rockets, rocketMax: PODS.length * POD.rockets, rocketsInFlight: [], rocketSmoke: [], podBlasts: [], rocketAcc: 1, podNext: 0, rocketPip: null,
     stock: cfg.missiles, reload: 0, gunAcc: 0, gunSide: 0, flash: [0, 0],
@@ -1122,10 +1125,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     }
     // seeker and lock
     // (the seeker of the selected kind: the long-range missile's is narrower and slower to lock)
-    S.seekerFov = S.sel === 'long' ? cfg.longRange.seekerFov : cfg.seekerFov; S.lockTime = S.lockOverride ?? (S.sel === 'long' ? cfg.longRange.lockTime : cfg.lockTime);   // (lockOverride: the tutorial's)
+    S.seekerFov = MK(S.sel)?.seekerFov ?? cfg.seekerFov; S.lockTime = S.lockOverride ?? MK(S.sel)?.lockTime ?? cfg.lockTime;   // (lockOverride: the tutorial's)
     if (!isMsl(S.sel)) S.seeker = null;
     if (isMsl(S.sel) && S.stocks[S.sel] > 0) {
-      const range = S.sel === 'long' ? cfg.longRange.lockRange : cfg.lockRange;   // (long-range missiles lock from much further out)
+      const range = MK(S.sel)?.lockRange ?? cfg.lockRange;   // (long-range missiles lock from much further out)
       const half = S.seekerFov / 2;
       // pick: anything right by the reticle first (nearest it); then aircraft no missile of ours is after yet; only then
       // ones already being chased (so after a launch the seeker moves on to the next aircraft)
@@ -1212,10 +1215,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     {
       const RT = cfg.reloadTime || 5;
       const ROCKET_WAIT = 2;
-      for (const kind of ['ir', 'long']) {
+      for (const kind of ['ir', 'long', 'heavy']) {
         const k = S.loaded.findIndex((l, i) => !l && !S.lost[i] && KIND[i] === kind);
         if (k < 0) { S.reloadK[kind] = 0; continue; }
-        S.reloadK[kind] += dt / (kind === 'long' ? cfg.longRange.reloadTime || RT : RT);   // (long-range missiles take longer)
+        S.reloadK[kind] += dt / (MK(kind)?.reloadTime || RT);   // (long-range missiles take longer)
         if (S.reloadK[kind] >= 1) { S.reloadK[kind] = 0; S.loaded[k] = true; fadeIn(railMeshes[k]); }
       }
       // (rocket pods: each its own, one rocket at a time, a full pod in podReloadTime; starting ROCKET_WAIT s after that
@@ -1244,12 +1247,14 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     S.stock = S.loaded.filter((l, k) => l && !S.lost[k]).length;
     S.stocks.ir = S.loaded.filter((l, k) => l && !S.lost[k] && KIND[k] === 'ir').length;
     S.stocks.long = S.loaded.filter((l, k) => l && !S.lost[k] && KIND[k] === 'long').length;
+    S.stocks.heavy = S.loaded.filter((l, k) => l && !S.lost[k] && KIND[k] === 'heavy').length;
     S.stocks.bomb = bombLoaded.filter((l, k) => l && onJet(bombMeshes[k])).length;
 
     // missiles in flight
     for (const m of S.missiles) {
       if (m.owner === 'enemy') continue;                       // (an enemy's: flown by hostile.js)
       m.t += dt;
+      if (m.folds) { unfoldFins(m.obj, THREE.MathUtils.smoothstep(m.t, 0.05, 0.35)); if (m.t > 0.35) m.folds = false; }   // (the heavy missile's folded upper fins swing out once it's off the jet)
       m.prev.copy(m.p);
       const speed = m.v.length();
       if (m.t > IGNITE && m.t < IGNITE + (m.motor ?? cfg.motorTime)) m.v.addScaledVector(m.dir, (m.thrust ?? cfg.missileThrust) * dt);
@@ -1259,16 +1264,19 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (m.target && m.target.alive && m.t > 0.3) {
         const lead = _w.copy(m.target.pos).addScaledVector(m.target.vel, m.p.distanceTo(m.target.pos) / Math.max(speed, 300));
         const want = lead.sub(m.p).normalize();
-        const maxTurn = cfg.missileMaxG * G / Math.max(speed, 1) * dt;
+        const maxTurn = (m.maxG ?? cfg.missileMaxG) * G / Math.max(speed, 1) * dt;
         const ang = Math.acos(THREE.MathUtils.clamp(m.dir.dot(want), -1, 1));
         if (ang > 1e-4) m.dir.lerp(want, Math.min(1, maxTurn / ang)).normalize();
         // fuse only arms once well clear of the launching jet; missiles never damage the player
         const armed = m.t > 0.5 && m.p.distanceTo(ac.pos) > 150;
-        if (armed && m.p.distanceTo(m.target.pos) < Math.max(cfg.proximity, (m.target.def.hitRadius || 0) * 0.6)) {   // (a target already going down still gets hit)
+        if (armed && m.p.distanceTo(m.target.pos) < Math.max(m.prox ?? cfg.proximity, (m.target.def.hitRadius || 0) * 0.6)) {   // (a target already going down still gets hit)
           m.t = 1e9; explode(m.p, m.target.vel, 0.8);
           S.fx.push({ pri: 1, kind: 'fire', p: m.p.clone(), v: m.target.vel.clone().multiplyScalar(0.3), t: 0, life: 0.3, s: 12 });   // warhead flash
           // the warhead's blast does the damage (what it kills, it kills by that: no automatic kill)
-          warheadBlast(m.target, m.p, cfg.missileWarhead || 220, cfg.missileBlast || 30, 'missile');
+          warheadBlast(m.target, m.p, m.warhead ?? (cfg.missileWarhead || 220), m.blast ?? (cfg.missileBlast || 30), 'missile');
+          // (a heavy warhead's blast reaches every other aircraft near: a tight formation loses more than one)
+          if (m.blast) for (const d of drones) if (d !== m.target && d.alive && !d.hidden && d.pos.distanceTo(m.p) < m.blast) warheadBlast(d, m.p, m.warhead, m.blast, 'missile');
+          if (m.blast) explode(m.p, m.target.vel, 1.6);
         }
       } else if (m.v.dot(m.dir) > 30) m.dir.lerp(_w.copy(m.v).normalize(), Math.min(1, dt * 2)).normalize();   // (unguided: weathercocks into its path, once the air flows from its nose)
       // its path follows where it points by its fins' lift (up to its G), only with the air coming from ahead; carried
@@ -1280,7 +1288,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         if (along > 0 && pl > 1e-6) m.v.addScaledVector(_mp, -Math.min(pl, 1.5 * (m.maxG ?? cfg.missileMaxG) * G * dt * Math.min(1, along / 120)) / pl);
       }
       m.p.addScaledVector(m.v, dt);
-      if (m.p.y < terrain.heightAt(m.p.x, m.p.z)) { if (terrain.isWater(m.p.x, m.p.z)) splash(m.p, m.v, 2.4); else { explode(m.p, new THREE.Vector3(), 0.6); groundBlast(m.p, cfg.missileWarhead || 220, cfg.missileBlast || 30, 'foe', 'missile'); } m.t = 1e9; }   // (on water: a white column, no fireball)
+      if (m.p.y < terrain.heightAt(m.p.x, m.p.z)) { if (terrain.isWater(m.p.x, m.p.z)) splash(m.p, m.v, 2.4); else { explode(m.p, new THREE.Vector3(), 0.6); groundBlast(m.p, m.warhead ?? (cfg.missileWarhead || 220), m.blast ?? (cfg.missileBlast || 30), 'foe', 'missile'); } m.t = 1e9; }   // (on water: a white column, no fireball)
       if (m.t > IGNITE && m.t < IGNITE + (m.motor ?? cfg.motorTime)) {                  // a trail point every 6 m of flight
         const last = m.trail.pts[m.trail.pts.length - 1];
         if (!last || last.p.distanceTo(m.p) > 6) trails.add(m.trail, m.p, S.simT);
@@ -1478,7 +1486,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(ac.quat);
     S.missiles.push({ obj, p, prev: p.clone(), v: ac.vel.clone().add(_v.set(0, -4, 0).applyQuaternion(ac.quat)), dir, t: 0, target: S.locked ? S.seeker : null, trail: trails.start(), owner: 'player',
       // (a long-range missile: its own motor (harder: it turns wider at the same G), drag and flight time, for its reach)
-      kind: KIND[k], ...(KIND[k] === 'long' ? { motor: cfg.longRange.motorTime, thrust: cfg.longRange.thrust, drag: cfg.longRange.drag, life: cfg.longRange.life } : {}) });
+      kind: KIND[k], ...(MK(KIND[k]) ? { motor: MK(KIND[k]).motorTime, thrust: MK(KIND[k]).thrust, drag: MK(KIND[k]).drag, life: MK(KIND[k]).life, maxG: MK(KIND[k]).maxG, warhead: MK(KIND[k]).warhead, blast: MK(KIND[k]).blast, prox: MK(KIND[k]).proximity } : {}),
+      folds: KIND[k] === 'heavy' });
     S.lock = 0;
   }
 

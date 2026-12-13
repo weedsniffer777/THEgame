@@ -11,15 +11,19 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 //  - 'r60': the eastern heat seeker (R-60 style: 2.09 m, 120 mm): short, a red seeker cap, tiny vanes on the nose
 //    ahead of four small canards, four big delta rear fins with dark tips (their ailerons);
 //  - 'r77': the eastern long-range missile (R-77 style: 3.6 m, 200 mm): white, a blunt ogive radome, four long low
-//    strakes along the middle, four lattice (grid) fins at the tail on short stubs.
+//    strakes along the middle, four lattice (grid) fins at the tail on short stubs;
+//  - 'r37': the eastern heavy long-range missile (R-37 style: 4.2 m, 380 mm): white with a pale grey ogive radome, four
+//    long low strakes along its rear half, four clipped tail fins; the upper two tail fins fold down 90 deg at a hinge
+//    near their roots (a gull wing, clear of the jet's belly) and swing out after launch (userData.fold: unfoldFins).
 // The two families: each jet's missiles come from its own side (jet.mslSet 'east': the Su-25 and Su-30).
 export const MISSILE = {
   aim9: { length: 2.87, radius: 0.0635 },
   aim120: { length: 3.65, radius: 0.089 },
   r60: { length: 2.09, radius: 0.06 },
   r77: { length: 3.6, radius: 0.1 },
+  r37: { length: 4.2, radius: 0.19 },
 };
-export const MSL_SET = { west: { ir: 'aim9', long: 'aim120' }, east: { ir: 'r60', long: 'r77' } };
+export const MSL_SET = { west: { ir: 'aim9', long: 'aim120', heavy: 'aim120' }, east: { ir: 'r60', long: 'r77', heavy: 'r37' } };
 
 let mats = null;
 const std = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
@@ -89,6 +93,7 @@ const gridFin = (r0, h, w, d, z, s, frameT, webT, rBody, angles = X4) => {
 export function makeMissile(type = 'aim9') {
   const M = getMats(), D = MISSILE[type], L = D.length, R = D.radius, h = L / 2, by = new Map();
   const put = (mat, ...gs) => { if (!by.has(mat)) by.set(mat, []); by.get(mat).push(...gs.flat()); };
+  let folds = null;
   if (type === 'aim9') {
     // body: the nozzle's short boat-tail, the light grey tube, then the black guidance section (its front fifth) up to the
     // glass dome; bands: two yellow round the dark joint block behind the guidance section, a yellow one, a brown one
@@ -150,9 +155,37 @@ export function makeMissile(type = 'aim9') {
     for (const z of [0.885, 0.925]) put(M.line, [0.3, 2.2, 4.0].map(a => arc(R + 0.0005, z, z + 0.004, a, 1.1)));
     // the lattice fins at the tail: a frame with thin, open webs
     put(M.grid, gridFin(R + 0.035, 0.2, 0.16, 0.04, -h + 0.13, 0.046, 0.008, 0.0018, R - 0.01));
+  } else if (type === 'r37') {
+    // white body; a long pale grey ogive radome; a grey band behind it and two at the tail; the long low strakes along
+    // the rear half (grey); the tail fins clipped trapezoids, the lower two fixed, the upper two folding
+    const rz = h - 0.95;
+    put(M.white, lathe([[0.12, -h], [R - 0.02, -h + 0.1], [R, -h + 0.22], [R, rz]], 16));
+    put(M.radome120, lathe([[R, rz], ...ogive(R, rz, 0.02, h - 0.012, 8, 1.8).slice(1), [0.001, h]], 16));
+    nozzle(M, put, 0.12, 0.1, -h, 0.18);
+    const band16 = (z0, z1) => lathe([[R + 0.002, z0], [R + 0.002, z1]], 16);   // (as many sides as the body, so it shows all round)
+    put(M.patch, band16(rz - 0.06, rz - 0.02), band16(-h + 0.55, -h + 0.59), band16(-0.35, -0.31));
+    for (const z of [0.55, 0.6]) put(M.line, [0.3, 2.2, 4.0].map(a => arc(R + 0.0005, z, z + 0.005, a, 1.1)));
+    put(M.strake, fin([[R - 0.003, 0.25], [R + 0.075, 0.05], [R + 0.075, -h + 0.75], [R - 0.003, -h + 0.68]], 0.014));
+    // tail fins: from the body out to the hinge (a short root stub), then the panel beyond it
+    const f0 = -h + 0.62, f1 = -h + 0.08, hr = R + 0.06, sp = R + 0.27;
+    const panel = [[0, f0 - 0.06], [sp - hr, f1 + 0.22], [sp - hr, f1 + 0.02], [0, f1]];
+    put(M.white, fin([[R - 0.003, f0], [hr, f0 - 0.06], [hr, f1], [R - 0.003, f1]], 0.016));   // (all four stubs)
+    put(M.white, fin(panel.map(([r, z]) => [hr + r, z]), 0.012, X4.slice(2)));   // (the lower two panels, fixed)
+    folds = X4.slice(0, 2).map(a => {   // (the upper two: on a hinge along the body at the stub's end)
+      const pv = new THREE.Group(); pv.position.set(Math.cos(a) * hr, Math.sin(a) * hr, 0);
+      const open = a, shut = a + (Math.cos(a) > 0 ? -1 : 1) * Math.PI / 2;
+      pv.rotation.z = shut; pv.userData.fold = { open, shut };
+      pv.add(new THREE.Mesh(fin(panel, 0.012, [0])[0], M.white));
+      return pv;
+    });
   }
   const g = new THREE.Group();
   for (const [mat, gs] of by) g.add(new THREE.Mesh(mergeGeometries(gs.map(x => (x.index ? x.toNonIndexed() : x))), mat));
+  if (folds) for (const pv of folds) g.add(pv);
   g.name = 'missile:' + type;
   return g;
+}
+// a missile's folded fins (the r37's upper tail fins) toward open (k 1) or shut (0)
+export function unfoldFins(obj, k) {
+  obj.traverse(o => { const f = o.userData.fold; if (f) o.rotation.z = f.shut + (f.open - f.shut) * k; });
 }

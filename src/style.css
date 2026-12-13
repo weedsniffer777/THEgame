@@ -81,6 +81,9 @@ body.viewing #game { cursor: grab; }
 #arms .msl.long { height: 77px; }
 #arms .msl.long i { width: 9px; height: 77px; }
 #arms .msl.long i svg { width: 77px; height: 10px; }
+#arms .msl.heavy { height: 88px; gap: 2px; }
+#arms .msl.heavy i { width: 13px; height: 88px; }
+#arms .msl.heavy i svg { width: 88px; height: 14.1px; }
 #arms .msl.bomb { height: 56px; gap: 2px; }
 #arms .msl.bomb i { width: 10px; height: 56px; }
 #arms .msl.bomb i svg { width: 56px; height: 8.7px; }
