@@ -113,6 +113,6 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
       if (show && !(gear._n++ % 30)) {
         const L = save.touchLayout || {}, arms = document.getElementById('arms');
         if (!L.gear && !L.arms && arms) { const r = arms.getBoundingClientRect(); if (r.width) { gear.style.left = `${Math.round(r.right + 12)}px`; gear.style.bottom = '22px'; } }
-      } if (gear.classList.contains('down') !== !!down) { gear.classList.toggle('down', !!down); gear.innerHTML = down ? 'GEAR<br>UP' : 'GEAR'; } },   // (down: it says what a tap does, glowing white)
+      } if (gear.classList.contains('down') !== !!down) { gear.classList.toggle('down', !!down); } },   // (down: glowing white)
   };
 }

@@ -238,7 +238,7 @@ const weapons = await createWeapons(scene, jet, ac, WCFG, terrain, roster);
 if (gone()) return;
 // (bombers outside the tutorials come through a missile's would-be fatal damage 35 % of the time, as the attackers do:
 // weapons.js warheadBlast missileSave)
-if (!TUT_MODE) for (const d of weapons.drones) if (d.obj.userData.role === 'bomber') d.def = { ...d.def, missileSave: 0.35 };
+if (!TUT_MODE) for (const d of weapons.drones) if (d.obj.userData.role === 'bomber' || d.def?.label === 'Bomber') d.def = { ...d.def, missileSave: 0.35 };
 loading.mark('weapons'); await loading.frame();
 // what the enemy shoots at us (fighters' cannon and heat seekers, the bases' guns) and our flares
 const hostile = createHostile({ scene, weapons, ac, jet, terrain, cfg: WCFG });
@@ -1059,7 +1059,7 @@ function physics(dt) {
   ac.airbrakeCmd = (held('airbrake') || touchBrake) && tutAllow.brake ? 1 : 0;
   // post-stall (held; a jet with thrust vectoring only): the AoA limit lifted, the nozzles' pitch and yaw moment on
   // (touch: the airbrake button does both: a vectoring jet's AoA limit lifted while it's held)
-  const psCmd = (held('postStall') || (isTouchDev && touchBrake && tutAllow.brake)) && ac.cfg.postStallAoA ? 1 : 0;
+  const psCmd = (held('postStall') || (ac.airbrakeCmd && tutAllow.brake)) && ac.cfg.postStallAoA ? 1 : 0;   // (the airbrake lifts it too, on PC as on touch)
   ac.postStall = (ac.postStall || 0) + Math.sign(psCmd - (ac.postStall || 0)) * Math.min(Math.abs(psCmd - (ac.postStall || 0)), dt * 3);
   const thUp = tutAllow.throttle && held('throttleUp'), thDown = tutAllow.throttle && held('throttleDown');
   const th = (thUp ? 1 : 0) - (thDown ? 1 : 0);
@@ -1436,7 +1436,9 @@ function hud(dt = 1 / 60) {
         items.push({ pos: at, kind, star: true, frac: baseShown(b), type: '', dist: distText(at.distanceTo(ac.pos)) });
       }
     }
-    ringHud(screenOf(_n.copy(camera.position).addScaledVector(rig.fwd, D)), items, camera);
+    // (round the reticle; with the view turned to a target it stays in the middle of the screen, eased by rig.trackK)
+    const rc = screenOf(_n.copy(camera.position).addScaledVector(rig.fwd, D)), tk = rig.trackK || 0;
+    ringHud(rc && tk > 0.001 ? [rc[0] + (innerWidth / 2 - rc[0]) * tk, rc[1] + (innerHeight / 2 - rc[1]) * tk] : tk > 0.5 ? [innerWidth / 2, innerHeight / 2] : rc, items, camera);
   }
   // missiles in flight: MSL on each (ours white, or green with the green HUD; the enemy's red), the enemy's with their
   // distance above
@@ -1943,7 +1945,7 @@ if (MODE === 'lobby') {
   // fixed best, ARMS_REF, so weapons to come fit on the same scale), with its figures under the names, in the player's
   // units. LOAD is the lighter and slicker the better (its stores' weight and drag). Gun pods: RATE OF FIRE (all pods
   // together), POWER (damage a round; the calibre), ACCURACY (the jet's own muzzle speed and spread), RANGE (the gun's
-  // reach), LOAD. Rockets: CAPACITY, POWER (warhead), FIRE RATE, RANGE (~5 km in a rocket's 8 s), LOAD. Long-range
+  // reach), LOAD. Rockets: CAPACITY, POWER (warhead), FIRE RATE, RANGE (4 km: weapons.js ROCKET.range), LOAD. Long-range
   // missiles: AGILITY (G), RANGE (lock range), POWER (warhead), SPEED (top speed at burnout), LOAD. (Bombs to come:
   // POWER, RADIUS, CAPACITY, ACCURACY, LOAD.)
   const ARMS_REF = { rpm: 8000, round: 2, mv: 1100, spread: 0.003, gunReach: 3000, rockets: 40, warhead: 300, rocketRpm: 1200, rocketReach: 8000,
@@ -1967,7 +1969,7 @@ if (MODE === 'lobby') {
         load, { label: 'RATE OF\nFIRE', k: rpm / Rf.rpm, sub: [`${rpm} RPM`] }];
     } else if (k === 'rocket') {
       const rpm = (JCFG[id][0].rocketRate || 10) * 60;
-      axes = [{ label: 'POWER', k: WEAPONS.missileWarhead / Rf.warhead }, { label: 'RANGE', k: 5000 / Rf.rocketReach, sub: [dist(5000)] },
+      axes = [{ label: 'POWER', k: WEAPONS.missileWarhead / Rf.warhead }, { label: 'RANGE', k: 4000 / Rf.rocketReach, sub: [dist(4000)] },
         { label: 'CAPACITY', k: n / Rf.rockets, sub: [`${n}`] }, load, { label: 'RATE OF\nFIRE', k: rpm / Rf.rocketRpm, sub: [`${rpm} RPM`] }];
     } else {
       const L = WEAPONS.longRange, mach = lrTop / 340;

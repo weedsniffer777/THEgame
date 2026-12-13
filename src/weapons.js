@@ -1182,7 +1182,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (!r.foe) for (const d of drones) if (d.alive && segDist(r.prev, r.p, d.pos) < (d.def.hitRadius || cfg.hitRadius) * 0.8) { hit = closestOnSeg(r.prev, r.p, d.pos); hitD = d; break; }
       const ground = terrain.heightAt(r.p.x, r.p.z);
       if (!hit && r.p.y < ground) hit = r.p.clone().setY(ground);
-      if (hit || r.t > ROCKET.life) { rocketBurst(hit || r.p, r.v, !hit && r.t > ROCKET.life, hitD, r.foe, r.owner); r.t = 1e9; }
+      // (its reach: it bursts in the air ROCKET.range (4 km) from where it left the pod)
+      const spent = r.t > ROCKET.life || r.p.distanceToSquared(r.o ||= r.prev.clone()) > ROCKET.range ** 2;
+      if (hit || spent) { rocketBurst(hit || r.p, r.v, !hit && spent, hitD, r.foe, r.owner); r.t = 1e9; }
     }
     for (const r of S.rocketsInFlight) if (r.t >= 1e9) scene.remove(r.obj);
     S.rocketSmoke = S.rocketSmoke.filter(q => S.simT - q.t < ROCKET.smokeLife);
@@ -1291,7 +1293,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     return best;
   }
 
-  const ROCKET = { launch: 30, accel: 520, burn: 1.0, drag: 0.03, life: 8, blast: 45, warhead: 220, puffEvery: 4, smokeLife: 15, foeK: 0.35 };   // (foeK: an enemy rocket's warhead against our things, a share of ours)
+  const ROCKET = { launch: 30, accel: 520, burn: 1.0, drag: 0.03, life: 8, range: 4000, blast: 45, warhead: 220, puffEvery: 4, smokeLife: 15, foeK: 0.35 };   // (foeK: an enemy rocket's warhead against our things, a share of ours)
   const _rq = new THREE.Quaternion();
   function fireRocket(fwd) {
     for (let n = 0; n < podMeshes.length; n++) {
@@ -1303,7 +1305,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       pod.userData.tips[i].visible = false;
       const p = pod.localToWorld(pod.userData.mouths[i].clone());
       const obj = makeRocket(); scene.add(obj);
-      S.rocketsInFlight.push({ obj, p, prev: p.clone(), v: ac.vel.clone().addScaledVector(fwd, ROCKET.launch), dir: fwd.clone(), t: 0, sd: -3 });
+      S.rocketsInFlight.push({ obj, p, prev: p.clone(), o: p.clone(), v: ac.vel.clone().addScaledVector(fwd, ROCKET.launch), dir: fwd.clone(), t: 0, sd: -3 });
       // the motor lights in the tube: flame out of the back of the pod and a puff of smoke there, a flash at the front
       S.podBlasts.push({ pod, i, t: S.simT });
       const rear = pod.localToWorld(pod.userData.rears[i].clone()), back = _w.set(0, 0, -1).transformDirection(pod.matrixWorld);
@@ -1321,8 +1323,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // (a tough type may come through a missile's burst: with chance def.missileSave, the damage that would bring it
     // down isn't done (no fatal part torn off, the airframe left with a sliver), everything else is: the attackers)
     const save = by === 'missile' && Math.random() < (d.def.missileSave || 0);
-    const fatal = save ? new Set([...FATAL, ...(model.userData.regions?.fatal || [])]) : null;
     const P = d.dmg.parts, model = d.dmg.model;
+    const fatal = save ? new Set([...FATAL, ...(model.userData.regions?.fatal || [])]) : null;
     model.updateMatrixWorld(true);
     let nearest = Math.max(0, d.pos.distanceTo(p) - 0.6 * (d.def.hitRadius || cfg.hitRadius));   // (from the airframe, not its middle: a big bomber is mostly wing)
     const hits = [];
@@ -1382,6 +1384,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (t < ROCKET.burn) _iv.addScaledVector(_id, ROCKET.accel * h);
       _iv.y -= G * h; _iv.multiplyScalar(1 - ROCKET.drag * h); _ip.addScaledVector(_iv, h); if (t >= ROCKET.burn || _iv.dot(_id) > 0) _id.copy(_iv).normalize();
       if (_ip.y < terrain.heightAt(_ip.x, _ip.z)) return _ip.clone().setY(terrain.heightAt(_ip.x, _ip.z));
+      if (_ip.distanceToSquared(ac.pos) > ROCKET.range ** 2) return null;   // (beyond its reach: no pipper)
     }
     return null;
   }
@@ -1801,7 +1804,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   }
 
   return {
-    S, drones,
+    S, drones, warheadBlast,
     // (dev: the enemies run ahead of us, ENEMIES x5) one more step of the enemy aircraft alone: their clock (tracks,
     // turns, breaks) and their flight, nothing of ours
     // an enemy's rocket (an attacker's pods): from p along dir, carried by its velocity; it bursts on the ground and

@@ -19,21 +19,19 @@ export const DEFEND = {
   area: { from: -19500, to: 14500, half: 10000, lim: 19600 },   // a band along the valley round the airfield (~34 x 20 km)
   // where the waves come in from: m along the valley from the runway's middle, m to its right
   entries: { sw: [-18000, 0], ne: [13500, 0], nw: [1500, -9500], se: [1500, 9500], wnw: [-11000, -9000], wsw: [-11000, 9000], ene: [9000, -9000], ese: [9000, 9000] },
-  // the waves: each sent at `at` s, or sooner, 8 s after the one before is all down; each from its own direction (never
-  // the last few's), all its groups from there: groups of a type, with escorts (esc: how many F-5s stay with them).
-  // Attackers after attackers, two bomber waves
+  // the waves, in turn: each comes in once the one before is down (shot down, or a bomber gone after its run), 4 s
+  // after (WAVE_GAP); a wave with `after` comes once that share of the one before is down instead, overlapping it (the
+  // first bomber wave, and the last two). Each from its own direction, all its groups from there: groups of a type, with
+  // escorts (esc: how many F-5s stay with them). Attackers after attackers; the second bomber wave is the last.
   waves: [
-    { at: 0, from: 'sw', groups: [{ type: 'attacker', n: 2, esc: 1 }] },
-    { at: 45, from: 'nw', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
-    { at: 90, from: 'ne', groups: [{ type: 'bomber', n: 3, esc: 2 }] },
-    { at: 135, from: 'se', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
-    { at: 180, from: 'wnw', groups: [{ type: 'attacker', n: 2, esc: 1 }, { type: 'fighter', n: 2 }] },
-    { at: 225, from: 'ese', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
-    { at: 270, from: 'wsw', groups: [{ type: 'attacker', n: 3, esc: 1 }, { type: 'fighter', n: 2 }] },
-    { at: 315, from: 'ene', groups: [{ type: 'bomber', n: 3, esc: 2 }] },
-    { at: 360, from: 'sw', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
-    { at: 405, from: 'nw', groups: [{ type: 'attacker', n: 3, esc: 1 }, { type: 'fighter', n: 2 }] },
-    { at: 450, from: 'se', groups: [{ type: 'attacker', n: 4, esc: 1 }] },
+    { from: 'sw', groups: [{ type: 'attacker', n: 2, esc: 1 }] },
+    { from: 'nw', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
+    { from: 'ne', after: 0.5, groups: [{ type: 'bomber', n: 3, esc: 2 }] },
+    { from: 'se', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
+    { from: 'wnw', groups: [{ type: 'attacker', n: 2, esc: 1 }, { type: 'fighter', n: 2 }] },
+    { from: 'ese', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
+    { from: 'wsw', after: 0.75, groups: [{ type: 'attacker', n: 3, esc: 1 }, { type: 'fighter', n: 2 }] },
+    { from: 'ene', after: 0.75, groups: [{ type: 'bomber', n: 3, esc: 2 }] },
   ],
   bomberAlt: 9500,       // m (~31,000 ft: contrails)
   attackerAgl: 260,      // m over the ground, running in
@@ -41,6 +39,7 @@ export const DEFEND = {
   // the escorts: quicker and better turning than the plain fighters
   escortTune: { g: 8.5, g0: 10, rollRate: 5, accel: 28, vMax: 320, speed: [235, 300], react: [0.3, 0.6], spot: 5000, evadeRange: 3400 },   // (vMax under Mach 1 low down)
 };
+const WAVE_GAP = 4;   // s between a wave being down (or its share) and the next coming in
 export const ATTACK = { g: 7, gEvade: 9, gJink: 6, rollRate: 4.2, speed: 235, vMax: 280, accel: 18, floor: 110, look: 4, passes: Infinity, salvo: 6, every: 0.13,
   ip: 5200, pop: 3200, fire: [2300, 1100], spread: 0.012, seeMsl: 3000, jink: 1200, budget: 0.06 };   // (vMax ~Mach 0.83 low down: never supersonic)
 export const BOMB = { n: 5, every: 0.35, warhead: 500, blast: 55, open: 4000, cross: 700, speed: 140, budget: 0.09 };   // (budget: the most one can do to the airfield in all, a share of its strength; ATTACK.budget the same)
@@ -82,7 +81,7 @@ const bombMat = new THREE.MeshStandardMaterial({ color: 0x3d4238, roughness: 0.7
 
 export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) {
   const Lay = defendLayout(M), area = Lay.area, S = weapons.S;
-  const state = { t: 0, wave: 0, lastClear: Infinity, done: false, doneT: 0, escaped: false };
+  const state = { t: 0, wave: 0, sent: [], ready: 0, done: false, doneT: 0, escaped: false };
   const drones = weapons.drones, bombs = [];
   const pool = { attacker: [], bomber: [], fighter: [], escort: [] };
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1);
@@ -245,9 +244,9 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
   }
 
   // a wave's group sent in from its entry: in a loose vee heading for the airfield, its escorts with it
-  function sendGroup(G) {
+  function sendGroup(G, sent = []) {
     const E = Lay.entries[G.from], C = Lay.centre, dx = C[0] - E[0], dz = C[1] - E[1], L = Math.hypot(dx, dz), fx = dx / L, fz = dz / L;
-    const take = (type) => { const d = pool[type].shift(); if (d) d.wait = false; return d; };
+    const take = (type) => { const d = pool[type].shift(); if (d) { d.wait = false; sent.push(d); } return d; };
     const charges = [];
     for (let i = 0; i < G.n; i++) {
       const d = take(G.type); if (!d) break;
@@ -274,6 +273,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       d.fs.mode = d.guard ? 'escort' : 'attack';
       d.fs.speed = lead ? lead.fs.speed + 10 : 230;
     }
+    return sent;
   }
   // out of hiding at (x, y, z), heading (fx, fz)
   function show(d, x, y, z, fx, fz, speed) {
@@ -312,21 +312,26 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       ac.input.pitch = 0; ac.gear = ac.gearCmd = 1; ac.throttle = 1; ac.engine = 0.6; ac.vel.set(0, 0, 0);
       rig.reset(ac.quat);
       this.base?.reset();
-      Object.assign(state, { t: 0, wave: 0, lastClear: Infinity, done: false, doneT: 0, escaped: false });
+      Object.assign(state, { t: 0, wave: 0, sent: [], ready: 0, done: false, doneT: 0, escaped: false });
     },
     update(dt) {
       state.t += dt;
-      // the next wave: at its time, or 8 s after the last one is all down
-      const W = M.waves;
-      const live = drones.some(d => !d.wait && d.alive && !d.falling && !d.gone);
-      if (state.wave > 0 && !live && state.lastClear === Infinity) state.lastClear = state.t;
-      if (state.wave < W.length && (state.t >= W[state.wave].at || state.t > state.lastClear + 8)) {
-        for (const G of W[state.wave].groups) sendGroup({ from: W[state.wave].from, ...G });
-        state.wave++; state.lastClear = Infinity;
-      }
+      // the next wave: once the one before is down (or its `after` share of it), WAVE_GAP s later
+      const W = M.waves, down = (d) => !d.alive || d.falling || d.gone;
+      const prev = state.sent[state.sent.length - 1];
+      const share = prev ? (prev.length ? prev.filter(down).length / prev.length : 1) : 1;
+      if (state.wave < W.length && share >= (W[state.wave].after ?? 1) - 1e-6) {
+        if ((state.ready += dt) >= (state.wave ? WAVE_GAP : 0)) {
+          const sent = [];
+          for (const G of W[state.wave].groups) sendGroup({ from: W[state.wave].from, ...G }, sent);
+          state.sent.push(sent); state.wave++; state.ready = 0;
+        }
+      } else state.ready = 0;
+      const live = state.sent.some(w => w.some(d => !down(d)));
       bombsStep(dt);
       if (this.base && this.base.frac() <= M.lost) state.escaped = true;
-      if (state.wave >= W.length && !live && !drones.some(d => d.wait && d.alive) && !state.done) { state.done = true; state.doneT = 0; }
+      // won once the last wave is sent and every plane of every wave is down (nothing else is waiting to come)
+      if (state.wave >= W.length && !live && !state.done) { state.done = true; state.doneT = 0; }
       if (state.done) state.doneT += dt;
       return state.done && state.doneT > 1.5;
     },
