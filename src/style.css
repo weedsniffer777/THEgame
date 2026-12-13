@@ -78,16 +78,15 @@ body.viewing #game { cursor: grab; }
 #arms i svg.fill { display: none; clip-path: inset(0 calc(100% - var(--r, 0) * 100%) 0 0); }
 #arms i.rl svg.fill { display: block; }
 #arms .col i.rl svg.fill path { fill: #fff; fill-opacity: 1; }
-#arms .msl.long { height: 77px; }
-#arms .msl.long i { width: 9px; height: 77px; }
-#arms .msl.long i svg { width: 77px; height: 10px; }
-#arms .msl.heavy { height: 88px; gap: 2px; }
-#arms .msl.heavy i { width: 13px; height: 88px; }
-#arms .msl.heavy i svg { width: 88px; height: 14.1px; }
+#arms .msl.long i { width: 8px; }
+#arms .msl.long i svg { width: 64px; height: 8.3px; }
+#arms .msl.heavy { gap: 2px; }
+#arms .msl.heavy i { width: 10px; }
+#arms .msl.heavy i svg { width: 64px; height: 10.3px; }
 #arms .msl.bomb { height: 56px; gap: 2px; }
 #arms .msl.bomb i { width: 10px; height: 56px; }
 #arms .msl.bomb i svg { width: 56px; height: 8.7px; }
-#arms .msl.bomb.many { flex-wrap: wrap; width: 76px; height: auto; gap: 3px 3px; }
+#arms .msl.bomb.many { flex-wrap: wrap; width: 100px; gap: 3px 2px; align-content: center; }   /* (24 small bombs: 2 rows of 12, inside the same slot as every other weapon) */
 #arms .msl.bomb.many i { width: 6.5px; height: 30px; }
 #arms .msl.bomb.many i svg { width: 30px; height: 6.5px; }
 #arms .msl.pod { height: 46px; gap: 2px; }
@@ -99,6 +98,10 @@ body.viewing #game { cursor: grab; }
 #arms .rkt i svg { position: absolute; left: 50%; top: 50%; width: 29px; height: 5px; transform: translate(-50%, -50%) rotate(-90deg); }
 #arms .rkt i.spent svg path { fill-opacity: 0.22; }
 #arms .rkt.r3 { gap: 3px; }
+/* every weapon's slot the heat seekers' height, its icons fitted and centred in it */
+#arms :is(.gun, .msl, .msl.long, .msl.heavy, .msl.bomb, .msl.bomb.many, .msl.pod, .rkt) { height: 64px; }
+#arms .msl { align-items: center; }
+#arms .rkt { justify-content: center; }
 #arms .rkt.r3 > span { height: 19px; }
 #arms .rkt.r3 i { height: 19px; }
 #arms .rkt.r3 i svg { width: 19px; height: 4px; }
