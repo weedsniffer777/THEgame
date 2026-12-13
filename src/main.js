@@ -1059,7 +1059,7 @@ function physics(dt) {
   ac.airbrakeCmd = (held('airbrake') || touchBrake) && tutAllow.brake ? 1 : 0;
   // post-stall (held; a jet with thrust vectoring only): the AoA limit lifted, the nozzles' pitch and yaw moment on
   // (touch: the airbrake button does both: a vectoring jet's AoA limit lifted while it's held)
-  const psCmd = (held('postStall') || (ac.airbrakeCmd && tutAllow.brake)) && ac.cfg.postStallAoA ? 1 : 0;   // (the airbrake lifts it too, on PC as on touch)
+  const psCmd = ac.airbrakeCmd && tutAllow.brake && ac.cfg.postStallAoA ? 1 : 0;   // (the airbrake lifts it: no key of its own)
   ac.postStall = (ac.postStall || 0) + Math.sign(psCmd - (ac.postStall || 0)) * Math.min(Math.abs(psCmd - (ac.postStall || 0)), dt * 3);
   const thUp = tutAllow.throttle && held('throttleUp'), thDown = tutAllow.throttle && held('throttleDown');
   const th = (thUp ? 1 : 0) - (thDown ? 1 : 0);
