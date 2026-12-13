@@ -166,7 +166,10 @@ export class Aircraft {
     // control surfaces need airflow: no response at all below ~23 kt, full by ~68 kt
     const ctl = smooth(12, 35, ias);
     // on the wheels the tail can't lift the nose until rotation speed
-    const rot = this.onGround && inp.pitch > 0 ? smooth(c.rotateStartIAS || 68, c.rotateFullIAS || 78, ias) : 1;
+    // (a heavy load: the nose comes up later, by the square root of the weight over the jet's own, so it lifts off with
+    // the speed to climb)
+    const rk = Math.sqrt(c.mass / (c.baseMass ?? c.mass));
+    const rot = this.onGround && inp.pitch > 0 ? smooth((c.rotateStartIAS || 68) * rk, (c.rotateFullIAS || 78) * rk, ias) : 1;
     // thrust vectoring in post-stall (main.js postStall): a pitch and yaw moment from the nozzles, by thrust over weight
     // (let go past the stall: a little of it stays, c.vectorHighAoA, enough to hold the nose where it is and move it a
     // little, not to drive it further)

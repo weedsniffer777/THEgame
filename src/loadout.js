@@ -17,12 +17,16 @@ export const storesOf = (kind, n) => kind === 'rocket' ? Math.round(n / STORES.r
 
 // the jet's numbers with the special's stores on: their weight and drag on top of its own (seen through its config,
 // so the tuning panel's changes still show)
-export function armedCfg(cfg, id, kind) {
+// (left: what's still hanging, { m, d } shares 0..1 of the full load's weight and drag (weapons.js storesLeft: missiles
+// and bombs gone once fired or dropped, emptied rocket pods lighter but as draggy); none given: the full load, as the
+// hangar's figures are)
+export function armedCfg(cfg, id, kind, left) {
   const S = STORES[kind], n = storesOf(kind, countOf(id, kind));
   if (!S || !n) return cfg;
   return Object.create(cfg, {
-    mass: { get: () => cfg.mass + S.mass * n, enumerable: true },
-    cd0: { get: () => cfg.cd0 + S.drag * n / cfg.wingArea, enumerable: true },
+    mass: { get: () => cfg.mass + S.mass * n * (left ? left().m : 1), enumerable: true },
+    cd0: { get: () => cfg.cd0 + S.drag * n / cfg.wingArea * (left ? left().d : 1), enumerable: true },
+    baseMass: { get: () => cfg.baseMass ?? cfg.mass, enumerable: true },   // (the jet's own: its rotation speed rises with the load)
   });
 }
 

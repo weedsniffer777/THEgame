@@ -18,8 +18,8 @@ export const CRIPPLED = {
   // span: how a wing half's lift is spread: the share on the outer panel, and where (as a fraction of the half-span)
   // the inner and outer lift acts. A long, high-aspect wing carries much of its lift far out, so losing an outer
   // panel takes most of that side's rolling moment with it.
-  fighter: { roll: 7, rollDamp: 3, pitch: 10, pitchDamp: 3, yaw: 6, yawDamp: 2, ld: 10, gLimit: 9, span: { outer: 0.4, inArm: 0.35, outArm: 0.75 } },
-  bomber: { roll: 0.24, rollDamp: 0.6, pitch: 1.6, pitchDamp: 0.8, yaw: 1.0, yawDamp: 0.6, ld: 14, gLimit: 3, span: { outer: 0.5, inArm: 0.3, outArm: 0.82 } },
+  fighter: { roll: 7, rollDamp: 3, pitch: 10, pitchDamp: 3, yaw: 6, yawDamp: 2, ld: 10, gLimit: 9, wMax: 3.5, span: { outer: 0.4, inArm: 0.35, outArm: 0.75 } },
+  bomber: { roll: 0.24, rollDamp: 0.6, pitch: 1.6, pitchDamp: 0.8, yaw: 1.0, yawDamp: 0.6, ld: 14, gLimit: 3, wMax: 1.5, span: { outer: 0.5, inArm: 0.3, outArm: 0.82 } },
 };
 
 // normalised lift curve: equals the AoA (rad) up to the stall, then falls away to a flat plate
@@ -78,11 +78,16 @@ export function stepCrippled(d, dt) {
   d.pos.addScaledVector(d.vel, dt);
 
   // moments: the remaining lift rolls it, the tail (if any) holds the nose to the flight path, the fin the heading
+  // (the moments go as the sine of how far off the flight path the nose is, in pitch and in yaw all the way round:
+  // flying tail-first is a balance it falls off, not one it settles into, so it never weathervanes backwards; and the
+  // airflow's push is held to twice cruise's, the rates to the type's wMax, so a fast dive doesn't spin it up wildly)
   const w = c.w, trim = A0 * Math.max(0.5, 1 - 0.04 * c.t);                    // nobody flying it: the nose slowly drops (the wing still lifts)
   const pitchStab = s.stab - 0.45 * (1 - s.stab);                               // negative = unstable
-  w.x += (k.pitch * qn * (s.stab * (alpha - trim) + (pitchStab - s.stab) * (alpha - c.kick)) - k.pitchDamp * vr * (0.35 + 0.65 * s.stab) * w.x) * dt;
-  w.y += (k.yaw * qn * ((s.fin - 0.3 * (1 - s.fin)) * Math.sin(beta) + 0.06 * s.roll) - k.yawDamp * vr * (0.4 + 0.6 * s.fin) * w.y) * dt;
-  w.z += (k.roll * qn * Math.max(-3, Math.min(3, cln)) * s.roll - k.rollDamp * vr * w.z) * dt;
+  const qm = Math.min(qn, 2), betaF = Math.atan2(_vb.x, _vb.z);
+  w.x += (k.pitch * qm * (s.stab * Math.sin(alpha - trim) + (pitchStab - s.stab) * Math.sin(alpha - c.kick)) - k.pitchDamp * vr * (0.35 + 0.65 * s.stab) * w.x) * dt;
+  w.y += (k.yaw * qm * ((s.fin - 0.3 * (1 - s.fin)) * Math.sin(betaF) + 0.06 * s.roll) - k.yawDamp * vr * (0.4 + 0.6 * s.fin) * w.y) * dt;
+  w.z += (k.roll * qm * Math.max(-3, Math.min(3, cln)) * s.roll - k.rollDamp * vr * w.z) * dt;
+  const wm = k.wMax || 3.5; w.x = Math.max(-wm, Math.min(wm, w.x)); w.y = Math.max(-wm, Math.min(wm, w.y)); w.z = Math.max(-1.6 * wm, Math.min(1.6 * wm, w.z));
   const ang = w.length() * dt;
   if (ang > 0) q.multiply(_dq.setFromAxisAngle(_ax.copy(w).normalize(), ang)).normalize();
   d.obj.position.copy(d.pos);

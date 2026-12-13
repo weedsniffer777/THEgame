@@ -63,7 +63,7 @@ export function createMission1({ weapons, ac, rig, terrain, scene }) {
   const baseSpot = findFlat(terrain, B0.x, B0.z, { radius: M.base.radius, heading: M.heading }) || { x: B0.x, z: B0.z };
   baseSpot.heading = M.heading;
   const runDir = new THREE.Vector3(baseSpot.x - M.start.x, 0, baseSpot.z - M.start.z).normalize();
-  const bombs = [];
+  const bombs = weapons.S.foeBombs = [];   // (falling; the maps draw them)
 
   return {
     noBreak: false,

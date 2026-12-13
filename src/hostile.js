@@ -8,6 +8,7 @@
 //    seeker that sees one burning ahead of it (inside its seeker's view) may go for it instead (each flare judged once
 //    per missile, likelier while it's fresh).
 import * as THREE from 'three';
+const _tp = new THREE.Vector3();
 import { Tracers } from './weapons.js';
 import { makeMissile } from './missiles.js';
 import { loadGltfJson } from './gltf.js';
@@ -203,8 +204,8 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       if (m.t > M.ignite + M.motor && speed < 250) m.t = Math.max(m.t, M.life);
       if (m.t < 1e9 && m.p.y < terrain.heightAt(m.p.x, m.p.z)) { weapons.explode(m.p, _b.set(0, 0, 0), 0.6); m.t = 1e9; }
       if (m.t > M.ignite && m.t < M.ignite + M.motor) {
-        const last = m.trail.pts[m.trail.pts.length - 1];
-        if (!last || last.p.distanceTo(m.p) > 6) weapons.trails.add(m.trail, m.p, S.simT);
+        const last = m.trail.pts[m.trail.pts.length - 1], tp = S.exhaustOf ? S.exhaustOf(m, _tp) : m.p;   // (laid from its exhaust)
+        if (!last || last.p.distanceTo(tp) > 6) weapons.trails.add(m.trail, tp, S.simT);
       }
     }
   }

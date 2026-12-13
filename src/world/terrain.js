@@ -61,6 +61,10 @@ async function loadHeights(blob) {
   const px = c.getImageData(0, 0, img.width, img.height).data;
   const out = new Uint16Array(img.width * img.height);
   for (let i = 0; i < out.length; i++) out[i] = (px[i * 4] << 8) | px[i * 4 + 1];
+  // (blue: the map's water mask, tools/terrain/water_mask.py: 255 water, 1 land; all 0 on a map built without one)
+  let has = false; const water = new Uint8Array(out.length);
+  for (let i = 0; i < out.length; i++) { const b = px[i * 4 + 2]; if (b) has = true; water[i] = b === 255 ? 255 : 0; }
+  out.water = has ? water : null;
   return out;
 }
 
@@ -172,7 +176,7 @@ export class Terrain {
     // water: lakes are perfectly flat in the elevation data (land never is). A sample whose whole 3x3 neighbourhood
     // has exactly the same height is flat; flat patches of a few hectares or more are water. Stored in the normal
     // texture's alpha (filtered, so shorelines blend) and kept on the CPU for physics.
-    this.water = findWater(this);
+    this.water = this.heights.water || findWater(this);   // (the map's own mask, judged by the photo too; else flatness alone)
     for (let i = 0; i < this.w * this.h; i++) n[i * 4 + 3] = this.water[i];
     const nTex = new THREE.DataTexture(n, this.w, this.h, THREE.RGBAFormat);
     nTex.wrapS = nTex.wrapT = THREE.MirroredRepeatWrapping;

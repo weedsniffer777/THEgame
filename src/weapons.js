@@ -1308,8 +1308,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       m.p.addScaledVector(m.v, dt);
       if (m.p.y < terrain.heightAt(m.p.x, m.p.z)) { if (terrain.isWater(m.p.x, m.p.z)) splash(m.p, m.v, 2.4); else { explode(m.p, new THREE.Vector3(), 0.6); groundBlast(m.p, m.warhead ?? (cfg.missileWarhead || 220), m.blast ?? (cfg.missileBlast || 30), 'foe', 'missile'); } m.t = 1e9; }   // (on water: a white column, no fireball)
       if (m.t > IGNITE && m.t < IGNITE + (m.motor ?? cfg.motorTime)) {                  // a trail point every 6 m of flight
-        const last = m.trail.pts[m.trail.pts.length - 1];
-        if (!last || last.p.distanceTo(m.p) > 6) trails.add(m.trail, m.p, S.simT);
+        const last = m.trail.pts[m.trail.pts.length - 1], tp = exhaustOf(m, _mp);
+        if (!last || last.p.distanceTo(tp) > 6) trails.add(m.trail, tp, S.simT);
       }
     }
     for (const m of S.missiles) if (m.t >= (m.life ?? cfg.missileLife) || m.t >= 1e9) { if (m.t < 1e9) explode(m.p, m.v, 0.5); m.trail.live = false; scene.remove(m.obj); }
@@ -1427,9 +1427,14 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     if (!d.alive) return;
     // (a tough type may come through a missile's burst: with chance def.missileSave, the damage that would bring it
     // down isn't done (no fatal part torn off; those parts and the airframe left with a quarter of their strength), everything else is: the attackers)
-    const save = by === 'missile' && !sure && Math.random() < (d.def.missileSave || 0);
+    // (only a whole airframe can be lucky: nothing lost yet and never spared before; a second missile, or one into an
+    // airframe already missing a piece, does all it would)
     const P = d.dmg.parts, model = d.dmg.model;
+    const save = by === 'missile' && !sure && !d.spared && !Object.values(P).some(q => q.broken) && Math.random() < (d.def.missileSave || 0);
+    let spared = false;
     const fatal = save ? new Set([...FATAL, 'wingOuterL', 'wingOuterR', ...(model.userData.regions?.fatal || [])]) : null;   // (an enemy goes down on losing any wing section: flyDrone)
+    // (a part it can't fly without: a fatal one, any wing section, the second stabiliser)
+    const essential = (n) => fatal.has(n) || ((n === 'stabL' || n === 'stabR') && P[n === 'stabL' ? 'stabR' : 'stabL']?.broken) || ((n === 'finL' || n === 'finR') && P[n === 'finL' ? 'finR' : 'finL']?.broken);
     model.updateMatrixWorld(true);
     let nearest = Math.max(0, d.pos.distanceTo(p) - 0.6 * (d.def.hitRadius || cfg.hitRadius));   // (from the airframe, not its middle: a big bomber is mostly wing)
     const hits = [];
@@ -1444,10 +1449,16 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     hits.sort((a, b) => a[1] - b[1]);
     for (const [n, dist] of hits) { const part = P[n]; if (part.broken) continue; part.hp -= D * fall(dist);
       if (part.hp > 0) continue;
-      if (save && (fatal.has(n) || ((n === 'stabL' || n === 'stabR') && P[n === 'stabL' ? 'stabR' : 'stabL']?.broken))) { part.hp = 0.25 * (PART_HP[n] || 5) * (model.userData.toughness || 1); continue; }
+      if (save && essential(n)) { part.hp = 0.25 * (PART_HP[n] || 5) * (model.userData.toughness || 1); spared = true; continue; }
       d.dmg.breakPart(n, d.vel, 6); }
     d.dmg.bodyHp -= D * fall(nearest);
-    if (save) d.dmg.bodyHp = Math.max(d.dmg.bodyHp, 0.25 * BODY_HP * (model.userData.toughness || 1));   // (a quarter left: it takes another missile, or a burst of the gun, to finish it)
+    if (save && d.dmg.bodyHp < 0.25 * BODY_HP * (model.userData.toughness || 1)) { d.dmg.bodyHp = 0.25 * BODY_HP * (model.userData.toughness || 1); spared = true; }   // (a quarter left: it takes another missile, or a burst of the gun, to finish it)
+    // spared: it still loses something it can fly without (the nearest such piece to the burst, if the blast took
+    // none): smoke and a ragged airframe, and it may yet go down later from what's left; never spared again
+    if (spared) {
+      d.spared = true;
+      if (!hits.some(([n]) => P[n].broken)) { const h = hits.find(([n]) => !P[n].broken && !essential(n)); if (h) d.dmg.breakPart(h[0], d.vel, 4); }
+    }
     d.lastHit = by; S.hits++;
     if (d.dmg.dead) killDrone(d); else S.onHit?.(d);
   }
@@ -1494,7 +1505,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     return null;
   }
 
-  const _mp = new THREE.Vector3();
+  const _mp = new THREE.Vector3(), _mp2 = new THREE.Vector3();
   function fireMissile(now) {
     if (!S.locked || !S.seeker || S.seeker.falling) return;   // no lock, no launch (and never at a wreck)
     let k = -1;
@@ -1806,8 +1817,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       m.obj.position.copy(m.prev).lerp(m.p, alpha);
       m.obj.quaternion.setFromUnitVectors(_v.set(0, 0, 1), m.dir);
       if (m.t > IGNITE && m.t < IGNITE + (m.motor ?? cfg.motorTime)) {
-        const tailP = tmpA.copy(m.dir).multiplyScalar(-1.5).add(m.obj.position);
-        const end = tmpB.copy(m.dir).multiplyScalar(-4 - Math.random() * 1.5).add(m.obj.position);
+        const tl = tailOf(m), tailP = tmpA.copy(m.dir).multiplyScalar(-tl).add(m.obj.position);
+        const end = tmpB.copy(m.dir).multiplyScalar(-tl - 2.5 - Math.random() * 1.5).add(m.obj.position);
         glow.push(tailP, end, 1.0, 0.6, 0.28, 1.3, 0.28);
         glow.push(tailP, null, 1.0, 0.62, 0.3, 0.9, 0.6 + Math.random() * 0.3, Math.random());
       }
@@ -1909,8 +1920,36 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     glow.end(); smoke.end(cam);
   }
 
+  // a missile's nozzle: how far back of its origin its tail is (from its own model, once), and the point its smoke
+  // is laid from: there, a step further back than it travels in a frame (the drawn missile lags its simulated point
+  // by up to a step), so the trail starts at the exhaust, never on the body or ahead of the nose
+  function tailOf(m) {
+    if (m.tail == null) {
+      let t = 0.5; m.obj.updateMatrixWorld(true);
+      m.obj.traverse(o => { const g = o.geometry; if (!g) return; if (!g.boundingBox) g.computeBoundingBox(); const B = g.boundingBox;
+        for (let k = 0; k < 8; k++) { _mp2.set(k & 1 ? B.max.x : B.min.x, k & 2 ? B.max.y : B.min.y, k & 4 ? B.max.z : B.min.z).applyMatrix4(o.matrixWorld);
+          t = Math.max(t, -_mp2.sub(m.obj.position).dot(m.dir)); } });
+      m.tail = Math.min(t, 4);
+    }
+    return m.tail;
+  }
+  function exhaustOf(m, out) { return out.copy(m.p).addScaledVector(m.dir, -(tailOf(m) + 0.3)).addScaledVector(m.v, -1 / 60); }
+  S.exhaustOf = exhaustOf;   // (the enemy's missiles too: hostile.js)
+
+  // what's left of the special's stores on the jet, as shares of its full load's weight and drag (loadout.js armedCfg):
+  // missiles and bombs gone once fired or dropped (bomb racks staying: a quarter of the drag), rocket pods emptying
+  // (half their weight is rockets, their drag stays), gun pods always on
+  const SPEC_MSL = KIND.map((t, k) => t !== 'ir' ? k : -1).filter(k => k >= 0), _left = { m: 1, d: 1 };
+  function storesLeft() {
+    let f = 1, d = null;
+    if (SPEC_MSL.length) f = SPEC_MSL.filter(k => S.loaded[k] && !S.lost[k]).length / SPEC_MSL.length;
+    else if (BOMBS.length) { f = (S.stocks.bomb || 0) / BOMBS.length; d = 0.25 + 0.75 * f; }
+    else if (podMeshes.length) { const full = podMeshes.length * POD.rockets; f = 0.5 + 0.5 * (S.rockets ?? full) / full; d = 1; }
+    _left.m = f; _left.d = d ?? f; return _left;
+  }
+
   return {
-    S, drones, warheadBlast,
+    S, drones, warheadBlast, storesLeft,
     // (dev: the enemies run ahead of us, ENEMIES x5) one more step of the enemy aircraft alone: their clock (tracks,
     // turns, breaks) and their flight, nothing of ours
     // an enemy's rocket (an attacker's pods): from p along dir, carried by its velocity; it bursts on the ground and

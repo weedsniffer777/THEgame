@@ -199,7 +199,9 @@ const clouds = createClouds(WORLD.clouds, WORLD.cloudBase);
 scene.add(clouds.mesh);
 const cloudEl = document.getElementById('cloudfog');
 
-const ac = new Aircraft(armedCfg(PCFG, KIND, SPECIAL));   // (with its special's weight and drag)
+const FULL_LOAD = { m: 1, d: 1 };
+let storesLeft = () => FULL_LOAD;   // (weapons.storesLeft once the weapons are in)
+const ac = new Aircraft(armedCfg(PCFG, KIND, SPECIAL, () => storesLeft()));   // (with its special's weight and drag, by what's still on)
 window.__loadStage = 'enemies';
 const [enemyProto, bomberProto] = await Promise.all([loadEnemy('earlyJet'), loadEnemy('bomber')]);
 if (gone()) return;
@@ -238,6 +240,7 @@ const roster = DEF ? [{ proto: attackerProto, count: DN.attacker }, { proto: esc
   [{ proto: enemyProto, count: WEAPONS.drones - 1 }, { proto: bomberProto, count: 1 }];
 window.__loadStage = 'weapons';
 const weapons = await createWeapons(scene, jet, ac, WCFG, terrain, roster);
+storesLeft = weapons.storesLeft;
 if (gone()) return;
 // (bombers outside the tutorials come through a missile's would-be fatal damage 35 % of the time, as the attackers do:
 // weapons.js warheadBlast missileSave)
@@ -1330,7 +1333,7 @@ function hud(dt = 1 / 60) {
   if (bannerT > 0 && (bannerT -= dt) <= 0) hideBanner();
   if (mission) mapHud.setArea(mission.area);
   mapHud.setBases(bases, (b) => baseShown(b));
-  if (running && !dead) { flightHud(ac, camera, rig); mapHud(ac, weapons.drones, weapons.S.bombs.length ? weapons.S.missiles.concat(weapons.S.bombs.map(b => ({ p: b.obj.position, v: b.v, owner: 'player', bomb: true }))) : weapons.S.missiles); touchUi?.setPct(flightHud.pct, flightHud.ab); }
+  if (running && !dead) { flightHud(ac, camera, rig); mapHud(ac, weapons.drones, weapons.S.bombs.length || weapons.S.foeBombs?.length ? weapons.S.missiles.concat(weapons.S.bombs.map(b => ({ p: b.obj.position, v: b.v, owner: 'player', bomb: true })), (weapons.S.foeBombs || []).map(b => ({ p: b.p, v: b.v, owner: 'enemy', bomb: true }))) : weapons.S.missiles); /* (falling bombs, ours white and the enemy's red, as shorter, fatter lines) */ touchUi?.setPct(flightHud.pct, flightHud.ab); }
   const D = CAMERA.aimDistance;
   place(aimEl, _p.copy(camera.position).addScaledVector(rig.fwd, D));
   aimEl.style.opacity = manual ? 0.25 : weapons.S.sel === 'gun' ? 0.45 : 1;   // (guns: the gun cross is what aims, the steering circle steps back)
@@ -1548,7 +1551,11 @@ function hud(dt = 1 / 60) {
   // it only starts after ~3 s spent above 6 G (short pulls never trigger it), sooner the harder past 9 G (the clock runs
   // 1.75x as fast at 10 G, 2.5x at 11 G: ~1.2 s); it drains twice as fast as it fills
   gTime = g > 6 && !dead ? gTime + dt * (1 + 0.75 * Math.max(0, g - 9)) : Math.max(0, gTime - 2 * dt);
-  const want = dead ? 0 : THREE.MathUtils.clamp((g - 6) / 3.5, 0, 1) * THREE.MathUtils.smoothstep(gTime, 3, 4);   // (dead: no G effects)
+  // (dead, or the camera on its own shots (the mission's ending, the dev kit's cinematic camera): no G effects; and a
+  // cut to one drops what was showing at once)
+  const cine = ending.on || viewer.on;
+  if (cine) { gTime = 0; gStrain = 0; }
+  const want = dead || cine ? 0 : THREE.MathUtils.clamp((g - 6) / 3.5, 0, 1) * THREE.MathUtils.smoothstep(gTime, 3, 4);   // (dead: no G effects)
   gStrain += (want - gStrain) * (1 - Math.exp(-dt / (want > gStrain ? 1.0 : 0.6)));
   const k = gStrain;
   // leaving the mission area: the 'plane lost' look (red edges, colour drained) fades in across the warning band, is
@@ -1560,7 +1567,7 @@ function hud(dt = 1 / 60) {
   areaK = outK >= areaK ? outK : Math.max(outK, areaK - dt / 0.35);
   areaLast = lastK >= areaLast ? lastK : Math.max(lastK, areaLast - dt / 0.35);
   const vk = Math.max(k, 0.9 * areaLast);
-  vig.style.opacity = (0.95 * Math.pow(vk, 1.2) + (dead ? 0 : THREE.MathUtils.clamp((-g - 2.5) / 1, 0, 0.4))).toFixed(3);
+  vig.style.opacity = (0.95 * Math.pow(vk, 1.2) + (dead || cine ? 0 : THREE.MathUtils.clamp((-g - 2.5) / 1, 0, 0.4))).toFixed(3);
   vig.style.setProperty('--inner', `${(35 - 22 * vk).toFixed(1)}%`);
   const lostNow = document.body.classList.contains('lost');
   const oa = lostNow ? 0 : areaK;

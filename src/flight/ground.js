@@ -60,12 +60,13 @@ export function groundContact(ac, terrain, damage, dt, brake) {
     _vc.crossVectors(_w, _r).add(ac.vel);
     const vn = _vc.dot(_n);
     if (vn >= 0) return;
-    // water: a shallow graze at up to ~300 kt is survivable: whatever touches takes damage (more the faster and harder),
-    // with heavy drag. Steeper than ~11 deg, faster than ~300 kt, coming down hard, or the canopy going in: a crash
+    // water: touching it isn't the end: a graze or a skip at up to ~400 kt is survivable, whatever touches takes damage
+    // (more the faster and harder) with heavy drag; it's over once the jet stops in the water (bogged, below) or goes
+    // in properly: steeper than ~20 deg, faster than ~400 kt, slamming down, or the canopy going in
     if (onWater) {
       water = true;
       const sp = _vc.length(), angle = Math.asin(Math.min(1, -vn / Math.max(sp, 1)));
-      if (angle > 0.2 || sp > 155 || vn < -20 || part === 'canopy') { crash = true; return; }
+      if (angle > 0.35 || sp > 205 || vn < -30 || part === 'canopy') { crash = true; return; }
       const hurt = ((sp / 50) ** 2 * 1.5 * dt + Math.max(0, -vn - 2) * 0.4) * (0.6 + 0.8 * Math.random());
       const pt = part && damage.parts[part];
       if (pt && !pt.broken) { pt.hp -= hurt; if (pt.hp <= 0) damage.breakPart(part, ac.vel); }
@@ -74,7 +75,7 @@ export function groundContact(ac, terrain, damage, dt, brake) {
     }
     // what the hit does
     const tough = Math.sqrt(damage.model?.userData?.toughness || 1);       // (an armoured airframe takes harder knocks)
-    if (vn < -22 * tough || (part === 'canopy' && _vc.length() > 15 * tough)) crash = true;
+    if (!onWater && (vn < -22 * tough || (part === 'canopy' && _vc.length() > 15 * tough))) crash = true;   // (water: judged above)
     if (kind === 'frame') {
       const p = part && part !== 'canopy' ? damage.parts[part] : null;
       if (vn < -7 * tough && p && !p.broken) damage.breakPart(part, ac.vel);

@@ -3,7 +3,7 @@
 // low and making rocket passes on it, high bombers (with contrails) dropping a stick each as they pass over, escort
 // fighters (F-5s in dark camo) sticking with the jets they guard, and plain fighters coming for us. The airfield has a
 // few anti-aircraft guns of its own (shooting at them, never at us). Complete once every wave is down (shot down, or a
-// bomber gone after its run); failed if the airfield is destroyed (down to `lost`), the player is shot down or stays
+// bomber blown out of the area); failed if the airfield is destroyed (down to `lost`), the player is shot down or stays
 // out of the area.
 //   createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) -> the mission (main.js builds the airfield: layout)
 import * as THREE from 'three';
@@ -19,7 +19,7 @@ export const DEFEND = {
   area: { from: -19500, to: 14500, half: 10000, lim: 19600 },   // a band along the valley round the airfield (~34 x 20 km)
   // where the waves come in from: m along the valley from the runway's middle, m to its right
   entries: { sw: [-18000, 0], ne: [13500, 0], nw: [1500, -9500], se: [1500, 9500], wnw: [-11000, -9000], wsw: [-11000, 9000], ene: [9000, -9000], ese: [9000, 9000] },
-  // the waves, in turn: each comes in once the one before is down (shot down, or a bomber gone after its run), 4 s
+  // the waves, in turn: each comes in once the one before is down (shot down), 4 s
   // after (WAVE_GAP); a wave with `after` comes once that share of the one before is down instead, overlapping it (the
   // first bomber wave, and the last two). Each from its own direction, all its groups from there: groups of a type, with
   // escorts (esc: how many F-5s stay with them). Attackers after attackers; the second bomber wave is the last.
@@ -42,7 +42,7 @@ export const DEFEND = {
 const WAVE_GAP = 4;   // s between a wave being down (or its share) and the next coming in
 export const ATTACK = { g: 7, gEvade: 9, gJink: 6, rollRate: 4.2, speed: 235, vMax: 280, accel: 18, floor: 110, look: 4, passes: Infinity, salvo: 6, every: 0.13,
   ip: 5200, pop: 3200, fire: [2300, 1100], spread: 0.012, seeMsl: 3000, jink: 1200, budget: 0.06 };   // (vMax ~Mach 0.83 low down: never supersonic)
-export const BOMB = { n: 5, every: 0.35, warhead: 500, blast: 55, open: 4000, cross: 700, speed: 140, budget: 0.09 };   // (budget: the most one can do to the airfield in all, a share of its strength; ATTACK.budget the same)
+export const BOMB = { extend: 3500, n: 5, every: 0.35, warhead: 500, blast: 55, open: 4000, cross: 700, speed: 140, budget: 0.09 };   // (budget: the most one can do to the airfield in all, a share of its strength; ATTACK.budget the same)
 // how many of each the waves need (main.js loads them)
 export function defendRoster(M) {
   const n = { attacker: 0, bomber: 0, fighter: 0, escort: 0 };
@@ -82,7 +82,7 @@ const bombMat = new THREE.MeshStandardMaterial({ color: 0x3d4238, roughness: 0.7
 export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) {
   const Lay = defendLayout(M), area = Lay.area, S = weapons.S;
   const state = { t: 0, wave: 0, sent: [], ready: 0, done: false, doneT: 0, escaped: false };
-  const drones = weapons.drones, bombs = [];
+  const drones = weapons.drones, bombs = S.foeBombs = [];   // (falling bombs; the maps draw them)
   const pool = { attacker: [], bomber: [], fighter: [], escort: [] };
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1);
   const fighters = fighterAI({ ac, terrain, hostile, area, S });
@@ -189,8 +189,8 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
     return L[Math.floor(Math.random() * L.length)];
   }
   // the bombers: high and steady, straight at the airfield; their bays open on the run in and each lets go a stick as it
-  // passes over (aimed where its bombs fall: its height and speed); then on out of the area, gone. A missile of ours
-  // coming: a short, gentle break, then back on its way
+  // passes over (aimed where its bombs fall: its height and speed); then on out a way and round in a wide turn for
+  // another run (BOMB.extend). A missile of ours coming: a short, gentle break, then back on its way
   const bomber = {
     place(d) {},
     step(d, dt) {
@@ -217,7 +217,12 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
           if (++d.stick >= BOMB.n) { d.bombed = true; s.mode = 'out'; }
         }
       } else if (d.bay > 0) { d.bay = Math.max(0, d.bay - dt * 0.4); setBombBay(d.obj, d.bay); }
-      if (d.bombed && outside(d)) gone(d);
+      // (its stick gone: it flies on out a way, then comes round in a wide turn for another run, again and again until
+      // it's shot down or the airfield falls; a bomber spent on the airfield (its budget) still comes round)
+      // (out far enough that, once round, it has its whole run in again: its bombs' throw plus BOMB.extend; or nearing
+      // the area's edge, which it turns short of)
+      if (d.bombed && s.mode === 'out' && (dh > BOMB.extend + Math.hypot(d.vel.x, d.vel.z) * Math.sqrt(2 * Math.max(10, d.pos.y - C.y) / 9.81) || edgeDistance(area, d.pos.x, d.pos.z) < 2500)) { d.bombed = false; d.stick = 0; d.stickT = 0; s.mode = 'in'; }
+      if (outside(d)) gone(d);   // (a failsafe: one blown out of the area)
     },
   };
   // one bomb out of the bay, steered to land on its point of the airfield (its k-th of the stick along the run)
