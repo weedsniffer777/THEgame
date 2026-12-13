@@ -12,18 +12,30 @@ export const BOMB = { length: 3.28, radius: 0.229, lugs: 0.356, mass: 925,
   // (weapons.js groundBlast: worth 1/8 of it in the things' hit points) falling off to nothing at `blast` m
   reload: 18, interval: 0.35, drag: 4e-5, warhead: 1200, blast: 100 };
 
+// the eastern 250 kg class bomb (FAB-250 M-62 style, 'fab250': the Su-25's, 24 on triple racks): 1.92 m, 0.325 m
+// across, grey; a rounded nose with a ring behind it, a straight body, a tail cone with four plate fins in an X kept
+// within the body's width (racks hang them side by side), two lugs on top 0.25 m apart, a lifting strap on each side.
+// As a weapon: a smaller blast than the big bomb's, dropped as a long stick while held (interval)
+export const FAB250 = { length: 1.92, radius: 0.1625, lugs: 0.25, mass: 250,
+  reload: 35, interval: 0.12, drag: 5e-5, warhead: 450, blast: 55 };
+// each kind as a weapon; the big bomb's whole load (the F-16's 4) back in `reload` s too (weapons.js: a whole load at once)
+export const BOMB_TYPES = { mk84: BOMB, fab250: FAB250 };
+Object.assign(BOMB, { reload: 30 });
+
 let mats = null;
 const std = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
 const getMats = () => mats ||= {
   olive: std(0x5a5b3c, 0.15, 0.62), oliveDark: std(0x46472f, 0.2, 0.6), yellow: std(0xd6a51c, 0.08, 0.5),
   metal: std(0x9fa2a3, 0.75, 0.35), lug: std(0x7d7f7c, 0.7, 0.4), dark: std(0x1d1e1a, 0.3, 0.7),
+  grey: std(0x6d746d, 0.2, 0.7), greyDark: std(0x565c56, 0.25, 0.68),
 };
 
 // a lathed body: the profile [[r, s]...] (s: metres back from the nose tip), turned round the Z axis (nose +Z)
 const S0 = 1.23;   // (the origin: between the lugs, s from the nose)
-const lathe = (pts, seg = 24) => new THREE.LatheGeometry(pts.map(([r, s]) => new THREE.Vector2(Math.max(r, 1e-4), S0 - s)), seg).rotateX(Math.PI / 2);
+const lathe = (pts, seg = 24, s0 = S0) => new THREE.LatheGeometry(pts.map(([r, s]) => new THREE.Vector2(Math.max(r, 1e-4), s0 - s)), seg).rotateX(Math.PI / 2);
 
-export function makeBomb() {
+export function makeBomb(type = 'mk84') {
+  if (type === 'fab250') return makeFab250();
   const M = getMats(), R = BOMB.radius, by = new Map();
   const put = (mat, ...gs) => { if (!by.has(mat)) by.set(mat, []); by.get(mat).push(...gs.flat()); };
   // the body: an ogive nose from the fuze's collar out to full width, a long straight-ish middle, a gentle taper aft
@@ -50,6 +62,34 @@ export function makeBomb() {
   // two suspension lugs on top, 14" apart round the origin: small loops standing up off the body
   const lug = new THREE.TorusGeometry(0.024, 0.0075, 6, 10, Math.PI).rotateY(Math.PI / 2);
   put(M.lug, lug.clone().translate(0, R - 0.004, BOMB.lugs / 2), lug.clone().translate(0, R - 0.004, -BOMB.lugs / 2));
+  const g = new THREE.Group(); g.name = 'bomb';
+  for (const [mat, gs] of by) { const m = new THREE.Mesh(mergeGeometries(gs.map(x => x.index ? x.toNonIndexed() : x)), mat); m.castShadow = true; g.add(m); }
+  return g;
+}
+
+function makeFab250() {
+  const M = getMats(), R = FAB250.radius, F0 = 0.78, by = new Map();   // (F0: the origin, between the lugs, s from the nose)
+  const put = (mat, ...gs) => { if (!by.has(mat)) by.set(mat, []); by.get(mat).push(...gs.flat()); };
+  const L = (pts, seg = 24) => lathe(pts, seg, F0);
+  // the nose: a round cap a little narrower than the body, a short neck, then a ring stepping out to full width
+  const cap = []; for (let k = 0; k <= 8; k++) { const a = k / 8 * Math.PI / 2; cap.push([0.128 * Math.sin(a), 0.128 * (1 - Math.cos(a))]); }
+  const body = [...cap, [0.128, 0.16], [0.15, 0.165], [R, 0.18], [R, 1.3]];
+  // the tail cone down to a short fuze stub
+  for (let k = 1; k <= 6; k++) { const t = k / 6; body.push([R - (R - 0.07) * t, 1.3 + 0.52 * t]); }
+  body.push([0.045, 1.84], [0.03, 1.86], [0.03, 1.91], [0.001, 1.92]);
+  put(M.grey, L(body.slice().reverse()));
+  put(M.greyDark, L([[R + 0.004, 0.2], [R + 0.004, 0.17], [0.152, 0.166]]));   // (the ring behind the nose)
+  put(M.greyDark, L([[R + 0.002, 1.31], [R + 0.002, 1.29]]));               // (the joint where the tail cone starts)
+  // four plate fins in an X off the cone: root along it, a slanted leading edge, the trailing edge straight across
+  const rc = (s) => R - (R - 0.07) * (s - 1.3) / 0.52;
+  const fin = new THREE.Shape([[rc(1.36) - 0.01, 1.36], [0.215, 1.56], [0.215, 1.86], [rc(1.82) - 0.01, 1.86]].map(([r, s]) => new THREE.Vector2(r, F0 - s)));
+  const f0 = new THREE.ExtrudeGeometry(fin, { depth: 0.008, bevelEnabled: false }).translate(0, 0, -0.004).rotateX(Math.PI / 2);
+  put(M.grey, [1, 3, 5, 7].map(k => f0.clone().rotateZ(k * Math.PI / 4)));
+  // two lugs on top in square sockets; a lifting strap down each side ahead of the tail
+  const lug = new THREE.TorusGeometry(0.02, 0.006, 6, 10, Math.PI).rotateY(Math.PI / 2);
+  const sock = new THREE.BoxGeometry(0.06, 0.012, 0.07);
+  for (const z of [FAB250.lugs / 2, -FAB250.lugs / 2]) { put(M.lug, lug.clone().translate(0, R + 0.004, z)); put(M.greyDark, sock.clone().translate(0, R - 0.003, z)); }
+  for (const x of [1, -1]) put(M.greyDark, new THREE.BoxGeometry(0.018, 0.035, 0.3).translate(x * (R + 0.004), 0.03, F0 - 1.12));
   const g = new THREE.Group(); g.name = 'bomb';
   for (const [mat, gs] of by) { const m = new THREE.Mesh(mergeGeometries(gs.map(x => x.index ? x.toNonIndexed() : x)), mat); m.castShadow = true; g.add(m); }
   return g;

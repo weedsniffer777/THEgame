@@ -245,7 +245,7 @@ export const WEAPONS = {
   // heavy missiles (the Su-30's special, R-37 style): out to 20 nm, a long slow-burning motor, a narrow seeker slow to
   // lock, a poor turn (useless against a fighter that turns), and a big warhead whose blast reaches the bombers flying
   // near the one it's after (every aircraft within blast m takes it, falling off with distance)
-  heavy: { lockRange: 37040, thrust: 300, motorTime: 8, drag: 1.0e-5, life: 50, seekerFov: 8, lockTime: 2.5, reloadTime: 30, maxG: 14, warhead: 320, blast: 90, proximity: 25 },
+  heavy: { lockRange: 40000, thrust: 420, motorTime: 8, drag: 0.8e-5, life: 50, seekerFov: 8, lockTime: 2.5, reloadTime: 30, maxG: 10, warhead: 400, blast: 130, proximity: 30 },
   missileMinSpeed: 300,   // m/s: after burnout, self-destructs once slower than this (it can't catch anything)
   proximity: 12,          // m
   missileWarhead: 220,    // blast damage at the burst point (parts / airframe hit points), falling off to 0 at missileBlast
@@ -340,11 +340,11 @@ export const HANGAR = [
   { id: 'f5', img: 'ui/jets/f5.png', top: 'ui/jets/top/f5.png', fixed: { ir: 4 }, gun: { n: 2, mm: 20 }, special: 'none',
     specials: [['none', 0], ['gunpod-rotary', 2]] },
   { id: 'su25', img: 'ui/jets/su25.png', top: 'ui/jets/top/su25.png', msl: 'east', fixed: { ir: 2 }, gun: { n: 1, mm: 30 }, special: 'rocket',
-    specials: [['none', 0], ['rocket', 30], ['gunpod-twin', 4]] },
+    specials: [['none', 0], ['rocket', 30], ['gunpod-twin', 4], ['bomb250', 24]] },
   { id: 'f16', img: 'ui/jets/f16.png', top: 'ui/jets/top/f16.png', fixed: { ir: 2 }, gun: { n: 1, mm: 20 }, special: 'long',
     specials: [['none', 0], ['long', 4], ['bomb', 4]] },
   { id: 'su30', img: 'ui/jets/su30.png', top: 'ui/jets/top/su30.png', msl: 'east', fixed: { ir: 4 }, gun: { n: 1, mm: 30 }, special: 'long',
-    specials: [['none', 0], ['long', 4], ['heavy', 2]] },
+    specials: [['none', 0], ['long', 4], ['heavy', 4]] },
 ];
 // the same for jets flown only from the dev kit (no card yet)
 export const DEV_LOADOUTS = [];
@@ -355,9 +355,10 @@ export const DEV_LOADOUTS = [];
 // what the hangar's weapons box says of it (desc: a line about it, still to be written)
 export const STORES = {
   long: { mass: 152, drag: 0.016, name: 'Long Range Missiles', desc: '' },
-  heavy: { mass: 560, drag: 0.03, name: 'Heavy Missiles', desc: '' },   // (two R-37-style missiles, 510 kg each, on their launchers)
+  heavy: { mass: 560, drag: 0.04, name: 'Heavy Missiles', desc: '' },   // (an R-37-style missile, 510 kg, with its share of the launchers)
   rocket: { mass: 250, drag: 0.04, rockets: 5, name: 'Rockets', desc: '' },
   'gunpod-rotary': { mass: 780, drag: 0.04, gun: { rate: 50, damage: 0.9, tracerEvery: 2 }, mm: 20, name: 'Gun Pods', desc: '' },
-  bomb: { mass: 925, drag: 0.05, name: 'Bombs', desc: '' },   // (a 2,000 lb class bomb; the F-16's inner pylons, only there with bombs, are in its config weight)
+  bomb: { mass: 925, drag: 0.05, name: 'Bombs', desc: '' },
+  bomb250: { mass: 285, drag: 0.012, name: 'Bombs', desc: '' },   // (a 250 kg class bomb with its share of the triple racks: the Su-25's 24)   // (a 2,000 lb class bomb; the F-16's inner pylons, only there with bombs, are in its config weight)
   'gunpod-twin': { mass: 218, drag: 0.034, gun: { rate: 28, damage: 1.4, tracerEvery: 1, tracerWidthPx: 3.0 }, mm: 23, name: 'Gun Pods', desc: '' },   // (23 mm: 20 mm-sized tracers)
 };

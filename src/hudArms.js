@@ -31,6 +31,8 @@ export const POD_ICON = `<svg viewBox="0 0 200 34" width="44" height="7.5" aria-
 
 // a general-purpose bomb, side view, nose to the right: ogive nose, straight body, tapered tail with swept fins
 export const BOMB_ICON = `<svg viewBox="0 0 200 31" width="56" height="8.7" aria-hidden="true"><path d="M112 0h3v1h-3zM134 0h3v1h-3zM0 1h18v1h-18zM112 1h1v1h-1zM134 1h1v1h-1zM136 1h1v1h-1zM0 2h21v1h-21zM72 2h81v1h-81zM0 3h24v1h-24zM62 3h99v1h-99zM0 4h27v1h-27zM55 4h112v1h-112zM0 5h29v1h-29zM47 5h125v1h-125zM1 6h31v1h-31zM36 6h140v1h-140zM1 7h179v1h-179zM1 8h182v1h-182zM1 9h186v1h-186zM1 10h189v1h-189zM1 11h192v1h-192zM0 12h195v1h-195zM0 13h196v1h-196zM0 14h200v1h-200zM0 15h200v1h-200zM0 16h200v1h-200zM0 17h199v1h-199zM0 18h196v1h-196zM1 19h193v1h-193zM1 20h190v1h-190zM1 21h187v1h-187zM1 22h184v1h-184zM1 23h181v1h-181zM1 24h177v1h-177zM1 25h30v1h-30zM42 25h132v1h-132zM0 26h28v1h-28zM51 26h118v1h-118zM0 27h25v1h-25zM58 27h106v1h-106zM0 28h22v1h-22zM67 28h90v1h-90zM0 29h19v1h-19zM81 29h65v1h-65z"/></svg>`;   // (traced from bomb.js makeBomb, side on, tail left)
+// (the 250 kg class bomb, traced from bomb.js fab250 side on: the Su-25's 24, drawn small in rows of eight)
+export const FAB_ICON = `<svg viewBox="0 0 200 38" width="30" height="5.7" aria-hidden="true"><path d="M104 0h3v1h-3zM130 0h3v1h-3zM103 1h2v1h-2zM107 1h1v1h-1zM129 1h2v1h-2zM133 1h1v1h-1zM103 2h1v1h-1zM107 2h1v1h-1zM129 2h1v1h-1zM133 2h1v1h-1zM62 3h121v1h-121zM6 4h34v1h-34zM57 4h126v1h-126zM6 5h38v1h-38zM51 5h132v1h-132zM6 6h177v1h-177zM6 7h185v1h-185zM6 8h187v1h-187zM6 9h189v1h-189zM6 10h190v1h-190zM6 11h191v1h-191zM6 12h192v1h-192zM6 13h192v1h-192zM6 14h193v1h-193zM6 15h193v1h-193zM7 16h192v1h-192zM1 17h199v1h-199zM0 18h200v1h-200zM0 19h200v1h-200zM0 20h200v1h-200zM0 21h200v1h-200zM1 22h199v1h-199zM7 23h192v1h-192zM6 24h193v1h-193zM6 25h193v1h-193zM6 26h192v1h-192zM6 27h192v1h-192zM6 28h191v1h-191zM6 29h190v1h-190zM6 30h189v1h-189zM6 31h187v1h-187zM6 32h185v1h-185zM6 33h177v1h-177zM6 34h38v1h-38zM51 34h132v1h-132zM6 35h34v1h-34zM56 35h127v1h-127zM62 36h121v1h-121z"/></svg>`;
 
 // slots: [{ type: 'gun' | 'ir' | 'long' | 'heavy' | 'rocket' | 'bomb', count }] in key order (each kind of weapon its own column)
 export function createArmsHud(root, slots, onSelect) {
@@ -42,8 +44,8 @@ export function createArmsHud(root, slots, onSelect) {
     // (rockets in stacked rows of at most ten: two rows, three past twenty)
     // (rockets: one pod per icon, filled white from the tail by how many rockets it has left, refilling as it reloads)
     if (s.type === 'rocket') return col(k, `<span class="msl pod">${Array.from({ length: s.count }, () => `<i>${POD_ICON}${fill(POD_ICON)}</i>`).join('')}</span>`);
-    const icon = s.type === 'long' ? MISSILE_LONG : s.type === 'heavy' ? MISSILE_HEAVY : s.type === 'bomb' ? BOMB_ICON : MISSILE;   // (bombs: one column like a missile kind's)
-    return col(k, `<span class="msl ${s.type}" data-kind="${s.type}">${Array.from({ length: s.count }, () => `<i>${icon}${fill(icon)}</i>`).join('')}</span>`);
+    const icon = s.type === 'long' ? MISSILE_LONG : s.type === 'heavy' ? MISSILE_HEAVY : s.type === 'bomb' ? (s.small ? FAB_ICON : BOMB_ICON) : MISSILE;   // (bombs: one column like a missile kind's)
+    return col(k, `<span class="msl ${s.type}${s.count > 8 ? ' many' : ''}" data-kind="${s.type}">${Array.from({ length: s.count }, () => `<i>${icon}${fill(icon)}</i>`).join('')}</span>`);
   }).join('');
   const cols = [...root.querySelectorAll('.col')];
   cols.forEach(r => r.addEventListener('pointerdown', (e) => { e.preventDefault(); onSelect?.(+r.dataset.w); }));   // (touch screens: tap a weapon to select it)
@@ -64,7 +66,7 @@ export function createArmsHud(root, slots, onSelect) {
     pods.forEach((m, i) => { const f = Math.round(Math.min(1, reload.pods?.[i] ?? 0) * 50) / 50, sp = f < 1;
       if (m._f !== f) { m._f = f; m.classList.toggle('spent', sp); m.classList.toggle('rl', sp && f > 0); m.style.setProperty('--r', f); } });
     if (selected !== lastSel) { cols.forEach(r => r.classList.toggle('sel', +r.dataset.w === selected)); lastSel = selected; }
-    for (const g of groups) { const n = stocks[g.kind] || 0; if (n !== g.last) { g.icons.forEach((m, k) => m.classList.toggle('spent', k >= n)); g.last = n; } setFill(g.icons, n, n + 1, reload[g.kind] || 0); }
+    for (const g of groups) { const n = stocks[g.kind] || 0; if (n !== g.last) { g.icons.forEach((m, k) => m.classList.toggle('spent', k >= n)); g.last = n; } setFill(g.icons, n, g.kind === 'bomb' ? g.icons.length : n + 1, reload[g.kind] || 0); }   // (bombs: the whole load fills together)
     if (locked !== lastLock) { root.classList.toggle('locked', locked); lastLock = locked; }
   };
 }

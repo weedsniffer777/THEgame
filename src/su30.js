@@ -418,7 +418,7 @@ export async function loadSu30(url, cfg) {
   const bx = (lo, hi) => pylons.filter(c => ax(c) > lo && ax(c) < hi).sort((a, b) => b.center.x - a.center.x);
   const tips = bx(7.2, 7.5), outerP = bx(6.0, 6.5), wingP = bx(3.2, 3.6), nacP = bx(1.1, 1.3);   // (nacP: the pylons under the intakes, not the strakes on the nacelles' sides at ~1.45)
   const ir = [...tips, ...outerP].map(c => under(c, R_IR)), lng = [...wingP, ...nacP].map(c => under(c, R_LONG));
-  // the heavy missiles (R-37 style, only with that special): two in tandem under the tunnel between the nacelles, each
+  // the heavy missiles (R-37 style, only with that special): four, two in tandem under the tunnel between the nacelles, each
   // on a launcher built here (a slim beam, its top buried in the belly, its underside level at `bot`), the missile right
   // up under it (missiles.js r37: its upper tail fins folded down clear of the belly)
   const R_HEAVY = 0.19, LAUNCH = [{ z0: -2.6, z1: 0.2, bot: 1.72, top: 1.95, zc: -1.2 }, { z0: -6.9, z1: -4.2, bot: 1.86, top: 2.05, zc: -5.6 }];
@@ -433,6 +433,7 @@ export async function loadSu30(url, cfg) {
     model.add(m);
     return Object.assign(body(0, L.bot - R_HEAVY - 0.006, L.zc), { pitch: 0 });
   });
+  heavy.push(...wingP.map(c => under(c, R_HEAVY)));   // (and two more on the inner wing pylons)
   const rails = [...lng, ...ir];
   await addPilots(model, [{ at: [0, 2.75, 4.92] }, { at: [0, 2.89, 3.46] }]);   // (the pilot in the seat: pilot.js)
   return { gearRig, surfaces: s, stores: new THREE.Group(), mslSet: 'east',

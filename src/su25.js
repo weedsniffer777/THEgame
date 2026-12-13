@@ -92,6 +92,17 @@ export async function loadSu25(url, cfg) {
   const tankPts = [3].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean);
   const podPts = [0, 1, 2].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean).map(station);
   const gunPts = [2, 3].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean).map(station);   // (gun pods: the two inner pairs, 4-5 / 6-7, in the tanks' place)
+  // bombs (FAB-250 style, 24): a triple rack under each of the eight deep pylons (the drop tanks off), two bombs side by
+  // side under its crossbar and one under them on its middle beam; dropped bottom ones first, outer pylons first,
+  // alternating sides (weapons.js takes the stations in this order)
+  const TRI = { r: 0.1625, dx: 0.2, bar: 0.06, gap: 0.008, dy: 0.3 };
+  const triPylons = [0, 1, 2, 3].flatMap(k => [bySide(1)[k], bySide(-1)[k]]).filter(Boolean);
+  const triAt = (c) => { const y0 = c.box.min.y, yu = y0 + 0.01 - TRI.bar - TRI.gap - TRI.r; return { x: c.center.x, y0, yu, yl: yu - TRI.dy, z: c.center.z + 0.05 }; };
+  const bombPts = [];
+  for (const k of [0, 1, 2]) for (const c of triPylons) {
+    const t = triAt(c), sx = Math.sign(c.center.x);
+    bombPts.push(k === 0 ? new THREE.Vector3(t.x, t.yl, t.z) : new THREE.Vector3(t.x + sx * (k === 1 ? 1 : -1) * TRI.dx, t.yu, t.z));
+  }
   // ---- canopy: its frame pieces and the glass aft of the windscreen, hinged along the right-hand sill (the pilot's
   // right, -X): it tilts over to the right, the way in being from the left
   // (the moving canopy is placed from its glass, which is always there: the glass aft of the windscreen, and whatever
@@ -267,6 +278,24 @@ export async function loadSu25(url, cfg) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, L - 0.3), grey); rail.position.set(0, -H - 0.012, -0.05); beam.add(rail);
       hang(beam);
     }
+    // the triple bomb racks (only with bombs on): a crossbar under the pylon, a beam down its middle to the bottom bomb,
+    // sway braces from the crossbar's ends onto the upper bombs' shoulders and from the beam's foot onto the bottom one's
+    for (const c of triPylons) {
+      const t = triAt(c), parts = [], R = TRI.r;
+      const strut = (a, b) => { const d = new THREE.Vector3().subVectors(b, a), g = new THREE.CylinderGeometry(0.011, 0.011, d.length(), 6);
+        g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize())); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); return g; };
+      const top = 0.01, barY = top - TRI.bar / 2, yu = t.yu - t.y0, yl = t.yl - t.y0;
+      parts.push(new THREE.BoxGeometry(2 * TRI.dx + 0.1, TRI.bar, 0.85).translate(0, barY, 0));
+      parts.push(new THREE.BoxGeometry(0.06, (top - TRI.bar) - (yl + R + 0.006), 0.7).translate(0, ((top - TRI.bar) + (yl + R + 0.006)) / 2, 0));
+      for (const z of [-0.22, 0.22]) for (const sx of [1, -1]) {
+        const a = Math.PI * 40 / 180;
+        parts.push(strut(new THREE.Vector3(sx * (TRI.dx + 0.05), top - TRI.bar, z), new THREE.Vector3(sx * (TRI.dx + R * Math.sin(a)), yu + R * Math.cos(a), z)));
+        parts.push(strut(new THREE.Vector3(sx * 0.03, yl + R + 0.01, z), new THREE.Vector3(sx * R * Math.sin(Math.PI / 4), yl + R * Math.cos(Math.PI / 4), z)));
+      }
+      const m = new THREE.Mesh(mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g).map(g => { for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal') g.deleteAttribute(n); return g; })), grey);
+      m.position.set(t.x, t.y0, t.z); m.name = 'bombRack'; m.userData.onlyWith = 'bomb250'; m.userData.noSplit = true;
+      hang(m);
+    }
     const prof = []; const TL = 3.3, TR = 0.27;
     for (let k = 0; k <= 24; k++) { const t = k / 24, z = -TL / 2 + TL * t; const e = Math.min(t / 0.32, (1 - t) / 0.22, 1); prof.push(new THREE.Vector2(TR * Math.sqrt(Math.max(0, 1 - (1 - e) ** 2)) + 0.002, z)); }
     const tankGeo = new THREE.LatheGeometry(prof, 20); tankGeo.rotateX(Math.PI / 2); tankGeo.rotateY(Math.PI);   // (lathe's y -> the tank's length, along z)
@@ -309,8 +338,8 @@ export async function loadSu25(url, cfg) {
     // what it carries (loadout.js arm): its fixed heat seekers on the semi-rails; a special on the deep pylons: rocket
     // pods on the outer three a side, gun pods on the inner two a side (the drop tanks off: jet.tanks)
     stations: { rails: railPts.map(p => p.clone().sub(CG)), kinds: railPts.map(() => 'ir'),
-      special: { rocket: podPts.map(p => p.clone().sub(CG)), 'gunpod-twin': gunPts.map(p => p.clone().sub(CG)) },
-      noTanks: ['gunpod-twin'] },
+      special: { rocket: podPts.map(p => p.clone().sub(CG)), 'gunpod-twin': gunPts.map(p => p.clone().sub(CG)), bomb250: bombPts.map(p => p.clone().sub(CG)) },
+      noTanks: ['gunpod-twin', 'bomb250'], bombType: 'fab250' },
     muzzles: [body(0.35, 1.45, 4.3), body(0.25, 1.45, 4.3)],                     // the twin 30 mm, low on the left of the nose
     contacts: {
       wheels: [body(1.26, 0.05, -1.14), body(-1.26, 0.05, -1.14), body(0, 0.05, 2.3)],

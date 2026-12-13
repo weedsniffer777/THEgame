@@ -45,7 +45,8 @@ export function arm(jet, kind) {
   jet.rails = [...(msl ? at : []), ...st.rails];
   jet.railKinds = [...(msl ? at.map(() => kind) : []), ...st.kinds];
   jet.podStations = kind === 'rocket' ? at : [];
-  jet.bombStations = kind === 'bomb' ? at : [];
+  jet.bombStations = kind === 'bomb' || kind === 'bomb250' ? at : [];
+  jet.bombType = kind === 'bomb250' ? 'fab250' : 'mk84';   // (bomb.js BOMB_TYPES: the F-16's big bombs, the Su-25's 250 kg class)
   jet.gunPods = kind.startsWith('gunpod-') ? at.map(p => ({ p, type: kind.slice(7) })) : [];
   jet.special = kind;
   return jet;
