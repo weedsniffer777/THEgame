@@ -38,6 +38,33 @@ const BAY = { x0: 0.14, x1: 0.6, z0: -2.35, z1: 1.6, y: 1.9 };   // the two weap
 
 // a plane keeping v[axis] * sign >= at * sign
 const keep = (axis, at, sign = 1) => { const n = new THREE.Vector3(); n[axis] = sign; return new THREE.Plane(n, -sign * at); };
+// the walls closing a cut: for each cutting plane, the piece's open edges lying on it, each fanned to their middle
+const capMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.26, 0.27, 0.28, THREE.SRGBColorSpace), metalness: 0.3, roughness: 0.7, side: THREE.DoubleSide });
+function capsFor(geo, planes) {
+  const P = geo.attributes.position; if (!P || !P.count) return [];
+  const key = (i) => `${Math.round(P.getX(i) * 1e4)},${Math.round(P.getY(i) * 1e4)},${Math.round(P.getZ(i) * 1e4)}`;
+  const edges = new Map();
+  for (let t = 0; t < P.count; t += 3) for (let k = 0; k < 3; k++) {
+    const a = t + k, b = t + (k + 1) % 3, ka = key(a), kb = key(b), id = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+    const e = edges.get(id); if (e) e.n++; else edges.set(id, { n: 1, a, b });
+  }
+  const out = [], va = new THREE.Vector3(), vb = new THREE.Vector3();
+  for (const pl of planes) {
+    const list = [];
+    for (const e of edges.values()) {
+      if (e.n !== 1) continue;
+      va.fromBufferAttribute(P, e.a); vb.fromBufferAttribute(P, e.b);
+      if (Math.abs(pl.distanceToPoint(va)) < 3e-3 && Math.abs(pl.distanceToPoint(vb)) < 3e-3) list.push([va.clone(), vb.clone()]);
+    }
+    if (list.length < 3) continue;
+    const c = new THREE.Vector3(); for (const [a, b] of list) c.add(a).add(b); c.divideScalar(list.length * 2);
+    const pos = new Float32Array(list.length * 9); let o = 0;
+    for (const [a, b] of list) for (const v of [a, b, c]) { pos[o++] = v.x; pos[o++] = v.y; pos[o++] = v.z; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
+    out.push(g);
+  }
+  return out;
+}
 const merge = (list) => { const l = list.filter(x => x.attributes.position.count); return l.length > 1 ? mergeGeometries(l) : l[0] || list[0]; };
 function cutOut(geo, planes) {
   let inside = geo; const rest = [];
@@ -91,8 +118,17 @@ export async function loadF35(url, cfg) {
 
   // ---- the surfaces cut out of the skin
   let skinGeo = subset(g, skin.tris).toNonIndexed();
-  const take = (planes) => { const [inside, rest] = cutOut(skinGeo, planes); skinGeo = rest; return inside; };
-  const hung = (geo, at, axis) => { const m = new THREE.Mesh(geo, mat); m.userData.noSplit = true; return pivotOn(model, at, axis, m); };
+  const take = (planes) => { const [inside, rest] = cutOut(skinGeo, planes); skinGeo = rest; inside.userData.caps = capsFor(inside, planes); return inside; };
+  // (a moving surface's cut faces closed, so a deflected surface never shows into the hollow wing or itself: each cut
+  // across it gets a wall, one riding the surface and one left on the airframe (split with it into its part))
+  const hung = (geo, at, axis) => {
+    const m = new THREE.Mesh(geo, mat); m.userData.noSplit = true; const t = pivotOn(model, at, axis, m);
+    for (const c of geo.userData.caps || []) {
+      const fixed = new THREE.Mesh(c, capMat); model.add(fixed);
+      const mv = new THREE.Mesh(c.clone(), capMat); mv.userData.noSplit = true; model.add(mv); model.updateMatrixWorld(true); t.attach(mv);
+    }
+    return t;
+  };
   const wingBand = [keep('y', L.WY - 0.3), keep('y', L.WY + 0.2, -1)];
   for (const sx of [1, -1]) {
     const sd = sx > 0 ? 'L' : 'R', span = (a, b) => [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -a), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), b)];
@@ -158,7 +194,7 @@ export async function loadF35(url, cfg) {
   // a hinge fitted offline (its edge, and the angle that lays it onto the shut door); each leg folds whole about the
   // top of its strut (the nose leg forward; the main legs forward, their wheels turning flat as they go). Once the
   // doors are shut, the modelled shut doors take their place.
-  const gearRig = { legs: [], doors: [], shut: [] };
+  const gearRig = { legs: [], doors: [], shut: [], fixed: [] };
   {
     const lg = M.LandingOn.geometry, lc = pieces(lg), lsize = (c) => c.box.getSize(new THREE.Vector3());
     M.LandingOff.removeFromParent(); M.LandingOn.removeFromParent();
@@ -189,23 +225,33 @@ export async function loadF35(url, cfg) {
       const list = lc.filter(c => !used.has(c) && G.is(c)); list.forEach(c => used.add(c));
       const P = G.pivot, base = new THREE.Group(), fold = new THREE.Group(), twist = new THREE.Group();
       fold.position.set(...P); base.add(fold); fold.add(twist);
-      const wheels = list.filter(c => c.tris.length >= 400), rest = list.filter(c => c.tris.length < 400);
-      // (a wheel: its tyre the outer ring, by each face's distance from the axle (along x), the hub inside it white)
+      const sz = (c) => { const v = lsize(c); return [v.x, v.y, v.z].sort((a, b) => a - b); };
+      // (on a leg: the plates riding it are doors, in the skin's grey, not the gear's white; the carrier version's launch
+      // bar, a long thin rod reaching forward off the nose leg, isn't wanted)
+      const plate = (c) => { const [a, b] = sz(c); return a < 0.06 && b > 0.3; };
+      const rod = (c) => G === LEGS[0] && c.center.z > G.pivot[2] + 0.4 && c.center.y > 0.95 && c.center.y < 1.45;
+      // (a wheel: round across its axle (x), narrow along it; the big strut is no wheel)
+      const isWheel = (c) => { const v = lsize(c); return c.tris.length >= 400 && Math.abs(v.y - v.z) < 0.1 * Math.max(v.y, v.z) && v.x < 0.6 * v.y; };
+      // (the bay's own fittings up at the roof, and the nose doors' actuators: they stay with the airframe, shown while
+      // the gear is out, rather than folding with the leg)
+      const bayFit = (c) => { const v = lsize(c); return G === LEGS[0] ? c.center.z > 4.6 && c.center.y > 1.7 : c.center.y > 1.9 && v.y < 0.7; };
+      const fitted = list.filter(c => bayFit(c));
+      if (fitted.length) { const m = new THREE.Mesh(merge(fitted.map(c => subset(lg, c.tris).toNonIndexed())), gearMat); m.userData.noSplit = m.userData.noBulk = true; model.add(m); gearRig.fixed.push(m); }
+      const live = list.filter(c => !bayFit(c));
+      const legDoors = live.filter(c => !isWheel(c) && plate(c));
+      const wheels = live.filter(isWheel), rest = live.filter(c => !isWheel(c) && !plate(c) && !rod(c));
+      // (a wheel: its tyre black, a white hub on each side: a short white drum along its axle (x), a touch wider than the
+      // tyre and about half its height across)
       const hubs = [], tyres = [];
       for (const c of wheels) {
-        const g = subset(lg, c.tris).toNonIndexed(), A = g.attributes.position, n = A.count / 3;
-        let y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-        for (let i = 0; i < A.count; i++) { y0 = Math.min(y0, A.getY(i)); y1 = Math.max(y1, A.getY(i)); z0 = Math.min(z0, A.getZ(i)); z1 = Math.max(z1, A.getZ(i)); }
-        const cy = (y0 + y1) / 2, cz = (z0 + z1) / 2, R = Math.max(y1 - y0, z1 - z0) / 2;
-        const hub = [], tyre = [];
-        for (let t = 0; t < n; t++) {
-          let r = 0; for (let k = 0; k < 3; k++) { const i = t * 3 + k; r += Math.hypot(A.getY(i) - cy, A.getZ(i) - cz) / 3; }
-          (r < 0.66 * R ? hub : tyre).push(t);
-        }
-        const pick = (ts) => { const o = new THREE.BufferGeometry(); for (const [nm, at] of Object.entries(g.attributes)) { const w = at.itemSize, arr = new at.array.constructor(ts.length * 3 * w); ts.forEach((t, j) => arr.set(at.array.subarray(t * 3 * w, t * 3 * w + 3 * w), j * 3 * w)); o.setAttribute(nm, new THREE.BufferAttribute(arr, w)); } return o; };
-        if (hub.length) hubs.push(pick(hub)); if (tyre.length) tyres.push(pick(tyre));
+        const g = subset(lg, c.tris).toNonIndexed(), A = g.attributes.position;
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (let i = 0; i < A.count; i++) { x0 = Math.min(x0, A.getX(i)); x1 = Math.max(x1, A.getX(i)); y0 = Math.min(y0, A.getY(i)); y1 = Math.max(y1, A.getY(i)); z0 = Math.min(z0, A.getZ(i)); z1 = Math.max(z1, A.getZ(i)); }
+        const R = Math.max(y1 - y0, z1 - z0) / 2, hub = new THREE.CylinderGeometry(0.56 * R, 0.56 * R, (x1 - x0) * 1.04, 24).rotateZ(Math.PI / 2).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+        const pick = (src) => { const o = new THREE.BufferGeometry(); for (const nm of Object.keys(g.attributes)) { const at = src.attributes[nm]; if (at) o.setAttribute(nm, at); } return o; };
+        tyres.push(g); hubs.push(pick(hub.toNonIndexed()));
       }
-      for (const [gs, mm] of [[rest.map(c => subset(lg, c.tris).toNonIndexed()).concat(hubs), gearMat], [tyres, tyreMat]]) {
+      for (const [gs, mm] of [[rest.map(c => subset(lg, c.tris).toNonIndexed()), gearMat], [legDoors.map(c => subset(lg, c.tris).toNonIndexed()), under], [hubs, gearMat], [tyres, tyreMat]]) {
         if (!gs.length) continue;
         const geo = merge(gs); geo.translate(-P[0], -P[1], -P[2]);
         const m = new THREE.Mesh(geo, mm); m.userData.noSplit = m.userData.noBulk = true; twist.add(m);
@@ -364,6 +410,7 @@ export async function loadF35(url, cfg) {
       const shutNow = doorK < 0.002;
       for (const d of gearRig.doors) { d.turn.quaternion.setFromAxisAngle(d.axis, d.a * (1 - doorK)); d.turn.visible = !shutNow; }
       for (const m of gearRig.shut) m.visible = shutNow;
+      for (const m of gearRig.fixed) m.visible = gk > 0.02;
       // the bay doors: snapping open for a launch (about a quarter second), shutting once it's gone
       const now = performance.now() / 1000;
       for (const b of bays) {

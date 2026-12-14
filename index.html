@@ -44,7 +44,8 @@
       var box = document.getElementById('errbox');
       function show(m) { box.style.display = 'block'; box.textContent = (box.textContent ? box.textContent + '\n' : '') + m; }
       window.__bootErr = show;
-      addEventListener('error', function (e) { var t = e.target; show(t && t !== window && (t.src || t.href) ? 'failed to load: ' + (t.src || t.href) : 'error: ' + (e.message || e) + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); }, true);
+      addEventListener('error', function (e) { var t = e.target; if (t && t.tagName === 'IMG') { console.warn('image failed to load: ' + t.src); return; }   /* (a picture that won't load isn't worth stopping the game over: logged only) */
+      show(t && t !== window && (t.src || t.href) ? 'failed to load: ' + (t.src || t.href) : 'error: ' + (e.message || e) + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); }, true);
       addEventListener('unhandledrejection', function (e) { var r = e.reason; show('promise: ' + (r && (r.message || r)) + (r && r.stack ? '\n' + String(r.stack).split('\n').slice(0, 3).join('\n') : '')); });
       setTimeout(function () { var s = document.getElementById('loading'); if (s && s.classList.contains('bar')) show('still loading after 40 s, at: ' + (window.__loadStage || 'the script never started')); }, 40000);
     })();
