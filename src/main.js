@@ -949,7 +949,7 @@ function agRevive() {
 const isMsl = (t) => t === 'ir' || t === 'long' || t === 'heavy';
 let outT = 0, outWhat = 'ir';
 // what the warning says, by weapon kind
-const OUT_OF = { ir: 'Out of missiles!', long: 'Out of long range missiles!', heavy: 'Out of heavy missiles!', rocket: 'Out of rockets!', bomb: 'Out of bombs!', agm: 'Out of air to ground missiles!' };   // how long the "out of missiles / rockets" notice still shows
+const OUT_OF = { gear: 'Retract gear!', ir: 'Out of missiles!', long: 'Out of long range missiles!', heavy: 'Out of heavy missiles!', rocket: 'Out of rockets!', bomb: 'Out of bombs!', agm: 'Out of air to ground missiles!' };   // how long the "out of missiles / rockets" notice still shows
 // a weapon that had run dry back in stock (reloaded): its key over '... ready!' high in the centre, under the warnings,
 // for a few seconds (gone once it's picked); on touch a tap on it picks it
 const READY = { ir: 'Missiles ready!', long: 'Long range missiles ready!', heavy: 'Heavy missiles ready!', rocket: 'Rockets ready!', bomb: 'Bombs ready!', agm: 'Air to ground missiles ready!' };
@@ -961,7 +961,24 @@ function pickWeapon(k) {
   const kind = weapons.S.slots[k - 1];                  // (the slot's weapon: 'gun', 'ir', 'long' or 'rocket')
   if (!kind) return;
   if (kind !== 'gun' && !inStock(kind)) { outT = 2.5; outWhat = kind; return; }   // (every weapon but the gun runs dry)
+  if (kind === 'gun' && gunBlocked()) { outT = 2.5; outWhat = 'gear'; return; }     // (the F-35's gun with the gear out)
+  gearDesel = false;
   weapons.select(k);
+}
+// a jet whose gun can't fire with the gear out (the F-35's belly pod: jet.noGunGear); the gun put away while it is
+// (another weapon in stock picked instead, else none), and picked again once the gear is up if nothing else was
+const gunBlocked = () => !!jet.noGunGear && (ac.gearCmd > 0 || ac.gear > 0.02);
+let gearDesel = false;
+function gearGun() {
+  const W = weapons.S;
+  if (W.sel === 'gun' && gunBlocked()) {
+    weapons.setFiring(false);
+    const k = W.slots.findIndex(kind => kind !== 'gun' && inStock(kind));
+    weapons.select(k >= 0 ? k + 1 : 0); gearDesel = true;
+  } else if (gearDesel && !gunBlocked()) {
+    gearDesel = false;
+    if (!W.selected && W.allow.gun) weapons.select(1);
+  }
 }
 // landing gear up / down: not before the tutorial is done, and never up while sitting on it
 function toggleGear() {
@@ -1326,6 +1343,7 @@ function notes(dt) {
   // the selected weapon ran dry: back to guns, and say so
   // (the trigger is let go: still holding fire doesn't start the guns, it takes a fresh press)
   if (weapons.S.sel && weapons.S.sel !== 'gun' && OUT_OF[weapons.S.sel] && !inStock(weapons.S.sel) && running && !dead) { weapons.setFiring(false); outWhat = weapons.S.sel; weapons.select(1); outT = 2.5; }
+  if (running && !dead) gearGun();
   outT = Math.max(0, outT - dt);
   // reloaded: a weapon that was out has one again
   weapons.S.slots.forEach((kind, i) => {
