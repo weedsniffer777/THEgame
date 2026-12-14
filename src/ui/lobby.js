@@ -254,6 +254,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     const m = misOf(id);
     $('.detail h2').textContent = m.title; $('.detail .head p').textContent = m.brief || '';
     $('.foes').innerHTML = m.foes?.length ? `<span class="lbl">ENEMIES</span>${m.foes.map(f => `<div class="foe"><img src="${f.img}" alt="" draggable="false"><span>${f.name}</span><b>×${f.n}</b></div>`).join('')}` : '';
+    fitFoes();
     // (a list entry with a picture of its own: free flight's maps, the whole map with where we start)
     $('.detail').classList.toggle('haspic', !!m.pic);
     if (m.pic) $('.mpic img').src = m.pic;
@@ -307,7 +308,16 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     zoom = H < 560 ? Math.min(1.35, Math.max(0.8, Math.min(H / 300, W / 620))) : Math.min(1.6, Math.max(0.78, Math.min(W / 1280, H / 720)));
     root.style.zoom = zoom.toFixed(3);
   }
-  fit(); addEventListener('resize', fit);
+  // (the enemies list shrinks its words and pictures until it fits across its box: long names like
+  // 'Escort fighter ×10' on a phone)
+  function fitFoes() {
+    const f = $('.foes'); if (!f) return;
+    let k = 1; f.style.setProperty('--fk', k);
+    if (!f.clientWidth) return;   // (hidden: fitted again once it shows, by the observer below)
+    while (f.scrollWidth > f.clientWidth + 1 && k > 0.55) { k -= 0.05; f.style.setProperty('--fk', k.toFixed(2)); }
+  }
+  fit(); addEventListener('resize', fit); addEventListener('resize', fitFoes);
+  { let fw = 0; new ResizeObserver(() => { const w = $('.foes')?.clientWidth || 0; if (w !== fw) { fw = w; fitFoes(); } }).observe($('.foes')); }
   // (the map redrawn whenever its box changes size: the window, or the rows below it settling as their pictures load)
   const mapBox = new ResizeObserver(() => { if (!root.isConnected) mapBox.disconnect(); else if (screen === 'missions') paintMap(); });
   mapBox.observe($('.map'));

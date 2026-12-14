@@ -48,7 +48,7 @@ const SEAMS = {
   leOut: { seed: [5.5, 2.62, -2.3], dir: [0, 1, 0], a: [4.72, 2.6, -1.88], b: [6.462, 2.64, -2.955] },
   rudder: { seed: [1.65, 3.8, -6.35], dir: [0.9, 0.4, 0], a: [1.514, 3.02, -5.553], b: [2.35, 5.295, -6.807] },
 };
-const POD = { y: 1.38, z0: -1.95, tilt: -0.035 };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
+const POD = { y: 1.31, z0: -1.95, tilt: -0.035 };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
 // (the two weapon bays: their insides are modelled, their doors the belly inside each bay's own seams)
 
 // a plane keeping v[axis] * sign >= at * sign
@@ -368,8 +368,8 @@ export async function loadF35(url, cfg) {
   // the bays (a 25 mm cannon, its muzzle at the front), in the skin's grey
   const gunPod = new THREE.Group();
   {
-    const prof = [[0, 0], [0.05, 0.02], [0.13, 0.18], [0.21, 0.62], [0.21, 2.35], [0.15, 2.95], [0.05, 3.3], [0, 3.32]].map(([r, t]) => new THREE.Vector2(r, t));
-    const g = new THREE.LatheGeometry(prof, 6).rotateY(Math.PI / 6).rotateX(Math.PI / 2).scale(1, 0.6, 1).toNonIndexed();   // (six flat facets, flat on top and bottom)
+    const prof = [[0, 0], [0.06, 0.02], [0.17, 0.2], [0.27, 0.66], [0.27, 2.3], [0.19, 2.95], [0.06, 3.3], [0, 3.32]].map(([r, t]) => new THREE.Vector2(r, t));
+    const g = new THREE.LatheGeometry(prof, 6).rotateY(Math.PI / 6).rotateX(Math.PI / 2).scale(1, 0.74, 1).toNonIndexed();   // (six flat facets, flat on top and bottom)
     g.computeVertexNormals();
     const pod = new THREE.Mesh(g, under); pod.userData.noSplit = true; gunPod.add(pod);
     const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 10).rotateX(Math.PI / 2).translate(0.05, 0.03, 3.29), darkMat); bore.userData.noSplit = bore.userData.noBulk = true;
@@ -484,7 +484,7 @@ export async function loadF35(url, cfg) {
   const bayAt = (sx, k) => Object.assign(body(sx * (0.46 + 0.25 * k), 1.86, -0.35 + 0.25 * (k - 1)), { bay: sx > 0 ? 0 : 1 });   // (three abreast inside each bay, x 0.32-1.11)
   const rails = [bayAt(1, 0), bayAt(-1, 0), bayAt(1, 1), bayAt(-1, 1), bayAt(1, 2), bayAt(-1, 2), tip(1), tip(-1)];
   await addPilots(model, [{ at: [0, 2.83, 4.55], lean: 7 }]);   // (the pilot in the seat: pilot.js)
-  const jet = { gearRig, surfaces: s, leFlaps: extra, stores: new THREE.Group(),
+  const jet = { noGunGear: true, gearRig, surfaces: s, leFlaps: extra, stores: new THREE.Group(),
     object, model, setPaint: async () => {},
     flareSpots: [{ p: [0.9, 1.9, -4.6], d: [0.3, -1, -0.1] }, { p: [-0.9, 1.9, -4.6], d: [-0.3, -1, -0.1] }],
     cg: CG.clone(), nozzles: [NOZP.clone()], plumeLen: 5.5, hazeBig: 1.35,
@@ -527,7 +527,7 @@ export async function loadF35(url, cfg) {
       const rate = SF.flapRate / 60;
       flaps.le += THREE.MathUtils.clamp(SF.leFlap * k - flaps.le, -rate, rate);
       flaps.te += THREE.MathUtils.clamp(SF.teFlap * k - flaps.te, -rate, rate);
-      for (const [, t] of extra) turn(t, -flaps.le * DEG);
+      for (const [, t] of extra) turn(t, flaps.le * DEG);   // (leading edge down)
       for (const [sd, sgn] of [['L', -1], ['R', 1]]) {
         const a = THREE.MathUtils.clamp(-flaps.te + sgn * i.roll * SF.aileron, -SF.aileron - 2, SF.teFlap + 2) * DEG;
         turn(s['flap' + sd], a); turn(s['aileron' + sd], THREE.MathUtils.clamp(sgn * i.roll * SF.aileron - flaps.te * 0.5, -SF.aileron - 2, SF.aileron + 2) * DEG);

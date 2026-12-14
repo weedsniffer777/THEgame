@@ -1044,7 +1044,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(ac.quat);   // own vector: _v/_w are reused below
     // guns
     S.flash[0] = Math.max(0, S.flash[0] - dt); S.flash[1] = Math.max(0, S.flash[1] - dt);
-    if (S.firing && S.sel === 'gun' && S.allow.gun) {
+    // (a jet whose gun can't fire with the gear down (the F-35's belly gun pod: jet.noGunGear) holds it)
+    const gunOk = S.allow.gun && !(jet.noGunGear && ac.gear > 0.02);
+    if (S.firing && S.sel === 'gun' && gunOk) {
       const gTarget = groundAssistTarget(fwd);
       S.gunAcc += dt * cfg.gunRate;
       while (S.gunAcc >= 1) {
@@ -1187,7 +1189,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     }
     bombStep(dt);
     S.rockets = podMeshes.reduce((n, m) => n + m.userData.left, 0);
-    if (S.firing && S.sel === 'rocket' && S.allow.gun && S.rockets > 0) {
+    if (S.firing && S.sel === 'rocket' && S.allow.gun && !ac.onGround && S.rockets > 0) {   // (no air-to-ground ordnance on the ground)
       S.rocketAcc += dt * (cfg.rocketRate || 10);
       while (S.rocketAcc >= 1 && S.rockets > 0) { S.rocketAcc -= 1; fireRocket(fwd); }
     } else S.rocketAcc = 1;                                          // (the first one goes the moment fire is pressed)
@@ -1225,7 +1227,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // a station whose wing section broke off is gone (its missile went down with the piece)
     // (a missile in a weapon bay (its station's .bay) shows only while the bay's door is open: jet.bayOpen)
     railMeshes.forEach((m, k) => { S.lost[k] = !onJet(m); m.visible = S.loaded[k] && (RAILS[k].bay === undefined || !!jet.bayOpen?.(RAILS[k].bay)); });
-    jet.gunFiring = S.firing && S.sel === 'gun' && S.allow.gun;   // (a jet with a gun door opens it: f35.js)
+    jet.gunFiring = S.firing && S.sel === 'gun' && S.allow.gun && !(jet.noGunGear && ac.gear > 0.02);   // (a jet with a gun door opens it: f35.js)
     // reloading: each missile group and the pods, one at a time, cfg.reloadTime each (a station that broke off with its
     // wing section is gone for good); what's reloaded fades in on its station
     {
@@ -1349,7 +1351,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const bombFall = (v, dt) => { v.y -= G * dt; v.multiplyScalar(1 - BT.drag * v.length() * dt); };
   function bombStep(dt) {
     if (BOMBS.length) {
-      if (S.firing && S.sel === 'bomb' && S.allow.gun && S.stocks.bomb > 0) {
+      if (S.firing && S.sel === 'bomb' && S.allow.gun && !ac.onGround && S.stocks.bomb > 0) {
         if ((S.bombAcc -= dt) <= 0) { S.bombAcc = BT.interval; dropBomb(); }
       } else S.bombAcc = 0;                                            // (the first one goes the moment fire is pressed)
     }
