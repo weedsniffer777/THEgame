@@ -142,6 +142,14 @@ F16.surfaces = { ...F16.surfaces, aileron: 20, rudder: 30, stabUp: 25, stabDown:
 // its weapons over the shared WEAPONS: the rotary 20 mm (fast, light rounds), 6 missiles (4 long-range on the pylons, 2 heat
 // seekers on the wingtips)
 export const F16_WEAPONS = { flares: 30, gunRate: 100, gunDamage: 0.9, gunSpread: 0.0011, missiles: 6, tracerEvery: 2, tracerWidthPx: 3.0 };   // (the F-5's 20 mm tracers, every other round: as dense as the F-5's stream)
+// The F-35: the F-16's numbers with a stronger engine (+10 % thrust) and more drag (+10 %): quicker to accelerate below
+// the speed of sound, a touch slower at the top; a bigger wing's surfaces. stealth: enemies see it and open fire at half
+// their usual distances (mission/fighters.js, mission/base.js)
+export const F35 = { ...JSON.parse(JSON.stringify(F16)), thrustMil: 78000 * 1.1, thrustAB: 126000 * 1.1, cd0: 0.019 * 1.1, inducedDrag: 0.12 * 1.1, stealth: 0.5 };
+F35.surfaces = { ...F16.surfaces, aileron: 25, rudder: 25, stabUp: 20, stabDown: 20, stabRoll: 6, leFlap: 25, teFlap: 25 };
+// its 25 mm cannon (slower and harder-hitting than the F-16's 20 mm) and its missiles (6 long-range in the bays, 2 heat
+// seekers on the wingtip racks)
+export const F35_WEAPONS = { flares: 30, gunRate: 55, gunDamage: 1.4, gunSpread: 0.0011, missiles: 8, tracerEvery: 2, tracerWidthPx: 3.2 };
 
 // The mouse-aim "instructor": flies the jet toward wherever the camera points.
 export const INSTRUCTOR = {
@@ -347,7 +355,7 @@ export const HANGAR = [
     specials: [['none', 0], ['long', 6], ['heavy', 4]] },
 ];
 // the same for jets flown only from the dev kit (no card yet)
-export const DEV_LOADOUTS = [];
+export const DEV_LOADOUTS = [{ id: 'f35', img: 'ui/jets/f16.png', top: 'ui/jets/top/f16.png', fixed: { ir: 2 }, gun: { n: 1, mm: 25 }, special: 'long', specials: [['none', 0], ['long', 6]] }];   // (the F-35: dev kit only while it's built)
 // The specials' stores (each jet's config mass and drag are with its fixed weapons and the special stations bare):
 // mass (kg, loaded) and drag area (m^2, added to the jet's zero-lift drag over its wing area); per store (a rocket
 // pod: 5 rockets); gun pods: their gun (fired with the jet's own, on the same trigger: rounds a second, damage a round,

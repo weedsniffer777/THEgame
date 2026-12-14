@@ -32,11 +32,12 @@ export const MISSION2 = {
     ...[70, 150, 230].map(after => ({ late: true, from: 'edge', up: 1500, after })),
   ],
   // the air-to-ground tutorial (main.js agStep: 'tutorial2', the first Mission 2 after Mission 1, and the lobby's
-  // AIR-TO-GROUND TUTORIAL, 'basic2'): we start 3 km further in over the lake, and three vehicles stand on the flat
-  // shelf just past the ridge's crest ahead (along our heading from the start, metres to the right: on the mountain
-  // between us and the base), the lesson's targets; until they're down the base's guns hold their fire, its fighters
+  // AIR-TO-GROUND TUTORIAL, 'basic2'): we start where the mission does; a tight cluster of three trucks and an
+  // anti-aircraft gun stands on a ledge of the ridge's near slope, ~6.5 km ahead on our line in (along our heading
+  // from the start, metres to the right; ~630 m up, in sight from the start), the lesson's targets (its gun holds its
+  // fire); the ridge's own two guns aren't there; until they're down the base's guns hold their fire, its fighters
   // keep circling and the mission's clock (the late ones) waits
-  tut: { along: 3000, targets: [['truck', 7500, -40], ['car', 7545, -95], ['truck', 7465, -135]] },
+  tut: { along: 0, targets: [['truck', 6470, -60], ['truck', 6505, -35], ['truck', 6440, -95], ['spaag', 6495, -105]] },
   aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.014 },
   fighterTune: { react: [0.8, 1.4], g: 6, dmg: 0.6, spot: 5000 },   // (slower to decide, softer, and only sees us from 5 km)
   lost: 0.2,
@@ -139,6 +140,7 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
   const at = (a, s) => [sx + f[0] * a + r[0] * s, sz + f[1] * a + r[1] * s];
   const [px, pz] = tut && M.tut ? at(M.tut.along, 0) : [sx, sz];
   const practice = tut && M.tut ? M.tut.targets.map(([type, a, s]) => [type, ...at(a, s)]) : null;
+  if (tut) for (const b of baseSpots) b.extra = [];   // (the tutorial: no guns on the ridge)
   const fighters = weapons.drones;
   const ai = fighterAI({ ac, terrain, hostile, area, S: weapons.S, tune: M.fighterTune });
   const state = { t: 0, done: false, doneT: 0, escaped: false };

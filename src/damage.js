@@ -26,7 +26,7 @@ export function classify(p, R = REGIONS.lightFighter, pj = p) {   // pj: a jitte
   const ax = Math.abs(p.x), side = p.x > 0 ? 'L' : 'R';
   if (R.stab && ax > R.stab.x && p.y > R.stab.y && p.z < R.stab.z && (R.stab.yMax === undefined || p.y < R.stab.yMax)) return 'stab' + side;
   if (pj.z > R.noseZ) return 'nose';
-  if (p.y > R.fin.y && p.z < R.fin.z) return R.fin.twin ? 'fin' + side : 'fin';
+  if (p.y > R.fin.y && p.z < R.fin.z && (R.fin.x === undefined || ax > R.fin.x)) return R.fin.twin ? 'fin' + side : 'fin';   // (fin.x: twin fins standing off the spine)
   const o = R.outer, n = R.inner;
   const wx = R.jagWings ? Math.abs(pj.x) : ax;           // (jagWings: the wing breaks are ragged too)
   if (wx > o.x && p.y < o.y && p.z > o.z0 && p.z < o.z1) return 'wingOuter' + side;

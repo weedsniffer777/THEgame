@@ -1,12 +1,13 @@
 import { realm, begin, end, onEnd, rawTimeout } from './realm.js';
 import * as THREE from 'three';
-import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, FEATURES, loadTuning } from './config.js';
+import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, F35, F35_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, FEATURES, loadTuning } from './config.js';
 import { arm, armedCfg, specialOf, planeOf, countOf, storesOf, showTanks } from './loadout.js';
 import { BOMB_TYPES } from './bomb.js';
 import { loadSu25 } from './su25.js';
 import { loadF16 } from './f16.js';
 import { loadF16New } from './f16new.js';
 import { loadSu30 } from './su30.js';
+import { loadF35 } from './f35.js';
 import { createHangar, reachInside, SHELTER } from './hangar.js';
 import { bakeRigid } from './bake.js';
 import { Aircraft } from './flight/aircraft.js';
@@ -163,12 +164,12 @@ const MODE = AGT ? 'mission2' : ['free', 'lobby', 'mission2', 'mission3', 'missi
 // our airfield (defend.js), on the VALLEY
 const GM = MODE === 'mission2' ? MISSION2 : MODE === 'mission4' ? MISSION4 : null;
 const DEF = MODE === 'mission3';
-const PLANE0 = ['su25', 'f16', 'f16old', 'su30'].includes(save.plane) && !(MODE === 'lobby' && save.plane === 'f16old') ? save.plane : save.plane === 'f16old' ? 'f16' : 'f5';
+const PLANE0 = ['su25', 'f16', 'f16old', 'su30', 'f35'].includes(save.plane) && !(MODE === 'lobby' && save.plane === 'f16old') ? save.plane : save.plane === 'f16old' ? 'f16' : 'f5';
 // (the lobby never parks a jet not yet unlocked: the F-5, always open, in its place; the dev kit flies anything)
 // (the air-to-ground tutorial flies the Su-25 with its rockets, whatever was picked)
 const PLANE = AGT ? 'su25' : MODE === 'lobby' && !isUnlocked('planes', PLANE0 === 'f16old' ? 'f16' : PLANE0) ? 'f5' : PLANE0;
 const KIND = PLANE === 'f16old' ? 'f16' : PLANE;
-const PCFG = KIND === 'su25' ? SU25 : KIND === 'f16' ? F16 : KIND === 'su30' ? SU30 : F5;
+const PCFG = KIND === 'su25' ? SU25 : KIND === 'f16' ? F16 : KIND === 'su30' ? SU30 : KIND === 'f35' ? F35 : F5;
 const TUT_MODE = WANT === 'tutorial' || WANT === 'basic';
 // the map (public/terrain/<map>/, tools/terrain): Mission 1 and the lobby are on the Engadin, Mission 2 on the Rhone; free flight flies the
 // one picked in the lobby's FREE FLIGHT list (or the dev kit's MAP), kept in the save (save.map)
@@ -180,7 +181,7 @@ const BASIC = WANT === 'basic';   // (the lobby's Basic tutorial: the two lesson
 // its special (loadout.js): the one picked for it in the lobby; the tutorial flies the default (its lessons need it)
 const SPECIAL = TUT_MODE ? planeOf(KIND).special : AGT ? 'rocket' : specialOf(save, KIND);
 // (its weapons' numbers: a gun pod special's gun on top, seen through them so the tuning panel's changes still show)
-const WCFG0 = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : KIND === 'f16' ? { ...WEAPONS, ...F16_WEAPONS } : KIND === 'su30' ? { ...WEAPONS, ...SU30_WEAPONS } : WEAPONS;
+const WCFG0 = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : KIND === 'f16' ? { ...WEAPONS, ...F16_WEAPONS } : KIND === 'su30' ? { ...WEAPONS, ...SU30_WEAPONS } : KIND === 'f35' ? { ...WEAPONS, ...F35_WEAPONS } : WEAPONS;
 const WCFG = STORES[SPECIAL]?.gun ? Object.create(WCFG0, { gunPod: { value: STORES[SPECIAL].gun } }) : WCFG0;
 // the loading screen's steps (its timings kept per kind of load: mode and jet)
 loading.begin(`${WANT}:${PLANE}`);
@@ -188,7 +189,7 @@ window.__loadStage = 'terrain and jet';
 // (a test jet that fails to load falls back to the F-5, and the dev kit choice is cleared, so it can't keep failing)
 const loadF5 = () => loadJet('models/jets/f5.gltf.json', F5);
 const TEST_JETS = { su25: ['Su-25', () => loadSu25('models/jets/su25.gltf.json', SU25)], f16: ['F-16', () => loadF16New('models/jets/f16n.gltf.json', F16)],
-  f16old: ['F-16 (old)', () => loadF16('models/jets/f16.gltf.json', F16)], su30: ['Su-30', () => loadSu30('models/jets/su30.gltf.json', SU30)] };   // (the old F-16: dev kit only)
+  f16old: ['F-16 (old)', () => loadF16('models/jets/f16.gltf.json', F16)], su30: ['Su-30', () => loadSu30('models/jets/su30.gltf.json', SU30)], f35: ['F-35', () => loadF35('models/jets/f35.gltf.json', F35)] };   // (the old F-16: dev kit only)
 const loadPlayer = () => TEST_JETS[PLANE] ? TEST_JETS[PLANE][1]().catch(e => {
   console.error(e); window.__bootErr?.(TEST_JETS[PLANE][0] + ' failed to load, flying the F-5: ' + (e?.message || e)); save.plane = 'f5'; writeSave();
   location.reload(); return new Promise(() => {});
@@ -231,7 +232,7 @@ if (DEF) {
   if (gone()) return;
   await f5.setPaint('camo');
   attackerProto = await foeJet(su, 'rocket', { speed: [180, 240], radius: [1000, 2000], hitRadius: 8, toughness: 1.25, missileSave: 0.35, crippled: 'fighter', label: 'Attacker' }, 1.25);   // (a little tougher than a fighter against guns; a missile's would-be fatal damage misses 35 % of the time: weapons.js warheadBlast missileSave)
-  escortProto = await foeJet(f5, 'none', { speed: [200, 280], radius: [1000, 2000], hitRadius: 7, toughness: 1, crippled: 'fighter', label: 'Fighter' }, 1);
+  escortProto = await foeJet(f5, 'none', { speed: [200, 280], radius: [1000, 2000], hitRadius: 7, toughness: 1, crippled: 'fighter', label: 'Escort fighter' }, 1);
   attackerProto.userData.role = 'attacker'; escortProto.userData.role = 'escort'; enemyProto.userData.role = 'fighter'; bomberProto.userData.role = 'bomber';
 }
 const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES, jet.hazeBig || 1);
@@ -296,7 +297,8 @@ if (mission?.practice) {
   const P = mission.practice, cx = P.reduce((n, q) => n + q[1], 0) / P.length, cz = P.reduce((n, q) => n + q[2], 0) / P.length;
   practice = await createBase({ terrain, x: cx, z: cz, layout: [], side: 'foe', weapons, hostile, patrols: [], extra: P });
   if (gone()) return;
-  practice.convoy = practice.practice = true; scene.add(practice.group); bases.push(practice);
+  practice.convoy = practice.practice = true; practice.hold = true;   // (its gun a target only: it holds its fire)
+  scene.add(practice.group); bases.push(practice);
 }
 // Mission 3's airfield: ours, round the runway we start on, with its own anti-aircraft guns (they shoot at the enemy)
 if (DEF) {
@@ -373,7 +375,7 @@ addEventListener('pointerdown', skipEnding);
 function endingStep(dt) {
   ending.t += dt;
   if (ending.t > (ending.win ? 0.3 : 0.1) && !ending.banner) { ending.banner = true; showBanner(ending.win ? 'Mission complete' : 'Mission failed', ending.win ? 'win' : 'fail', 2.4); }
-  if ((ending.skip || ending.t > (ending.win ? 5.5 + (ending.kill ? END_HOLD - 1 : 1.5) + (ending.bs ? ending.bs.T : 0) : 5.5 + (ending.bs ? ending.bs.T : 0))) && !ending.card) {   // the results (or retry), over a softened picture (after the last kill's shot: as long after its hold as ever)
+  if ((ending.skip || ending.t > (ending.win ? 3.8 + (ending.kill ? END_HOLD - 1 : 0.5) + (ending.bs ? ending.bs.T : 0) : 3.4 + (ending.bs ? ending.bs.T : 0))) && !ending.card) {   // the results (or retry), over a softened picture (after the last kill's shot: as long after its hold as ever)
     ending.card = true; missionEnded = true;
     document.body.classList.add('ending-blur');
     // (won for good by now: kept, so the lobby opens on the next mission not yet beaten)
@@ -656,7 +658,9 @@ function groupsStep(dt, adds, then) {
 const anyAct = (...ids) => (dt) => ids.some(held) ? dt / 0.5 : 0;
 // keycaps come from the player's bindings (Settings > Controls): a step shows them through `keysOf`, which runs again
 // if the bindings change while it's up
-const cap = (id, extra) => { const c = primary(id); return { ...(c ? capOf(c) : { label: '–' }), ...extra }; };
+// (an action with no key at all (both slots cleared in the settings): the keycap says so, in red)
+const NO_KEY = { label: '[no key binded!]', none: true };
+const cap = (id, extra) => { const c = primary(id); return { ...(c ? capOf(c) : NO_KEY), ...extra }; };
 function showKeys(f) { tut.redo = f; f(); }
 onBindings(() => tut.redo?.());
 // a new enemy: the map appears, the game freezes for a moment on the map and the enemy, then carries on
@@ -680,7 +684,7 @@ const thrRect = () => document.querySelector('.t-throttle')?.getBoundingClientRe
 // (beside the lever, above and below the arrow pointing at it: up to speed up, down to slow down)
 const thrChevs = () => [[270, 0], [90, 0]].map(([ang, g]) => ({ ang, g, at: () => { const r = thrRect(); return r && [tutSide(r) > 0 ? r.right + 39 : r.left - 39, r.top + r.height / 2 + (ang === 90 ? 34 : -34)]; }, len: () => (thrRect()?.height || 200) / 2 - 50 }));
 const thrFrom = () => { const r = thrRect(); return r && tutSide(r) < 0 ? 180 : 0; };
-const FIRE_KEYS = () => { const c = bindings.fire.filter(Boolean).map(capOf); return c.length > 1 ? [c[0], { text: 'or' }, c[1]] : c.length ? c : [{ label: '–' }]; };
+const FIRE_KEYS = () => { const c = bindings.fire.filter(Boolean).map(capOf); return c.length > 1 ? [c[0], { text: 'or' }, c[1]] : c.length ? c : [NO_KEY]; };
 // touch: which side an arrow comes from, by where the control sits (the layout can be changed in the settings)
 const fromFor = (sel) => () => {
   const r = document.querySelector(sel)?.getBoundingClientRect(); if (!r) return 0;
@@ -854,6 +858,7 @@ function tutorialStep(dt) {
 // impact point (the pipper) on them and shoot. Meanwhile the base's guns hold their fire, its fighters circle without
 // turning on us and the mission's clock waits (agHold). Once they're down: the replay ('basic2') is done (Mission
 // complete a moment later); Mission 2 carries on: the view turns to the enemy base and it's the mission from there.
+const GROUND_WORD = { truck: 'Truck', car: 'APC', spaag: 'AA gun' };   // (the ring's word for a ground target)
 const AG_RANGE = 4000;   // (the rockets' reach: weapons.js ROCKET.range)
 function agTarget() {   // (the nearest practice target still standing)
   let best = null, bd = Infinity;
@@ -865,6 +870,15 @@ function agHold(on) { mission?.setHold?.(on); for (const b of bases) if (b.side 
 // (a spotlight on the nearest target, while it's on screen)
 const groundSpot = (r = 34) => ({ at: () => { const it = agTarget(), c = it && screenOf(it.pos); return c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight ? [c[0], c[1], r] : null; } });
 function agStep(dt) {
+  // out of rockets with targets still standing: a quick fade to black, back where we started with a full load, and
+  // the fade back (that section over again, rather than waiting out the reload)
+  if (tut.step.startsWith('ag_') && tut.step !== 'ag_base' && !agDown() && weapons.S.rockets === 0 && !weapons.S.rocketsInFlight.length) {
+    tut.dry = (tut.dry || 0) + dt;
+    if (tut.dry > 0.8 && !document.body.classList.contains('tut-fade')) document.body.classList.add('tut-fade');
+    if (tut.dry > 1.3) { tut.dry = 0; agRevive(); }
+    return;
+  }
+  tut.dry = 0;
   if ((tut.wait -= dt) > 0) return;
   if (tut.showT > 0) { if ((tut.showT -= dt) <= 0) { overlay.clear(); const f = tut.after; tut.after = null; f?.(); } return; }
   const first = !tut.entered; tut.entered = true; tut.t += dt;
@@ -893,9 +907,9 @@ function agStep(dt) {
     case 'ag_aim':     // aim and shoot, one step (as the guns lesson): its line and spotlight stay until they're down
       if (first) {
         W.allow.gun = true;
-        const aim = [{ sel: '#rpip', round: true, pad: 8 }, groundSpot()];
-        if (T) { overlay.say('Put the impact point on the target!\nHold to shoot'); overlay.spot([...aim, { sel: '.t-fire', round: true, pad: 6 }], 0.35); overlay.point([{ sel: '.t-fire', round: true, pad: 6, from: fromFor('.t-fire') }]); }
-        else { overlay.say('Put the impact point on the target!\nShoot by pressing'); showKeys(() => overlay.keys(FIRE_KEYS())); overlay.spot(aim, 0.15); }
+        const aim = [{ sel: '#rpip', round: true, pad: 1 }, groundSpot(18)];   // (each only the size of the reticle)
+        if (T) { overlay.say('Point the reticle at the enemy!\nHold to shoot'); overlay.spot([...aim, { sel: '.t-fire', round: true, pad: 6 }], 0.35); overlay.point([{ sel: '.t-fire', round: true, pad: 6, from: fromFor('.t-fire') }]); }
+        else { overlay.say('Point the reticle at the enemy!\nShoot by pressing'); showKeys(() => overlay.keys(FIRE_KEYS())); overlay.spot(aim, 0.15); }
       }
       if (W.selected !== rs) { tutGo('ag_select', 0); break; }
       tut.f = Math.min(1, tut.f + (W.firing ? dt / 0.8 : 0)); for (let k = 0; k < 6; k++) overlay.fill(k, tut.f);
@@ -915,12 +929,11 @@ function agStep(dt) {
       break;
   }
 }
-// killed in the lessons: no mission failed; back ~5 km short of the targets, whole and rearmed, at the first lesson
-// (whatever was destroyed stays so)
+// killed in the lessons, or out of rockets: no mission failed; back where the mission starts, whole and rearmed, at the
+// first lesson (whatever was destroyed stays so)
 function agRevive() {
   weapons.setFiring(false); weapons.rearm(); jet.damage.repair();
-  const it = agTarget(), hd = GM.heading * Math.PI / 180, fx = Math.sin(hd), fz = -Math.cos(hd);
-  const p = it ? new THREE.Vector3(it.pos.x - fx * 5000, GM.start.alt, it.pos.z - fz * 5000) : ac.pos.clone().setY(GM.start.alt);
+  const p = new THREE.Vector3(mission.start.x, GM.start.alt, mission.start.z);
   ac.reset(p, GM.heading, GM.start.speed); rig.reset(ac.quat);
   revive();
   weapons.select(0); weapons.S.allow.gun = weapons.S.allow.missile = false;
@@ -1532,7 +1545,12 @@ function hud(dt = 1 / 60) {
       const dd = d.pos.distanceToSquared(ac.pos); if (dd < nd) { nd = dd; near = d; }
     }
     const items = [];
-    if (near && !seen) {
+    // (the air-to-ground lessons: the pointer goes to their targets instead, whenever the nearest is off screen)
+    const agIt = AGT && !tutFinished && running && !dead ? agTarget() : null;
+    if (agIt) {
+      const q = screenOf(agIt.pos);
+      if (!(q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight)) items.push({ pos: agIt.pos, kind: 'foe', type: GROUND_WORD[agIt.type] || '', dist: distText(agIt.pos.distanceTo(ac.pos)) });
+    } else if (near && !seen) {
       items.push({ pos: near.obj.position, kind: 'foe', type: near.def.label || 'Fighter', dist: distText(Math.sqrt(nd)) });
     }
     // our base, and the nearest enemy base still standing, whenever its marker is off screen: a pointer with a star
@@ -2002,9 +2020,12 @@ if (MODE === 'lobby') {
       const A = M.area, area = bandArea([M.start.x, M.start.z], M.heading, A.from, A.to, A.half, A.lim);
       // (zoomed in on where we start and the formation; their way an arrow on ahead)
       const at = (b) => [lead[0] + f[0] * b, lead[1] + f[1] * b];
+      // (the whole area in view, a margin round it, as the other missions: the formation's way on to our base)
+      const B = M.base ? [M.start.x + f[0] * M.base.s, M.start.z + f[1] * M.base.s] : null, tail = B ? (() => { const dx = B[0] - lead[0], dz = B[1] - lead[1], n = Math.hypot(dx, dz); return [B[0] - dx / n * 900, B[1] - dz / n * 900]; })() : at(1500);
       mapHud.drawBriefing(cv, w, h, { area, heading: M.heading, start: [M.start.x, M.start.z],
         pathIn: [[M.start.x - f[0] * 20000, M.start.z - f[1] * 20000], [M.start.x, M.start.z]],
-        routes: [[at(250), at(1500)]], foes, fit: [[M.start.x, M.start.z], at(1550), ...foes], startUp: 0.25, res });
+        routes: [[at(250), id === 'mission1' ? tail : at(1500)]], foes, bases: B && id === 'mission1' ? [{ p: B, foe: false, guns: [] }] : [],
+        fit: [...area, [M.start.x, M.start.z], ...foes], pad: 1300, res });
       return;
     }
     if (id === 'mission3') {
@@ -2028,7 +2049,7 @@ if (MODE === 'lobby') {
       if (tutB) {
         const r = [Math.cos(hd), Math.sin(hd)], at = (a, sd) => [L.start[0] + f[0] * a + r[0] * sd, L.start[1] + f[1] * a + r[1] * sd], st = at(GC.tut.along, 0);
         const tg = GC.tut.targets.map(([, a, sd]) => [...at(a, sd), true]);
-        mapHud.drawBriefing(cv, w, h, { area: L.area, heading: GC.heading, start: st, pathIn: [[st[0] - f[0] * 20000, st[1] - f[1] * 20000], st], bases: [{ p: at(7500, -90), foe: true, guns: tg, noRing: true }], foes: [],
+        mapHud.drawBriefing(cv, w, h, { area: L.area, heading: GC.heading, start: st, pathIn: [[st[0] - f[0] * 20000, st[1] - f[1] * 20000], st], bases: [{ p: [tg.reduce((n, t) => n + t[0], 0) / tg.length, tg.reduce((n, t) => n + t[1], 0) / tg.length], foe: true, guns: tg, noRing: true }], foes: [],
           fit: [st, ...tg.map(t => t.slice(0, 2))], pad: 1500, res, bg: m2Pic.complete && m2Pic.naturalWidth ? { img: m2Pic, ox: -20000, oz: -20000, extent: 40000 } : 'blank' });
         return;
       }   // (each where it starts, facing its way: circling its post, the late ones toward us or off the runway; those from a random side not shown)
@@ -2044,7 +2065,7 @@ if (MODE === 'lobby') {
   // axes, each against the best of the jets on offer: SPEED (top speed, with a little of the acceleration), AGILITY
   // (turn rate), ARMOR (toughness), AIR-TO-GROUND and AIR-TO-AIR (armament: the gun's damage per second as a baseline, plus
   // rockets for the one, missiles for the other: long-range ones counting 1.5)
-  const JCFG = { f5: [F5, WEAPONS, 1], su25: [SU25, { ...WEAPONS, ...SU25_WEAPONS }, 2.2], f16: [F16, { ...WEAPONS, ...F16_WEAPONS }, 1.4], su30: [SU30, { ...WEAPONS, ...SU30_WEAPONS }, 1.8] };   // (toughness: as su25.js / f16.js set it)
+  const JCFG = { f5: [F5, WEAPONS, 1], su25: [SU25, { ...WEAPONS, ...SU25_WEAPONS }, 2.2], f16: [F16, { ...WEAPONS, ...F16_WEAPONS }, 1.4], su30: [SU30, { ...WEAPONS, ...SU30_WEAPONS }, 1.8], f35: [F35, { ...WEAPONS, ...F35_WEAPONS }, 1.6] };   // (toughness: as su25.js / f16.js set it)
   // (per jet and special: its stores' weight and drag in the flight model, its weapons in the armament: the jet's gun
   // and its gun pods', its fixed heat seekers and the special's missiles or rockets)
   const perfOf = {};
@@ -2122,7 +2143,7 @@ if (MODE === 'lobby') {
     return [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: M2.fighters.length }, { img: 'ui/enemies/aagun.png', name: 'AA gun', n: M2.bases.reduce((n, b) => n + b.aa, 0) + (M2.hillAA?.length || 0) },
       { img: 'ui/enemies/apc.png', name: 'APC', n: nConv('car') + LAYOUTS[M2.layout].filter(t => t[0] === 'car').length * M2.bases.length }, { img: 'ui/enemies/truck.png', name: 'Truck', n: nConv('truck') + LAYOUTS[M2.layout].filter(t => t[0] === 'truck').length * M2.bases.length }]; };
   // (Mission 3's waves: fighters (escorts and plain), bombers, ground-attack jets)
-  const DN3 = defendRoster(DEFEND), DEF_FOES = [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: DN3.escort + DN3.fighter }, { img: 'ui/enemies/bomber.png', name: 'Bomber', n: DN3.bomber }, { img: 'ui/enemies/attacker.png', name: 'Attacker', n: DN3.attacker }];
+  const DN3 = defendRoster(DEFEND), DEF_FOES = [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: DN3.fighter }, { img: 'ui/enemies/escort.png', name: 'Escort fighter', n: DN3.escort }, { img: 'ui/enemies/bomber.png', name: 'Bomber', n: DN3.bomber }, { img: 'ui/enemies/attacker.png', name: 'Attacker', n: DN3.attacker }];
   lobbyRedraw = () => ui.redrawMap();
   const ui = createLobby({
     stats,
@@ -2171,18 +2192,24 @@ if (MODE === 'lobby') {
   // The lobby's part of the air-to-ground tutorial: once Mission 1 is beaten (and until those lessons are done,
   // save.agDone), a short line high in the centre and a spotlight with an arrow on what to press, one thing at a time,
   // from wherever the player is: the new jet (the Su-25), its rockets (a click on that row, even if it's already the
-  // one on), PLAY, MISSIONS, Mission 2's tile, START (which goes into Mission 2 with its lessons: onPlay). Never in the
-  // way: going off elsewhere only changes what it points at
+  // one on), PLAY, MISSIONS, START (which goes into Mission 2 with its lessons: onPlay; MISSIONS opens on Mission 2, and
+  // it's picked for them if not). Only what it points at can be clicked (or dragged, or Enter): nothing else, the
+  // settings and pause menu aside
   const ltOn = save.beaten.includes('mission1') && !save.agDone && isUnlocked('planes', 'su25');
   const lt = { step: null, rockets: false };
-  if (ltOn) document.addEventListener('click', (e) => { if (e.target.closest?.('#lobby .sp[data-sp="rocket"]')) lt.rockets = true; }, true);
+  if (ltOn) {
+    document.addEventListener('click', (e) => { if (e.target.closest?.('#lobby .sp[data-sp="rocket"]')) lt.rockets = true; }, true);
+    // (everything but the thing pointed at is dead while a step is up)
+    const block = (e) => { if (!lt.step || e.target.closest?.(LT[lt.step][1])) return; e.stopPropagation(); e.preventDefault(); };
+    for (const t of ['pointerdown', 'mousedown', 'touchstart', 'click', 'dblclick', 'wheel', 'contextmenu']) document.addEventListener(t, block, { capture: true, passive: false });
+    addEventListener('keydown', (e) => { if (lt.step && e.code === 'Enter') { e.stopPropagation(); e.preventDefault(); } }, true);
+  }
   const LT = {
     jet: ['Select the new aircraft', '#lobby .card[data-jet="su25"]'],
     rockets: ['Equip rockets', '#lobby .arms .sp[data-sp="rocket"]'],
     hangar: ['Go back to HANGAR', '#lobby .tab[data-tab="hangar"]'],
     play: ['Press PLAY', '#lobby .tabs .play'],
     missions: ['Open MISSIONS', '#lobby .mode[data-mode="missions"]'],
-    tile: ['Select Mission 2', '#lobby .tile[data-mis="mission2"]'],
     start: ['Start Mission 2', '#lobby .start'],
   };
   const lobbyTut = () => {
@@ -2194,8 +2221,7 @@ if (MODE === 'lobby') {
       if (pl !== 'su25' || !lt.rockets || specialOf(save, 'su25') !== 'rocket') st = sc !== 'hangar' ? 'hangar' : pl !== 'su25' ? 'jet' : 'rockets';
       else if (sc === 'hangar') st = 'play';
       else if (ui.mode !== 'missions') st = 'missions';
-      else if (ui.mis !== 'mission2') st = 'tile';
-      else st = 'start';
+      else { if (ui.mis !== 'mission2') ui.choose('mission2'); st = 'start'; }
     }
     if (st === lt.step) return;
     lt.step = st; overlay.clear();
@@ -2289,6 +2315,7 @@ const viewerModels = {
   'F-16': PLANE === 'f16' ? liveJet : lazyJet('F-16', TEST_JETS.f16[1]),
   'F-16 (old)': PLANE === 'f16old' ? liveJet : lazyJet('F-16 (old)', TEST_JETS.f16old[1]),
   'Su-30': PLANE === 'su30' ? liveJet : lazyJet('Su-30', TEST_JETS.su30[1]),
+  'F-35': PLANE === 'f35' ? liveJet : lazyJet('F-35', TEST_JETS.f35[1]),
   'enemy: fighter': Object.assign((paint) => paint === 'unmarked' ? unmarked.earlyJet || enemyProto : enemyProto, { paints: ['standard', 'unmarked'] }),
   'enemy: bomber': Object.assign((paint) => paint === 'unmarked' ? unmarked.bomber || bomberProto : bomberProto, { paints: ['standard', 'unmarked'] }),
   ...Object.fromEntries([['vehicle: car', 'car'], ['vehicle: truck', 'truck'], ['vehicle: anti-aircraft gun', 'spaag'], ['base: guard tower', 'tower'], ['base: hangar', 'hangar'], ['base: tent', 'tent']]

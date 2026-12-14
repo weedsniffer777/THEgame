@@ -315,6 +315,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   return {
     get screen() { return screen; }, get plane() { return plane; }, get mode() { return mode; }, get mis() { return mis; },   // (what's picked: the lobby's tutorial follows it)
     refresh() { paintStats(); paintArms(); },   // (the units or the bindings changed)
+    choose(id) { choose(id); },                 // (the lobby's tutorial: Mission 2 picked for the player)
     redrawMap() { paintMap(); },                // (a picture it draws over came in)
     loading(id, on) { root.querySelector(`.card[data-jet="${id}"]`)?.classList.toggle('loading', on); },
   };

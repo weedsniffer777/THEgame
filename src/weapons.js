@@ -1223,7 +1223,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
 
     // reload
     // a station whose wing section broke off is gone (its missile went down with the piece)
-    railMeshes.forEach((m, k) => { S.lost[k] = !onJet(m); m.visible = S.loaded[k]; });
+    // (a missile in a weapon bay (its station's .bay) shows only while the bay's door is open: jet.bayOpen)
+    railMeshes.forEach((m, k) => { S.lost[k] = !onJet(m); m.visible = S.loaded[k] && (RAILS[k].bay === undefined || !!jet.bayOpen?.(RAILS[k].bay)); });
+    jet.gunFiring = S.firing && S.sel === 'gun' && S.allow.gun;   // (a jet with a gun door opens it: f35.js)
     // reloading: each missile group and the pods, one at a time, cfg.reloadTime each (a station that broke off with its
     // wing section is gone for good); what's reloaded fades in on its station
     {
@@ -1543,6 +1545,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     for (let i = RAILS.length - 1; i >= 0; i--) if (S.loaded[i] && !S.lost[i] && KIND[i] === S.sel) { k = i; break; }
     if (k < 0) return;
     S.loaded[k] = false;
+    jet.onLaunch?.(RAILS[k], k);   // (a missile out of a weapon bay: its door snaps open)
     const p = RAILS[k].clone().applyQuaternion(ac.quat).add(ac.pos);
     const obj = protoAt(k).clone(true); scene.add(obj);
     const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(ac.quat);
