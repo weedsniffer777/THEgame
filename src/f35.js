@@ -308,8 +308,8 @@ export async function loadF35(url, cfg) {
       { is: (c) => Math.abs(c.center.x) < 0.7 && c.center.z > 2.3, pivot: [0, 2.05, 3.75], fold: 95, twist: 0 },
       // (the main legs: one hinge each, and a twist along the strut, solved offline so the whole leg, wheel laid over,
       // ends up in the bay above its shut doors: axis, fold, the strut's own axis and twist; the right the left's mirror)
-      { is: (c) => c.center.x > 1 && c.center.z < 0.3, pivot: [1.87, 2.25, -2.3], axis: [0.543, -0.4068, 0.7346], fold: -113.34, strut: [0.3, -1.73, 0.23], twist: 33.66 },
-      { is: (c) => c.center.x < -1 && c.center.z < 0.3, pivot: [-1.87, 2.25, -2.3], axis: [0.543, 0.4068, -0.7346], fold: -113.34, strut: [-0.3, -1.73, 0.23], twist: -33.66 },
+      { is: (c) => c.center.x > 1 && c.center.z < 0.3, pivot: [1.87, 2.25, -2.3], axis: [0.3414, 0.6395, -0.6889], fold: -130.62, strut: [0.3, -1.73, 0.23], twist: 191.05 },
+      { is: (c) => c.center.x < -1 && c.center.z < 0.3, pivot: [-1.87, 2.25, -2.3], axis: [0.3414, -0.6395, 0.6889], fold: -130.62, strut: [-0.3, -1.73, 0.23], twist: -191.05 },
     ];
     for (const G of LEGS) {
       const list = lc.filter(c => !used.has(c) && G.is(c)); list.forEach(c => used.add(c));

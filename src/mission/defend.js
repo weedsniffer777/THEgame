@@ -309,12 +309,12 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       for (const d of drones) { d.wait = true; d.hidden = d.noLock = true; d.obj.visible = false; d.pos.set(Lay.centre[0], 15000 + Math.random() * 500, Lay.centre[1]); d.obj.position.copy(d.pos); d.fs = null; if (d.ai === fighters || d.ai === escorts) d.ai.place(d), d.pos.y = 15000, d.obj.position.copy(d.pos); }
       for (const b of bombs) scene.remove(b.mesh); bombs.length = 0;
       weapons.resetStats();
-      // on the runway, ready to roll: level on its wheels, gear down, the engine at full (dry) power
+      // on the runway, standing: level on its wheels, gear down, the engine at idle (the player opens the throttle)
       const [sx, sz] = Lay.start, gy = terrain.heightAt(sx, sz);
       ac.reset(new THREE.Vector3(sx, gy + (M.cgY ?? 1.9) + 0.05, sz), Lay.heading, 0);
       const hd = Lay.heading * Math.PI / 180;
       ac.quat.setFromUnitVectors(_a.set(0, 0, 1), _b.set(Math.sin(hd), 0, -Math.cos(hd)));
-      ac.input.pitch = 0; ac.gear = ac.gearCmd = 1; ac.throttle = 1; ac.engine = 0.6; ac.vel.set(0, 0, 0);
+      ac.input.pitch = 0; ac.gear = ac.gearCmd = 1; ac.throttle = 0; ac.engine = 0; ac.vel.set(0, 0, 0);
       rig.reset(ac.quat);
       this.base?.reset();
       Object.assign(state, { t: 0, wave: 0, sent: [], ready: 0, done: false, doneT: 0, escaped: false });
