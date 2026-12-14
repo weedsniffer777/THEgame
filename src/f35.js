@@ -359,22 +359,22 @@ export async function loadF35(url, cfg) {
   model.updateMatrixWorld(true); partObj('body')?.attach(gunDoor.parent);
   // afterburner (the F-5's flames, scaled up to this nozzle), riding the tail
   const NOZP = new THREE.Vector3(0, NOZ.y, NOZ.z);
-  // burnt metal: each triangle a shade by its angle round the axis (bands, a touch warmer or cooler), darker toward
+  // burnt metal (a warm grey): each triangle a shade by its angle round the axis (bands, a touch warmer or cooler), darker toward
   // the exit where the heat is, the insides darker still (flat colour per triangle: no paint runs across the petals)
-  const petalMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.7, roughness: 0.38, side: THREE.DoubleSide, flatShading: false });
+  const petalMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.35, roughness: 0.55, side: THREE.DoubleSide, flatShading: false });
   petalMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'if (!gl_FrontFacing) outgoingLight *= 0.3;\n#include <opaque_fragment>'); };
   {
     const P = petalGeo.attributes.position, n = P.count; if (n) {
       let zf = -Infinity, zb = Infinity; for (let i = 0; i < n; i++) { zf = Math.max(zf, P.getZ(i)); zb = Math.min(zb, P.getZ(i)); }
-      const col = new Float32Array(n * 3), base = new THREE.Color().setRGB(0.27, 0.245, 0.225, THREE.SRGBColorSpace);
+      const col = new Float32Array(n * 3), base = new THREE.Color().setRGB(0.42, 0.41, 0.4, THREE.SRGBColorSpace);
       const h = (k) => { const x = Math.sin(k * 127.1 + 3.7) * 43758.5; return x - Math.floor(x); };
       for (let t = 0; t < n; t += 3) {
         let cx = 0, cy = 0, cz = 0; for (let k = 0; k < 3; k++) { cx += P.getX(t + k); cy += P.getY(t + k) - NOZ.y; cz += P.getZ(t + k); }
         const ang = Math.atan2(cy, cx), band = Math.floor((ang + Math.PI) / (Math.PI * 2) * 18);
-        const sh = 0.86 + 0.28 * h(band), warm = h(band + 40) < 0.5 ? 1 : -1;
+        const sh = 0.88 + 0.22 * h(band), warm = h(band + 40) < 0.5 ? 1 : -1;
         for (let k = 0; k < 3; k++) {
-          const along = (zf - P.getZ(t + k)) / Math.max(1e-6, zf - zb), dk = sh * (1.05 - 0.4 * along);
-          col[(t + k) * 3] = base.r * dk * (1 + 0.05 * warm); col[(t + k) * 3 + 1] = base.g * dk; col[(t + k) * 3 + 2] = base.b * dk * (1 - 0.06 * warm);
+          const along = (zf - P.getZ(t + k)) / Math.max(1e-6, zf - zb), dk = sh * (1.04 - 0.25 * along);
+          col[(t + k) * 3] = base.r * dk * (1 + 0.025 * warm); col[(t + k) * 3 + 1] = base.g * dk; col[(t + k) * 3 + 2] = base.b * dk * (1 - 0.03 * warm);
         }
       }
       petalGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
