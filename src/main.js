@@ -1927,6 +1927,7 @@ if (MODE === 'lobby') {
   // the jets: each on its wheels on the floor, gear down, nose to the doors; the one flown last is there from the start
   // (with the game's stores), the others loaded when their card is picked (their stores hung as the game would)
   ac.gear = ac.gearCmd = 1; ac.engine = ac.throttle = 0; ac.airbrake = 0;
+  ac.canopy = 1; ac.wingFold = 1;   // (parked: canopies open, and a jet whose wings fold (the F-35) with them folded)
   const done = new WeakSet(), fits = new Map();
   // (shadows and the shelter's sunlit air on everything of a jet's, its stores too)
   const dress = (root) => root.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true;

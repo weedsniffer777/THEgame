@@ -3,8 +3,8 @@ low-contrast grey, a touch blue), a soft large mottle and a fine grain so it isn
 a faint sheen (0.3 metal), roughness 0.5-0.6 varying with the mottle; a flat normal map.
 
 Detail after reference top and bottom views (laid out by hand in plan, x across, z along, metres; see PANELS):
-- the moving surfaces' seams (leading-edge flaps, flaperons, ailerons, rudders: the cuts src/f35.js makes), a thin
-  dark line along each;
+- light-grey markings after the reference top view: bands along the wings' and tailplanes' leading edges, round
+  the tips, along the trailing edges, thin lines on the flaperons' and ailerons' hinges and across the tailplanes;
 - access panels and doors with the coating's lighter edge tape round them, their front and back edges sawtoothed
   (top: behind the canopy, down the spine, over the intakes' shoulders, the gun door, the engine bay, the wings'
   fuel panels; underneath: the weapon bays' doors, panels between and beside them, the wings);
@@ -141,7 +141,6 @@ for s in (1, -1):
     TOPP += [m(panel(0.72, 1.32, 1.75, 2.55)), m(panel(0.78, 1.38, -0.95, 0.25)),   # (over the intakes' shoulders)
              m(panel(2.35, 3.25, -2.0, -1.35)), m(panel(3.5, 4.15, -2.75, -2.2))]   # (the wing's fuel panels)
     BOTP += [m(panel(0.75, 1.3, 2.05, 3.0)), m(panel(2.6, 3.5, -2.4, -1.75))]
-TOPP += [panel(0.8 - 0.1, 0.8 + 0.1, 0.6, 1.15)]   # (round the gun door, src/f35.js GUN)
 # underneath: the weapon bays' doors (src/f35.js BAY) and the panels between and behind them
 for s in (1, -1):
     m = (lambda pts: pts) if s > 0 else mir
@@ -169,17 +168,26 @@ ci = np.clip(((Z1 - pz) / C).astype(int), 0, cz - 1), np.clip(((px - X0) / C).as
 band = wT * bT[ci] + wB * bB[ci]
 line = wT * lT[ci] + wB * lB[ci]
 
-# ---- the moving surfaces' seams, straight from src/f35.js's cut lines (F35_LINES), on both faces
-WY, FLAP0, SLANT, FX0, FOLD, TIP, LEF0, LSW = 2.6, -4.885, 0.2326, 1.9, 4.5, 6.6, 1.64, 0.6875
-inWing = (np.abs(py - WY) < 0.3) & (ax_ > FX0 - 0.02) & (ax_ < TIP + 0.05)
-dseam = np.full(len(px), 9.0)
-dseam = np.where(inWing, np.minimum(dseam, np.abs(pz - (FLAP0 + SLANT * ax_)) / np.hypot(1, SLANT)), dseam)      # (flaperon / aileron hinge)
-dseam = np.where(inWing, np.minimum(dseam, np.abs(pz - (LEF0 - LSW * ax_)) / np.hypot(1, LSW)), dseam)          # (leading-edge flaps)
-fold = inWing & (np.abs(ax_ - FOLD) < 0.006) & ((pz < FLAP0 + SLANT * ax_ + 0.01) | (pz > LEF0 - LSW * ax_ - 0.01))
-dseam = np.where(fold, 0, dseam)                                                                                # (the split at the fold)
-fin = (py > 2.95) & (py < 4.7) & (ax_ > 0.8)
-dseam = np.where(fin, np.minimum(dseam, np.abs(pz - (-3.81 - 0.596 * py)) / np.hypot(1, 0.596)), dseam)            # (rudders)
-line = np.maximum(line, np.exp(-(dseam / 0.006) ** 2))
+# ---- the coating's light-grey markings, after the reference top view: a band along every leading edge of the wings
+# and tailplanes, round the wingtips and the tailplanes' tips and trailing edges, along the wings' trailing edges, and a
+# thin line along the flaperons' and ailerons' hinges (the model's own seams, src/f35.js SEAMS); on both faces
+def segd(x, z, a, b):
+    a, b = np.array(a, float), np.array(b, float); d = b - a; L2 = d @ d
+    t = np.clip(((x - a[0]) * d[0] + (z - a[1]) * d[1]) / L2, 0, 1)
+    return np.hypot(x - (a[0] + t * d[0]), z - (a[1] + t * d[1]))
+wingY = (np.abs(py - 2.6) < 0.3) & (ax_ > 1.9)
+zle, zte = 1.99 - 0.6875 * ax_, -5.485 + 0.2326 * ax_
+soft = lambda d, w: np.clip((w - d) / 0.012 + 0.5, 0, 1)
+mark = np.zeros(len(px))
+mark = np.maximum(mark, wingY * (ax_ > 2.25) * (ax_ < 6.47) * soft(np.abs(pz - zle) * 0.824, 0.085))      # (wing leading edges)
+mark = np.maximum(mark, wingY * (pz < -2.4) * (pz > -4.1) * soft(np.maximum(0, 6.47 - ax_), 0.07))        # (wingtips)
+mark = np.maximum(mark, wingY * (ax_ > 2.35) * (ax_ < 6.47) * (pz < -3.0) * soft(np.abs(pz - zte) * 0.97, 0.06))   # (wing trailing edges)
+for a, b in (((1.76, -4.03), (4.5, -3.33)), ((4.6, -3.72), (6.46, -3.26))):
+    mark = np.maximum(mark, wingY * soft(segd(ax_, pz, a, b), 0.022))                                  # (the flaperons' and ailerons' hinges)
+stabY = (py > 2.05) & (py < 2.85) & (ax_ > 1.6) & (pz < -4.6)
+for a, b, w in (((1.665, -4.7), (4.3, -6.2), 0.085), ((4.3, -6.2), (4.3, -7.5), 0.07), ((4.3, -7.5), (1.0, -8.0), 0.06)):
+    mark = np.maximum(mark, stabY * soft(segd(ax_, pz, a, b), w))                                      # (tailplanes: leading edge, tip, trailing edge)
+mark = np.maximum(mark, stabY * soft(segd(ax_, pz, (1.9, -5.6), (4.2, -7.15)), 0.02))                    # (a thin line across each tailplane)
 
 # ---- colour, finish
 def noise(scale):
@@ -191,11 +199,13 @@ base = np.array([104, 107, 112], float)
 col = base[None, None, :] * (1 + 0.06 * mot[..., None]) + 2.0 * grain[..., None]
 img_band = np.zeros((N, N)); img_band[ty, tx] = np.clip(band, 0, 1)
 img_line = np.zeros((N, N)); img_line[ty, tx] = np.clip(line, 0, 1)
+img_mark = np.zeros((N, N)); img_mark[ty, tx] = np.clip(mark, 0, 1)
 # (texels no triangle owns take their nearest neighbour's, so a seam in the layout never shows a stray edge)
 _, (iy, ix) = ndi.distance_transform_edt(~used, return_indices=True)
-img_band, img_line = img_band[iy, ix], img_line[iy, ix]
+img_band, img_line, img_mark = img_band[iy, ix], img_line[iy, ix], img_mark[iy, ix]
 col = col * (1 - img_band[..., None]) + (base * 1.09 + np.array([0, 1, 2]))[None, None, :] * img_band[..., None]   # (the edge tape: a lighter grey)
 col *= (1 - 0.22 * img_line)[..., None]
+col = col * (1 - img_mark[..., None]) + (base * 1.5)[None, None, :] * img_mark[..., None]   # (the markings: a light grey)
 Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)).save(out + 'f35_paint.jpg', quality=90)
 mr = np.zeros((N, N, 3), np.uint8)
 rough = 0.55 + 0.1 * mot - 0.08 * img_band + 0.1 * img_line

@@ -30,15 +30,26 @@ const R_LONG = 0.089, R_IR = 0.0635;
 export const F35_LINES = { WY: 2.6, FLAP0: -4.885, SLANT: 0.2326, FLAP_X0: 1.9, FOLD: 4.5, TIP: 6.6, LEF0: 1.64, LEF_SWEEP: 0.6875, LEF_X0: 1.9,
   STAB_X: 1.7, STAB_Z: -5.0, STAB_PIVOT: -6.35, RUD0: -3.81, RUD_SLANT: 0.596, RUD_Y0: 2.95, RUD_Y1: 4.7, FIN_CANT: 0.431 };
 const L = F35_LINES;
-REGIONS.f35 = { jag: 0.18, jagWings: true, noseZ: 6.3, tail: { z: -4.6 }, fin: { y: 2.85, z: -4.0, x: 0.95, twin: true },
+REGIONS.f35 = { jag: 0.18, jagWings: false, noseZ: 6.3, tail: { z: -4.6 }, fin: { y: 2.85, z: -4.0, x: 0.95, twin: true },
   outer: { x: L.FOLD, y: 3.0, z0: -5.0, z1: -0.4 }, inner: { x: 1.95, y: 3.0, z0: -5.6, z1: 1.3 } };
 const NOZ = { y: 2.48, z: -6.23, r: 0.42 };
+const PETAL_Z = -5.95;   // (where the petals come out of the fuselage: they hinge there, nothing ahead of it moves)
 // each stab in plan (x outboard, z): the seam across the boom, up the boom's chine to the root's leading edge, round
 // the tip and back along the trailing edge to the root's aft corner
 const STAB_OUTLINE = [[0.72, -6.38], [1.62, -6.18], [1.665, -6.0], [1.665, -4.7], [4.3, -6.2], [4.3, -7.5], [0.95, -8.0]];
 const STAB_PIVOT_Y = 2.4;
-const GUN = { x: 0.8, y: 3.15, z0: 0.6, z1: 1.15, slope: 0.72 };   // the cannon's door: on the left shoulder (the skin there, falling 0.72 m a metre outboard)
-const BAY = { x0: 0.14, x1: 0.6, z0: -2.35, z1: 1.6, y: 1.9 };   // the two weapon bays (their insides are modelled): doors cut from the belly under them
+// each wing and fin surface: a seed point on it (and which way that face looks) and its hinge from a to b, all on the
+// left (x > 0), measured off the model's own seams (the flaperon's nose against the wing's cove, x 1.74-4.5 up to
+// the fold; the aileron's, 4.52-6.57; the leading-edge flaps' back edges; the rudder's front edge, the fin's full height)
+const SEAMS = {
+  flap: { seed: [3.2, 2.62, -4.2], dir: [0, 1, 0], a: [1.75, 2.44, -4.1], b: [4.496, 2.562, -3.36] },
+  aileron: { seed: [5.5, 2.62, -3.8], dir: [0, 1, 0], a: [4.6, 2.55, -3.77], b: [6.462, 2.63, -3.29] },
+  leIn: { seed: [3.0, 2.6, -0.5], dir: [0, 1, 0], a: [2.284, 2.587, -0.376], b: [4.45, 2.6, -1.71] },
+  leOut: { seed: [5.5, 2.62, -2.3], dir: [0, 1, 0], a: [4.72, 2.6, -1.88], b: [6.462, 2.64, -2.955] },
+  rudder: { seed: [1.65, 3.8, -6.35], dir: [0.9, 0.4, 0], a: [1.514, 3.02, -5.553], b: [2.35, 5.295, -6.807] },
+};
+const POD = { y: 1.38, z0: -1.95, tilt: -0.035 };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
+// (the two weapon bays: their insides are modelled, their doors the belly inside each bay's own seams)
 
 // a plane keeping v[axis] * sign >= at * sign
 const keep = (axis, at, sign = 1) => { const n = new THREE.Vector3(); n[axis] = sign; return new THREE.Plane(n, -sign * at); };
@@ -149,9 +160,10 @@ export async function loadF35(url, cfg) {
   // (whole triangles, picked by where their middle lies: for a part the model already has its own seams round, so
   // nothing is sliced: fn(x, y, z) of the triangle's middle)
   const _ta = new THREE.Vector3(), _tb = new THREE.Vector3(), _tc = new THREE.Vector3();
-  const takeIf = (fn) => {
+  const takeIf = (fn, byIdx = null) => {
     const P = skinGeo.attributes.position, A = skinGeo.attributes, inn = [], out = [];
     for (let t = 0; t < P.count; t += 3) {
+      if (byIdx) { (byIdx.has(t / 3) ? inn : out).push(t); continue; }
       const x = (P.getX(t) + P.getX(t + 1) + P.getX(t + 2)) / 3, y = (P.getY(t) + P.getY(t + 1) + P.getY(t + 2)) / 3, z = (P.getZ(t) + P.getZ(t + 1) + P.getZ(t + 2)) / 3;
       _ta.fromBufferAttribute(P, t); _tb.fromBufferAttribute(P, t + 1).sub(_ta); _tc.fromBufferAttribute(P, t + 2).sub(_ta); _tb.cross(_tc).normalize();
       (fn(x, y, z, _tb) ? inn : out).push(t);
@@ -160,6 +172,41 @@ export async function loadF35(url, cfg) {
       list.forEach((t, j) => { for (let v = 0; v < 3; v++) for (let c = 0; c < n; c++) arr[(j * 3 + v) * n + c] = a.array[(t + v) * n + c]; }); g.setAttribute(k, new THREE.BufferAttribute(arr, n, a.normalized)); } return g; };
     const inside = pick(inn); skinGeo = pick(out); return inside;
   };
+  // (regions bounded by the model's own seams: each grown from the face nearest its seed (one facing roughly toward
+  // its dir) across every edge two faces share; an edge that's open, or that a third face meets (a cove's or a bay's
+  // wall), stops it. All found on one pass over the skin, then taken out together)
+  const takeRegions = (list) => {
+    const P = skinGeo.attributes.position, n = P.count / 3, key = (i) => `${Math.round(P.getX(i) * 1e4)},${Math.round(P.getY(i) * 1e4)},${Math.round(P.getZ(i) * 1e4)}`;
+    const edges = new Map(), nb = Array.from({ length: n }, () => []);
+    for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
+      const a = key(t * 3 + k), b = key(t * 3 + (k + 1) % 3), id = a < b ? a + '|' + b : b + '|' + a;
+      if (!edges.has(id)) edges.set(id, []); edges.get(id).push(t);
+    }
+    for (const ts of edges.values()) if (ts.length === 2) { nb[ts[0]].push(ts[1]); nb[ts[1]].push(ts[0]); }
+    const owner = new Int32Array(n).fill(-1);
+    list.forEach(([seed, dir], r) => {
+      let best = -1, bd = Infinity;
+      for (let t = 0; t < n; t++) {
+        if (owner[t] >= 0) continue;
+        _ta.fromBufferAttribute(P, t * 3); _tb.fromBufferAttribute(P, t * 3 + 1).sub(_ta); _tc.fromBufferAttribute(P, t * 3 + 2).sub(_ta); _tb.cross(_tc).normalize();
+        if (_tb.dot(dir) < 0.5) continue;
+        const cx = (P.getX(t * 3) + P.getX(t * 3 + 1) + P.getX(t * 3 + 2)) / 3, cy = (P.getY(t * 3) + P.getY(t * 3 + 1) + P.getY(t * 3 + 2)) / 3, cz = (P.getZ(t * 3) + P.getZ(t * 3 + 1) + P.getZ(t * 3 + 2)) / 3;
+        const d = (cx - seed.x) ** 2 + (cy - seed.y) ** 2 + (cz - seed.z) ** 2; if (d < bd) { bd = d; best = t; }
+      }
+      if (best < 0) return;
+      const reg = [best], st = [best]; owner[best] = r;
+      while (st.length) for (const w of nb[st.pop()]) if (owner[w] < 0) { owner[w] = r; reg.push(w); st.push(w); }
+      if (reg.length > 1500) { console.warn('f35: seam region', r, 'leaked', reg.length); for (const t of reg) owner[t] = -1; }   // (a seed off its surface: nothing taken)
+    });
+    // (each region's triangles, and the rest left as the skin)
+    const A = skinGeo.attributes, pick = (ts) => { const q = new THREE.BufferGeometry(); for (const k in A) { const a = A[k], m = a.itemSize, arr = new a.array.constructor(ts.length * 3 * m);
+      ts.forEach((t, j) => { for (let c = 0; c < 3 * m; c++) arr[j * 3 * m + c] = a.array[t * 3 * m + c]; }); q.setAttribute(k, new THREE.BufferAttribute(arr, m, a.normalized)); } return q; };
+    const by = list.map(() => []), rest = [];
+    for (let t = 0; t < n; t++) (owner[t] >= 0 ? by[owner[t]] : rest).push(t);
+    const geos = by.map(pick); skinGeo = pick(rest);
+    return geos;
+  };
+  const takeRegion = (seed, dir) => takeRegions([[seed, dir]])[0];
   const inPoly = (px, pz, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > pz) !== (zj > pz) && px < (xj - xi) * (pz - zi) / (zj - zi) + xi) c = !c; } return c; };
   // (a moving surface's cut faces closed, so a deflected surface never shows into the hollow wing or itself: each cut
   // across it gets a wall, one riding the surface and one left on the airframe (split with it into its part))
@@ -180,49 +227,45 @@ export async function loadF35(url, cfg) {
     s['stab' + sd] = hung(takeIf((x, y, z, n) => y > 1.9 && y < 2.8 && inPoly(x * sx, z, STAB_OUTLINE) && !(z > -6.15 && x * sx < 1.75 && n.x * sx > 0.5)),
       new THREE.Vector3(sx * 1.1, STAB_PIVOT_Y, L.STAB_PIVOT), new THREE.Vector3(1, 0, 0));
   }
-  const wingBand = [keep('y', L.WY - 0.3), keep('y', L.WY + 0.2, -1)];
-  for (const sx of [1, -1]) {
-    const sd = sx > 0 ? 'L' : 'R', span = (a, b) => [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -a), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), b)];
-    // flaperons (inboard of the fold) and ailerons (outboard), behind their hinge line
-    const fz = (x) => L.FLAP0 + L.SLANT * x;
-    const flap = [new THREE.Plane(new THREE.Vector3(L.SLANT * sx, 0, -1), L.FLAP0), ...wingBand, keep('z', -5.05)];   // (never behind the wing: the stab sits just aft, in the same band)
-    const fAxis = new THREE.Vector3(1, 0, L.SLANT * sx).normalize();
-    s['flap' + sd] = hung(take([...span(L.FLAP_X0, L.FOLD), ...flap]), new THREE.Vector3(sx * L.FLAP_X0, L.WY, fz(L.FLAP_X0)), fAxis);
-    s['aileron' + sd] = hung(take([...span(L.FOLD, L.TIP + 0.1), ...flap]), new THREE.Vector3(sx * L.FOLD, L.WY, fz(L.FOLD)), fAxis);
-    // leading-edge flaps, ahead of their hinge line, in two (inner and outer, at the fold)
-    const lz = (x) => L.LEF0 - L.LEF_SWEEP * x;
-    const le = [new THREE.Plane(new THREE.Vector3(L.LEF_SWEEP * sx, 0, 1), -L.LEF0), ...wingBand];
-    const leAxis = new THREE.Vector3(1, 0, -L.LEF_SWEEP * sx).normalize(), leAt = (x) => new THREE.Vector3(sx * x, L.WY, lz(x));
-    extra.push(['wingInner' + sd, hung(take([...span(L.LEF_X0, L.FOLD), ...le]), leAt(3), leAxis)]);
-    extra.push(['wingOuter' + sd, hung(take([...span(L.FOLD, L.TIP + 0.1), ...le]), leAt(5.5), leAxis)]);
-  }
-  // rudders: each canted fin's trailing part, behind its hinge line (both turn together)
+  // the wings' and fins' moving surfaces: each the region inside its own seams in the model (SEAMS: a seed on it, and
+  // its hinge measured off the seam where its nose meets the wing's cove), so the whole of it turns and nothing of it
+  // stays behind; the right side the left's mirror
+  const mir = (v, sx) => new THREE.Vector3(v[0] * sx, v[1], v[2]);
+  const order = [];
+  for (const sx of [1, -1]) for (const k of ['flap', 'aileron', 'leIn', 'leOut', 'rudder']) order.push([k, sx]);
+  const geos = takeRegions(order.map(([k, sx]) => { const S = SEAMS[k]; return [mir(S.seed, sx), mir(S.dir, sx)]; }));
   const rudders = [];
-  for (const sx of [1, -1]) {
-    const zh = (y) => L.RUD0 - L.RUD_SLANT * y, y0 = L.RUD_Y0;
-    const geo = take([keep('x', sx * 0.8, sx), keep('y', L.RUD_Y0), keep('y', L.RUD_Y1, -1), new THREE.Plane(new THREE.Vector3(0, -L.RUD_SLANT, -1), L.RUD0)]);
-    const at = new THREE.Vector3(sx * (1.2 + L.FIN_CANT * (y0 - 2.75)), y0, zh(y0));
-    rudders.push(hung(geo, at, new THREE.Vector3(sx * L.FIN_CANT, 1, -L.RUD_SLANT).normalize()));
-  }
+  order.forEach(([k, sx], n) => {
+    const S = SEAMS[k], sd = sx > 0 ? 'L' : 'R', a = mir(S.a, sx), b = mir(S.b, sx);
+    const ax = b.clone().sub(a).normalize(); if (k !== 'rudder' && sx < 0) ax.negate();   // (the wings' hinges point outboard-left on both sides, the fins' up)
+    const t = hung(geos[n], a.clone().lerp(b, 0.5), ax);
+    if (k === 'flap') s['flap' + sd] = t;
+    else if (k === 'aileron') s['aileron' + sd] = t;
+    else if (k === 'leIn') extra.push(['wingInner' + sd, t]);
+    else if (k === 'leOut') extra.push(['wingOuter' + sd, t]);
+    else rudders.push(t);
+  });
   s.rudder = rudders[0];
   // the nozzle's petals: the skin round the exit, opened and closed with the power (wide open at idle, closed at full
   // dry power, opening again in burner), in a burnt-metal finish, darker inside
   // (each petal is a little piece of its own in the model: those, round the exit, with what's left of the skin there)
   const petalBits = bits.filter(c => Math.hypot(c.center.x, c.center.y - NOZ.y) < 0.8 && c.center.z < -5.3 && c.center.z > -6.5);
   bits = bits.filter(c => !petalBits.includes(c));
-  const petalGeo = merge([take([keep('x', -0.62), keep('x', 0.62, -1), keep('y', NOZ.y - 0.62), keep('y', NOZ.y + 0.62, -1), keep('z', -5.95, -1)]),
+  const petalGeo = merge([take([keep('x', -0.62), keep('x', 0.62, -1), keep('y', NOZ.y - 0.62), keep('y', NOZ.y + 0.62, -1), keep('z', PETAL_Z, -1)]),
     ...petalBits.map(c => { const q = subset(g, c.tris).toNonIndexed(); for (const k of Object.keys(q.attributes)) if (!skinGeo.attributes[k]) q.deleteAttribute(k); return q; })]);
   // the weapon bays' doors: the belly under each bay, hinged along its outer edge, swinging down and out
   const bays = [];
   for (const sx of [1, -1]) {
-    const geo = take([keep('x', sx * BAY.x0, sx), keep('x', sx * BAY.x1, -sx), keep('z', BAY.z0), keep('z', BAY.z1, -1), keep('y', BAY.y, -1)]);
-    const t = hung(geo, new THREE.Vector3(sx * BAY.x1, 1.55, (BAY.z0 + BAY.z1) / 2), new THREE.Vector3(0, 0, sx));
+    // (the door: the belly inside the bay's own seams, sawtoothed ends and all; hinged along its outer edge)
+    const geo = takeRegion(new THREE.Vector3(sx * 0.65, 1.6, -0.2), new THREE.Vector3(0, -1, 0));
+    geo.computeBoundingBox(); const bb = geo.boundingBox, ox = sx > 0 ? bb.max.x : bb.min.x;
+    const t = hung(geo, new THREE.Vector3(ox, bb.max.y, (bb.min.z + bb.max.z) / 2), new THREE.Vector3(0, 0, sx));
     bays.push({ t, k: 0, want: 0, until: 0, sx });
   }
   // ragged breaks along each damage line (rig.js)
   {
     const R = REGIONS.f35;
-    for (const sx of [1, -1]) for (const X of [R.outer.x, R.inner.x]) skinGeo = ragged(skinGeo, 'x', sx * X, [['z', -5.2, 1.0, 0.28]]);
+    for (const sx of [1, -1]) skinGeo = ragged(skinGeo, 'x', sx * R.inner.x, [['z', -5.2, 1.0, 0.28]]);   // (the outer wing breaks on its fold's own seam, clean)
     for (const Z of [R.noseZ, R.tail.z]) skinGeo = ragged(skinGeo, 'z', Z, [['x', -1.8, 1.8, 0.25], ['y', 1.2, 3.6, 0.25]]);
   }
   hull.geometry = skinGeo;
@@ -247,6 +290,10 @@ export async function loadF35(url, cfg) {
       { is: (c) => Math.abs(c.center.x) < 0.1 && c.center.z > 2.4 && c.center.z < 3.5 && lsize(c).x > 0.6, p: [0, 1.6279, 2.5473], axis: [-0.9999, -0.0013, 0.0119], a: 33.2 },
       { is: (c) => c.center.x < -2.1 && lsize(c).z > 1.4 && c.box.min.y > 1.5, p: [-2.2247, 2.29, -1.6902], axis: [-0.0423, 0.032, 0.9986], a: 64.8 },
       { is: (c) => c.center.x > 2.1 && lsize(c).z > 1.4 && c.box.min.y > 1.5, p: [2.2246, 2.29, -1.6902], axis: [0.0422, 0.0318, 0.9986], a: -64.6 },
+      // (each main bay's long forward door: shut in the model with the gear down, as on the real jet; it swings open
+      // down and out about its outer edge only while the leg goes up or down: mid)
+      { is: (c) => c.center.x > 1.5 && c.center.x < 2.2 && lsize(c).z > 1.4 && c.box.min.y > 1.8, p: [2.15, 2.44, -0.74], axis: [0, 0, 1], a: 0, open: 75, mid: true },
+      { is: (c) => c.center.x < -1.5 && c.center.x > -2.2 && lsize(c).z > 1.4 && c.box.min.y > 1.8, p: [-2.15, 2.44, -0.74], axis: [0, 0, 1], a: 0, open: -75, mid: true },
     ];
     const used = new Set();
     for (const D of DOORS) {
@@ -255,12 +302,14 @@ export async function loadF35(url, cfg) {
       const geo = merge(list.map(c => subset(lg, c.tris).toNonIndexed())); geo.translate(-D.p[0], -D.p[1], -D.p[2]);
       const m = new THREE.Mesh(geo, under); m.userData.noSplit = m.userData.noBulk = true;
       const turn = new THREE.Group(); turn.position.set(...D.p); turn.add(m); model.add(turn);
-      gearRig.doors.push({ turn, axis: V3(D.axis).normalize(), a: D.a * DEG });
+      gearRig.doors.push({ turn, axis: V3(D.axis).normalize(), a: D.a * DEG, open: (D.open || 0) * DEG, mid: !!D.mid });
     }
     const LEGS = [
       { is: (c) => Math.abs(c.center.x) < 0.7 && c.center.z > 2.3, pivot: [0, 2.05, 3.75], fold: 95, twist: 0 },
-      { is: (c) => c.center.x > 1 && c.center.z < 0.3, pivot: [1.87, 2.25, -2.3], fold: -88, twist: 90 },
-      { is: (c) => c.center.x < -1 && c.center.z < 0.3, pivot: [-1.87, 2.25, -2.3], fold: -88, twist: -90 },
+      // (the main legs: one hinge each, and a twist along the strut, solved offline so the whole leg, wheel laid over,
+      // ends up in the bay above its shut doors: axis, fold, the strut's own axis and twist; the right the left's mirror)
+      { is: (c) => c.center.x > 1 && c.center.z < 0.3, pivot: [1.87, 2.25, -2.3], axis: [0.543, -0.4068, 0.7346], fold: -113.34, strut: [0.3, -1.73, 0.23], twist: 33.66 },
+      { is: (c) => c.center.x < -1 && c.center.z < 0.3, pivot: [-1.87, 2.25, -2.3], axis: [0.543, 0.4068, -0.7346], fold: -113.34, strut: [-0.3, -1.73, 0.23], twist: -33.66 },
     ];
     for (const G of LEGS) {
       const list = lc.filter(c => !used.has(c) && G.is(c)); list.forEach(c => used.add(c));
@@ -281,16 +330,29 @@ export async function loadF35(url, cfg) {
       const live = list.filter(c => !bayFit(c));
       const legDoors = live.filter(c => !isWheel(c) && plate(c));
       const wheels = live.filter(isWheel), rest = live.filter(c => !isWheel(c) && !plate(c) && !rod(c));
-      // (a wheel: its tyre black, a white hub on each side: a short white drum along its axle (x), a touch wider than the
-      // tyre and about half its height across)
+      // (a wheel: painted on its own faces, white inside 0.6 of its radius from the axle (x), black tyre beyond; the
+      // faces crossing that circle are split, again and again, so the hub's edge comes out round)
       const hubs = [], tyres = [];
       for (const c of wheels) {
         const g = subset(lg, c.tris).toNonIndexed(), A = g.attributes.position;
-        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-        for (let i = 0; i < A.count; i++) { x0 = Math.min(x0, A.getX(i)); x1 = Math.max(x1, A.getX(i)); y0 = Math.min(y0, A.getY(i)); y1 = Math.max(y1, A.getY(i)); z0 = Math.min(z0, A.getZ(i)); z1 = Math.max(z1, A.getZ(i)); }
-        const R = Math.max(y1 - y0, z1 - z0) / 2, hub = new THREE.CylinderGeometry(0.56 * R, 0.56 * R, (x1 - x0) * 1.04, 24).rotateZ(Math.PI / 2).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-        const pick = (src) => { const o = new THREE.BufferGeometry(); for (const nm of Object.keys(g.attributes)) { const at = src.attributes[nm]; if (at) o.setAttribute(nm, at); } return o; };
-        tyres.push(g); hubs.push(pick(hub.toNonIndexed()));
+        let y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (let i = 0; i < A.count; i++) { y0 = Math.min(y0, A.getY(i)); y1 = Math.max(y1, A.getY(i)); z0 = Math.min(z0, A.getZ(i)); z1 = Math.max(z1, A.getZ(i)); }
+        const cy = (y0 + y1) / 2, cz = (z0 + z1) / 2, r0 = 0.6 * Math.max(y1 - y0, z1 - z0) / 2;
+        // (each corner its position and normal, both carried through the splits: the wheel keeps its smooth shading)
+        const Nn = g.attributes.normal, V = (i) => ({ p: new THREE.Vector3().fromBufferAttribute(A, i), n: Nn ? new THREE.Vector3().fromBufferAttribute(Nn, i) : new THREE.Vector3(1, 0, 0) });
+        const mid = (a, b) => ({ p: a.p.clone().lerp(b.p, 0.5), n: a.n.clone().lerp(b.n, 0.5).normalize() });
+        const rad = (v) => Math.hypot(v.p.y - cy, v.p.z - cz), hubT = [], tyreT = [];
+        const split = (a, b, c, d) => {
+          const ra = rad(a), rb = rad(b), rc = rad(c);
+          if (d >= 5 || (ra <= r0 && rb <= r0 && rc <= r0) || (ra > r0 && rb > r0 && rc > r0)) { ((ra + rb + rc) / 3 < r0 ? hubT : tyreT).push(a, b, c); return; }
+          const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
+          split(a, ab, ca, d + 1); split(ab, b, bc, d + 1); split(ca, bc, c, d + 1); split(ab, bc, ca, d + 1);
+        };
+        for (let i = 0; i < A.count; i += 3) split(V(i), V(i + 1), V(i + 2), 0);
+        const toGeo = (list) => { const q = new THREE.BufferGeometry(), P = new Float32Array(list.length * 3), N = new Float32Array(list.length * 3);
+          list.forEach((v, k) => { v.p.toArray(P, k * 3); v.n.toArray(N, k * 3); });
+          q.setAttribute('position', new THREE.BufferAttribute(P, 3)); q.setAttribute('normal', new THREE.BufferAttribute(N, 3)); q.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(list.length * 2), 2)); return q; };
+        if (hubT.length) hubs.push(toGeo(hubT)); if (tyreT.length) tyres.push(toGeo(tyreT));
       }
       for (const [gs, mm] of [[rest.map(c => subset(lg, c.tris).toNonIndexed()), gearMat], [legDoors.map(c => subset(lg, c.tris).toNonIndexed()), under], [hubs, gearMat], [tyres, tyreMat]]) {
         if (!gs.length) continue;
@@ -298,21 +360,22 @@ export async function loadF35(url, cfg) {
         const m = new THREE.Mesh(geo, mm); m.userData.noSplit = m.userData.noBulk = true; twist.add(m);
       }
       model.add(base);
-      gearRig.legs.push({ base, fold, twist, fold0: G.fold * DEG, twist0: G.twist * DEG });
+      gearRig.legs.push({ base, fold, twist, fold0: G.fold * DEG, twist0: G.twist * DEG, axis: G.axis ? V3(G.axis).normalize() : null, strut: G.strut ? V3(G.strut).normalize() : null });
     }
   }
 
-  // ---- the cannon's door on the left shoulder: a panel lying on the skin over a dark opening, hinged along its inboard
-  // edge, lifting just before the gun fires and shutting a second after
-  const gunDoor = new THREE.Group();
+  // ---- the gun pod: the carrier version has no gun of its own; a faceted pod under the belly's centreline between
+  // the bays (a 25 mm cannon, its muzzle at the front), in the skin's grey
+  const gunPod = new THREE.Group();
   {
-    const w = 0.17, len = GUN.z1 - GUN.z0, tilt = -Math.atan(GUN.slope);
-    const hole = new THREE.Mesh(new THREE.PlaneGeometry(w, len).rotateX(-Math.PI / 2), darkMat); hole.userData.noSplit = hole.userData.noBulk = true;
-    const seat = new THREE.Group(); seat.position.set(GUN.x, GUN.y - 0.003, (GUN.z0 + GUN.z1) / 2); seat.rotation.z = tilt; seat.add(hole);
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(w, 0.008, len).translate(w / 2, 0.004, 0), mat); panel.userData.noSplit = true;
-    gunDoor.position.set(-w / 2, 0.002, 0); gunDoor.add(panel); seat.add(gunDoor);
-    const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.12, 10).rotateX(Math.PI / 2).translate(0, -0.03, len / 2 - 0.08), darkMat); muzzle.userData.noSplit = true;
-    seat.add(muzzle); model.add(seat);
+    const prof = [[0, 0], [0.05, 0.02], [0.13, 0.18], [0.21, 0.62], [0.21, 2.35], [0.15, 2.95], [0.05, 3.3], [0, 3.32]].map(([r, t]) => new THREE.Vector2(r, t));
+    const g = new THREE.LatheGeometry(prof, 6).rotateY(Math.PI / 6).rotateX(Math.PI / 2).scale(1, 0.6, 1).toNonIndexed();   // (six flat facets, flat on top and bottom)
+    g.computeVertexNormals();
+    const pod = new THREE.Mesh(g, under); pod.userData.noSplit = true; gunPod.add(pod);
+    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 10).rotateX(Math.PI / 2).translate(0.05, 0.03, 3.29), darkMat); bore.userData.noSplit = bore.userData.noBulk = true;
+    gunPod.add(bore);
+    gunPod.position.set(0, POD.y, POD.z0); gunPod.rotation.x = POD.tilt;
+    model.add(gunPod);
   }
 
   // (the stabs' own separate pieces in the source, their inner panels and root: onto the stab, so all of it turns)
@@ -356,7 +419,7 @@ export async function loadF35(url, cfg) {
   for (const [part, t] of extra) partObj(part)?.attach(t.parent);
   for (const r of rudders) partObj(r.parent.getWorldPosition(new THREE.Vector3()).x > 0 ? 'finL' : 'finR')?.attach(r.parent);
   for (const b of bays) partObj('body')?.attach(b.t.parent);
-  model.updateMatrixWorld(true); partObj('body')?.attach(gunDoor.parent);
+  model.updateMatrixWorld(true); partObj('body')?.attach(gunPod);
   // afterburner (the F-5's flames, scaled up to this nozzle), riding the tail
   const NOZP = new THREE.Vector3(0, NOZ.y, NOZ.z);
   // burnt metal (a warm grey): each triangle a shade by its angle round the axis (bands, a touch warmer or cooler), darker toward
@@ -389,11 +452,15 @@ export async function loadF35(url, cfg) {
   let zf = -Infinity, zb = Infinity; if (p0) for (let i = 2; i < p0.length; i += 3) { zf = Math.max(zf, p0[i]); zb = Math.min(zb, p0[i]); }
   const dilate = (k) => {
     if (!p0 || Math.abs(k - petalSet) < 2e-4) return; petalSet = k;
-    for (let i = 0; i < p0.length; i += 3) { const t = Math.min(1, Math.max(0, (zf - p0[i + 2]) / (zf - zb))), q = 1 + (k - 1) * t; pP.array[i] = p0[i] * q; pP.array[i + 1] = p0[i + 1] * q; }
+    // (only the petals' free part moves: nothing ahead of where they leave the fuselage (PETAL_Z), opening by
+    // how far back toward the exit each point is)
+    for (let i = 0; i < p0.length; i += 3) { const t = Math.min(1, Math.max(0, (PETAL_Z - NOZ.z - p0[i + 2]) / (PETAL_Z - NOZ.z - zb))), q = 1 + (k - 1) * t; pP.array[i] = p0[i] * q; pP.array[i + 1] = p0[i + 1] * q; }
     pP.needsUpdate = true;
   };
   const flames = [afterburner(cfg.afterburner, { width: 2.1, length: 1.3, gain: 1.6 })];
-  for (const f of flames) { f.group.position.copy(NOZP); f.group.scale.set(2.1, 2.1, 1.4); f.group.children[0].position.z = 0.25 / 1.4; f.group.children[0].scale.setScalar(NOZ.r * 0.85 / (0.198 * 2.1)); model.add(f.group); model.updateMatrixWorld(true); partObj('tail')?.attach(f.group); }
+  // (the glowing disc and the flame as wide as the nozzle's exit, widening and narrowing with the petals: animate)
+  const FLAME_R = 0.95 * NOZ.r / 0.198;
+  for (const f of flames) { f.group.position.copy(NOZP); f.group.position.z = zb + NOZ.z + 0.02; f.group.scale.set(FLAME_R, FLAME_R, 1.5); f.group.children[0].position.z = 0.15; model.add(f.group); model.updateMatrixWorld(true); partObj('tail')?.attach(f.group); }
   model.traverse(o => { if (o.isMesh && !o.material.transparent) o.material.side = THREE.DoubleSide; });
 
   // (the damage split hangs the surfaces' hinges straight onto their parts, leaving each with its hinge's tilt as its
@@ -407,12 +474,14 @@ export async function loadF35(url, cfg) {
   const stabFullUp = Math.sin(SFc.stabFullAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
   const stabFullDown = Math.sin(SFc.stabFullNegAoA * DEG) * cfg.pitchStability / cfg.pitchControl;
   const flaps = { le: 0, te: 0 };
-  let gunK = 0, gunLast = -1e9;
+  // (each outer wing: its part as split, folding about the fold's hinge line (z), the left up one way, the right the other)
+  const folds = [1, -1].map(sx => { const o = partObj('wingOuter' + (sx > 0 ? 'L' : 'R')); return o && { o, sx, home: o.parent, q0: o.quaternion.clone(), p0: o.position.clone(), h: new THREE.Vector3(sx * 4.55, 2.67, 0) }; }).filter(Boolean);
+  let foldSet = 0, foldStores = null; const _fq = new THREE.Quaternion(), _fz = new THREE.Vector3(0, 0, 1);
 
   // stations: two heat seekers under the wingtip racks; the long-range missiles in the bays, three a bay (side by
   // side, staggered), out of sight until their door opens (bay: which door, 0 left / 1 right)
   const tip = (sx) => body(sx * 6.45, 2.605 - 0.13 - R_IR - 0.004, -3.0);
-  const bayAt = (sx, k) => Object.assign(body(sx * (0.25 + 0.17 * k), 2.08 - 0.04 * k, -0.35 + 0.25 * (k - 1)), { bay: sx > 0 ? 0 : 1 });
+  const bayAt = (sx, k) => Object.assign(body(sx * (0.46 + 0.25 * k), 1.86, -0.35 + 0.25 * (k - 1)), { bay: sx > 0 ? 0 : 1 });   // (three abreast inside each bay, x 0.32-1.11)
   const rails = [bayAt(1, 0), bayAt(-1, 0), bayAt(1, 1), bayAt(-1, 1), bayAt(1, 2), bayAt(-1, 2), tip(1), tip(-1)];
   await addPilots(model, [{ at: [0, 2.83, 4.55], lean: 7 }]);   // (the pilot in the seat: pilot.js)
   const jet = { gearRig, surfaces: s, leFlaps: extra, stores: new THREE.Group(),
@@ -424,7 +493,7 @@ export async function loadF35(url, cfg) {
     // a missile leaving a bay: its door snaps open, stays a moment, shuts
     onLaunch(r) { const b = bays[r.bay]; if (b) { b.want = 1; b.until = performance.now() / 1000 + 1.4; } },
     bayOpen(i) { return bays[i]?.k > 0.5; },
-    muzzles: [body(GUN.x, GUN.y, GUN.z1 + 0.05), body(GUN.x, GUN.y, GUN.z1 + 0.05)],   // (one cannon: both 'sides' fire from its door)
+    muzzles: [body(0.05, POD.y + 0.03, POD.z0 + 3.4), body(0.05, POD.y + 0.03, POD.z0 + 3.4)],   // (one cannon: both 'sides' fire from the pod's muzzle)
     contacts: {
       wheels: [body(2.17, 0.08, -2.07), body(-2.17, 0.08, -2.07), body(0, 0.02, 3.78)],
       airframe: [[body(0, 2.6, 7.8), 'nose'], [body(0, 1.6, 1.0)], [body(0, 1.5, -2.5)], [body(0, 2.1, -5.5)], [body(0, 2.4, -6.2), 'tail'], [body(0, 3.7, 4.5), 'canopy'],
@@ -435,7 +504,7 @@ export async function loadF35(url, cfg) {
     },
     fx: { wing: { x0: 2.0, x1: 6.2, y: 2.68, le: (x) => 1.99 - 0.6875 * x, chord: 2.6, outerX: L.FOLD, amount: 1, span: 0.7, peel: 0.16 },
       lerx: { pts: [[1.45, 2.75, 3.4], [1.6, 2.72, 2.4], [1.72, 2.7, 1.4], [1.85, 2.66, 0.6]], rate: 120, len: 3.0, peel: 0.06 }, tips: [[6.55, 2.63, -3.9], [-6.55, 2.63, -3.9]],
-      collar: { y: 2.9, z0: 2.4 }, contrail: [0, NOZ.y, -6.6] },
+      collar: { y: 2.45, z0: 1.8 }, contrail: [0, NOZ.y, -6.6] },   // (the collar on the fuselage's own axis there, just aft of the canopy)
     animate(acReal, time = performance.now() / 1000) {
       const V = viewerAnim;
       if (V.active && V.cycle) {
@@ -466,22 +535,38 @@ export async function loadF35(url, cfg) {
       // gear: the doors open first, then the legs come down (the reverse going up)
       const gk = V.active ? (V.gear ?? 1) : (acReal.gear || 0);
       const doorK = THREE.MathUtils.smoothstep(gk, 0, 0.15), legK = THREE.MathUtils.smoothstep(gk, 0.15, 0.85), up = 1 - legK;
-      for (const l of gearRig.legs) { l.fold.rotation.x = up * l.fold0; l.twist.rotation.y = up * l.twist0; l.base.visible = gk > 0.002; }
-      const shutNow = doorK < 0.002;
-      for (const d of gearRig.doors) { d.turn.quaternion.setFromAxisAngle(d.axis, d.a * (1 - doorK)); d.turn.visible = !shutNow; }
-      for (const m of gearRig.shut) m.visible = shutNow;
-      for (const m of gearRig.fixed) m.visible = !shutNow;
+      for (const l of gearRig.legs) {
+        if (l.axis) { l.fold.quaternion.setFromAxisAngle(l.axis, up * l.fold0); l.twist.quaternion.setFromAxisAngle(l.strut, up * l.twist0); }
+        else { l.fold.rotation.x = up * l.fold0; l.twist.rotation.y = up * l.twist0; }
+        l.base.visible = gk > 0.002;
+      }
+      // (the doors are never swapped for the modelled shut ones: they shut flush on their own hinges, so nothing pops)
+      const midK = THREE.MathUtils.smoothstep(gk, 0, 0.15) * (1 - THREE.MathUtils.smoothstep(gk, 0.88, 1));
+      for (const d of gearRig.doors) d.turn.quaternion.setFromAxisAngle(d.axis, d.mid ? d.open * midK : d.a * (1 - doorK));
+      for (const m of gearRig.shut) m.visible = false;
+      for (const m of gearRig.fixed) m.visible = gk > 0.002;
       // the bay doors: snapping open for a launch (about a quarter second), shutting once it's gone
       const now = performance.now() / 1000;
       for (const b of bays) {
         if (b.want && now > b.until) b.want = 0;
         b.k += THREE.MathUtils.clamp((V.active ? V.bays ?? 0 : b.want) - b.k, -0.05, 0.08);
-        turn(b.t, -b.sx * b.k * 100 * DEG);
+        turn(b.t, b.k * 100 * DEG);   // (each about its own outer edge: the axes mirror, so the same angle opens both down and out)
       }
-      // the gun's door: open while firing and a second after
-      if (jet.gunFiring) gunLast = time;
-      gunK += THREE.MathUtils.clamp((time - gunLast < 1 || V.gunDoor ? 1 : 0) - gunK, -0.08, 0.2);
-      gunDoor.rotation.z = gunK * 70 * DEG;
+      // the outer wings folded (parked in the shelter: ac.wingFold), up about the fold's own seam; only while still on
+      const fk = V.active ? (V.fold || 0) : (acReal.wingFold || 0);
+      if (fk !== foldSet || jet.storeGroup !== foldStores) {
+        foldSet = fk; foldStores = jet.storeGroup;
+        for (const f of folds) {
+          const a = f.sx * fk * 105 * DEG; _fq.setFromAxisAngle(_fz, a);
+          if (f.o.parent === f.home) { f.o.quaternion.copy(f.q0).premultiply(_fq); f.o.position.copy(f.p0).sub(f.h).applyAxisAngle(_fz, a).add(f.h); }
+          // (the lobby's stores out on that wing, the wingtip heat seekers, fold with it)
+          for (const m of foldStores?.children || []) {
+            const u = m.userData; if (!u.home) { u.home = m.position.clone(); u.homeQ = m.quaternion.clone(); }
+            if (u.home.x * f.sx < 4.55) continue;
+            m.quaternion.copy(u.homeQ).premultiply(_fq); m.position.copy(u.home).sub(f.h).applyAxisAngle(_fz, a).add(f.h);
+          }
+        }
+      }
       canopy.rotation.x = (V.active ? V.canopy || 0 : acReal.canopy || 0) * 40 * DEG;
       const ab = THREE.MathUtils.clamp(((ac.engine ?? 0) - 1) / 0.1, 0, 1), mil = THREE.MathUtils.clamp(ac.engine ?? 0, 0, 1);
       for (const f of flames) f.update(mil, ab, time);
@@ -490,6 +575,7 @@ export async function loadF35(url, cfg) {
       const want = ab > 0 ? 0.82 + 0.46 * ab : 1.28 - 0.46 * THREE.MathUtils.smoothstep(mil, 0.15, 1);
       petalK += (want - petalK) * Math.min(1, 0.06);
       dilate(petalK);
+      for (const f of flames) f.group.scale.set(FLAME_R * petalK, FLAME_R * petalK, 1.5);
     },
   };
   return jet;
