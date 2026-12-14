@@ -48,7 +48,7 @@ const SEAMS = {
   leOut: { seed: [5.5, 2.62, -2.3], dir: [0, 1, 0], a: [4.72, 2.6, -1.88], b: [6.462, 2.64, -2.955] },
   rudder: { seed: [1.65, 3.8, -6.35], dir: [0.9, 0.4, 0], a: [1.514, 3.02, -5.553], b: [2.35, 5.295, -6.807] },
 };
-const POD = { y: 1.31, z0: -1.95, tilt: -0.035 };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
+const POD = { y: 1.52, z0: -2.1, tilt: -0.035, len: 3.55, depth: 0.62, width: 0.6, nose: 0.3, tail: 1.35, muzzle: [0.14, -0.38, 3.55 - 0.3 * 0.38 / 0.62] };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
 // (the two weapon bays: their insides are modelled, their doors the belly inside each bay's own seams)
 
 // a plane keeping v[axis] * sign >= at * sign
@@ -364,16 +364,41 @@ export async function loadF35(url, cfg) {
     }
   }
 
-  // ---- the gun pod: the carrier version has no gun of its own; a faceted pod under the belly's centreline between
-  // the bays (a 25 mm cannon, its muzzle at the front), in the skin's grey
-  const gunPod = new THREE.Group();
+  // ---- the gun pod: the carrier version has no gun of its own; a pod under the belly's centreline between the bays,
+  // after photos of the real one: flat on top against the belly, a deep rounded U underneath (near-upright sides into
+  // a round bottom), a sloped chisel face at the front with the 25 mm muzzle low in it on the left, and a long tail
+  // whose belly sweeps up to a point at the top; in the skin's grey (local: top at y 0, the tail's point at z 0)
+  const gunPod = new THREE.Group(); gunPod.name = 'gunPod';
   {
-    const prof = [[0, 0], [0.06, 0.02], [0.17, 0.2], [0.27, 0.66], [0.27, 2.3], [0.19, 2.95], [0.06, 3.3], [0, 3.32]].map(([r, t]) => new THREE.Vector2(r, t));
-    const g = new THREE.LatheGeometry(prof, 6).rotateY(Math.PI / 6).rotateX(Math.PI / 2).scale(1, 0.74, 1).toNonIndexed();   // (six flat facets, flat on top and bottom)
-    g.computeVertexNormals();
+    const L = POD.len, D = POD.depth, HW = POD.width / 2, NOSE = POD.nose, TAIL = POD.tail;
+    const depthAt = (t) => t < TAIL ? D * Math.pow(t / TAIL, 0.7) : t > L - NOSE ? D * (L - t) / NOSE : D;
+    const halfAt = (t) => t < TAIL ? HW * (0.55 + 0.45 * Math.pow(t / TAIL, 0.6)) : HW;
+    // (a U: x and y round the section, θ 0..π from one top corner down round the bottom to the other)
+    const SEG = 28;
+    const ring = (t) => { const d = depthAt(t), hw = halfAt(t), pts = [];
+      for (let k = 0; k <= SEG; k++) { const th = Math.PI * k / SEG, c = Math.cos(th), sn = Math.sin(th);
+        pts.push(new THREE.Vector3(hw * Math.sign(c) * Math.pow(Math.abs(c), 0.7), -d * Math.pow(sn, 0.75), t)); }
+      return pts; };
+    const sheet = (ts) => { const pos = [], idx = [], rows = ts.map(ring);
+      rows.forEach(r => r.forEach(v => pos.push(v.x, v.y, v.z)));
+      for (let a = 0; a < rows.length - 1; a++) for (let k = 0; k < SEG; k++) {
+        const p0 = a * (SEG + 1) + k, p1 = p0 + 1, q0 = p0 + SEG + 1, q1 = q0 + 1;
+        idx.push(p0, q0, p1, p1, q0, q1); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+      g.computeVertexNormals(); return g.toNonIndexed(); };
+    const span = (a, b, n) => Array.from({ length: n + 1 }, (_, k) => a + (b - a) * k / n);
+    // (the body and its tail one smooth sheet; the chisel face its own, so its edge stays crisp)
+    const body = sheet([...span(0.002, TAIL, 14), ...span(TAIL, L - NOSE, 6).slice(1)]);
+    const nose = sheet(span(L - NOSE, L - 0.002, 4));
+    // (the top, closing it against the belly)
+    const top = new THREE.PlaneGeometry(POD.width, L).rotateX(Math.PI / 2).translate(0, 0, L / 2);
+    const g = mergeGeometries([body, nose, top.toNonIndexed()].map(x => { x.deleteAttribute('uv'); return x; }));
     const pod = new THREE.Mesh(g, under); pod.userData.noSplit = true; gunPod.add(pod);
-    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 10).rotateX(Math.PI / 2).translate(0.05, 0.03, 3.29), darkMat); bore.userData.noSplit = bore.userData.noBulk = true;
-    gunPod.add(bore);
+    // (the muzzle: a dark bore low on the left of the chisel face, a short dark blast deflector round it)
+    const mz = POD.muzzle;
+    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 12).rotateX(Math.PI / 2).translate(mz[0], mz[1], mz[2] - 0.05), darkMat);
+    const defl = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.2).translate(mz[0], mz[1], mz[2] - 0.08), darkMat);
+    for (const m of [bore, defl]) { m.userData.noSplit = m.userData.noBulk = true; gunPod.add(m); }
     gunPod.position.set(0, POD.y, POD.z0); gunPod.rotation.x = POD.tilt;
     model.add(gunPod);
   }
@@ -493,7 +518,7 @@ export async function loadF35(url, cfg) {
     // a missile leaving a bay: its door snaps open, stays a moment, shuts
     onLaunch(r) { const b = bays[r.bay]; if (b) { b.want = 1; b.until = performance.now() / 1000 + 1.4; } },
     bayOpen(i) { return bays[i]?.k > 0.5; },
-    muzzles: [body(0.05, POD.y + 0.03, POD.z0 + 3.4), body(0.05, POD.y + 0.03, POD.z0 + 3.4)],   // (one cannon: both 'sides' fire from the pod's muzzle)
+    muzzles: [body(POD.muzzle[0], POD.y + POD.muzzle[1], POD.z0 + POD.muzzle[2]), body(POD.muzzle[0], POD.y + POD.muzzle[1], POD.z0 + POD.muzzle[2])],   // (one cannon: both 'sides' fire from the pod's muzzle)
     contacts: {
       wheels: [body(2.17, 0.08, -2.07), body(-2.17, 0.08, -2.07), body(0, 0.02, 3.78)],
       airframe: [[body(0, 2.6, 7.8), 'nose'], [body(0, 1.6, 1.0)], [body(0, 1.5, -2.5)], [body(0, 2.1, -5.5)], [body(0, 2.4, -6.2), 'tail'], [body(0, 3.7, 4.5), 'canopy'],
