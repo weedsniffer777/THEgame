@@ -2,27 +2,205 @@
 low-contrast grey, a touch blue), a soft large mottle and a fine grain so it isn't flat plastic; metal / roughness:
 a faint sheen (0.3 metal), roughness 0.5-0.6 varying with the mottle; a flat normal map.
 
+Detail after reference top and bottom views (laid out by hand in plan, x across, z along, metres; see PANELS):
+- the moving surfaces' seams (leading-edge flaps, flaperons, ailerons, rudders: the cuts src/f35.js makes), a thin
+  dark line along each;
+- access panels and doors with the coating's lighter edge tape round them, their front and back edges sawtoothed
+  (top: behind the canopy, down the spine, over the intakes' shoulders, the gun door, the engine bay, the wings'
+  fuel panels; underneath: the weapon bays' doors, panels between and beside them, the wings);
+- the gear doors' own outlines (LandingOff's rims, already sawtoothed in the model) taped round on the skin.
+Each texel looks itself up in the plan view its surface faces (top or bottom), only on the outermost skin there (the
+bays' insides and anything under another surface take nothing).
+
   python3 tools/paint/f35_paint.py public/models/jets/
 """
-import sys
+import sys, os, json, base64
 import numpy as np
-from PIL import Image
-from scipy import ndimage
+from PIL import Image, ImageDraw
+from scipy import ndimage as ndi
 
 out = sys.argv[1].rstrip('/') + '/'
 N = 2048
 rng = np.random.default_rng(35)
+
+
+# ---- the model
+def load(path, want):
+    j = json.load(open(path)); u = j['buffers'][0]['uri']
+    B = base64.b64decode(u.split(',')[1]) if u.startswith('data') else open(os.path.dirname(path) + '/' + u, 'rb').read()
+    nodes = j['nodes']; par = {}
+    for i, n in enumerate(nodes):
+        for c in n.get('children', []): par[c] = i
+
+    def mat(n):
+        if 'matrix' in n: return np.array(n['matrix']).reshape(4, 4).T
+        M = np.eye(4); t = n.get('translation', [0, 0, 0]); x, y, z, w = n.get('rotation', [0, 0, 0, 1]); s = n.get('scale', [1, 1, 1])
+        R = np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)], [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)], [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])
+        M[:3, :3] = R * s; M[:3, 3] = t; return M
+
+    def acc(k):
+        a = j['accessors'][k]; bv = j['bufferViews'][a['bufferView']]
+        nc = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]; dt = {5126: np.float32, 5125: np.uint32, 5123: np.uint16}[a['componentType']]
+        r = np.frombuffer(B, dt, a['count'] * nc, bv.get('byteOffset', 0) + a.get('byteOffset', 0))
+        return (r.reshape(-1, nc) if nc > 1 else r).astype(float if dt == np.float32 else np.int64)
+    for i, n in enumerate(nodes):
+        if 'mesh' in n and j['meshes'][n['mesh']]['name'] == want:
+            W = mat(n); k = i
+            while k in par: k = par[k]; W = mat(nodes[k]) @ W
+            p = j['meshes'][n['mesh']]['primitives'][0]
+            P = acc(p['attributes']['POSITION']); P = (np.c_[P, np.ones(len(P))] @ W.T)[:, :3]
+            Nn = acc(p['attributes']['NORMAL']) @ np.linalg.inv(W[:3, :3]); Nn /= np.linalg.norm(Nn, axis=1, keepdims=True) + 1e-12
+            return P, Nn, acc(p['attributes']['TEXCOORD_0']), acc(p['indices']).reshape(-1, 3)
+
+
+GL = out + 'f35.gltf.json'
+P, Nv, UV, I = load(GL, 'Airframe')
+DP, _, _, DI = load(GL, 'LandingOff')
+
+# ---- rasterise the atlas: per texel its triangle and barycentrics, so its place on the airframe and its facing
+tri = -np.ones((N, N), np.int64); bary = np.zeros((N, N, 3))
+fa = np.linalg.norm(np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]), axis=1)
+for ti in np.argsort(-fa):
+    uv = UV[I[ti]] * N
+    x0, y0 = np.maximum(np.floor(uv.min(0)).astype(int), 0); x1, y1 = np.minimum(np.ceil(uv.max(0)).astype(int), N - 1)
+    if x1 < x0 or y1 < y0: continue
+    xs, ys = np.meshgrid(np.arange(x0, x1 + 1) + .5, np.arange(y0, y1 + 1) + .5)
+    a, b, c = uv; den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+    if abs(den) < 1e-12: continue
+    l1 = ((b[1] - c[1]) * (xs - c[0]) + (c[0] - b[0]) * (ys - c[1])) / den; l2 = ((c[1] - a[1]) * (xs - c[0]) + (a[0] - c[0]) * (ys - c[1])) / den; l3 = 1 - l1 - l2
+    m = (l1 >= -0.02) & (l2 >= -0.02) & (l3 >= -0.02)
+    yy, xx = (ys[m] - .5).astype(int), (xs[m] - .5).astype(int); kp = tri[yy, xx] < 0
+    tri[yy[kp], xx[kp]] = ti; bary[yy[kp], xx[kp]] = np.c_[l1[m][kp], l2[m][kp], l3[m][kp]]
+used = tri >= 0; ty, tx = np.nonzero(used); T = tri[ty, tx]; W3 = bary[ty, tx]
+pos = np.einsum('ik,ikj->ij', W3, P[I[T]])
+fn = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); fn /= np.linalg.norm(fn, axis=1, keepdims=True) + 1e-12
+nrm = fn[T]
+px, py, pz = pos[:, 0], pos[:, 1], pos[:, 2]; ax_ = np.abs(px)
+
+
+def ss(e0, e1, v):
+    t = np.clip((v - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t)
+
+
+# ---- the plan views: the outermost skin's height over a 2.5 cm grid (top and bottom), and the painted detail over
+# a 1 cm grid
+X0, Z1, G = -6.7, 8.0, 0.025
+hx, hz = int(13.4 / G), int(16 / G)
+top = np.full((hz, hx), -1e9); bot = np.full((hz, hx), 1e9)
+for Pm, Im in ((P, I), (DP, DI)):
+    for t in Im:
+        p = Pm[t]; X = (p[:, 0] - X0) / G; Z = (Z1 - p[:, 2]) / G
+        x0, x1 = int(max(0, np.floor(X.min()))), int(min(hx - 1, np.ceil(X.max()))); z0, z1 = int(max(0, np.floor(Z.min()))), int(min(hz - 1, np.ceil(Z.max())))
+        if x1 < x0 or z1 < z0: continue
+        xs, zs = np.meshgrid(np.arange(x0, x1 + 1) + .5, np.arange(z0, z1 + 1) + .5)
+        a, b, c = np.c_[X, Z]; den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+        if abs(den) < 1e-12: continue
+        l1 = ((b[1] - c[1]) * (xs - c[0]) + (c[0] - b[0]) * (zs - c[1])) / den; l2 = ((c[1] - a[1]) * (xs - c[0]) + (a[0] - c[0]) * (zs - c[1])) / den; l3 = 1 - l1 - l2
+        m = (l1 >= -0.05) & (l2 >= -0.05) & (l3 >= -0.05)
+        y = l1 * p[0, 1] + l2 * p[1, 1] + l3 * p[2, 1]
+        zz, xx = (zs[m] - .5).astype(int), (xs[m] - .5).astype(int)
+        np.maximum.at(top, (zz, xx), y[m]); np.minimum.at(bot, (zz, xx), y[m])
+gi = np.clip(((Z1 - pz) / G).astype(int), 0, hz - 1), np.clip(((px - X0) / G).astype(int), 0, hx - 1)
+onTop = (py > top[gi] - 0.06) & (nrm[:, 1] > 0.12)
+onBot = (py < bot[gi] + 0.06) & (nrm[:, 1] < -0.12)
+wT, wB = onTop * ss(0.12, 0.35, nrm[:, 1]), onBot * ss(0.12, 0.35, -nrm[:, 1])
+
+C = 0.01; cx, cz = int(13.4 / C), int(16 / C)
+toC = lambda x, z: ((x - X0) / C, (Z1 - z) / C)
+
+
+def saw(a, b, period=0.3, amp=0.11, phase=1):
+    """a sawtooth edge from a to b (plan points): teeth across the line, ~period apart"""
+    a, b = np.array(a, float), np.array(b, float); L_ = np.linalg.norm(b - a); n = max(2, int(round(L_ / period)) * 2)
+    d = (b - a) / L_; perp = np.array([-d[1], d[0]])
+    return [tuple(a + (b - a) * k / n + perp * (amp * phase if k % 2 else 0)) for k in range(n + 1)]
+
+
+def panel(x0, x1, z0, z1, front=True, back=True):
+    """a rectangle in plan (x0 < x1, z0 aft < z1 forward): its front and back edges sawtoothed, the teeth pointing
+    out of it"""
+    pts = []
+    pts += saw((x0, z1), (x1, z1), phase=1) if front else [(x0, z1), (x1, z1)]
+    pts += [(x1, z0)] if not back else []
+    pts += saw((x1, z0), (x0, z0), phase=1) if back else [(x0, z0)]
+    return pts
+
+
+def chevron(xw, z0, z1, tip):
+    """a panel down the centreline whose front edge is a sawtooth V (its point forward at z1 + tip)"""
+    return saw((-xw, z1), (0, z1 + tip), period=0.26)[:-1] + saw((0, z1 + tip), (xw, z1), period=0.26) + saw((xw, z0), (-xw, z0), phase=1)
+
+
+mir = lambda pts: [(-x, z) for x, z in pts]
+TOPP, BOTP = [], []
+# top: behind the canopy, down the spine, the engine bay
+TOPP += [chevron(0.27, 2.2, 2.75, 0.22), panel(-0.32, 0.32, 0.95, 1.85), panel(-0.36, 0.36, -0.65, 0.55),
+         panel(-0.4, 0.4, -2.05, -0.95), panel(-0.45, 0.45, -3.6, -2.4)]
+for s in (1, -1):
+    m = (lambda pts: pts) if s > 0 else mir
+    TOPP += [m(panel(0.72, 1.32, 1.75, 2.55)), m(panel(0.78, 1.38, -0.95, 0.25)),   # (over the intakes' shoulders)
+             m(panel(2.35, 3.25, -2.0, -1.35)), m(panel(3.5, 4.15, -2.75, -2.2))]   # (the wing's fuel panels)
+    BOTP += [m(panel(0.75, 1.3, 2.05, 3.0)), m(panel(2.6, 3.5, -2.4, -1.75))]
+TOPP += [panel(0.8 - 0.1, 0.8 + 0.1, 0.6, 1.15)]   # (round the gun door, src/f35.js GUN)
+# underneath: the weapon bays' doors (src/f35.js BAY) and the panels between and behind them
+for s in (1, -1):
+    m = (lambda pts: pts) if s > 0 else mir
+    BOTP += [m(panel(0.14, 0.6, -2.35, 1.6))]
+BOTP += [panel(-0.3, 0.3, 1.95, 2.55), panel(-0.12, 0.12, -1.6, 0.8, front=False, back=False), panel(-0.5, 0.5, -3.75, -2.75)]
+
+
+def masks(polys, rims=()):
+    band = Image.new('L', (cx, cz), 0); line = Image.new('L', (cx, cz), 0); db, dl = ImageDraw.Draw(band), ImageDraw.Draw(line)
+    for pts in polys:
+        q = [toC(*p) for p in pts] + [toC(*pts[0])]
+        db.line(q, fill=255, width=5, joint='curve'); dl.line(q, fill=255, width=1)
+    for a, b in rims:
+        q = [toC(*a), toC(*b)]; db.line(q, fill=255, width=5); dl.line(q, fill=255, width=1)
+    return ndi.gaussian_filter(np.asarray(band, float) / 255, 0.7), ndi.gaussian_filter(np.asarray(line, float) / 255, 0.6)
+
+
+# the gear doors' rims (LandingOff's open edges), in plan
+k = np.unique(np.round(DP / 1e-4).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
+E = np.concatenate([DI[:, [0, 1]], DI[:, [1, 2]], DI[:, [2, 0]]]); Ek = np.sort(k[E], 1)
+_, inv, cnt = np.unique(Ek, axis=0, return_inverse=True, return_counts=True)
+rims = [((DP[a, 0], DP[a, 2]), (DP[b, 0], DP[b, 2])) for a, b in E[cnt[inv.ravel()] == 1]]
+bT, lT = masks(TOPP); bB, lB = masks(BOTP, rims)
+ci = np.clip(((Z1 - pz) / C).astype(int), 0, cz - 1), np.clip(((px - X0) / C).astype(int), 0, cx - 1)
+band = wT * bT[ci] + wB * bB[ci]
+line = wT * lT[ci] + wB * lB[ci]
+
+# ---- the moving surfaces' seams, straight from src/f35.js's cut lines (F35_LINES), on both faces
+WY, FLAP0, SLANT, FX0, FOLD, TIP, LEF0, LSW = 2.6, -4.885, 0.2326, 1.9, 4.5, 6.6, 1.64, 0.6875
+inWing = (np.abs(py - WY) < 0.3) & (ax_ > FX0 - 0.02) & (ax_ < TIP + 0.05)
+dseam = np.full(len(px), 9.0)
+dseam = np.where(inWing, np.minimum(dseam, np.abs(pz - (FLAP0 + SLANT * ax_)) / np.hypot(1, SLANT)), dseam)      # (flaperon / aileron hinge)
+dseam = np.where(inWing, np.minimum(dseam, np.abs(pz - (LEF0 - LSW * ax_)) / np.hypot(1, LSW)), dseam)          # (leading-edge flaps)
+fold = inWing & (np.abs(ax_ - FOLD) < 0.006) & ((pz < FLAP0 + SLANT * ax_ + 0.01) | (pz > LEF0 - LSW * ax_ - 0.01))
+dseam = np.where(fold, 0, dseam)                                                                                # (the split at the fold)
+fin = (py > 2.95) & (py < 4.7) & (ax_ > 0.8)
+dseam = np.where(fin, np.minimum(dseam, np.abs(pz - (-3.81 - 0.596 * py)) / np.hypot(1, 0.596)), dseam)            # (rudders)
+line = np.maximum(line, np.exp(-(dseam / 0.006) ** 2))
+
+# ---- colour, finish
 def noise(scale):
     n = rng.random((N // scale + 2, N // scale + 2))
     return np.array(Image.fromarray((n * 255).astype(np.uint8)).resize((N, N), Image.BICUBIC)).astype(float) / 255 - 0.5
-mot = ndimage.gaussian_filter(noise(64) + 0.5 * noise(16), 4)
-grain = rng.normal(0, 1, (N, N)); grain = ndimage.gaussian_filter(grain, 0.7)
+mot = ndi.gaussian_filter(noise(64) + 0.5 * noise(16), 4)
+grain = ndi.gaussian_filter(rng.normal(0, 1, (N, N)), 0.7)
 base = np.array([104, 107, 112], float)
 col = base[None, None, :] * (1 + 0.06 * mot[..., None]) + 2.0 * grain[..., None]
-Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)).save(out + 'f35_paint.jpg', quality=88)
+img_band = np.zeros((N, N)); img_band[ty, tx] = np.clip(band, 0, 1)
+img_line = np.zeros((N, N)); img_line[ty, tx] = np.clip(line, 0, 1)
+# (texels no triangle owns take their nearest neighbour's, so a seam in the layout never shows a stray edge)
+_, (iy, ix) = ndi.distance_transform_edt(~used, return_indices=True)
+img_band, img_line = img_band[iy, ix], img_line[iy, ix]
+col = col * (1 - img_band[..., None]) + (base * 1.09 + np.array([0, 1, 2]))[None, None, :] * img_band[..., None]   # (the edge tape: a lighter grey)
+col *= (1 - 0.22 * img_line)[..., None]
+Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)).save(out + 'f35_paint.jpg', quality=90)
 mr = np.zeros((N, N, 3), np.uint8)
-mr[..., 1] = np.clip((0.55 + 0.1 * mot) * 255, 0, 255).astype(np.uint8)   # roughness (G)
-mr[..., 2] = int(0.3 * 255)                                                 # metal (B)
-Image.fromarray(mr).resize((512, 512)).save(out + 'f35_mr.jpg', quality=90)
+rough = 0.55 + 0.1 * mot - 0.08 * img_band + 0.1 * img_line
+mr[..., 1] = np.clip(rough * 255, 0, 255).astype(np.uint8)   # roughness (G)
+mr[..., 2] = int(0.3 * 255)                                   # metal (B)
+Image.fromarray(mr).resize((1024, 1024)).save(out + 'f35_mr.jpg', quality=90)
 Image.fromarray(np.full((16, 16, 3), (128, 128, 255), np.uint8)).save(out + 'f35_normal.png')
-print('wrote', out)
+print('wrote', out, 'texels', len(T))
