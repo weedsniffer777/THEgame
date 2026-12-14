@@ -28,38 +28,65 @@ const R_LONG = 0.089, R_IR = 0.0635;
 // tailplanes (all-moving): outboard of 1.3 m, aft of z -5.0, turning about z -6.35
 // rudders: on each canted fin, behind z = -3.81 - 0.596 y, between y 2.95 and 4.7
 export const F35_LINES = { WY: 2.6, FLAP0: -4.885, SLANT: 0.2326, FLAP_X0: 1.9, FOLD: 4.5, TIP: 6.6, LEF0: 1.64, LEF_SWEEP: 0.6875, LEF_X0: 1.9,
-  STAB_X: 1.3, STAB_Z: -5.0, STAB_PIVOT: -6.35, RUD0: -3.81, RUD_SLANT: 0.596, RUD_Y0: 2.95, RUD_Y1: 4.7, FIN_CANT: 0.431 };
+  STAB_X: 1.7, STAB_Z: -5.0, STAB_PIVOT: -6.35, RUD0: -3.81, RUD_SLANT: 0.596, RUD_Y0: 2.95, RUD_Y1: 4.7, FIN_CANT: 0.431 };
 const L = F35_LINES;
 REGIONS.f35 = { jag: 0.18, jagWings: true, noseZ: 6.3, tail: { z: -4.6 }, fin: { y: 2.85, z: -4.0, x: 0.95, twin: true },
   outer: { x: L.FOLD, y: 3.0, z0: -5.0, z1: -0.4 }, inner: { x: 1.95, y: 3.0, z0: -5.6, z1: 1.3 } };
 const NOZ = { y: 2.48, z: -6.23, r: 0.42 };
+// each stab in plan (x outboard, z): the seam across the boom, up the boom's chine to the root's leading edge, round
+// the tip and back along the trailing edge to the root's aft corner
+const STAB_OUTLINE = [[0.72, -6.38], [1.62, -6.18], [1.665, -6.0], [1.665, -4.7], [4.3, -6.2], [4.3, -7.5], [0.95, -8.0]];
+const STAB_PIVOT_Y = 2.4;
 const GUN = { x: 0.8, y: 3.15, z0: 0.6, z1: 1.15, slope: 0.72 };   // the cannon's door: on the left shoulder (the skin there, falling 0.72 m a metre outboard)
 const BAY = { x0: 0.14, x1: 0.6, z0: -2.35, z1: 1.6, y: 1.9 };   // the two weapon bays (their insides are modelled): doors cut from the belly under them
 
 // a plane keeping v[axis] * sign >= at * sign
 const keep = (axis, at, sign = 1) => { const n = new THREE.Vector3(); n[axis] = sign; return new THREE.Plane(n, -sign * at); };
-// the walls closing a cut: for each cutting plane, the piece's open edges lying on it, each fanned to their middle
+// the walls closing a cut: for each cutting plane, the piece's open edges lying on it, chained into outlines (an outline
+// left open where another plane's cut takes over is closed straight across) and each filled by triangulating it in the
+// plane (never fanned to a middle: a fan over an outline that isn't convex threw big plates out past the skin)
 const capMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.26, 0.27, 0.28, THREE.SRGBColorSpace), metalness: 0.3, roughness: 0.7, side: THREE.DoubleSide });
 function capsFor(geo, planes) {
   const P = geo.attributes.position; if (!P || !P.count) return [];
   const key = (i) => `${Math.round(P.getX(i) * 1e4)},${Math.round(P.getY(i) * 1e4)},${Math.round(P.getZ(i) * 1e4)}`;
   const edges = new Map();
   for (let t = 0; t < P.count; t += 3) for (let k = 0; k < 3; k++) {
-    const a = t + k, b = t + (k + 1) % 3, ka = key(a), kb = key(b), id = ka < kb ? ka + '|' + kb : kb + '|' + ka;
-    const e = edges.get(id); if (e) e.n++; else edges.set(id, { n: 1, a, b });
+    const a = t + k, b = t + (k + 1) % 3, ka = key(a), kb = key(b); if (ka === kb) continue;
+    const id = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+    const e = edges.get(id); if (e) e.n++; else edges.set(id, { n: 1, a, b, ka, kb });
   }
   const out = [], va = new THREE.Vector3(), vb = new THREE.Vector3();
   for (const pl of planes) {
-    const list = [];
+    const pts = new Map(), adj = new Map();
     for (const e of edges.values()) {
       if (e.n !== 1) continue;
       va.fromBufferAttribute(P, e.a); vb.fromBufferAttribute(P, e.b);
-      if (Math.abs(pl.distanceToPoint(va)) < 3e-3 && Math.abs(pl.distanceToPoint(vb)) < 3e-3) list.push([va.clone(), vb.clone()]);
+      if (Math.abs(pl.distanceToPoint(va)) > 3e-3 || Math.abs(pl.distanceToPoint(vb)) > 3e-3) continue;
+      pts.set(e.ka, va.clone()); pts.set(e.kb, vb.clone());
+      for (const [x, y] of [[e.ka, e.kb], [e.kb, e.ka]]) { if (!adj.has(x)) adj.set(x, []); adj.get(x).push(y); }
     }
-    if (list.length < 3) continue;
-    const c = new THREE.Vector3(); for (const [a, b] of list) c.add(a).add(b); c.divideScalar(list.length * 2);
-    const pos = new Float32Array(list.length * 9); let o = 0;
-    for (const [a, b] of list) for (const v of [a, b, c]) { pos[o++] = v.x; pos[o++] = v.y; pos[o++] = v.z; }
+    if (pts.size < 3) continue;
+    // a basis in the plane
+    const n = pl.normal, u = new THREE.Vector3(), v = new THREE.Vector3();
+    u.set(Math.abs(n.x) < 0.9 ? 1 : 0, Math.abs(n.x) < 0.9 ? 0 : 1, 0).cross(n).normalize(); v.crossVectors(n, u);
+    const used = new Set(), ekey = (a, b) => a < b ? a + '|' + b : b + '|' + a;
+    // chains: start from the ends of open ones first, then whatever loops are left
+    const starts = [...adj.keys()].sort((a, b) => (adj.get(a).length === 1 ? 0 : 1) - (adj.get(b).length === 1 ? 0 : 1));
+    const tri = [];
+    for (const s0 of starts) {
+      let cur = s0; const chain = [cur];
+      for (;;) {
+        const nx = (adj.get(cur) || []).find(w => !used.has(ekey(cur, w)));
+        if (nx === undefined) break;
+        used.add(ekey(cur, nx)); if (nx === s0) break; chain.push(nx); cur = nx;
+      }
+      if (chain.length < 3) continue;
+      const P3 = chain.map(k => pts.get(k)), c2 = P3.map(p => new THREE.Vector2(p.dot(u), p.dot(v)));
+      if (Math.abs(THREE.ShapeUtils.area(c2)) < 1e-5) continue;
+      for (const f of THREE.ShapeUtils.triangulateShape(c2, [])) for (const k of f) tri.push(P3[k]);
+    }
+    if (!tri.length) continue;
+    const pos = new Float32Array(tri.length * 3); tri.forEach((p, k) => { pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z; });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
     out.push(g);
   }
@@ -119,6 +146,21 @@ export async function loadF35(url, cfg) {
   // ---- the surfaces cut out of the skin
   let skinGeo = subset(g, skin.tris).toNonIndexed();
   const take = (planes) => { const [inside, rest] = cutOut(skinGeo, planes); skinGeo = rest; inside.userData.caps = capsFor(inside, planes); return inside; };
+  // (whole triangles, picked by where their middle lies: for a part the model already has its own seams round, so
+  // nothing is sliced: fn(x, y, z) of the triangle's middle)
+  const _ta = new THREE.Vector3(), _tb = new THREE.Vector3(), _tc = new THREE.Vector3();
+  const takeIf = (fn) => {
+    const P = skinGeo.attributes.position, A = skinGeo.attributes, inn = [], out = [];
+    for (let t = 0; t < P.count; t += 3) {
+      const x = (P.getX(t) + P.getX(t + 1) + P.getX(t + 2)) / 3, y = (P.getY(t) + P.getY(t + 1) + P.getY(t + 2)) / 3, z = (P.getZ(t) + P.getZ(t + 1) + P.getZ(t + 2)) / 3;
+      _ta.fromBufferAttribute(P, t); _tb.fromBufferAttribute(P, t + 1).sub(_ta); _tc.fromBufferAttribute(P, t + 2).sub(_ta); _tb.cross(_tc).normalize();
+      (fn(x, y, z, _tb) ? inn : out).push(t);
+    }
+    const pick = (list) => { const g = new THREE.BufferGeometry(); for (const k in A) { const a = A[k], n = a.itemSize, arr = new a.array.constructor(list.length * 3 * n);
+      list.forEach((t, j) => { for (let v = 0; v < 3; v++) for (let c = 0; c < n; c++) arr[(j * 3 + v) * n + c] = a.array[(t + v) * n + c]; }); g.setAttribute(k, new THREE.BufferAttribute(arr, n, a.normalized)); } return g; };
+    const inside = pick(inn); skinGeo = pick(out); return inside;
+  };
+  const inPoly = (px, pz, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > pz) !== (zj > pz) && px < (xj - xi) * (pz - zi) / (zj - zi) + xi) c = !c; } return c; };
   // (a moving surface's cut faces closed, so a deflected surface never shows into the hollow wing or itself: each cut
   // across it gets a wall, one riding the surface and one left on the airframe (split with it into its part))
   const hung = (geo, at, axis) => {
@@ -129,6 +171,15 @@ export async function loadF35(url, cfg) {
     }
     return t;
   };
+  // (the tailplanes first: the wing's cuts reach back level with their roots' leading edges)
+  for (const sx of [1, -1]) {
+    const sd = sx > 0 ? 'L' : 'R';
+    // the all-moving tailplanes, picked whole along the model's own seams (STAB_OUTLINE): the plate outboard of the
+    // boom's chine from its root's leading edge, and the thick root behind the seam across the boom; the boom's chine
+    // faces ahead of the seam stay with the fuselage; each turns about a spanwise line through its root
+    s['stab' + sd] = hung(takeIf((x, y, z, n) => y > 1.9 && y < 2.8 && inPoly(x * sx, z, STAB_OUTLINE) && !(z > -6.15 && x * sx < 1.75 && n.x * sx > 0.5)),
+      new THREE.Vector3(sx * 1.1, STAB_PIVOT_Y, L.STAB_PIVOT), new THREE.Vector3(1, 0, 0));
+  }
   const wingBand = [keep('y', L.WY - 0.3), keep('y', L.WY + 0.2, -1)];
   for (const sx of [1, -1]) {
     const sd = sx > 0 ? 'L' : 'R', span = (a, b) => [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -a), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), b)];
@@ -144,12 +195,6 @@ export async function loadF35(url, cfg) {
     const leAxis = new THREE.Vector3(1, 0, -L.LEF_SWEEP * sx).normalize(), leAt = (x) => new THREE.Vector3(sx * x, L.WY, lz(x));
     extra.push(['wingInner' + sd, hung(take([...span(L.LEF_X0, L.FOLD), ...le]), leAt(3), leAxis)]);
     extra.push(['wingOuter' + sd, hung(take([...span(L.FOLD, L.TIP + 0.1), ...le]), leAt(5.5), leAxis)]);
-    // the all-moving tailplanes: outboard of the fuselage, aft of their root's front, under the fins' roots
-    // (the whole stab, its thick root included; it pivots on a spanwise line at its root's mid-thickness, ~40 % back
-    // along the root chord)
-    // (its root a straight line along the fuselage, x = STAB_X, as on the real jet)
-    s['stab' + sd] = hung(take([keep('x', sx * L.STAB_X, sx), keep('z', L.STAB_Z, -1), keep('y', 2.15), keep('y', 2.78, -1)]),
-      new THREE.Vector3(sx * 1.1, 2.46, L.STAB_PIVOT), new THREE.Vector3(1, 0, 0));
   }
   // rudders: each canted fin's trailing part, behind its hinge line (both turn together)
   const rudders = [];
@@ -160,17 +205,13 @@ export async function loadF35(url, cfg) {
     rudders.push(hung(geo, at, new THREE.Vector3(sx * L.FIN_CANT, 1, -L.RUD_SLANT).normalize()));
   }
   s.rudder = rudders[0];
-  // (each stab's forward arm: the low plate reaching forward under the wing's trailing edge beside the fuselage, and
-  // the step at its notch; onto the stab, so the whole L turns)
-  for (const sx of [1, -1]) {
-    const box = (xa, xb, za, zb, ya, yb) => [keep('x', Math.min(sx * xa, sx * xb)), keep('x', Math.max(sx * xa, sx * xb), -1), keep('z', za), keep('z', zb, -1), keep('y', ya), keep('y', yb, -1)];
-    const arm = [take(box(1.72, 2.47, -5.0, -4.44, 2.15, 2.53)), take(box(1.72, 2.35, -5.0, -4.84, 2.53, 2.7))].filter(q => q.attributes.position.count);
-    const t = s['stab' + (sx > 0 ? 'L' : 'R')];
-    for (const q of arm) { const m = new THREE.Mesh(q, mat); m.userData.noSplit = true; model.add(m); model.updateMatrixWorld(true); t.attach(m); }
-  }
   // the nozzle's petals: the skin round the exit, opened and closed with the power (wide open at idle, closed at full
   // dry power, opening again in burner), in a burnt-metal finish, darker inside
-  const petalGeo = take([keep('x', -0.62), keep('x', 0.62, -1), keep('y', NOZ.y - 0.62), keep('y', NOZ.y + 0.62, -1), keep('z', -5.95, -1)]);
+  // (each petal is a little piece of its own in the model: those, round the exit, with what's left of the skin there)
+  const petalBits = bits.filter(c => Math.hypot(c.center.x, c.center.y - NOZ.y) < 0.8 && c.center.z < -5.3 && c.center.z > -6.5);
+  bits = bits.filter(c => !petalBits.includes(c));
+  const petalGeo = merge([take([keep('x', -0.62), keep('x', 0.62, -1), keep('y', NOZ.y - 0.62), keep('y', NOZ.y + 0.62, -1), keep('z', -5.95, -1)]),
+    ...petalBits.map(c => { const q = subset(g, c.tris).toNonIndexed(); for (const k of Object.keys(q.attributes)) if (!skinGeo.attributes[k]) q.deleteAttribute(k); return q; })]);
   // the weapon bays' doors: the belly under each bay, hinged along its outer edge, swinging down and out
   const bays = [];
   for (const sx of [1, -1]) {
@@ -318,9 +359,28 @@ export async function loadF35(url, cfg) {
   model.updateMatrixWorld(true); partObj('body')?.attach(gunDoor.parent);
   // afterburner (the F-5's flames, scaled up to this nozzle), riding the tail
   const NOZP = new THREE.Vector3(0, NOZ.y, NOZ.z);
-  const petalMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.36, 0.33, 0.30, THREE.SRGBColorSpace), metalness: 0.65, roughness: 0.42, side: THREE.DoubleSide });
-  petalMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'if (!gl_FrontFacing) outgoingLight *= 0.35;\n#include <opaque_fragment>'); };
-  const petals = new THREE.Group(); petals.position.copy(NOZP);
+  // burnt metal: each triangle a shade by its angle round the axis (bands, a touch warmer or cooler), darker toward
+  // the exit where the heat is, the insides darker still (flat colour per triangle: no paint runs across the petals)
+  const petalMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.7, roughness: 0.38, side: THREE.DoubleSide, flatShading: false });
+  petalMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'if (!gl_FrontFacing) outgoingLight *= 0.3;\n#include <opaque_fragment>'); };
+  {
+    const P = petalGeo.attributes.position, n = P.count; if (n) {
+      let zf = -Infinity, zb = Infinity; for (let i = 0; i < n; i++) { zf = Math.max(zf, P.getZ(i)); zb = Math.min(zb, P.getZ(i)); }
+      const col = new Float32Array(n * 3), base = new THREE.Color().setRGB(0.27, 0.245, 0.225, THREE.SRGBColorSpace);
+      const h = (k) => { const x = Math.sin(k * 127.1 + 3.7) * 43758.5; return x - Math.floor(x); };
+      for (let t = 0; t < n; t += 3) {
+        let cx = 0, cy = 0, cz = 0; for (let k = 0; k < 3; k++) { cx += P.getX(t + k); cy += P.getY(t + k) - NOZ.y; cz += P.getZ(t + k); }
+        const ang = Math.atan2(cy, cx), band = Math.floor((ang + Math.PI) / (Math.PI * 2) * 18);
+        const sh = 0.86 + 0.28 * h(band), warm = h(band + 40) < 0.5 ? 1 : -1;
+        for (let k = 0; k < 3; k++) {
+          const along = (zf - P.getZ(t + k)) / Math.max(1e-6, zf - zb), dk = sh * (1.05 - 0.4 * along);
+          col[(t + k) * 3] = base.r * dk * (1 + 0.05 * warm); col[(t + k) * 3 + 1] = base.g * dk; col[(t + k) * 3 + 2] = base.b * dk * (1 - 0.06 * warm);
+        }
+      }
+      petalGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    }
+  }
+  const petals = new THREE.Group(); petals.name = 'petals'; petals.position.copy(NOZP);
   if (petalGeo.attributes.position.count) { petalGeo.translate(0, -NOZ.y, -NOZ.z); const pm = new THREE.Mesh(petalGeo, petalMat); pm.userData.noSplit = pm.userData.noBulk = true; petals.add(pm); }
   model.add(petals); model.updateMatrixWorld(true); partObj('tail')?.attach(petals);
   // (each vertex drawn in by how far back it is along the petals: the front edge stays on the fuselage)
@@ -425,8 +485,8 @@ export async function loadF35(url, cfg) {
       canopy.rotation.x = (V.active ? V.canopy || 0 : acReal.canopy || 0) * 40 * DEG;
       const ab = THREE.MathUtils.clamp(((ac.engine ?? 0) - 1) / 0.1, 0, 1), mil = THREE.MathUtils.clamp(ac.engine ?? 0, 0, 1);
       for (const f of flames) f.update(mil, ab, time);
-      // (the petals: as modelled at idle, ~12 % in at full dry power, back out to ~3 % in at full burner)
-      const want = ab > 0 ? 0.88 + 0.09 * ab : 1 - 0.12 * THREE.MathUtils.smoothstep(mil, 0.3, 1);
+      // (the petals: as modelled at idle, 20 % in at full dry power, back out to ~3 % in at full burner)
+      const want = ab > 0 ? 0.8 + 0.17 * ab : 1 - 0.2 * THREE.MathUtils.smoothstep(mil, 0.25, 1);
       petalK += (want - petalK) * Math.min(1, 0.08);
       dilate(petalK);
     },
