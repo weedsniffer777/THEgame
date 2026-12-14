@@ -31,6 +31,12 @@ export const MISSION2 = {
     ...[40, 100, 160, 220].map(after => ({ late: true, from: 'runway', after })),
     ...[70, 150, 230].map(after => ({ late: true, from: 'edge', up: 1500, after })),
   ],
+  // the air-to-ground tutorial (main.js agStep: 'tutorial2', the first Mission 2 after Mission 1, and the lobby's
+  // AIR-TO-GROUND TUTORIAL, 'basic2'): we start 3 km further in over the lake, and three vehicles stand on the flat
+  // shelf just past the ridge's crest ahead (along our heading from the start, metres to the right: on the mountain
+  // between us and the base), the lesson's targets; until they're down the base's guns hold their fire, its fighters
+  // keep circling and the mission's clock (the late ones) waits
+  tut: { along: 3000, targets: [['truck', 7500, -40], ['car', 7545, -95], ['truck', 7465, -135]] },
   aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.014 },
   fighterTune: { react: [0.8, 1.4], g: 6, dmg: 0.6, spot: 5000 },   // (slower to decide, softer, and only sees us from 5 km)
   lost: 0.2,
@@ -126,24 +132,32 @@ export function convoyRoute(terrain, spots) {
   return P;
 }
 
-export function createMission2({ weapons, ac, rig, terrain, hostile, M }) {
+export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = false }) {
   const { start: [sx, sz], baseSpots, area, posts, route } = mission2Layout(M, terrain);
+  // (the tutorial: its own start further in, and its targets, in world metres)
+  const hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
+  const at = (a, s) => [sx + f[0] * a + r[0] * s, sz + f[1] * a + r[1] * s];
+  const [px, pz] = tut && M.tut ? at(M.tut.along, 0) : [sx, sz];
+  const practice = tut && M.tut ? M.tut.targets.map(([type, a, s]) => [type, ...at(a, s)]) : null;
   const fighters = weapons.drones;
   const ai = fighterAI({ ac, terrain, hostile, area, S: weapons.S, tune: M.fighterTune });
   const state = { t: 0, done: false, doneT: 0, escaped: false };
 
   return {
-    area, state, baseSpots, route, bases: [], fighters, start: { x: sx, z: sz }, heading: M.heading,
+    area, state, baseSpots, route, bases: [], fighters, start: { x: sx, z: sz }, heading: M.heading, practice,
+    // held (the tutorial's lessons): the clock stands, nothing is sent in, the patrols circle without turning on us
+    hold: false,
+    setHold(on) { this.hold = on; for (const d of fighters) d.calm = on; },
     start() {
       fighters.forEach((d, i) => {
         const P = posts[i % posts.length];
-        d.ai = ai; d.post = P; d.sent = false; d.wait = !!P.late;
+        d.ai = ai; d.post = P; d.sent = false; d.wait = !!P.late; d.calm = this.hold;
         d.hidden = d.noLock = d.wait;
       });
       weapons.placeDrones();
       for (const d of fighters) if (d.wait) d.obj.visible = false;
       weapons.resetStats();
-      ac.reset(new THREE.Vector3(sx, M.start.alt, sz), M.heading, M.start.speed);
+      ac.reset(new THREE.Vector3(px, M.start.alt, pz), M.heading, M.start.speed);
       rig.reset(ac.quat);
       for (const b of this.bases) b.reset();
       Object.assign(state, { t: 0, done: false, doneT: 0, escaped: false });
@@ -171,6 +185,7 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M }) {
       d.obj.position.copy(d.pos);
     },
     update(dt) {
+      if (this.hold) return false;
       state.t += dt;
       const hit = this.bases.some(b => b.items.some(it => !it.alive)), baseDown = this.bases.some(b => b.frac() <= M.lost);
       for (const d of fighters) if (d.wait && (state.t > d.post.after || (d.post.by === 'hit' ? hit : d.post.by === 'base' ? baseDown : false))) this.send(d);

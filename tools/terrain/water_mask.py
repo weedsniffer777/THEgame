@@ -8,7 +8,8 @@ airfields, sports grounds and big flat fields are flat too, and the areas outsid
 out perfectly flat: an area is water when the photo over it is
   - very even (colour spread under 10: still water, whatever its colour: dark lakes, green lakes, milky glacier lakes),
   - or dark (mean under 62) with a spread under 16 (a big lake with some glint, boats and shallows),
-but never when the photo is perfectly uniform (spread under 1: no data there, the photo smeared, not a lake).
+but never when the photo is perfectly uniform (spread under 1: no data there, the photo smeared, not a lake) or bright
+(mean 175 or more: a snowfield). Then water the photo itself shows on valley floors (see below).
 Then, as findWater does: small enclosed pockets (100 samples or fewer) filled, the edge grown by two samples.
 
   python3 tools/terrain/water_mask.py ticino [lucerne ...]     (no names: every map in public/terrain/)
@@ -47,8 +48,28 @@ def mask(name):
         if c_ == 0: continue
         m = lab == c_
         mean = bright[m].mean(); spread = photo[m].std(0).mean()
-        ok = spread >= 1 and (spread < 10 or (mean < 62 and spread < 16))
+        ok = spread >= 1 and mean < 175 and (spread < 10 or (mean < 62 and spread < 16))   # (bright: snow, not water)
         if ok: water |= m; kept.append((int(sizes[c_]), round(mean), round(spread, 1)))
+    # and water the photo shows where the elevation data isn't flat enough for the test above (ponds, rivers, lakes
+    # whose surface was measured unevenly): blue or teal, even, on a gentle slope at the bottom of its valley
+    # (within 30 m of the lowest ground ~600 m round), in pieces of 150+ photo pixels; half a sample's pixels make it water
+    hm = J['heightMin'] + h * (J['heightMax'] - J['heightMin']) / 65535
+    gy, gx = np.gradient(ndimage.uniform_filter(hm, 3), 40000 / W)
+    okH = (np.hypot(gx, gy) < 0.04) & (hm - ndimage.minimum_filter(hm, size=61) < 30)
+    P = np.array(Image.open(os.path.join(d, 'color.jpg')).convert('RGB')).astype(np.float64)
+    k = P.shape[0] // H
+    P = P[:H * k, :W * k]
+    R, G, B = [ndimage.uniform_filter(P[..., i], 3) for i in range(3)]
+    br = (R + G + B) / 3
+    pm = P.mean(2); tex = ndimage.uniform_filter(pm ** 2, 5) - ndimage.uniform_filter(pm, 5) ** 2
+    pond = (B > R + 12) & (B >= G - 2) & (br < 120)
+    river = (G > R + 4) & (B > R + 2) & (np.abs(G - B) < 18) & (br > 60) & (br < 190) & (tex < 80)
+    pw = (pond | river) & np.kron(okH, np.ones((k, k), bool))
+    pw = ndimage.binary_opening(pw, iterations=1)
+    pl, pn = ndimage.label(pw)
+    psz = ndimage.sum(np.ones_like(pl), pl, np.arange(pn + 1)); pk = psz >= 150; pk[0] = False
+    pw = pk[pl].reshape(H, k, W, k).mean((1, 3)) >= 0.5
+    water |= pw
     # fill small enclosed pockets (islands bigger than ~4 ha stay land)
     land, nl = ndimage.label(~water)
     lsz = ndimage.sum(np.ones_like(land), land, np.arange(nl + 1))

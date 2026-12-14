@@ -306,7 +306,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _m = new THREE.Vector3(), _up = new THREE.Vector3();
   // far away the small things aren't drawn at all (a few pixels at most; the HUD's boxes still show them): the
   // cheap stand-in for a lower detail level. Looked at every ~0.5 s
-  let lodT = 0;
+  let lodT = 0, hold = false;
   function lod(at) {
     for (const it of items) {
       const far = it.type === 'hangar' ? LOD.big : LOD.small, dx = it.x - at.x, dz = it.z - at.z, vis = dx * dx + dz * dz < far * far;
@@ -338,7 +338,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     for (const m of movers) if (m.it.alive) drive(m, dt);
     for (const g of guns) {
       g.rig.tick(dt);
-      if (!g.it.alive || !hostile || (side === 'foe' && !hostile.PLAYER.alive)) { g.on = false; continue; }
+      if (!g.it.alive || !hostile || hold || (side === 'foe' && !hostile.PLAYER.alive)) { g.on = false; continue; }   // (hold: a tutorial's lesson, its guns quiet)
       const o = g.it.object;
       _m.copy(o.position).add(_a.set(0, 2.6, 0));
       // what it shoots at: an enemy gun at us; one of ours at the nearest enemy aircraft in reach (looked for again every ~1 s)
@@ -400,7 +400,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     for (const m of movers) { m.a = m.a0; m.d = m.d0; drive(m, 0); }
   }
   const hp = () => items.reduce((n, it) => n + Math.max(0, it.hp), 0);
-  return { group, items, guns, movers, centre, side, hpMax, hp, frac, tick, reset, fall, get fallen() { return !!fallQ; }, blast, set onBoom(f) { onBoom = f; }, set onDestroyed(f) { onDestroyed = f; } };
+  return { group, items, guns, movers, centre, side, hpMax, hp, frac, tick, reset, fall, get fallen() { return !!fallQ; }, get hold() { return hold; }, set hold(v) { hold = v; }, blast, set onBoom(f) { onBoom = f; }, set onDestroyed(f) { onDestroyed = f; } };
 }
 
 // the flattest dry spot for a base near (cx, cz): candidate middles every `step` m within `radius`, each scored by the

@@ -49,7 +49,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
         const msl = S && S.missiles.find(m => m.owner === 'player' && m.target === d && m.t < 1e9 && m.p.distanceToSquared(d.pos) < F.evadeRange * F.evadeRange);
         if (msl && s.mode !== 'evade') { s.mode = 'evade'; s.t = 0; s.seen = msl; s.breakDir = right0.dot(_a.subVectors(msl.p, d.pos)) > 0 ? -1 : 1; }
         else if (s.mode === 'evade' && (!s.seen || s.seen.t >= 1e9 || s.t > 6)) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; s.seen = null; }
-        if (s.mode === 'patrol' && live && (d.sent || dist < F.spot)) { s.mode = 'attack'; s.t = 0; }
+        if (s.mode === 'patrol' && live && !d.calm && (d.sent || dist < F.spot)) { s.mode = 'attack'; s.t = 0; }   // (calm: held back by a tutorial, circling on)
         // an escort turns on us once we come near it or its charge, and breaks off back to its charge once it has
         // strayed too far from it (F.leash), not turning on us again for a while unless we're right there
         if (G && s.mode === 'escort' && live && (s.cool <= 0 || dist < 1500) && (dist < F.spot || ac.pos.distanceTo(G.pos) < F.guardSpot)) { s.mode = 'attack'; s.t = 0; }

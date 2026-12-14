@@ -403,7 +403,7 @@ export async function loadSu30(url, cfg) {
   };
 
   // stations, each a missile hung under its pylon or rail: the wingtip rails and the outermost pylons carry heat
-  // seekers (fixed); the four inner pylons (under the wings and the nacelles) take long-range missiles
+  // seekers (fixed); the six inner pylons (the middle and inner wing pylons, and under the nacelles) take long-range missiles
   // (each pylon or rail slopes ~2 deg nose-down as modelled: its slope from the whole body (y against z over all its
   // vertices: its ends' rounded fairings would skew a fit of the underside alone), the missile hung right up against
   // its lowest point along the middle 70 % of it, pitched with it (a station's .pitch, + nose-down: weapons.js))
@@ -417,7 +417,9 @@ export async function loadSu30(url, cfg) {
   };
   const bx = (lo, hi) => pylons.filter(c => ax(c) > lo && ax(c) < hi).sort((a, b) => b.center.x - a.center.x);
   const tips = bx(7.2, 7.5), outerP = bx(6.0, 6.5), wingP = bx(3.2, 3.6), nacP = bx(1.1, 1.3);   // (nacP: the pylons under the intakes, not the strakes on the nacelles' sides at ~1.45)
-  const ir = [...tips, ...outerP].map(c => under(c, R_IR)), lng = [...wingP, ...nacP].map(c => under(c, R_LONG));
+  // (the middle wing pylons, ~4.67 m out: low pieces of their own, too small for the filter above; each its long blade)
+  const midP = bits.filter(c => ax(c) > 4.55 && ax(c) < 4.8 && size(c).z > 1.5 && size(c).x < 0.3).sort((a, b) => b.center.x - a.center.x);
+  const ir = [...tips, ...outerP].map(c => under(c, R_IR)), lng = [...wingP, ...midP, ...nacP].map(c => under(c, R_LONG));
   // the heavy missiles (R-37 style, only with that special): four, two in tandem under the tunnel between the nacelles, each
   // on a launcher built here (a slim beam, its top buried in the belly, its underside level at `bot`), the missile right
   // up under it (missiles.js r37: its upper tail fins folded down clear of the belly)

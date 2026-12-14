@@ -344,7 +344,7 @@ export const HANGAR = [
   { id: 'f16', img: 'ui/jets/f16.png', top: 'ui/jets/top/f16.png', fixed: { ir: 2 }, gun: { n: 1, mm: 20 }, special: 'long',
     specials: [['none', 0], ['long', 4], ['bomb', 4]] },
   { id: 'su30', img: 'ui/jets/su30.png', top: 'ui/jets/top/su30.png', msl: 'east', fixed: { ir: 4 }, gun: { n: 1, mm: 30 }, special: 'long',
-    specials: [['none', 0], ['long', 4], ['heavy', 4]] },
+    specials: [['none', 0], ['long', 6], ['heavy', 4]] },
 ];
 // the same for jets flown only from the dev kit (no card yet)
 export const DEV_LOADOUTS = [];

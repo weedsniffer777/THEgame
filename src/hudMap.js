@@ -243,11 +243,13 @@ export function createMap(root, terrain) {
     };
     // bases: a ring with a star in it (as the flight HUD marks them), theirs red, ours blue
     for (const b of bases) {
-      const [u, v] = Q(b.p), col = b.foe ? '#ff4b3e' : '#3d8bff', r = 9 * dpr;
+      const [u, v] = Q(b.p), col = b.foe ? '#ff4b3e' : '#3d8bff', r = b.noRing ? 0 : 9 * dpr;   // (noRing: vehicles of no base, as a convoy's)
+      if (!b.noRing) {
       g.save(); g.translate(u, v); g.shadowColor = b.foe ? 'rgba(255,70,55,0.8)' : 'rgba(61,139,255,0.8)'; g.shadowBlur = 5 * dpr;
       g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.strokeStyle = col; g.lineWidth = 2 * dpr; g.stroke();
       g.beginPath(); for (let i = 0; i < 10; i++) { const a2 = -Math.PI / 2 + i * Math.PI / 5, q = (i % 2 ? 0.42 : 1) * r * 0.62; g.lineTo(Math.cos(a2) * q, Math.sin(a2) * q); } g.closePath();
       g.fillStyle = col; g.fill(); g.restore();
+      }
       for (const [x, z, sq] of b.guns || []) { const [gu, gv] = spreadOut(u, v, ...Q([x, z]), r), q = 1.8 * dpr; g.fillStyle = col; if (sq) g.fillRect(gu - q, gv - q, q * 2, q * 2); else { g.beginPath(); g.arc(gu, gv, q, 0, Math.PI * 2); g.fill(); } }
     }
     for (const f of foes) dart(f, '#ff4b3e', 'rgba(255,70,55,0.9)', (fit ? 6.5 : 5) * dpr);   // (zoomed: bigger, overlapping a little is fine)

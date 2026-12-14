@@ -1218,7 +1218,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     S.podBlasts = S.podBlasts.filter(b => S.simT - b.t < 0.22);
     S.rocketsInFlight = S.rocketsInFlight.filter(r => r.t < 1e9);
     // where they'd land if fired now (for the pipper): the same flight, stepped ahead
-    S.rocketPip = S.sel === 'rocket' && S.rockets > 0 ? rocketImpact(fwd) : S.sel === 'bomb' && S.stocks.bomb > 0 ? bombImpact() : null;
+    S.rocketFar = false;
+    S.rocketPip = smoothPip(S.sel === 'rocket' && S.rockets > 0 ? rocketImpact(fwd) : S.sel === 'bomb' && S.stocks.bomb > 0 ? bombImpact() : null, dt);
 
     // reload
     // a station whose wing section broke off is gone (its missile went down with the piece)
@@ -1380,10 +1381,12 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   function bombImpact() {
     const p = _bbp.copy(ac.pos).add(_v.set(0, -1.2, 0).applyQuaternion(ac.quat)), v = _bbv.copy(ac.vel).add(_v.set(0, -2.5, 0).applyQuaternion(ac.quat));
     const dt = 0.05;
+    let dy0 = p.y - terrain.heightAt(p.x, p.z);
     for (let t = 0; t < 60; t += dt) {
-      bombFall(v, dt); p.addScaledVector(v, dt);
-      const gy = terrain.heightAt(p.x, p.z);
-      if (p.y <= gy) { p.y = gy; return p.clone(); }
+      _ip0.copy(p); bombFall(v, dt); p.addScaledVector(v, dt);
+      const dy = p.y - terrain.heightAt(p.x, p.z);
+      if (dy <= 0) { p.lerpVectors(_ip0, p, dy0 / Math.max(1e-6, dy0 - dy)); p.y = terrain.heightAt(p.x, p.z); return p; }   // (the crossing between the two steps)
+      dy0 = dy;
     }
     return null;
   }
@@ -1493,16 +1496,44 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     if (k > 0) for (const [g, dm] of hits) g.hit(dm * k, p, by);
   }
   const _ip = new THREE.Vector3(), _iv = new THREE.Vector3(), _id = new THREE.Vector3();
+  // where a rocket fired now meets the ground: the same flight stepped ahead, the crossing found between the last two
+  // steps (not the first step below ground: that made it jump about by a step's length, ~30 m, every frame), and on
+  // past its reach (ROCKET.range, where it bursts in the air) out to PIP_FAR: S.rocketFar says it's out there (the
+  // pipper shown dim). Then eased a little on screen (S.rocketPip), so the jet's own small wobbles don't shake it
+  const PIP_FAR = 12000, _ip0 = new THREE.Vector3(), _pipRaw = new THREE.Vector3();
   function rocketImpact(fwd) {
     _ip.copy(ac.pos).addScaledVector(fwd, 4); _iv.copy(ac.vel).addScaledVector(fwd, ROCKET.launch); _id.copy(fwd);
     const h = 0.05;
-    for (let t = 0; t < ROCKET.life; t += h) {
+    let dy0 = _ip.y - terrain.heightAt(_ip.x, _ip.z);
+    for (let t = 0; t < 30; t += h) {
+      _ip0.copy(_ip);
       if (t < ROCKET.burn) _iv.addScaledVector(_id, ROCKET.accel * h);
       _iv.y -= G * h; _iv.multiplyScalar(1 - ROCKET.drag * h); _ip.addScaledVector(_iv, h); if (t >= ROCKET.burn || _iv.dot(_id) > 0) _id.copy(_iv).normalize();
-      if (_ip.y < terrain.heightAt(_ip.x, _ip.z)) return _ip.clone().setY(terrain.heightAt(_ip.x, _ip.z));
-      if (_ip.distanceToSquared(ac.pos) > ROCKET.range ** 2) return null;   // (beyond its reach: no pipper)
+      const dy = _ip.y - terrain.heightAt(_ip.x, _ip.z);
+      if (dy < 0) {
+        // (between the two steps: where its height over the ground passes zero, refined twice on the ground under it)
+        let k = dy0 / Math.max(1e-6, dy0 - dy);
+        for (let n = 0; n < 2; n++) {
+          _pipRaw.lerpVectors(_ip0, _ip, k);
+          const e = _pipRaw.y - terrain.heightAt(_pipRaw.x, _pipRaw.z), vy = (_ip.y - _ip0.y) - (terrain.heightAt(_ip.x, _ip.z) - terrain.heightAt(_ip0.x, _ip0.z));
+          if (Math.abs(vy) > 1e-6) k = THREE.MathUtils.clamp(k - e / vy, 0, 1);
+        }
+        _pipRaw.lerpVectors(_ip0, _ip, k); _pipRaw.y = terrain.heightAt(_pipRaw.x, _pipRaw.z);
+        S.rocketFar = _pipRaw.distanceToSquared(ac.pos) > ROCKET.range ** 2 || t > ROCKET.life;
+        return _pipRaw;
+      }
+      dy0 = dy;
+      if (_ip.distanceToSquared(ac.pos) > PIP_FAR ** 2) return null;   // (well beyond its reach: no pipper)
     }
     return null;
+  }
+  // (eased as an offset from the jet, so it never trails behind the jet's own travel; a big jump is taken at once)
+  const _pipS = new THREE.Vector3(), _pipO = new THREE.Vector3(), _pipN = new THREE.Vector3(); let pipOn = false;
+  function smoothPip(p, dt) {
+    if (!p) { pipOn = false; return null; }
+    _pipN.subVectors(p, ac.pos);
+    if (!pipOn || _pipO.distanceToSquared(_pipN) > 250 * 250) _pipO.copy(_pipN); else _pipO.lerp(_pipN, 1 - Math.exp(-dt * 18));
+    pipOn = true; return _pipS.addVectors(ac.pos, _pipO);
   }
 
   const _mp = new THREE.Vector3(), _mp2 = new THREE.Vector3();
