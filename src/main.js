@@ -166,8 +166,7 @@ const GM = MODE === 'mission2' ? MISSION2 : MODE === 'mission4' ? MISSION4 : nul
 const DEF = MODE === 'mission3';
 const PLANE0 = ['su25', 'f16', 'f16old', 'su30', 'f35'].includes(save.plane) && !(MODE === 'lobby' && save.plane === 'f16old') ? save.plane : save.plane === 'f16old' ? 'f16' : 'f5';
 // (the lobby never parks a jet not yet unlocked: the F-5, always open, in its place; the dev kit flies anything)
-// (the air-to-ground tutorial flies the Su-25 with its rockets, whatever was picked)
-const PLANE = AGT ? 'su25' : MODE === 'lobby' && !isUnlocked('planes', PLANE0 === 'f16old' ? 'f16' : PLANE0) ? 'f5' : PLANE0;
+const PLANE = MODE === 'lobby' && !isUnlocked('planes', PLANE0 === 'f16old' ? 'f16' : PLANE0) ? 'f5' : PLANE0;
 const KIND = PLANE === 'f16old' ? 'f16' : PLANE;
 const PCFG = KIND === 'su25' ? SU25 : KIND === 'f16' ? F16 : KIND === 'su30' ? SU30 : KIND === 'f35' ? F35 : F5;
 const TUT_MODE = WANT === 'tutorial' || WANT === 'basic';
@@ -179,7 +178,10 @@ const MAP_NAME = { engadin: 'VALLEY', jungfrau: 'GLACIER', zermatt: 'SUMMIT', rh
 const MAP = MODE === 'free' && MAPS.includes(save.map) ? save.map : GM ? GM.map : 'engadin';   // (Missions 2 and 3: their own maps)
 const BASIC = WANT === 'basic';   // (the lobby's Basic tutorial: the two lesson bombers only, done once both are down)
 // its special (loadout.js): the one picked for it in the lobby; the tutorial flies the default (its lessons need it)
-const SPECIAL = TUT_MODE ? planeOf(KIND).special : AGT ? 'rocket' : specialOf(save, KIND);
+const SPECIAL = TUT_MODE ? planeOf(KIND).special : specialOf(save, KIND);
+// (the air-to-ground tutorial teaches the jet's own ground weapon: rockets, bombs (the same aiming: their impact point),
+// else the gun)
+const AGK = !AGT ? null : SPECIAL === 'rocket' ? 'rocket' : /^bomb/.test(SPECIAL) ? 'bomb' : 'gun';
 // (its weapons' numbers: a gun pod special's gun on top, seen through them so the tuning panel's changes still show)
 const WCFG0 = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : KIND === 'f16' ? { ...WEAPONS, ...F16_WEAPONS } : KIND === 'su30' ? { ...WEAPONS, ...SU30_WEAPONS } : KIND === 'f35' ? { ...WEAPONS, ...F35_WEAPONS } : WEAPONS;
 const WCFG = STORES[SPECIAL]?.gun ? Object.create(WCFG0, { gunPod: { value: STORES[SPECIAL].gun } }) : WCFG0;
@@ -528,7 +530,7 @@ function mapSpawn() {
 }
 function spawn() {
   const s = mapSpawn();
-  weapons.rearm(); jet.damage.repair();
+  weapons.rearm(); jet.damage.repair(); weapons.clearFx();
   if (mission && (BASIC || BASIC2)) tutFinished = false;   // (the Basic tutorials replay their lessons)
   if (mission) { mission.start(weapons.S.simT || 0, !!tutActive()); tutReset(); missionEnded = false; overlay.hideEnd(); }   // (a restart replays the whole mission)
   else { weapons.S.allow.gun = weapons.S.allow.missile = true; ac.reset(new THREE.Vector3(s.x, s.y, s.z), s.heading, s.speed); rig.reset(ac.quat); weapons.placeDrones(); }
@@ -860,7 +862,9 @@ function tutorialStep(dt) {
 // turning on us and the mission's clock waits (agHold). Once they're down: the replay ('basic2') is done (Mission
 // complete a moment later); Mission 2 carries on: the view turns to the enemy base and it's the mission from there.
 const GROUND_WORD = { truck: 'Truck', car: 'APC', spaag: 'AA gun' };   // (the ring's word for a ground target)
-const AG_RANGE = 4000;   // (the rockets' reach: weapons.js ROCKET.range)
+const AG_RANGE = AGK === 'rocket' ? 4000 : AGK === 'bomb' ? 2500 : 1800;   // (in reach: the rockets' 4 km (weapons.js ROCKET.range); bombs from a little further than they'll throw; the gun's reach)
+const AG_WORD = { rocket: 'rockets', bomb: 'bombs', gun: 'the gun' }[AGK] || 'rockets', AG_SEL = AGK === 'gun' ? '#aim' : '#rpip';
+const agDry = () => AGK === 'rocket' ? weapons.S.rockets === 0 && !weapons.S.rocketsInFlight.length : AGK === 'bomb' ? !weapons.S.stocks.bomb && !weapons.S.bombs?.length : false;
 function agTarget() {   // (the nearest practice target still standing)
   let best = null, bd = Infinity;
   for (const it of practice?.items || []) if (it.alive) { const q = it.pos.distanceToSquared(ac.pos); if (q < bd) { bd = q; best = it; } }
@@ -873,7 +877,7 @@ const groundSpot = (r = 34) => ({ at: () => { const it = agTarget(), c = it && s
 function agStep(dt) {
   // out of rockets with targets still standing: a quick fade to black, back where we started with a full load, and
   // the fade back (that section over again, rather than waiting out the reload)
-  if (tut.step.startsWith('ag_') && tut.step !== 'ag_base' && !agDown() && weapons.S.rockets === 0 && !weapons.S.rocketsInFlight.length) {
+  if (tut.step.startsWith('ag_') && tut.step !== 'ag_base' && !agDown() && agDry()) {
     tut.dry = (tut.dry || 0) + dt;
     if (tut.dry > 0.8 && !document.body.classList.contains('tut-fade')) document.body.classList.add('tut-fade');
     if (tut.dry > 1.3) { tut.dry = 0; agRevive(); }
@@ -883,7 +887,7 @@ function agStep(dt) {
   if ((tut.wait -= dt) > 0) return;
   if (tut.showT > 0) { if ((tut.showT -= dt) <= 0) { overlay.clear(); const f = tut.after; tut.after = null; f?.(); } return; }
   const first = !tut.entered; tut.entered = true; tut.t += dt;
-  const W = weapons.S, T = isTouchDev, rs = W.slots.indexOf('rocket') + 1, it = agTarget(), far = it ? it.pos.distanceTo(ac.pos) : 0;
+  const W = weapons.S, T = isTouchDev, rs = W.slots.indexOf(AGK || 'rocket') + 1, it = agTarget(), far = it ? it.pos.distanceTo(ac.pos) : 0;
   if (tut.step !== 'ag_base' && agDown()) {
     weapons.setFiring(false);
     if (BASIC2) { tutUnlock(); tutArms(null); tutFinished = true; save.agDone = true; writeSave(); overlay.clear(); tut.step = 'off'; return; }   // (Mission complete a moment later)
@@ -893,7 +897,7 @@ function agStep(dt) {
     case 'ag_select':
       if (first) {
         tutAllow['w' + rs] = true; document.body.classList.remove('tut-noarms'); tutArms(rs);
-        overlay.say('Select rockets to destroy ground targets');
+        overlay.say(`Select ${AG_WORD} to destroy ground targets`);
         const col = { sel: `#arms .col[data-w="${rs}"]`, pad: 6 };
         if (T) { overlay.spot([groundSpot(), col], TDIM); overlay.point([{ ...col, from: fromFor(col.sel) }]); }
         else { showKeys(() => overlay.keys([capOf('Digit' + rs)])); overlay.spot([groundSpot(), col], 0.35); }
@@ -901,14 +905,14 @@ function agStep(dt) {
       capsStep(dt, (dt) => W.selected === rs ? dt / 0.2 : 0, () => tutGo(far > AG_RANGE ? 'ag_close' : 'ag_aim', 0.1));
       break;
     case 'ag_close':
-      if (first) { overlay.say('Get closer'); overlay.spot([groundSpot(), { sel: '#rpip', round: true, pad: 6 }], 0.2); }
+      if (first) { overlay.say('Get closer'); overlay.spot([groundSpot(), { sel: AG_SEL, round: true, pad: 6 }], 0.2); }
       if (W.selected !== rs) { tutGo('ag_select', 0); break; }
       if (far <= AG_RANGE) tutGo('ag_aim', 0);
       break;
     case 'ag_aim':     // aim and shoot, one step (as the guns lesson): its line and spotlight stay until they're down
       if (first) {
         W.allow.gun = true;
-        const aim = [{ sel: '#rpip', round: true, pad: 1 }, groundSpot(18)];   // (each only the size of the reticle)
+        const aim = [{ sel: AG_SEL, round: true, pad: 1 }, groundSpot(18)];   // (each only the size of the reticle)
         if (T) { overlay.say('Point the reticle at the enemy!\nHold to shoot'); overlay.spot([...aim, { sel: '.t-fire', round: true, pad: 6 }], 0.35); overlay.point([{ sel: '.t-fire', round: true, pad: 6, from: fromFor('.t-fire') }]); }
         else { overlay.say('Point the reticle at the enemy!\nShoot by pressing'); showKeys(() => overlay.keys(FIRE_KEYS())); overlay.spot(aim, 0.15); }
       }
@@ -1417,7 +1421,10 @@ function baseMarks() {
     // (smaller the further it is: ~0.85x from ~7 km out, growing as it nears up to BMARK.max)
     const sc = THREE.MathUtils.clamp(Math.sqrt(5000 / dist), 0.85, BMARK.max).toFixed(2);
     if (el._sc !== sc) { el._sc = sc; el.style.setProperty('--bs', sc); el._tag.style.setProperty('--bs', sc); }
-    const txt = distText(b.centre.distanceTo(ac.pos)); if (txt !== el._txt) { el._b.innerHTML = txt; el._txt = txt; }
+    // (its distance only while the base is in sight: none for one behind a mountain; looked at again every ~0.3 s)
+    const now = performance.now();
+    if (!(now < el._losT)) { el._losT = now + 250 + Math.random() * 150; _gb.copy(b.centre).y += 12; el._los = weapons.clearLine(_gb, camera.position); }
+    const txt = el._los ? distText(b.centre.distanceTo(ac.pos)) : ''; if (txt !== el._txt) { el._b.innerHTML = txt; el._txt = txt; }
     const k = baseShown(b), C = 2 * Math.PI * 15;
     if (Math.abs(k - el._k) > 1e-3) { el._k = k; el._hp.style.strokeDasharray = `${(k * C).toFixed(2)} ${C.toFixed(2)}`; el._hp.style.strokeDashoffset = (-(1 - k) * C).toFixed(2); }
   });
@@ -1429,11 +1436,32 @@ const guideEl = document.createElement('div');
 guideEl.id = 'guide'; guideEl.hidden = isTouchDev || MODE === 'lobby';
 document.getElementById('hud').appendChild(guideEl);
 let guideGear = null;
+// the flares (PC): a box of their own left of the weapon panel: the key over the count; out of them, it goes dark and
+// fills up with white from the bottom as they reload
+const flareBox = document.createElement('div');
+flareBox.id = 'flarebox'; flareBox.hidden = isTouchDev || MODE === 'lobby' || !FEATURES.flares;
+flareBox.innerHTML = '<i class="fill"></i><kbd></kbd><b></b>';
+document.getElementById('hud').appendChild(flareBox);
+const flareFillEl = flareBox.querySelector('.fill'), flareKey = flareBox.querySelector('kbd'), flareN = flareBox.querySelector('b');
+let flareShown = '';
+function flareHud() {
+  if (flareBox.hidden) return;
+  const W = weapons.S, n = W.flaresLeft ?? 0, f = n ? 0 : W.flareFill || 0, k = `${n}|${f.toFixed(3)}`;
+  if (k === flareShown) return; flareShown = k;
+  flareN.textContent = n; flareBox.classList.toggle('empty', !n); flareFillEl.style.height = `${(f * 100).toFixed(1)}%`;
+}
+function flarePlace() {   // (just left of the weapon panel, whatever its width)
+  const a = document.getElementById('arms'); if (!a || flareBox.hidden) return;
+  const r = a.getBoundingClientRect(), hk = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hk')) || 1;
+  flareBox.style.right = `${(innerWidth - r.left) / hk + 14}px`;
+}
+addEventListener('resize', () => requestAnimationFrame(flarePlace));
 function guideDraw() {
+  { const c = primary('flare'); flareKey.textContent = c ? keyLabel(c) : ''; }
   const cap = (id) => { const c = primary(id); return `<kbd>${c ? escapeHtml(keyLabel(c)) : ''}</kbd>`; };
   const off = settings.guide === false;
   guideEl.classList.toggle('off', off);
-  guideEl.innerHTML = (off ? '' : `<div class="g gear">${cap('gear')}<span>Gear</span></div>${FEATURES.flares ? `<div class="g">${cap('flare')}<span>Flare</span></div>` : ''}<div class="g">${cap('airbrake')}<span>Airbrake</span></div>`)
+  guideEl.innerHTML = (off ? '' : `<div class="g gear">${cap('gear')}<span>Gear</span></div><div class="g">${cap('airbrake')}<span>Airbrake</span></div>`)
     + `<div class="h">${cap('guide')}<span>to ${off ? 'show' : 'hide'}</span></div>`;
   guideGear = guideEl.querySelector('.gear');
 }
@@ -1507,7 +1535,9 @@ function hud(dt = 1 / 60) {
     if (el.hidden) { syncTag(el); return; }
     place(el, d.obj.position); syncTag(el);
     const sel = (W.sel === 'gun' && d === W.target) || (msl && d === W.seeker);   // (a selected target always shows it)
-    const txt = d === nearD || d === midD || sel ? distText(d.pos.distanceTo(ac.pos)) : '';
+    const now = performance.now();   // (and only while it's in sight: none behind a mountain)
+    if (!(now < el._losT)) { el._losT = now + 250 + Math.random() * 150; el._los = weapons.clearLine(d.pos, camera.position); }
+    const txt = el._los && (d === nearD || d === midD || sel) ? distText(d.pos.distanceTo(ac.pos)) : '';
     if (txt !== el._txt) { el._b.innerHTML = txt; el._txt = txt; }
     el.classList.toggle('sel', d === W.target);
   });
@@ -1661,7 +1691,7 @@ function hud(dt = 1 / 60) {
     touchUi.setFlares(W.flaresLeft ?? 0);
   }
   baseMarks();
-  guideHud();
+  guideHud(); flareHud(); if (!flareBox._placed) { flareBox._placed = true; requestAnimationFrame(flarePlace); }
   aimEl.classList.toggle('stall', ac.t.stall > 0.3);
   thrFill.style.height = `${Math.min(ac.throttle, 1) * 100}%`;
   thrEl.classList.toggle('ab', ac.throttle > 1);
@@ -2163,7 +2193,7 @@ if (MODE === 'lobby') {
       // (the tutorials as a list: the Basic tutorial (the lessons on their two bombers), then room for more to come)
       { id: 'tutorial', name: 'TUTORIAL', list: true, missions: [{ id: 'basic', title: 'BASIC TUTORIAL', foes: [{ ...BOMBERS, n: 2 }] },
         // (the air-to-ground lessons alone, on the Su-25: open with it, after Mission 1)
-        { id: 'basic2', title: 'AIR-TO-GROUND TUTORIAL', named: true, locked: !isUnlocked('planes', 'su25'), foes: [{ img: 'ui/enemies/truck.png', name: 'Truck', n: MISSION2.tut.targets.filter(t => t[0] === 'truck').length }, { img: 'ui/enemies/apc.png', name: 'APC', n: MISSION2.tut.targets.filter(t => t[0] === 'car').length }] },
+        { id: 'basic2', title: 'AIR-TO-GROUND TUTORIAL', named: true, locked: !isUnlocked('planes', 'su25'), foes: [['truck', 'Truck', 'truck'], ['car', 'APC', 'apc'], ['spaag', 'AA gun', 'aagun']].map(([k, name, img]) => ({ img: `ui/enemies/${img}.png`, name, n: MISSION2.tut.targets.filter(t => t[0] === k).length })).filter(f => f.n) },
         { locked: true }] }],
     onPick: showJet,
     special: (id) => specialOf(save, id), onSpecial: setSpecial, bars,

@@ -19,7 +19,7 @@ export const HOSTILE = {
   // (easy to beat: a hard turn outruns its fins, flying across its line (the beam) loses it, flares fool it; it only
   // surely hits a jet flying straight; and it hurts, it doesn't kill outright: about two to bring a jet down)
   missile: { thrust: 210, motor: 3.5, drag: 4.5e-5, maxG: 13, life: 13, ignite: 0.15, seeker: 26 * Math.PI / 180, fuse: 7, warhead: 70, blast: 18, notch: 0.4, notchLoss: 1.6 },
-  flare: { eject: 24, life: 4.2, every: 0.35, decoy: 0.85, decoyOld: 0.5, view: 32 * Math.PI / 180, reach: 3500 },
+  flare: { reload: 20, wait: 3, eject: 24, life: 4.2, every: 0.35, decoy: 0.85, decoyOld: 0.5, view: 32 * Math.PI / 180, reach: 3500 },
 };
 
 export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
@@ -39,8 +39,8 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
   // our jet as a missile's target
   const PLAYER = { player: true, get pos() { return ac.pos; }, get vel() { return ac.vel; }, get alive() { return !!jet.damage && !jet.damage.burning; }, def: { hitRadius: 10 }, stealth: 1 };   // (stealth: how far, as a share, enemies see us and their guns engage: main.js sets it from the jet's config)
   const flares = [];
-  S.flaresLeft = cfg.flares ?? 30;
-  let flareT = 0;
+  S.flaresLeft = cfg.flares ?? 30; S.flaresMax = S.flaresLeft; S.flareFill = 0;   // (fill: the reload's progress, 0..1)
+  let flareT = 0, flareIdle = 0;
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion();
 
   // a hit on our jet: what it struck takes the damage (the same model as the enemies')
@@ -79,7 +79,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     if (!PLAYER.alive) return;
     let part = null;
     if (a && b) ({ at, part } = strikePoint(a, b));
-    dmg *= 1.75 * Math.pow(jet.model.userData.toughness || 1, 0.4);   // (every enemy round on us: fighters and anti-aircraft guns)
+    dmg *= 2.3 * Math.pow(jet.model.userData.toughness || 1, 0.4);   // (every enemy round on us: fighters and anti-aircraft guns)
     // (the part the round was picked to strike takes it: the point alone, sorted by the regions, nearly always read as fuselage)
     if (part) jet.damage.hitPart(part, ac.vel, dmg); else jet.damage.hit(at, ac.vel, dmg);
     weapons.hitFx(at, ac.vel);
@@ -130,7 +130,10 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
   function step(dt, flareHeld) {
     // flares: held, a pair every `every` s
     flareT -= dt;
-    if (flareHeld && flareT <= 0 && S.flaresLeft > 0 && PLAYER.alive) { dispense(); flareT = H.flare.every; }
+    if (flareHeld && flareT <= 0 && S.flaresLeft > 0 && PLAYER.alive) { dispense(); flareT = H.flare.every; flareIdle = 0; S.flareFill = 0; }
+    // (reloading: once none has gone for `wait` s, the whole load comes back over `reload` s)
+    flareIdle += dt;
+    if (S.flaresLeft < S.flaresMax && flareIdle > H.flare.wait && PLAYER.alive) { S.flareFill += dt / H.flare.reload; if (S.flareFill >= 1) { S.flaresLeft = S.flaresMax; S.flareFill = 0; } }
     for (const f of flares) {
       f.t += dt;
       f.vel.multiplyScalar(Math.exp(-1.0 * dt)); f.vel.y -= G * 0.55 * dt;   // (slowed hard by the air: the jet's speed falls away behind it)
@@ -227,7 +230,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
 
   // a fresh start (respawn, restart): nothing of theirs in the air, flares full
   function reset() {
-    rounds.length = 0; for (const f of flares) if (f.fx) f.fx.life = 0; flares.length = 0; S.flaresLeft = cfg.flares ?? 30; flareT = 0;
+    rounds.length = 0; for (const f of flares) if (f.fx) f.fx.life = 0; flares.length = 0; S.flaresLeft = S.flaresMax; S.flareFill = 0; flareT = 0; flareIdle = 0;
     for (const m of S.missiles) if (m.owner === 'enemy') m.t = 1e9;
   }
 

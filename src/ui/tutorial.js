@@ -23,13 +23,8 @@ function wireEnd(onReplay, onLobby) {
 export function createOverlay() {
   const root = document.createElement('div');
   root.id = 'tut';
-  // (spotlit holes that come close melt into one another, two drops joined by a smooth neck, never a Venn diagram:
-  // blurred and cut at a threshold (goo); their outline is that shape's own edge, the same filter then its rim)
-  root.innerHTML = `<svg class="dim"><defs>
-      <filter id="tutgoo" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="9"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10"/></filter>
-      <filter id="tutrim" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="9"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10" result="g"/><feMorphology in="g" operator="erode" radius="1.5" result="e"/><feComposite in="g" in2="e" operator="out"/></filter>
-      <mask id="tutmask" maskUnits="userSpaceOnUse"><rect class="all" fill="#fff"/><g class="holes" filter="url(#tutgoo)"></g></mask></defs>
-    <rect class="shade all" mask="url(#tutmask)"/><g class="rings" filter="url(#tutrim)"></g></svg><div class="fx"></div>
+  root.innerHTML = `<svg class="dim"><defs><mask id="tutmask" maskUnits="userSpaceOnUse"><rect class="all" fill="#fff"/><g class="holes"></g></mask></defs>
+    <rect class="shade all" mask="url(#tutmask)"/><g class="rings"></g></svg><div class="fx"></div>
     <div class="card"><div class="txt"></div><div class="keys"></div></div>`;
   document.body.appendChild(root);
   const svg = root.querySelector('svg'), holes = root.querySelector('.holes'), rings = root.querySelector('.rings');

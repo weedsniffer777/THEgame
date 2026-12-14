@@ -117,7 +117,9 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       }
       // turn toward it at most at its G (less what gravity takes), banked for the turn
       const fx = d.dmg.effects();
-      const v = s.speed, maxW = (s.mode === 'loop' || s.mode === 'evade' ? F.g0 : F.g) * 9.81 / Math.max(v, 50) * (1 - 0.4 * (fx.wobble || 0));
+      // (high up the thin air takes some of it: ~0.8x at the bombers' 9.5 km, ~0.65x by 13 km, as on our own jets)
+      const hiK = 1 - 0.35 * THREE.MathUtils.smoothstep(d.pos.y, 6000, 13000);
+      const v = s.speed, maxW = (s.mode === 'loop' || s.mode === 'evade' ? F.g0 : F.g) * hiK * 9.81 / Math.max(v, 50) * (1 - 0.4 * (fx.wobble || 0));
       const ang = Math.acos(THREE.MathUtils.clamp(s.fwd.dot(want), -1, 1));
       const turn = Math.min(ang, maxW * dt);
       const right = _b.crossVectors(s.fwd, UP); if (right.lengthSq() < 1e-6) right.set(1, 0, 0); right.normalize();
@@ -128,7 +130,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       // its speed: faster in a dive, slower climbing, toward its fighting speed
       const target = s.mode === 'escort' ? THREE.MathUtils.clamp(G.vel.length() + (s.gap2 || 0) / 15, 120, F.vMax) : s.mode === 'patrol' ? F.speed[0] + 20 : s.mode === 'attack' && dist > 2500 ? F.vMax : s.mode === 'attack' ? Math.min(F.speed[1], Math.max(F.speed[0], ac.vel.length() + 15)) : F.speed[1];   // (running in: fast; closing in: just faster than us, so it turns tight enough to stay on us)
       s.speed += THREE.MathUtils.clamp(target - s.speed, -F.accel * dt, F.accel * dt) - 9.81 * s.fwd.y * dt * 0.5;
-      s.speed = THREE.MathUtils.clamp(s.speed, 140, F.vMax + (s.fwd.y < -0.2 ? 30 : 0));
+      s.speed = THREE.MathUtils.clamp(s.speed, s.mode === 'escort' ? 140 : 140 + 60 * (1 - hiK) / 0.35, (F.vMax + (s.fwd.y < -0.2 ? 30 : 0)) * (1 + 0.25 * (1 - hiK) / 0.35));   // (high up: never as slow, a little faster at the top)
       d.vel.copy(s.fwd).multiplyScalar(s.speed);
       d.pos.addScaledVector(d.vel, dt);
       // facing its way, banked (+ right)

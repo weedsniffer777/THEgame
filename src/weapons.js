@@ -2023,6 +2023,15 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         m.visible = true;
       });
     },
+    // a fresh start (a restart, a replay): nothing left of the last run's explosions, smoke, fires, trails or anything
+    // still in the air
+    clearFx() {
+      S.fx.length = 0; fires.length = 0;
+      for (const m of S.missiles) { m.trail.live = false; scene.remove(m.obj); } S.missiles = [];
+      for (const r of S.rocketsInFlight) scene.remove(r.obj); S.rocketsInFlight = []; S.rocketSmoke = []; S.podBlasts = [];
+      for (const b of S.foeBombs || []) if (b.obj) scene.remove(b.obj); if (S.foeBombs) S.foeBombs.length = 0;
+      trails.list = trails.list.filter(t => t.live); for (const t of trails.list) { t.pts.length = 0; t.dist = 0; } S.rounds.length = 0;   // (the trails still being laid start afresh)
+    },
     explode, hitFx, killDrone, groundBlast, emit,   // (used by the dev tests, the bases and hostile.js)
     vapour, contrailsStep,
     step, render,

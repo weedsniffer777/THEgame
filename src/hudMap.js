@@ -167,7 +167,7 @@ export function createMap(root, terrain) {
     for (const [x, y, dx, dy, ours, bomb] of flying) {
       g.beginPath(); g.moveTo(x - dx, y - dy); g.lineTo(x, y);
       g.strokeStyle = ours ? 'rgba(255,255,255,0.85)' : '#ff5a48'; g.lineWidth = (bomb ? 2.8 : 1.7) * dpr; g.stroke();
-      g.strokeStyle = ours ? '#ffffff' : '#ffd9d4'; g.lineWidth = (bomb ? 1.4 : 0.7) * dpr; g.stroke();   // white-hot core
+      g.strokeStyle = ours ? '#ffffff' : '#ff8676'; g.lineWidth = (bomb ? 1.4 : 0.7) * dpr; g.stroke();   // a hot core: white for ours, red for the enemy's
     }
     g.shadowBlur = 0;
     // the player: a white arrow along the heading

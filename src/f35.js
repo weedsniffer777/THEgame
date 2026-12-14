@@ -27,7 +27,7 @@ const R_LONG = 0.089, R_IR = 0.0635;
 // leading-edge flaps: ahead of z = 1.64 - 0.6875 |x|, split at the fold
 // tailplanes (all-moving): outboard of 1.3 m, aft of z -5.0, turning about z -6.35
 // rudders: on each canted fin, behind z = -3.81 - 0.596 y, between y 2.95 and 4.7
-export const F35_LINES = { WY: 2.6, FLAP0: -4.885, SLANT: 0.2326, FLAP_X0: 2.4, FOLD: 4.5, TIP: 6.6, LEF0: 1.64, LEF_SWEEP: 0.6875, LEF_X0: 2.0,
+export const F35_LINES = { WY: 2.6, FLAP0: -4.885, SLANT: 0.2326, FLAP_X0: 1.9, FOLD: 4.5, TIP: 6.6, LEF0: 1.64, LEF_SWEEP: 0.6875, LEF_X0: 1.9,
   STAB_X: 1.3, STAB_Z: -5.0, STAB_PIVOT: -6.35, RUD0: -3.81, RUD_SLANT: 0.596, RUD_Y0: 2.95, RUD_Y1: 4.7, FIN_CANT: 0.431 };
 const L = F35_LINES;
 REGIONS.f35 = { jag: 0.18, jagWings: true, noseZ: 6.3, tail: { z: -4.6 }, fin: { y: 2.85, z: -4.0, x: 0.95, twin: true },
@@ -72,7 +72,7 @@ export async function loadF35(url, cfg) {
   const hull = M.Airframe, mat = hull.material;
   for (const o of all) if (o !== hull) o.userData.noSplit = true;
   const under = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.40, 0.41, 0.43, THREE.SRGBColorSpace), metalness: 0.25, roughness: 0.55 });   // (the doors: the skin's grey)
-  const gearMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.78, 0.79, 0.80, THREE.SRGBColorSpace), metalness: 0.35, roughness: 0.5 });
+  const gearMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.90, 0.90, 0.89, THREE.SRGBColorSpace), metalness: 0.15, roughness: 0.45 });   // (gear legs and hubs: white)
   const tyreMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0, roughness: 0.85 });
   const pitMat = new THREE.MeshStandardMaterial({ color: 0x2a2c2f, metalness: 0.2, roughness: 0.75 });
   // the canopy: a smoky gold tint, no frame bow
@@ -109,10 +109,10 @@ export async function loadF35(url, cfg) {
     extra.push(['wingInner' + sd, hung(take([...span(L.LEF_X0, L.FOLD), ...le]), leAt(3), leAxis)]);
     extra.push(['wingOuter' + sd, hung(take([...span(L.FOLD, L.TIP + 0.1), ...le]), leAt(5.5), leAxis)]);
     // the all-moving tailplanes: outboard of the fuselage, aft of their root's front, under the fins' roots
-    // (the whole stab, its thick root included, right in to the boom's side: inboard of a line from the boom's side at
-    // the wing's trailing edge to its tail end; it pivots at its root's mid-thickness, ~40 % back along the root chord)
-    const rootN = new THREE.Vector3(sx * 2.9, 0, -0.35).normalize(), rootA = new THREE.Vector3(sx * 1.25, 0, -5.0);
-    s['stab' + sd] = hung(take([new THREE.Plane(rootN, -rootN.dot(rootA)), keep('z', L.STAB_Z, -1), keep('y', 2.15), keep('y', 2.78, -1)]),
+    // (the whole stab, its thick root included; it pivots on a spanwise line at its root's mid-thickness, ~40 % back
+    // along the root chord)
+    // (its root a straight line along the fuselage, x = STAB_X, as on the real jet)
+    s['stab' + sd] = hung(take([keep('x', sx * L.STAB_X, sx), keep('z', L.STAB_Z, -1), keep('y', 2.15), keep('y', 2.78, -1)]),
       new THREE.Vector3(sx * 1.1, 2.46, L.STAB_PIVOT), new THREE.Vector3(1, 0, 0));
   }
   // rudders: each canted fin's trailing part, behind its hinge line (both turn together)
@@ -124,6 +124,17 @@ export async function loadF35(url, cfg) {
     rudders.push(hung(geo, at, new THREE.Vector3(sx * L.FIN_CANT, 1, -L.RUD_SLANT).normalize()));
   }
   s.rudder = rudders[0];
+  // (each stab's forward arm: the low plate reaching forward under the wing's trailing edge beside the fuselage, and
+  // the step at its notch; onto the stab, so the whole L turns)
+  for (const sx of [1, -1]) {
+    const box = (xa, xb, za, zb, ya, yb) => [keep('x', Math.min(sx * xa, sx * xb)), keep('x', Math.max(sx * xa, sx * xb), -1), keep('z', za), keep('z', zb, -1), keep('y', ya), keep('y', yb, -1)];
+    const arm = [take(box(1.72, 2.47, -5.0, -4.44, 2.15, 2.53)), take(box(1.72, 2.35, -5.0, -4.84, 2.53, 2.7))].filter(q => q.attributes.position.count);
+    const t = s['stab' + (sx > 0 ? 'L' : 'R')];
+    for (const q of arm) { const m = new THREE.Mesh(q, mat); m.userData.noSplit = true; model.add(m); model.updateMatrixWorld(true); t.attach(m); }
+  }
+  // the nozzle's petals: the skin round the exit, opened and closed with the power (wide open at idle, closed at full
+  // dry power, opening again in burner), in a burnt-metal finish, darker inside
+  const petalGeo = take([keep('x', -0.62), keep('x', 0.62, -1), keep('y', NOZ.y - 0.62), keep('y', NOZ.y + 0.62, -1), keep('z', -5.95, -1)]);
   // the weapon bays' doors: the belly under each bay, hinged along its outer edge, swinging down and out
   const bays = [];
   for (const sx of [1, -1]) {
@@ -179,9 +190,24 @@ export async function loadF35(url, cfg) {
       const P = G.pivot, base = new THREE.Group(), fold = new THREE.Group(), twist = new THREE.Group();
       fold.position.set(...P); base.add(fold); fold.add(twist);
       const wheels = list.filter(c => c.tris.length >= 400), rest = list.filter(c => c.tris.length < 400);
-      for (const [l, mm] of [[rest, gearMat], [wheels, tyreMat]]) {
-        if (!l.length) continue;
-        const geo = merge(l.map(c => subset(lg, c.tris).toNonIndexed())); geo.translate(-P[0], -P[1], -P[2]);
+      // (a wheel: its tyre the outer ring, by each face's distance from the axle (along x), the hub inside it white)
+      const hubs = [], tyres = [];
+      for (const c of wheels) {
+        const g = subset(lg, c.tris).toNonIndexed(), A = g.attributes.position, n = A.count / 3;
+        let y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (let i = 0; i < A.count; i++) { y0 = Math.min(y0, A.getY(i)); y1 = Math.max(y1, A.getY(i)); z0 = Math.min(z0, A.getZ(i)); z1 = Math.max(z1, A.getZ(i)); }
+        const cy = (y0 + y1) / 2, cz = (z0 + z1) / 2, R = Math.max(y1 - y0, z1 - z0) / 2;
+        const hub = [], tyre = [];
+        for (let t = 0; t < n; t++) {
+          let r = 0; for (let k = 0; k < 3; k++) { const i = t * 3 + k; r += Math.hypot(A.getY(i) - cy, A.getZ(i) - cz) / 3; }
+          (r < 0.66 * R ? hub : tyre).push(t);
+        }
+        const pick = (ts) => { const o = new THREE.BufferGeometry(); for (const [nm, at] of Object.entries(g.attributes)) { const w = at.itemSize, arr = new at.array.constructor(ts.length * 3 * w); ts.forEach((t, j) => arr.set(at.array.subarray(t * 3 * w, t * 3 * w + 3 * w), j * 3 * w)); o.setAttribute(nm, new THREE.BufferAttribute(arr, w)); } return o; };
+        if (hub.length) hubs.push(pick(hub)); if (tyre.length) tyres.push(pick(tyre));
+      }
+      for (const [gs, mm] of [[rest.map(c => subset(lg, c.tris).toNonIndexed()).concat(hubs), gearMat], [tyres, tyreMat]]) {
+        if (!gs.length) continue;
+        const geo = merge(gs); geo.translate(-P[0], -P[1], -P[2]);
         const m = new THREE.Mesh(geo, mm); m.userData.noSplit = m.userData.noBulk = true; twist.add(m);
       }
       model.add(base);
@@ -246,6 +272,20 @@ export async function loadF35(url, cfg) {
   model.updateMatrixWorld(true); partObj('body')?.attach(gunDoor.parent);
   // afterburner (the F-5's flames, scaled up to this nozzle), riding the tail
   const NOZP = new THREE.Vector3(0, NOZ.y, NOZ.z);
+  const petalMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.36, 0.33, 0.30, THREE.SRGBColorSpace), metalness: 0.65, roughness: 0.42, side: THREE.DoubleSide });
+  petalMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'if (!gl_FrontFacing) outgoingLight *= 0.35;\n#include <opaque_fragment>'); };
+  const petals = new THREE.Group(); petals.position.copy(NOZP);
+  if (petalGeo.attributes.position.count) { petalGeo.translate(0, -NOZ.y, -NOZ.z); const pm = new THREE.Mesh(petalGeo, petalMat); pm.userData.noSplit = pm.userData.noBulk = true; petals.add(pm); }
+  model.add(petals); model.updateMatrixWorld(true); partObj('tail')?.attach(petals);
+  // (each vertex drawn in by how far back it is along the petals: the front edge stays on the fuselage)
+  let petalK = 1, petalSet = 1;
+  const pP = petalGeo.attributes.position, p0 = pP.count ? Float32Array.from(pP.array) : null;
+  let zf = -Infinity, zb = Infinity; if (p0) for (let i = 2; i < p0.length; i += 3) { zf = Math.max(zf, p0[i]); zb = Math.min(zb, p0[i]); }
+  const dilate = (k) => {
+    if (!p0 || Math.abs(k - petalSet) < 2e-4) return; petalSet = k;
+    for (let i = 0; i < p0.length; i += 3) { const t = Math.min(1, Math.max(0, (zf - p0[i + 2]) / (zf - zb))), q = 1 + (k - 1) * t; pP.array[i] = p0[i] * q; pP.array[i + 1] = p0[i + 1] * q; }
+    pP.needsUpdate = true;
+  };
   const flames = [afterburner(cfg.afterburner, { width: 2.1, length: 1.3, gain: 1.6 })];
   for (const f of flames) { f.group.position.copy(NOZP); f.group.scale.set(2.1, 2.1, 1.4); f.group.children[0].position.z = 0.25 / 1.4; f.group.children[0].scale.setScalar(NOZ.r * 0.85 / (0.198 * 2.1)); model.add(f.group); model.updateMatrixWorld(true); partObj('tail')?.attach(f.group); }
   model.traverse(o => { if (o.isMesh && !o.material.transparent) o.material.side = THREE.DoubleSide; });
@@ -338,6 +378,10 @@ export async function loadF35(url, cfg) {
       canopy.rotation.x = (V.active ? V.canopy || 0 : acReal.canopy || 0) * 40 * DEG;
       const ab = THREE.MathUtils.clamp(((ac.engine ?? 0) - 1) / 0.1, 0, 1), mil = THREE.MathUtils.clamp(ac.engine ?? 0, 0, 1);
       for (const f of flames) f.update(mil, ab, time);
+      // (the petals: as modelled at idle, ~12 % in at full dry power, back out to ~3 % in at full burner)
+      const want = ab > 0 ? 0.88 + 0.09 * ab : 1 - 0.12 * THREE.MathUtils.smoothstep(mil, 0.3, 1);
+      petalK += (want - petalK) * Math.min(1, 0.08);
+      dilate(petalK);
     },
   };
   return jet;
