@@ -258,7 +258,7 @@ export async function loadF35(url, cfg) {
       gearRig.doors.push({ turn, axis: V3(D.axis).normalize(), a: D.a * DEG });
     }
     const LEGS = [
-      { is: (c) => Math.abs(c.center.x) < 0.7 && c.center.z > 2.3, pivot: [0, 2.05, 3.75], fold: -95, twist: 0 },
+      { is: (c) => Math.abs(c.center.x) < 0.7 && c.center.z > 2.3, pivot: [0, 2.05, 3.75], fold: 95, twist: 0 },
       { is: (c) => c.center.x > 1 && c.center.z < 0.3, pivot: [1.87, 2.25, -2.3], fold: -88, twist: 90 },
       { is: (c) => c.center.x < -1 && c.center.z < 0.3, pivot: [-1.87, 2.25, -2.3], fold: -88, twist: -90 },
     ];
@@ -470,7 +470,7 @@ export async function loadF35(url, cfg) {
       const shutNow = doorK < 0.002;
       for (const d of gearRig.doors) { d.turn.quaternion.setFromAxisAngle(d.axis, d.a * (1 - doorK)); d.turn.visible = !shutNow; }
       for (const m of gearRig.shut) m.visible = shutNow;
-      for (const m of gearRig.fixed) m.visible = gk > 0.02;
+      for (const m of gearRig.fixed) m.visible = !shutNow;
       // the bay doors: snapping open for a launch (about a quarter second), shutting once it's gone
       const now = performance.now() / 1000;
       for (const b of bays) {
@@ -485,9 +485,10 @@ export async function loadF35(url, cfg) {
       canopy.rotation.x = (V.active ? V.canopy || 0 : acReal.canopy || 0) * 40 * DEG;
       const ab = THREE.MathUtils.clamp(((ac.engine ?? 0) - 1) / 0.1, 0, 1), mil = THREE.MathUtils.clamp(ac.engine ?? 0, 0, 1);
       for (const f of flames) f.update(mil, ab, time);
-      // (the petals: as modelled at idle, 20 % in at full dry power, back out to ~3 % in at full burner)
-      const want = ab > 0 ? 0.8 + 0.17 * ab : 1 - 0.2 * THREE.MathUtils.smoothstep(mil, 0.25, 1);
-      petalK += (want - petalK) * Math.min(1, 0.08);
+      // (the petals: flared wide open at idle (28 % out at the exit), closed down 18 % at full dry power, wide open again
+      // in full burner)
+      const want = ab > 0 ? 0.82 + 0.46 * ab : 1.28 - 0.46 * THREE.MathUtils.smoothstep(mil, 0.15, 1);
+      petalK += (want - petalK) * Math.min(1, 0.06);
       dilate(petalK);
     },
   };
