@@ -98,7 +98,7 @@ export async function loadF35(url, cfg) {
     const sd = sx > 0 ? 'L' : 'R', span = (a, b) => [new THREE.Plane(new THREE.Vector3(sx, 0, 0), -a), new THREE.Plane(new THREE.Vector3(-sx, 0, 0), b)];
     // flaperons (inboard of the fold) and ailerons (outboard), behind their hinge line
     const fz = (x) => L.FLAP0 + L.SLANT * x;
-    const flap = [new THREE.Plane(new THREE.Vector3(L.SLANT * sx, 0, -1), L.FLAP0), ...wingBand];
+    const flap = [new THREE.Plane(new THREE.Vector3(L.SLANT * sx, 0, -1), L.FLAP0), ...wingBand, keep('z', -5.05)];   // (never behind the wing: the stab sits just aft, in the same band)
     const fAxis = new THREE.Vector3(1, 0, L.SLANT * sx).normalize();
     s['flap' + sd] = hung(take([...span(L.FLAP_X0, L.FOLD), ...flap]), new THREE.Vector3(sx * L.FLAP_X0, L.WY, fz(L.FLAP_X0)), fAxis);
     s['aileron' + sd] = hung(take([...span(L.FOLD, L.TIP + 0.1), ...flap]), new THREE.Vector3(sx * L.FOLD, L.WY, fz(L.FOLD)), fAxis);
@@ -109,8 +109,11 @@ export async function loadF35(url, cfg) {
     extra.push(['wingInner' + sd, hung(take([...span(L.LEF_X0, L.FOLD), ...le]), leAt(3), leAxis)]);
     extra.push(['wingOuter' + sd, hung(take([...span(L.FOLD, L.TIP + 0.1), ...le]), leAt(5.5), leAxis)]);
     // the all-moving tailplanes: outboard of the fuselage, aft of their root's front, under the fins' roots
-    s['stab' + sd] = hung(take([new THREE.Plane(new THREE.Vector3(sx, 0, 0), -L.STAB_X), keep('z', L.STAB_Z, -1), keep('y', 2.3), keep('y', 2.82, -1)]),
-      new THREE.Vector3(sx * L.STAB_X, 2.6, L.STAB_PIVOT), new THREE.Vector3(1, 0, 0));
+    // (the whole stab, its thick root included, right in to the boom's side: inboard of a line from the boom's side at
+    // the wing's trailing edge to its tail end; it pivots at its root's mid-thickness, ~40 % back along the root chord)
+    const rootN = new THREE.Vector3(sx * 2.9, 0, -0.35).normalize(), rootA = new THREE.Vector3(sx * 1.25, 0, -5.0);
+    s['stab' + sd] = hung(take([new THREE.Plane(rootN, -rootN.dot(rootA)), keep('z', L.STAB_Z, -1), keep('y', 2.15), keep('y', 2.78, -1)]),
+      new THREE.Vector3(sx * 1.1, 2.46, L.STAB_PIVOT), new THREE.Vector3(1, 0, 0));
   }
   // rudders: each canted fin's trailing part, behind its hinge line (both turn together)
   const rudders = [];
@@ -199,6 +202,15 @@ export async function loadF35(url, cfg) {
     seat.add(muzzle); model.add(seat);
   }
 
+  // (the stabs' own separate pieces in the source, their inner panels and root: onto the stab, so all of it turns)
+  for (const sx of [1, -1]) {
+    const t = s['stab' + (sx > 0 ? 'L' : 'R')];
+    bits = bits.filter(c => {
+      const inStab = c.center.x * sx > 0.85 && c.center.z < -5.0 && c.center.y > 2.15 && c.center.y < 2.8;
+      if (inStab) { const m = new THREE.Mesh(subset(g, c.tris).toNonIndexed(), mat); m.userData.noSplit = true; model.add(m); model.updateMatrixWorld(true); t.attach(m); }
+      return !inStab;
+    });
+  }
   // ---- damage parts
   model.userData.toughness = 1.6;                   // (a touch more than the F-16's 1.4)
   splitAirframe(model, s, REGIONS.f35);
@@ -303,7 +315,7 @@ export async function loadF35(url, cfg) {
       for (const [, t] of extra) turn(t, -flaps.le * DEG);
       for (const [sd, sgn] of [['L', -1], ['R', 1]]) {
         const a = THREE.MathUtils.clamp(-flaps.te + sgn * i.roll * SF.aileron, -SF.aileron - 2, SF.teFlap + 2) * DEG;
-        turn(s['flap' + sd], a); turn(s['aileron' + sd], sgn * i.roll * SF.aileron * DEG - flaps.te * 0.5 * DEG);
+        turn(s['flap' + sd], a); turn(s['aileron' + sd], THREE.MathUtils.clamp(sgn * i.roll * SF.aileron - flaps.te * 0.5, -SF.aileron - 2, SF.aileron + 2) * DEG);
       }
       // gear: the doors open first, then the legs come down (the reverse going up)
       const gk = V.active ? (V.gear ?? 1) : (acReal.gear || 0);

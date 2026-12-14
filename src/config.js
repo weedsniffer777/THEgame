@@ -353,9 +353,11 @@ export const HANGAR = [
     specials: [['none', 0], ['long', 4], ['bomb', 4]] },
   { id: 'su30', img: 'ui/jets/su30.png', top: 'ui/jets/top/su30.png', msl: 'east', fixed: { ir: 4 }, gun: { n: 1, mm: 30 }, special: 'long',
     specials: [['none', 0], ['long', 6], ['heavy', 4]] },
+  { id: 'f35', img: 'ui/jets/f35.png', top: 'ui/jets/top/f35.png', fixed: { ir: 2 }, gun: { n: 1, mm: 25 }, special: 'long',
+    specials: [['none', 0], ['long', 6]] },
 ];
 // the same for jets flown only from the dev kit (no card yet)
-export const DEV_LOADOUTS = [{ id: 'f35', img: 'ui/jets/f16.png', top: 'ui/jets/top/f16.png', fixed: { ir: 2 }, gun: { n: 1, mm: 25 }, special: 'long', specials: [['none', 0], ['long', 6]] }];   // (the F-35: dev kit only while it's built)
+export const DEV_LOADOUTS = [];
 // The specials' stores (each jet's config mass and drag are with its fixed weapons and the special stations bare):
 // mass (kg, loaded) and drag area (m^2, added to the jet's zero-lift drag over its wing area); per store (a rocket
 // pod: 5 rockets); gun pods: their gun (fired with the jet's own, on the same trigger: rounds a second, damage a round,

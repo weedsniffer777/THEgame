@@ -368,7 +368,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       g.yaw += THREE.MathUtils.clamp(dy, -1.2 * dt, 1.2 * dt); g.pitch += THREE.MathUtils.clamp(wp - g.pitch, -0.9 * dt, 0.9 * dt);
       g.rig.aim(g.yaw, g.pitch);
       const onTarget = Math.abs(dy) < 0.08 && Math.abs(wp - g.pitch) < 0.08;
-      const sight = dist < AA.reach && wp > 0.02 && (!weapons || weapons.clearLine(_m, ac.pos));
+      const sight = dist < AA.reach * (side === 'foe' ? hostile.PLAYER.stealth ?? 1 : 1) && wp > 0.02 && (!weapons || weapons.clearLine(_m, ac.pos));
       g.t -= dt;
       if (g.t <= 0) {
         g.on = !g.on && sight && onTarget;

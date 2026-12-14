@@ -37,7 +37,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     proto = m;
   }).catch(() => {});
   // our jet as a missile's target
-  const PLAYER = { player: true, get pos() { return ac.pos; }, get vel() { return ac.vel; }, get alive() { return !!jet.damage && !jet.damage.burning; }, def: { hitRadius: 10 } };
+  const PLAYER = { player: true, get pos() { return ac.pos; }, get vel() { return ac.vel; }, get alive() { return !!jet.damage && !jet.damage.burning; }, def: { hitRadius: 10 }, stealth: 1 };   // (stealth: how far, as a share, enemies see us and their guns engage: main.js sets it from the jet's config)
   const flares = [];
   S.flaresLeft = cfg.flares ?? 30;
   let flareT = 0;

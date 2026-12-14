@@ -253,6 +253,7 @@ if (!TUT_MODE) for (const d of weapons.drones) if (d.obj.userData.role === 'bomb
 loading.mark('weapons'); await loading.frame();
 // what the enemy shoots at us (fighters' cannon and heat seekers, the bases' guns) and our flares
 const hostile = createHostile({ scene, weapons, ac, jet, terrain, cfg: WCFG });
+hostile.PLAYER.stealth = PCFG.stealth ?? 1;   // (the F-35: seen and engaged from half as far)
 // (fewer draw calls: the player's jet, missiles and all, has its rigid pieces baked together; the probe puts it through
 // its animations first so whatever moves, switches or changes shape is left alone)
 {
@@ -1930,7 +1931,7 @@ if (MODE === 'lobby') {
     for (const c of [...j.model.children]) if (c.name === 'stores' && c !== g) c.removeFromParent();   // (the stores it had: off once these are ready)
     g.visible = true; showTanks(j); shadowDirty = 3;
   };
-  const LOADERS = { f5: loadF5, su25: TEST_JETS.su25[1], f16: TEST_JETS.f16[1], su30: TEST_JETS.su30[1] };
+  const LOADERS = { f5: loadF5, su25: TEST_JETS.su25[1], f16: TEST_JETS.f16[1], su30: TEST_JETS.su30[1], f35: TEST_JETS.f35[1] };
   let shown = jet, want = PLANE;
   // a jet made ready to show: loaded, stores hung, parked, its shaders compiled (off the scene, so nothing shows while
   // they compile), then put in the scene hidden. The marks only count while a cover is up for it (showJet)
