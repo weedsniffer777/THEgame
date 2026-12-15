@@ -48,7 +48,7 @@ const SEAMS = {
   leOut: { seed: [5.5, 2.62, -2.3], dir: [0, 1, 0], a: [4.72, 2.6, -1.88], b: [6.462, 2.64, -2.955] },
   rudder: { seed: [1.65, 3.8, -6.35], dir: [0.9, 0.4, 0], a: [1.514, 3.02, -5.553], b: [2.35, 5.295, -6.807] },
 };
-const POD = { y: 1.52, z0: -2.45, tilt: -0.035, len: 3.15, lead: 0.75, depth: 0.74, bubble: 0.26, neck: 0.2, nose: 1.3, tail: 0.6, tipR: 0.11, tipD: 0.4, muzzle: [0, -0.29, 3.15 - 0.02], hood: { r: 0.1, back: 0.3, front: 0.14 } };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
+const POD = { y: 1.52, z0: -2.45, tilt: -0.035, len: 3.15, lead: 0.3, depth: 0.74, bubble: 0.26, neck: 0.2, nose: 1.3, tail: 0.6, tipR: 0.11, tipD: 0.4, muzzle: [0, -0.29, 3.15 - 0.02], hood: { r: 0.1, back: 0.3, front: 0.14 } };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
 // (the two weapon bays: their insides are modelled, their doors the belly inside each bay's own seams)
 
 // a plane keeping v[axis] * sign >= at * sign
@@ -442,9 +442,10 @@ export async function loadF35(url, cfg) {
     // meeting in a sharp point that juts out aft at about half the pod's depth)
     const tk = (t) => THREE.MathUtils.clamp(t / TAIL, 0, 1), yP = -POD.depth * 0.45;
     const radAt = (t) => t < TAIL ? Math.max(0.012, R0 * tk(t)) : R0 + (POD.tipR - R0) * lin(t);
-    // (and the pylon's front its own leading edge: from the belly down to the bubble's top over its last POD.lead m, so
+    // (and the pylon's front a short leading-edge ramp: on the belly all along, down to the bubble's top only over its last
+    // POD.lead m (no '<' at the front: one slant, the bubble's), so
     // the pylon is one piece with a front and a back)
-    const topAt = (t) => t < TAIL ? yP * (1 - tk(t)) : t > L - POD.lead ? -(depthAt(t) - 2 * radAt(t)) * ((t - (L - POD.lead)) / POD.lead) ** 1.2 : 0;
+    const topAt = (t) => t < TAIL ? yP * (1 - tk(t)) : t > L - POD.lead ? -(depthAt(t) - 2 * radAt(t)) * ((t - (L - POD.lead)) / POD.lead) : 0;
     const depthAt = (t) => t < TAIL ? -(yP + (-POD.depth - yP) * tk(t)) : POD.depth + (POD.tipD - POD.depth) * lin(t);   // (the bubble's bottom, below the belly)
     const SEG = 28, NK = 3, NF = 4;
     // (the section: the keel's flat side down from its top, a rounded fillet into the bubble (a curve, no crease), round

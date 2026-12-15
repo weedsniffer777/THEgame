@@ -21,7 +21,8 @@ export const DEFEND = {
   entries: { sw: [-18000, 0], ne: [13500, 0], nw: [1500, -9500], se: [1500, 9500], wnw: [-11000, -9000], wsw: [-11000, 9000], ene: [9000, -9000], ese: [9000, 9000] },
   // the waves, in turn: each comes in once the one before is down (shot down), 4 s
   // after (WAVE_GAP); a wave with `after` comes once that share of the one before is down instead, overlapping it (the
-  // first bomber wave, and the last two). Each from its own direction, all its groups from there: groups of a type, with
+  // first bomber wave), or with `left` once only that many of it are still up (the last two: when its third last and its
+  // second last are down). Each from its own direction, all its groups from there: groups of a type, with
   // escorts (esc: how many F-5s stay with them). Attackers after attackers; the second bomber wave is the last.
   waves: [
     { from: 'sw', groups: [{ type: 'attacker', n: 2, esc: 1 }] },
@@ -30,8 +31,8 @@ export const DEFEND = {
     { from: 'se', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
     { from: 'wnw', groups: [{ type: 'attacker', n: 2, esc: 1 }, { type: 'fighter', n: 2 }] },
     { from: 'ese', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
-    { from: 'wsw', after: 0.75, groups: [{ type: 'attacker', n: 3, esc: 1 }, { type: 'fighter', n: 2 }] },
-    { from: 'ene', after: 0.75, groups: [{ type: 'bomber', n: 3, esc: 2 }] },
+    { from: 'wsw', left: 2, groups: [{ type: 'attacker', n: 3, esc: 1 }, { type: 'fighter', n: 2 }] },
+    { from: 'ene', left: 1, groups: [{ type: 'bomber', n: 3, esc: 2 }] },
   ],
   bomberAlt: 9500,       // m (~31,000 ft: contrails)
   attackerAgl: 260,      // m over the ground, running in
@@ -282,7 +283,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
   }
   // out of hiding at (x, y, z), heading (fx, fz)
   function show(d, x, y, z, fx, fz, speed) {
-    d.budget = d.def.label === 'Bomber' ? target().hpMax * BOMB.budget : target().hpMax * ATTACK.budget;
+    d.budget = d.def.label === 'Bomber' ? BOMB.budget : ATTACK.budget;   // (shares of the airfield's strength: base.js strike)
     d.hidden = d.noLock = false; d.gone = false; d.obj.visible = true; d.prefill = 22;   // (already flying: its contrail behind it)
     d.pos.set(x, y, z);
     d.fs = { mode: 'in', t: 0, mt: 0, think: 0, fwd: new THREE.Vector3(fx, 0, fz), speed, target: speed, bank: 0, roll: ATTACK.rollRate, accel: ATTACK.accel, vMax: ATTACK.vMax, dir: 1 };
@@ -324,8 +325,9 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       // the next wave: once the one before is down (or its `after` share of it), WAVE_GAP s later
       const W = M.waves, down = (d) => !d.alive || d.falling || d.gone;
       const prev = state.sent[state.sent.length - 1];
-      const share = prev ? (prev.length ? prev.filter(down).length / prev.length : 1) : 1;
-      if (state.wave < W.length && share >= (W[state.wave].after ?? 1) - 1e-6) {
+      const share = prev ? (prev.length ? prev.filter(down).length / prev.length : 1) : 1, left = prev ? prev.length - prev.filter(down).length : 0;
+      const Wn = W[state.wave], ready = Wn && (Wn.left != null ? left <= Wn.left : share >= (Wn.after ?? 1) - 1e-6);   // (left: once only that many of the one before are still up)
+      if (state.wave < W.length && ready) {
         if ((state.ready += dt) >= (state.wave ? WAVE_GAP : 0)) {
           const sent = [];
           for (const G of W[state.wave].groups) sendGroup({ from: W[state.wave].from, ...G }, sent);

@@ -67,16 +67,20 @@ export function groundContact(ac, terrain, damage, dt, brake) {
       water = true;
       const sp = _vc.length(), angle = Math.asin(Math.min(1, -vn / Math.max(sp, 1)));
       if (angle > 0.35 || sp > 205 || vn < -30 || part === 'canopy') { crash = true; return; }
-      const hurt = ((sp / 50) ** 2 * 1.5 * dt + Math.max(0, -vn - 2) * 0.4) * (0.6 + 0.8 * Math.random());
-      const pt = part && damage.parts[part];
-      if (pt && !pt.broken) { pt.hp -= hurt; if (pt.hp <= 0) damage.breakPart(part, ac.vel); }
-      else { damage.bodyHp -= hurt; wearTail(damage, hurt); }
+      // (gentle enough that a skim of a second or two is lived through: a part that touches wears down, an outer wing,
+      // the nose or a stabiliser may come off, but nothing whose loss is fatal (a wing root, the tail) is torn off by
+      // the water: those wear to a sliver and the rest goes on the fuselage)
+      const hurt = ((sp / 50) ** 2 * 0.45 * dt + Math.max(0, -vn - 3) * 0.25) * (0.6 + 0.8 * Math.random());
+      const pt = part && part !== 'canopy' && damage.parts[part];
+      if (pt && !pt.broken && !damage.fatal(part)) { pt.hp -= hurt; if (pt.hp <= 0) damage.breakPart(part, ac.vel); }
+      else if (pt && !pt.broken) { const take = Math.min(hurt, Math.max(0, pt.hp - 0.01)); pt.hp -= take; damage.bodyHp -= (hurt - take) * 0.5; }
+      else { damage.bodyHp -= hurt * 0.5; wearTail(damage, hurt); }
       wet++;
     }
     // what the hit does
     const tough = Math.sqrt(damage.model?.userData?.toughness || 1);       // (an armoured airframe takes harder knocks)
     if (!onWater && (vn < -22 * tough || (part === 'canopy' && _vc.length() > 15 * tough))) crash = true;   // (water: judged above)
-    if (kind === 'frame') {
+    if (kind === 'frame' && !onWater) {   // (water: judged above)
       const p = part && part !== 'canopy' ? damage.parts[part] : null;
       if (vn < -7 * tough && p && !p.broken) damage.breakPart(part, ac.vel);
       else {

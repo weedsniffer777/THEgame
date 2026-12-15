@@ -1276,7 +1276,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (!r.foe) for (const d of drones) if (d.alive && segDist(r.prev, r.p, d.pos) < (d.def.hitRadius || cfg.hitRadius) * 0.8) { hit = closestOnSeg(r.prev, r.p, d.pos); hitD = d; break; }
       const ground = terrain.heightAt(r.p.x, r.p.z);
       if (!hit && r.p.y < ground) hit = r.p.clone().setY(ground);
-      // (its reach: it bursts in the air ROCKET.range (4 km) from where it left the pod)
+      // (its reach: it bursts in the air ROCKET.range (4 nm, 7.4 km) from where it left the pod)
       const spent = r.t > ROCKET.life || r.p.distanceToSquared(r.o ||= r.prev.clone()) > ROCKET.range ** 2;
       if (hit || spent) { rocketBurst(hit || r.p, r.v, !hit && spent, hitD, r.foe, r.owner); r.t = 1e9; }
     }
@@ -1435,7 +1435,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     return best;
   }
 
-  const ROCKET = { launch: 30, accel: 520, burn: 1.0, drag: 0.03, life: 30, range: 4000, assistR: 40, assistMax: 1, perTarget: 2, blast: 45, warhead: 220, puffEvery: 4, smokeLife: 15, foeK: 0.35 };   // (foeK: an enemy rocket's warhead against our things, a share of ours)
+  const ROCKET = { launch: 30, accel: 520, burn: 1.0, drag: 0.03, life: 30, range: 7400, assistR: 40, assistMax: 1, perTarget: 2, blast: 45, warhead: 220, puffEvery: 4, smokeLife: 15, foeK: 0.35 };   // (foeK: an enemy rocket's warhead against our things, a share of ours)
   const _rq = new THREE.Quaternion();
   // ---------------- bombs: unguided, gravity and a little drag, the nose turned into the flight path; they go off on
   // the ground (or the water) with a big blast: everything of the enemy's within BT.blast takes damage falling off
@@ -1618,20 +1618,23 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // its outline (the base's buildings and vehicles: their hit points are in the same units as a round's damage, so a
   // warhead's 220 at the burst is worth ~1/8 of that here)
   // (owner: an enemy aircraft whose bombs or rockets these are: what it can do to our base in all is capped by its
-  // own budget (owner.budget, in the things' hit points); once spent its weapons still go off, harmlessly)
+  // own budget (owner.budget, in shares of the base's strength); once spent its weapons still go off, harmlessly)
+  // STRIKE: a hit on a base of ours takes this share of its strength, by what hit it (a bomb, a rocket, a shell)
+  const STRIKE = { bomb: 0.03, rocket: 0.012, shell: 0.007, tank: 0.005, other: 0.01 };
   function groundBlast(p, D, R, side, by, owner = null) {
-    const hits = [];
+    if (owner && owner.budget != null && owner.budget <= 0) return;
+    // our side's bases (base.js, side 'friend') take a set bit of their strength for every enemy hit on them
+    // (STRIKE by weapon), whatever it happens to break; owner.budget is in those shares
+    if (side === 'friend') for (const B of S.friendBases || []) if (B.near(p)) {
+      let a = STRIKE[by] ?? STRIKE.other;
+      if (owner && owner.budget != null) { a = Math.min(a, owner.budget); owner.budget -= a; }
+      if (a > 0) B.strike(a, p);
+    }
     for (const g of S.ground) {
       if (!g.alive || g.side !== side) continue;
       const d = Math.max(0, g.pos.distanceTo(p) - g.r);
-      if (d < R) hits.push([g, D * (1 - d / R) / 8]);
+      if (d < R) g.hit(D * (1 - d / R) / 8, p, by);
     }
-    let k = 1;
-    if (owner && owner.budget != null) {
-      const sum = hits.reduce((n, [g, dm]) => n + Math.min(dm, Math.max(0, g.hp)), 0);
-      if (sum > 0) { k = Math.min(1, Math.max(0, owner.budget) / sum); owner.budget -= sum * k; }
-    }
-    if (k > 0) for (const [g, dm] of hits) g.hit(dm * k, p, by);
   }
   const _ip = new THREE.Vector3(), _iv = new THREE.Vector3(), _id = new THREE.Vector3();
   // where a rocket fired now meets the ground: the same flight stepped ahead, the crossing found between the last two

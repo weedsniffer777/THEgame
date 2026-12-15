@@ -195,7 +195,7 @@ export function createMission1({ weapons, ac, rig, terrain, scene }) {
     },
     // one bomb out of d's bay, steered to land on its point of the base (its k-th of the stick along the run)
     drop(d, C, fx, fz, cross, tf) {
-      d.budget ??= (this.base?.hpMax || 300) * BOMBING.budget;
+      d.budget ??= BOMBING.budget;   // (a share of the base's strength: base.js strike)
       const k = d.stick - (BOMBING.n - 1) / 2, step = BOMBING.every * M.speed * 0.55;
       const side = THREE.MathUtils.clamp(-cross * 0.12, -45, 45) + (Math.random() - 0.5) * 20;
       const tx = C.x + fx * k * step + fz * side + (Math.random() - 0.5) * 15, tz = C.z + fz * k * step - fx * side + (Math.random() - 0.5) * 15;

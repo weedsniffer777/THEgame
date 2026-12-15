@@ -16,10 +16,10 @@ export const MISSION2 = {
   start: { x: -10863, z: 2424, alt: 1500, speed: 210 },        // (~10 km short of the base)
   layout: 'lake',
   // (on the airfield's north side, clear of its runway: nothing of the base is placed on it, base.js keepOut)
-  bases: [{ x: -1878, z: 6486, aa: 3 }],
+  bases: [{ x: -1878, z: 6486, aa: 2 }],
   runway: { a: [-2962, 7362], b: [-1025, 6450], half: 45 },    // (its two ends, from the aerial photo; the fighters take off from it)
   // two more guns on the ridge between our start and the base (its two highest points on our way in)
-  hillAA: [[-4573, 5267], [-3100, 5700]],                  // (on the ridge's tops between our start and the base: the front spur on our line in, ~930 m, and the summit, ~990 m)
+  hillAA: [[-4573, 5267]],                  // (on the ridge between our start and the base: the front spur on our line in, ~930 m)
   area: { from: -3000, to: 16000, half: 8000, lim: 19600 },     // (~19 x 16 km)
   route: null, convoys: [],
   fighters: [
@@ -158,11 +158,11 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
     start() {
       fighters.forEach((d, i) => {
         const P = posts[i % posts.length];
-        d.ai = ai; d.post = P; d.sent = false; d.wait = !!P.late; d.calm = this.hold;
+        d.ai = ai; d.post = P; d.sent = false; d.wait = !!P.late || tut; d.calm = this.hold;   // (the tutorial: no fighters at all, every one kept parked out of sight)
         d.hidden = d.noLock = d.wait;
       });
       weapons.placeDrones();
-      for (const d of fighters) if (d.wait) d.obj.visible = false;
+      for (const d of fighters) if (d.wait) { d.obj.visible = false; if (tut) { d.pos.y = 12000 + Math.random() * 500; d.obj.position.copy(d.pos); } }   // (the tutorial's parked high out of the way)
       weapons.resetStats();
       ac.reset(new THREE.Vector3(px, M.start.alt, pz), M.heading, M.start.speed);
       rig.reset(ac.quat);
@@ -199,9 +199,9 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
       if (this.hold) return false;
       state.t += dt;
       const hit = this.bases.some(b => b.items.some(it => !it.alive)), baseDown = this.bases.some(b => b.frac() <= M.lost);
-      for (const d of fighters) if (d.wait && !d.post.spawn && (state.t > d.post.after || (d.post.by === 'hit' ? hit : d.post.by === 'base' ? baseDown : false))) this.send(d);
+      if (!tut) for (const d of fighters) if (d.wait && !d.post.spawn && (state.t > d.post.after || (d.post.by === 'hit' ? hit : d.post.by === 'base' ? baseDown : false))) this.send(d);
       // (the pool: one more whenever there's room under the cap and its time has come)
-      if (M.spawn) {
+      if (M.spawn && !tut) {
         const SP = M.spawn, field = this.bases[SP.field], fieldUp = !!field && field.frac() > M.lost;
         if ((state.spT -= dt) <= 0) {
           const up = fighters.filter(d => !d.wait && d.alive && !d.falling && !d.gone).length, d = fighters.find(d => d.wait && d.post.spawn);
@@ -217,7 +217,7 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
     shown(b) { return THREE.MathUtils.clamp((b.frac() - M.lost) / (1 - M.lost), 0, 1); },
     stats() {
       const S = weapons.S, items = this.bases.flatMap(b => b.items);
-      return { kills: items.filter(it => !it.alive).length + S.kills.length, total: items.length + weapons.drones.length, time: state.t, accuracy: S.shots ? S.hits / S.shots : 0 };
+      return { kills: items.filter(it => !it.alive).length + S.kills.length, total: items.length + (tut ? 0 : weapons.drones.length), time: state.t, accuracy: S.shots ? S.hits / S.shots : 0 };
     },
   };
 }

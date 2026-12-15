@@ -25,7 +25,7 @@ export const HOSTILE = {
   // pops 2-5 pairs, `every` s apart; each pair each of our heat seekers near and seeing it judges once on its own, taking
   // it at `take` (the same small chance again for every pair: more flares never add up past that per pair); a missile
   // that takes one flies on to it and bursts there, its blast hurting whatever is near
-  foeFlare: { notice: 1500, chance: [1, 1], cap: 16, cool: 8, minFrom: 500, pairs: [5, 10], every: 0.4, take: 0.045, reach: 1800, view: 35 * Math.PI / 180, eject: 18 },
+  foeFlare: { notice: 2000, other: 0.35, chance: [1, 1], cap: 16, cool: 8, minFrom: 500, pairs: [5, 10], every: 0.4, take: 0.045, reach: 1800, view: 35 * Math.PI / 180, eject: 18 },
 };
 
 export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
@@ -156,7 +156,9 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       _c.subVectors(f.pos, m.p); const r = _c.length();
       if (r > FF.reach || _c.dot(m.dir) < Math.cos(FF.view) * r) continue;
       if (m.o && f.pos.distanceTo(m.o) < FF.minFrom) continue;   // (fired too close: its lock is too strong for flares)
-      if (Math.random() < FF.take * tutK) m.target = f;
+      // (a pair from another plane than the one the missile's after pulls a good deal less (FF.other), unless an escort's)
+      const k = d === m.target || roleOf(d) === 'escort' ? 1 : FF.other;
+      if (Math.random() < FF.take * tutK * k) m.target = f;
     }
   }
   function foeFlares(dt) {

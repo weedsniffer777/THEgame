@@ -49,20 +49,20 @@ export const LAYOUTS = {
   // Mission 2's base on the LAKE: spread out over ~350 x 270 m, two hangars, trucks and APCs parked about, tents in
   // pairs, a tower at two corners; its three anti-aircraft guns right next to it (out: not counted in its strength)
   lake: [
-    ['hangar', -40, -60, 0], ['hangar', 40, -60, 0],
-    ['truck', -30, 20, 0], ['truck', 10, 30, 15], ['truck', 120, 60, 80], ['truck', -140, 40, -30],
-    ['car', 60, 20, -20], ['car', -100, -20, 60],
-    ['tent', 110, -40, 90], ['tent', 125, -40, 90], ['tent', -130, -90, 0], ['tent', -130, -70, 0],
-    ['tower', -170, -150, 45], ['tower', 170, 110, -135],
-    ['spaag', 0, 135, 0, 1], ['spaag', -195, 20, -90, 1], ['spaag', 190, -100, 90, 1],
-    // (outlying groups round it, ~180-270 m out, so the base covers ground: a vehicle park, a tent camp with its tower,
+    ['hangar', -25, -37, 0], ['hangar', 25, -37, 0],
+    ['truck', -19, 12, 0], ['truck', 6, 19, 15], ['truck', 74, 37, 80], ['truck', -87, 25, -30],
+    ['car', 37, 12, -20], ['car', -62, -12, 60],
+    ['tent', 68, -25, 90], ['tent', 78, -25, 90], ['tent', -81, -56, 0], ['tent', -81, -43, 0],
+    ['tower', -105, -93, 45], ['tower', 105, 68, -135],
+    ['spaag', 0, 84, 0, 1], ['spaag', -121, 12, -90, 1], ['spaag', 118, -62, 90, 1],
+    // (outlying groups round it, ~110-170 m out (packed in tight: the whole base ~0.62 of its first spread), so the base covers ground: a vehicle park, a tent camp with its tower,
     // a fuel dump, a hangar with its trucks, a forward post)
-    ['truck', 206, 150, 30], ['truck', 221, 168, 30], ['car', 246, 140, 120], ['tent', 186, 185, 30],
-    ['tent', 210, -177, 0], ['tent', 230, -177, 0], ['tent', 250, -177, 0], ['tower', 275, -212, 45],
-    ['truck', -215, 120, -40], ['truck', -200, 140, -40], ['truck', -233, 142, -40], ['car', -255, 110, 10],
-    ['hangar', -245, -178, 30], ['truck', -195, -143, 60],
-    ['tent', -23, -260, 0], ['tent', -3, -260, 0], ['truck', 22, -245, 90], ['tower', 37, -280, 0],
-    ['car', 11, 235, 90], ['truck', -19, 250, 90],
+    ['truck', 128, 93, 30], ['truck', 137, 104, 30], ['car', 153, 87, 120], ['tent', 115, 115, 30],
+    ['tent', 130, -110, 0], ['tent', 143, -110, 0], ['tent', 155, -110, 0], ['tower', 170, -131, 45],
+    ['truck', -133, 74, -40], ['truck', -124, 87, -40], ['truck', -144, 88, -40], ['car', -158, 68, 10],
+    ['hangar', -152, -110, 30], ['truck', -121, -89, 60],
+    ['tent', -14, -161, 0], ['tent', -2, -161, 0], ['truck', 14, -152, 90], ['tower', 23, -174, 0],
+    ['car', 7, 146, 90], ['truck', -12, 155, 90],
   ],
   friendly: [
     // four hangars in a row, an apron of trucks and cars before them, tents behind, towers at the corners
@@ -274,10 +274,27 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   const hpMax = items.reduce((n, it) => n + it.hp0, 0);
   // its strength: what's still standing of its core, each thing by its size (a hangar counts for more than a tent)
   const core = items.some(it => it.core) ? items.filter(it => it.core) : items, coreW = core.reduce((n, it) => n + it.hp0, 0);
-  const frac = () => core.reduce((n, it) => n + (it.alive ? it.hp0 : 0), 0) / coreW;
+  const standing = () => core.reduce((n, it) => n + (it.alive ? it.hp0 : 0), 0) / coreW;
+  // one of ours (side 'friend'): its strength a pool of its own, a set share of it gone with every enemy hit on it
+  // (weapons.js groundBlast STRIKE), whatever the hit happens to break; as it drains, whatever of the base still stands
+  // beyond it goes up, a building at a time, the one nearest where the hit came in (so the ring and the base agree)
+  let pool = 1;
+  const frac = () => side === 'friend' ? pool : standing();
+  const radius = Math.max(150, ...items.filter(it => it.core).map(it => Math.hypot(it.x - x, it.z - z) + it.r + 40));
+  const near = (p) => Math.hypot(p.x - x, p.z - z) < radius;
+  function strike(a, p) {
+    pool = Math.max(0, pool - a);
+    for (let n = 0; n < 40 && standing() > pool + 0.04; n++) {
+      let best = null, bd = Infinity;
+      for (const it of core) if (it.alive) { const d = Math.hypot(it.x - p.x, it.z - p.z); if (d < bd) { bd = d; best = it; } }
+      if (!best) break;
+      hitItem(best, 1e9, best.pos, 'strike');
+    }
+  }
   const centre = new THREE.Vector3(x, 0, z);
   if (terrain) centre.y = terrain.heightAt(x, z);
   if (weapons) weapons.S.ground.push(...items);
+  if (weapons && side === 'friend') (weapons.S.friendBases ||= []).push({ near: (p) => near(p), strike: (a, p) => strike(a, p) });
   const darkMats = new Map();
 
   // hit: its hit points go; at none it's destroyed (a blast, blackened, settling a little, burning and smoking)
@@ -389,7 +406,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   }
   // everything whole again (a restart)
   function reset() {
-    fallQ = null; boomQ = [];
+    fallQ = null; boomQ = []; pool = 1;
     for (const it of items) {
       it.hp = it.hp0; it.alive = true;
       it.object.traverse(o => { if (o.isMesh && o.userData.mat0) { o.material = o.userData.mat0; delete o.userData.mat0; } });

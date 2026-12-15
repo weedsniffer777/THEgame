@@ -47,7 +47,7 @@ import { createModelViewer } from './modelViewer.js';
 import { createArmsHud } from './hudArms.js';
 import { createXray } from './hudXray.js';
 import { isTouch, createTouch } from './touch.js';
-import { PART_HP, BODY_HP } from './damage.js';
+import { PART_HP, BODY_HP, attachToPart } from './damage.js';
 import { loading } from './ui/loading.js';
 import { halt, onHalt, portraitQuery } from './halt.js';
 
@@ -221,6 +221,8 @@ let attackerProto = null, escortProto = null;
 if (DEF) {
   const foeJet = async (j, special, def, tough) => {
     arm(j, special); showTanks(j); await hangStores(j);
+    // (each store hung on the part it sits on, so it goes with its wing when that comes off instead of floating)
+    for (const m of [...j.storeGroup.children]) { j.model.attach(m); attachToPart(j.model, m); }
     const V = viewerAnim, saved = { ...V };
     Object.assign(V, { active: true, cycle: false, pitch: 0, roll: 0, yaw: 0, airbrake: 0, engine: 0.9, aoa: 0, gear: 0, canopy: 0, mach: 0.6, flaps: 0 });
     for (let k = 0; k < 80; k++) j.animate(ac, k * 0.1);
@@ -619,7 +621,7 @@ function tutGo(step, wait = 0.4) { tut.redo = null; tut.fs = []; tut.showT = 0; 
 function tutReset() {
   overlay.hold(0, null); overlay.clear();
   const on = !!tutActive(), W = weapons.S;
-  document.body.classList.toggle('tut-noarms', on); document.body.classList.toggle('tut-nomap', on); document.body.classList.toggle('tut-nobrake', on); document.body.classList.toggle('tut-nozoom', on); document.body.classList.toggle('tut-noflare', on);
+  document.body.classList.toggle('tut-noarms', on); document.body.classList.toggle('tut-nomap', on); document.body.classList.toggle('tut-nobrake', on); document.body.classList.toggle('tut-nozoom', on); document.body.classList.toggle('tut-noflare', on); document.body.classList.toggle('tut-noguide', on && TUT_MODE);
   // (touch: the throttle stays hidden until its step, and of the weapons only the one being taught shows: tutArms)
   document.body.classList.toggle('tut-nothr', on && isTouchDev); tutArms(null);
   W.lockOverride = null;
@@ -756,7 +758,7 @@ function tutorialStep(dt) {
     }
     // ---- guns, on the first one (it jinks): select, aim (weapons still safe), then shoot ----
     case 'select1':
-      if (first) { tutAllow.w1 = true; document.body.classList.remove('tut-noarms'); tutArms(1); overlay.say('Select cannon to destroy the enemy');
+      if (first) { tutAllow.w1 = true; document.body.classList.remove('tut-noarms', 'tut-noflare'); tutArms(1); overlay.say('Select cannon to destroy the enemy');
         const col = { sel: '#arms .col[data-w="1"]', pad: 6 };
         const foe = foeSpot(tut.gt || A);
         if (T) { overlay.spot([foe, col], TDIM); overlay.point([{ ...col, from: fromFor(col.sel) }]); } else { showKeys(() => overlay.keys([capOf('Digit1')])); overlay.spot([foe, col], 0.35); }
@@ -840,11 +842,11 @@ function tutorialStep(dt) {
     }
     case 'final':
       // the Basic tutorial: no more enemies; both down, it's done (Mission complete comes a moment later)
-      if (first && BASIC) { tutUnlock(); W.lockOverride = null; tutFinished = true; save.tutorialDone = true; writeSave(); overlay.clear(); tut.step = 'off'; break; }
+      if (first && BASIC) { document.body.classList.remove('tut-noguide'); tutUnlock(); W.lockOverride = null; tutFinished = true; save.tutorialDone = true; writeSave(); overlay.clear(); tut.step = 'off'; break; }
       if (first) {
         for (const d of weapons.drones) { d.hidden = false; d.noLock = false; }
         W.allow.gun = W.allow.missile = true; tutUnlock(); W.lockOverride = null;
-        document.body.classList.remove('tut-noarms', 'tut-nomap', 'tut-nobrake', 'tut-nozoom', 'tut-nothr', 'tut-noflare'); tutArms(null); if (!W.selected) weapons.select(1);
+        document.body.classList.remove('tut-noarms', 'tut-nomap', 'tut-nobrake', 'tut-nozoom', 'tut-nothr', 'tut-noflare', 'tut-noguide'); tutArms(null); if (!W.selected) weapons.select(1);
         mission.toBase();
         weapons.setFiring(false);
         overlay.say('Destroy the remaining enemies!');
@@ -2174,7 +2176,7 @@ if (MODE === 'lobby') {
         { label: 'CAPACITY', k: n / Rf.bombs, sub: [`${n}`] }, load, { label: 'RADIUS', k: BOMB.blast / Rf.radius, sub: [`${Math.round(units.alt(BOMB.blast))} ${units.altLabel()}`] }];
     } else if (k === 'rocket') {
       const rpm = (JCFG[id][0].rocketRate || 10) * 60;
-      axes = [{ label: 'POWER', k: WEAPONS.missileWarhead / Rf.warhead }, { label: 'RANGE', k: 4000 / Rf.rocketReach, sub: [dist(4000)] },
+      axes = [{ label: 'POWER', k: WEAPONS.missileWarhead / Rf.warhead }, { label: 'RANGE', k: 7400 / Rf.rocketReach, sub: [dist(7400)] },
         { label: 'CAPACITY', k: n / Rf.rockets, sub: [`${n}`] }, load, { label: 'RATE OF\nFIRE', k: rpm / Rf.rocketRpm, sub: [`${rpm} RPM`] }];
     } else {
       // (long-range or heavy: each its own motor, warhead and turn)
