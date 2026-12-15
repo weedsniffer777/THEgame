@@ -1695,7 +1695,7 @@ function hud(dt = 1 / 60) {
     const agl = ac.pos.y - terrain.heightAt(ac.pos.x, ac.pos.z);
     touchUi.setGear(running && !dead && tutAllow.gear && (ac.t.ias * 1.944 < 250 || agl < 300 || ac.gearCmd > 0), ac.gearCmd > 0);
     touchUi.setLocked(msl && W.locked);
-    touchUi.setWeapon(W.selected ? W.sel : 0);
+    touchUi.setWeapon(W.selected ? W.sel : 0, jet.bombType);
     touchUi.setFlares(W.flaresLeft ?? 0);
   }
   baseMarks();

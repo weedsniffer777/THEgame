@@ -99,6 +99,7 @@ export function createModelViewer(renderer, canvas, environment, models, { anim,
       if (!gui) {
         gui = new GUI({ title: 'model viewer' });
         gui.domElement.style.top = '70px';
+        gui.add({ exit: () => { st.on = false; gui.hide(); giveBack(); holder.clear(); onExit(); } }, 'exit').name('exit viewer');   // (first: always in reach)
         gui.add(st, 'name', Object.keys(models)).name('model').onChange((n) => { buildPaintUi(n); show(n); });
         if (anim) {
           animFolder = gui.addFolder('animation (player jet)');
@@ -115,7 +116,6 @@ export function createModelViewer(renderer, canvas, environment, models, { anim,
           for (const k of Object.keys(TUNABLE.DOORS)) d.add(TUNABLE.DOORS, k, -180, 180, 0.5).onChange(saveTuning);
           d.add({ reset: () => { resetGroup('DOORS'); d.controllers.forEach(c => c.updateDisplay()); } }, 'reset').name('reset to game angles');
         }
-        gui.add({ exit: () => { st.on = false; gui.hide(); giveBack(); holder.clear(); onExit(); } }, 'exit').name('exit viewer');
       }
       gui.show();
       buildPaintUi(st.name);

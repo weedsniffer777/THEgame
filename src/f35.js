@@ -262,144 +262,53 @@ export async function loadF35(url, cfg) {
   bits = bits.filter(c => !petalBits.includes(c));
   const petalGeo = merge([take([keep('x', -0.62), keep('x', 0.62, -1), keep('y', NOZ.y - 0.62), keep('y', NOZ.y + 0.62, -1), keep('z', PETAL_Z, -1)]),
     ...petalBits.map(c => { const q = subset(g, c.tris).toNonIndexed(); for (const k of Object.keys(q.attributes)) if (!skinGeo.attributes[k]) q.deleteAttribute(k); return q; })]);
-  // the weapon bays' doors: each bay's cover is two panels inside the model's own seams, split down the middle of the
-  // bay (x ~0.95): the inner one hinged along its keel edge (x ~0.3-0.45), the outer along its outer edge (x ~1.4-1.55);
-  // both swing down, opening the bay from the middle outward both ways, its modelled insides and missiles showing
+  // the weapon bays' doors, each exactly the model's own pieces: per bay an inner door (keel side) and an outer door,
+  // split down the bay along the model's seam (x ~0.85 at the front to ~1.1 aft). Each door is its outer face, its
+  // inner face and edge wall (regions bounded by the model's seams, grown from a seed on each) and its hinge arms (the
+  // separate small pieces lying across the bay from its hinge to the door). The inner door turns about the line
+  // through its arms' inboard ends (on the keel wall), the outer about the model's own hinge rod along the bay's outer
+  // edge; the rod, its knuckles and the small strips at the keel and outer edge stay with the airframe.
   const bays = [];
   {
     const seeds = [];
-    for (const sx of [1, -1]) seeds.push([new THREE.Vector3(sx * 0.68, 1.8, 0.9), new THREE.Vector3(0, -1, 0)], [new THREE.Vector3(sx * 1.2, 1.55, -0.9), new THREE.Vector3(0, -1, 0)]);
-    const geos = takeRegions(seeds);
-    // (the rest of each door: its inner face, edges and stiffening ribs, everything of the skin inside the outer panel's own
-    // outline (a 4 cm grid over it) and within 16 cm above it, taken with it)
-    const C = 0.04, cell = (x, z) => Math.round(x / C) + ',' + Math.round(z / C);
-    const grids = geos.map(g => {
-      const m = new Map(), P = g.attributes.position, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Vector3();
-      for (let t = 0; t < P.count; t += 3) {
-        a.fromBufferAttribute(P, t); b.fromBufferAttribute(P, t + 1); c.fromBufferAttribute(P, t + 2);
-        const n = Math.max(2, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / (C * 0.5)));
-        for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
-          q.copy(a).multiplyScalar(1 - (i + j) / n).addScaledVector(b, i / n).addScaledVector(c, j / n);
-          const k = cell(q.x, q.z); m.set(k, Math.max(m.get(k) ?? -Infinity, q.y));
-        }
-      }
-      return m;
-    });
-    const owner = (x, y, z) => { for (let i = 0; i < grids.length; i++) { const h = grids[i].get(cell(x, z)); if (h !== undefined && y < h + 0.16 && y > h - 0.03) return i; } return -1; };
-    // (only whole pieces of the model: the triangles near the bays joined into pieces by their shared corners, and a
-    // piece goes with a door only if nearly all of it (90 %) lies inside that door's outline; a piece that crosses it (a
-    // bay wall, a rib running on into the airframe) stays put, so no edge is sliced into shards)
-    const extraOf = geos.map(() => new Set());
-    { const P = skinGeo.attributes.position, nT = P.count / 3, own = new Int16Array(nT).fill(-2), par = new Int32Array(nT).map((_, i) => i);
-      const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
-      const vkey = new Map();
-      for (let t = 0; t < nT; t++) {
-        const x = (P.getX(3 * t) + P.getX(3 * t + 1) + P.getX(3 * t + 2)) / 3, y = (P.getY(3 * t) + P.getY(3 * t + 1) + P.getY(3 * t + 2)) / 3, z = (P.getZ(3 * t) + P.getZ(3 * t + 1) + P.getZ(3 * t + 2)) / 3;
-        if (Math.abs(x) > 1.8 || y > 2.7 || z < -3.2 || z > 3.2) continue;
-        own[t] = owner(x, y, z);
-        for (let k = 0; k < 3; k++) {
-          const key = Math.round(P.getX(3 * t + k) * 1000) + ',' + Math.round(P.getY(3 * t + k) * 1000) + ',' + Math.round(P.getZ(3 * t + k) * 1000);
-          const o = vkey.get(key); if (o === undefined) vkey.set(key, t); else { const ra = find(o), rb = find(t); if (ra !== rb) par[ra] = rb; }
-        }
-      }
-      const comp = new Map();
-      for (let t = 0; t < nT; t++) if (own[t] !== -2) { const r = find(t); let c = comp.get(r); if (!c) comp.set(r, c = { n: 0, by: new Map(), tris: [] }); c.n++; c.tris.push(t); if (own[t] >= 0) c.by.set(own[t], (c.by.get(own[t]) || 0) + 1); }
-      for (const c of comp.values()) { let best = -1, bn = 0; for (const [o, n] of c.by) if (n > bn) { bn = n; best = o; } if (best >= 0 && bn >= 0.9 * c.n) for (const t of c.tris) extraOf[best].add(t); }
-      // (and the door's own inner skin, a thin layer just behind it, whatever piece it belongs to: every face within 6 cm
-      // over the door, inside its outline)
-      // (every corner of the face inside the door's outline, not just its middle: a face straddling the door's edge
-      // stays put whole, so the edge stays clean instead of ragged)
-      for (let t = 0; t < nT; t++) if (own[t] >= 0) {
-        const G = grids[own[t]]; let ok = true;
-        for (let k = 0; k < 3 && ok; k++) { const h = G.get(cell(P.getX(3 * t + k), P.getZ(3 * t + k))); ok = h !== undefined && P.getY(3 * t + k) < h + 0.06 && P.getY(3 * t + k) > h - 0.03; }
-        if (ok) extraOf[own[t]].add(t);
-      }
-    }
-    const all = new Set(), idx = new Map(); extraOf.forEach((st, i) => st.forEach(t => { all.add(t); idx.set(t, i); }));
-    if (all.size) {
-      const parts = geos.map(() => []);
-      const order = [...all].sort((p, q) => p - q);   // (takeIf keeps the skin's order: the j-th taken is order[j])
-      const taken = takeIf(null, all);   // (by index: every extra triangle at once)
-      // (split what was taken back to its own door by the same test)
-      const P = taken.attributes.position;
-      for (let t = 0; t < P.count; t += 3) {
-        const x = (P.getX(t) + P.getX(t + 1) + P.getX(t + 2)) / 3, y = (P.getY(t) + P.getY(t + 1) + P.getY(t + 2)) / 3, z = (P.getZ(t) + P.getZ(t + 1) + P.getZ(t + 2)) / 3;
-        parts[idx.get(order[t / 3])].push(t);
-      }
-      geos.forEach((g, i) => { if (!parts[i].length) return; const sub = new THREE.BufferGeometry();
-        for (const k in taken.attributes) { const at = taken.attributes[k], m = at.itemSize, arr = new at.array.constructor(parts[i].length * 3 * m);
-          parts[i].forEach((t, j) => { for (let c2 = 0; c2 < 3 * m; c2++) arr[j * 3 * m + c2] = at.array[t * m + c2]; }); sub.setAttribute(k, new THREE.BufferAttribute(arr, m, at.normalized)); }
-        for (const k of Object.keys(sub.attributes)) if (!g.attributes[k]) sub.deleteAttribute(k);
-        for (const k of Object.keys(g.attributes)) if (!sub.attributes[k]) g.deleteAttribute(k);
-        geos[i] = mergeGeometries([g, sub]) || g; });
-    }
-    // (each door's hinge first: a line along its own edge on that side, fitted (least squares) to its outermost /
-    // innermost vertex in each 0.25 m of its length)
-    const H = geos.map((geo, gi) => {
-      if (!geo || !geo.attributes.position.count) return null;
-      const sx = gi < 2 ? 1 : -1, outer = gi % 2 === 1;
-      const P = geo.attributes.position, bins = new Map();
-      for (let i = 0; i < P.count; i++) {
-        const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = Math.floor(z / 0.25), e = bins.get(k);
-        if (!e || (outer ? x * sx > e[0] * sx : x * sx < e[0] * sx)) bins.set(k, [x, y, z]);
-      }
-      const E = [...bins.values()], n = E.length, mz = E.reduce((a, q) => a + q[2], 0) / n;
-      const fit = (c) => { const m = E.reduce((a, q) => a + q[c], 0) / n; let num = 0, den = 0; for (const q of E) { num += (q[2] - mz) * (q[c] - m); den += (q[2] - mz) ** 2; } return [num / (den || 1), m]; };
-      const [ax_, mx] = fit(0), [ay_, my] = fit(1);
-      geo.computeBoundingBox();
-      return { at: new THREE.Vector3(mx, my, mz), axis: new THREE.Vector3(ax_, ay_, 1).normalize(), sx, outer, z0: geo.boundingBox.min.z, z1: geo.boundingBox.max.z };
-    });
-    // (the hinge arms and brackets: small pieces of the model (under 0.6 m across) inside the bay, lying along a door's
-    // hinge line (within 10 cm of it), swing with that door)
-    { const P = skinGeo.attributes.position, nT = P.count / 3, par = new Int32Array(nT).map((_, i) => i), inBay = new Uint8Array(nT);
-      const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
-      const vkey = new Map(), v = new THREE.Vector3(), w = new THREE.Vector3();
-      for (let t = 0; t < nT; t++) {
-        const x = (P.getX(3 * t) + P.getX(3 * t + 1) + P.getX(3 * t + 2)) / 3, y = (P.getY(3 * t) + P.getY(3 * t + 1) + P.getY(3 * t + 2)) / 3, z = (P.getZ(3 * t) + P.getZ(3 * t + 1) + P.getZ(3 * t + 2)) / 3;
-        if (Math.abs(x) > 1.8 || y < 1.3 || y > 2.6 || Math.abs(z) > 3) continue;
-        inBay[t] = 1;
-        for (let k = 0; k < 3; k++) {
-          const key = Math.round(P.getX(3 * t + k) * 1000) + ',' + Math.round(P.getY(3 * t + k) * 1000) + ',' + Math.round(P.getZ(3 * t + k) * 1000);
-          const o = vkey.get(key); if (o === undefined) vkey.set(key, t); else { const ra = find(o), rb = find(t); if (ra !== rb) par[ra] = rb; }
-        }
-      }
-      const comp = new Map();
-      for (let t = 0; t < nT; t++) if (inBay[t]) { const r = find(t); let c = comp.get(r); if (!c) comp.set(r, c = []); c.push(t); }
-      const arms = new Map();
-      for (const ts of comp.values()) {
-        const box = new THREE.Box3(); for (const t of ts) for (let k = 0; k < 3; k++) box.expandByPoint(v.fromBufferAttribute(P, 3 * t + k));
-        const sz = box.getSize(w); if (Math.max(sz.x, sz.y, sz.z) > 0.6) continue;
-        const cx = (box.min.x + box.max.x) / 2;
-        let best = -1, bd = 0.1;
-        H.forEach((h, gi) => { if (!h || Math.sign(cx) !== h.sx || box.max.z < h.z0 - 0.05 || box.min.z > h.z1 + 0.05) return;
-          for (const t of ts) for (let k = 0; k < 3; k++) { v.fromBufferAttribute(P, 3 * t + k).sub(h.at); const d = v.clone().cross(h.axis).length(); if (d < bd) { bd = d; best = gi; } } });
-        if (best >= 0) for (const t of ts) arms.set(t, best);
-      }
-      if (arms.size) {
-        const order = [...arms.keys()].sort((p, q) => p - q), taken = takeIf(null, new Set(arms.keys())), parts = geos.map(() => []);
-        for (let j = 0; j < order.length; j++) parts[arms.get(order[j])].push(j * 3);
-        const TA = taken.attributes;
-        geos.forEach((g, i) => { if (!g || !parts[i].length) return; const sub = new THREE.BufferGeometry();
-          for (const k in TA) { const at = TA[k], m = at.itemSize, arr = new at.array.constructor(parts[i].length * 3 * m);
-            parts[i].forEach((t, j) => { for (let c2 = 0; c2 < 3 * m; c2++) arr[j * 3 * m + c2] = at.array[t * m + c2]; }); sub.setAttribute(k, new THREE.BufferAttribute(arr, m, at.normalized)); }
-          for (const k of Object.keys(sub.attributes)) if (!g.attributes[k]) sub.deleteAttribute(k);
-          for (const k of Object.keys(g.attributes)) if (!sub.attributes[k]) g.deleteAttribute(k);
-          geos[i] = mergeGeometries([g, sub]) || g; });
-      }
-    }
+    for (const sx of [1, -1]) seeds.push(
+      [new THREE.Vector3(sx * 0.7, 1.59, 0), new THREE.Vector3(0, -1, 0)], [new THREE.Vector3(sx * 0.7, 1.633, 0), new THREE.Vector3(0, 1, 0)],
+      [new THREE.Vector3(sx * 1.2, 1.57, 0), new THREE.Vector3(0, -1, 0)], [new THREE.Vector3(sx * 1.2, 1.608, 0), new THREE.Vector3(0, 1, 0)],
+      [new THREE.Vector3(sx * 0.95, 1.557, 0), new THREE.Vector3(-sx, 0, 0)]);
+    const R = takeRegions(seeds);
+    const asSkin = (c) => { const q = subset(g, c.tris).toNonIndexed(); for (const k of Object.keys(q.attributes)) if (!skinGeo.attributes[k]) q.deleteAttribute(k); return q; };
+    const fitLine = (pts) => {   // (x and y as straight functions of z, least squares)
+      const n = pts.length, mz = pts.reduce((a, q) => a + q.z, 0) / n, mx = pts.reduce((a, q) => a + q.x, 0) / n, my = pts.reduce((a, q) => a + q.y, 0) / n;
+      let sxz = 0, syz = 0, szz = 0; for (const q of pts) { sxz += (q.z - mz) * (q.x - mx); syz += (q.z - mz) * (q.y - my); szz += (q.z - mz) ** 2; }
+      return { at: new THREE.Vector3(mx, my, mz), axis: new THREE.Vector3(sxz / (szz || 1), syz / (szz || 1), 1).normalize() };
+    };
+    const vertsOf = (c) => { const P = g.attributes.position, idx = g.index, out = [];
+      for (const t of c.tris) for (let k = 0; k < 3; k++) { const v = idx ? idx.getX(t * 3 + k) : t * 3 + k; out.push(new THREE.Vector3().fromBufferAttribute(P, v)); } return out; };
     [1, -1].forEach((sx, b) => {
+      const ax = (c) => ({ x0: sx > 0 ? c.box.min.x : -c.box.max.x, x1: sx > 0 ? c.box.max.x : -c.box.min.x });
+      const sz = (c) => c.box.getSize(new THREE.Vector3());
+      const inBand = (c) => c.box.min.y > 1.45 && c.box.max.y < 2.1 && c.box.min.z > -2.6 && c.box.max.z < 2.2;
+      const innerArms = bits.filter(c => { const { x0, x1 } = ax(c); return inBand(c) && sz(c).z < 0.15 && x0 > 0.15 && x0 < 0.4 && x1 > 0.6 && x1 < 0.95; });
+      const outerArms = bits.filter(c => { const { x0, x1 } = ax(c); return inBand(c) && sz(c).z < 0.15 && x0 > 0.9 && x0 < 1.2 && x1 > 1.3 && x1 < 1.55; });
+      const rod = bits.find(c => { const { x0, x1 } = ax(c); return sz(c).z > 2.5 && x0 > 1.2 && x1 < 1.55 && c.box.min.y > 1.6 && c.box.max.y < 1.95; });
+      bits = bits.filter(c => !innerArms.includes(c) && !outerArms.includes(c));
+      const r = R.slice(b * 5, b * 5 + 5);
+      const doors = [
+        { geo: merge([r[0], r[1], ...innerArms.map(asSkin)].filter(q => q && q.attributes.position.count)), outer: false,
+          hinge: innerArms.length >= 2 ? fitLine(innerArms.map(c => vertsOf(c).reduce((m, v) => (v.x * sx < m.x * sx ? v : m)))) : null },
+        { geo: merge([r[2], r[3], r[4], ...outerArms.map(asSkin)].filter(q => q && q.attributes.position.count)), outer: true,
+          hinge: rod ? fitLine(vertsOf(rod)) : null },
+      ];
       const turns = [];
-      for (const [k, outer] of [[0, false], [1, true]]) {
-        const geo = geos[b * 2 + k], h = H[b * 2 + k]; if (!geo || !h) continue;
-        const { at, axis } = h;
+      for (const d of doors) {
+        if (!d.geo || !d.hinge) { console.warn('f35: bay door not found', sx, d.outer); continue; }
+        const { at, axis } = d.hinge;
         // (which way is down: the way that drops the door's middle, its free edge hanging below its hinge)
-        geo.computeBoundingBox(); const mid = geo.boundingBox.getCenter(new THREE.Vector3());
+        d.geo.computeBoundingBox(); const mid = d.geo.boundingBox.getCenter(new THREE.Vector3());
         const sgn = mid.clone().sub(at).applyAxisAngle(axis, Math.PI / 2).y < mid.clone().sub(at).applyAxisAngle(axis, -Math.PI / 2).y ? 1 : -1;
-        const t = hung(geo, at, axis);
-        // (how far each swings: just short of where it would first touch anything, the gear down included (solved offline
-        // by sweeping each door's whole surface past every other part of the airframe): the outer doors meet the main
-        // gear's bay at ~56 deg, the inner ones the gun pod at ~93)
-        turns.push({ t, sgn, at, axis, outer, max: outer ? 52 : 88 });
+        const t = hung(d.geo, at, axis);
+        // (how far each swings: short of the main gear's bay (outer) and the gun pod (inner))
+        turns.push({ t, sgn, at, axis, outer: d.outer, max: d.outer ? 52 : 82 });
       }
       bays.push({ turns, k: 0, want: 0, until: 0, sx });
     });
@@ -717,8 +626,9 @@ export async function loadF35(url, cfg) {
     stations: { rails: rails.slice(6), kinds: ['ir', 'ir'], special: { long: rails.slice(0, 6), gbomb: [gbAt(1), gbAt(-1)], agm } },
     helmet: true, bayRig: bays,   // (a helmet sight: its seekers look where the pilot looks (the aim point), not only down the nose)
     // a missile leaving a bay: its door snaps open, stays a moment, shuts
-    onLaunch(r) { const b = bays[r.bay]; if (b) { b.want = 1; b.until = clockT + 3; } },   // (open for each launch, staying open 3 s after the last)
+    onLaunch(r) { const b = bays[r.bay]; if (b) { b.want = 1; b.until = clockT + 1.5 + 0.45; } },   // (open for each launch (the launch itself waits ~0.45 s for the doors: weapons.js bayWait), staying open 1.5 s after it)
     bayOpen(i) { return bays[i]?.k > 0.02; },
+    bayReady(i) { return !bays[i] || bays[i].k > 0.9; },
     muzzles: [0, 1].map(() => body(POD.muzzle[0], POD.y + POD.muzzle[1], POD.z0 + POD.muzzle[2] + POD.hood.front)),   // (one cannon: both 'sides' fire from the pod's muzzle)
     contacts: {
       wheels: [body(2.17, 0.08, -2.07), body(-2.17, 0.08, -2.07), body(0, 0.02, 3.78)],

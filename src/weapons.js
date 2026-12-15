@@ -1053,6 +1053,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   function step(dt, now) {
     collisions();
     S.simT = (S.simT || 0) + dt;   // game time: trails age with the simulation, independent of frame rate
+    // (a launch held back while its weapon bay's doors open: let go once they're open)
+    if (S.bayHold && S.simT >= S.bayHold.at) { const h = S.bayHold; S.bayHold = null; h.go(); }
     // the last enemy standing (the one the ending films, close on its nose) never loses its nose: one already gone
     // comes back on as it becomes the last
     const standing = drones.filter(d => d.alive && !d.falling);
@@ -1464,12 +1466,21 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     }
   }
   const _bbq = new THREE.Quaternion(), _bbz = new THREE.Vector3(), _bbd = new THREE.Vector3();
+  // (a weapon in a bay whose doors are still shut: the doors start open and the launch waits for them, BAY_DELAY s)
+  const BAY_DELAY = 0.45;
+  function bayWait(st, k, go) {
+    if (st.bay === undefined || !jet.bayReady || jet.bayReady(st.bay)) return false;
+    jet.onLaunch?.(st, k);
+    if (!S.bayHold) S.bayHold = { at: S.simT + BAY_DELAY, go };
+    return true;
+  }
   let bombNext = 0;
   function dropBomb() {
     for (let n = 0; n < bombMeshes.length; n++) {
       const k = (bombNext + n) % bombMeshes.length, m = bombMeshes[k];
       if (!bombLoaded[k] || !onJet(m)) continue;
       bombNext = (k + 1) % bombMeshes.length;
+      if (bayWait(BOMBS[k], k, dropBomb)) return;
       bombLoaded[k] = false; m.visible = false;
       jet.onLaunch?.(BOMBS[k], k);   // (one out of a weapon bay: its door snaps open)
       // (a copy falls from where it hung, pushed off down and away from the jet)
@@ -1669,6 +1680,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     let k = -1;
     for (let i = RAILS.length - 1; i >= 0; i--) if (S.loaded[i] && !S.lost[i] && KIND[i] === S.sel) { k = i; break; }
     if (k < 0) return;
+    if (bayWait(RAILS[k], k, () => fireMissile(now))) return;
     S.loaded[k] = false;
     jet.onLaunch?.(RAILS[k], k);   // (a missile out of a weapon bay: its door snaps open)
     const p = RAILS[k].clone().applyQuaternion(ac.quat).add(ac.pos);

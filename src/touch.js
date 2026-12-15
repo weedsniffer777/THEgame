@@ -1,4 +1,4 @@
-import { MISSILE, MISSILE_LONG, MISSILE_HEAVY, AGM_ICON, ROCKET } from './hudArms.js';
+import { MISSILE, MISSILE_LONG, MISSILE_HEAVY, AGM_ICON, ROCKET, BOMB_ICON, GBOMB_ICON, FAB_ICON } from './hudArms.js';
 import { save } from './save.js';
 // Touch controls (phones, tablets). The buttons are under the left thumb; the right thumb aims (and zooms). Icons, plus GEAR and BRAKE.
 //  - drag anywhere else to move the aim, like the mouse; tap and then touch again and hold to zoom in on an enemy (as the
@@ -16,7 +16,6 @@ const ZOOM = `<svg viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 2
 // the fire button shows the selected weapon as a white silhouette: guns a bullet with its trail, missiles the missile
 // itself, bombs (later) a bomb; all pointing up and to the right
 const BULLET = `<svg class="wpn" viewBox="0 0 48 16"><path d="M1 8h22" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity="0.5"/><path d="M9 4.2h15M9 11.8h15" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity="0.4"/><path d="M27 3.5h9c6 0 10.5 2.3 11.5 4.5c-1 2.2-5.5 4.5-11.5 4.5h-9z" fill="#fff"/></svg>`;
-const BOMB = `<svg class="wpn" viewBox="0 0 48 16"><path d="M10 4h22c8 0 14 2 15 4c-1 2-7 4-15 4H10z" fill="#fff"/><path d="M10 4L3 1v14l7-3z" fill="#fff"/></svg>`;
 
 const PAUSE = `<svg viewBox="0 0 24 24"><path d="M8.5 5v14M15.5 5v14" stroke-width="3.2" stroke-linecap="round"/></svg>`;
 
@@ -99,8 +98,10 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
     // the flares left, under FLARE (dim when there are none)
     setFlares(n) { const t = String(n); if (flareN.textContent !== t) { flareN.textContent = t; flare.classList.toggle('empty', !n); } },
     // the fire button's icon: the selected weapon's kind ('gun', 'ir', 'long', 'heavy', 'rocket', 'bomb'; 0: nothing selected, empty)
-    setWeapon(k) {
-      if (k === fire._w) return; fire._w = k;
+    setWeapon(k, bombType) {
+      if (k === fire._w && bombType === fire._b) return; fire._w = k; fire._b = bombType;
+      // (a bomb: the silhouette of the jet's own, traced from its model as the weapon panel's is)
+      const BOMB = (bombType === 'gbomb' ? GBOMB_ICON : bombType === 'fab250' ? FAB_ICON : BOMB_ICON).replace('<svg ', '<svg class="wpn msl" ');
       fire.classList.toggle('none', !k);                         // (nothing selected: an empty button, not the cannon's bullet)
       fire.innerHTML = !k ? '' : k === 'ir' ? MISSILE.replace('<svg ', '<svg class="wpn msl" ') : k === 'long' ? MISSILE_LONG.replace('<svg ', '<svg class="wpn msl" ') : k === 'heavy' ? MISSILE_HEAVY.replace('<svg ', '<svg class="wpn msl" ') : k === 'agm' ? AGM_ICON.replace('<svg ', '<svg class="wpn msl" ')
         : k === 'rocket' ? ROCKET.replace('<svg ', '<svg class="wpn rkt" fill="#fff" ') : k === 'bomb' ? BOMB : BULLET;

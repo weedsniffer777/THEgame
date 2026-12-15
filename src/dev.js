@@ -62,6 +62,7 @@ export function openViewer(anim, exit, damage, jet) {
   if (vgui) { vgui.show(); dgui?.show(); return; }
   vgui = new GUI({ title: 'cinematic camera' }); vgui._jet = jet;
   vgui.domElement.style.top = '70px';
+  vgui.add({ exit: () => { vgui.hide(); dgui?.hide(); exit(); } }, 'exit').name('exit viewer');   // (first: always in reach, whatever the screen)
   const a = vgui.addFolder('animation');
   a.add(anim, 'cycle').name('play all');
   a.add(anim, 'pitch', -1, 1, 0.01); a.add(anim, 'roll', -1, 1, 0.01); a.add(anim, 'yaw', -1, 1, 0.01);
@@ -72,7 +73,6 @@ export function openViewer(anim, exit, damage, jet) {
   const dm = vgui.addFolder('damage (break off)');
   for (const name of Object.keys(damage.parts)) dm.add({ go: () => damage.breakPart(name, new (damage.model.position.constructor)()) }, 'go').name(name);
   dm.add({ repair: () => damage.repair() }, 'repair').name('repair all');
-  vgui.add({ exit: () => { vgui.hide(); dgui?.hide(); exit(); } }, 'exit').name('exit viewer');
   for (const c of [...a.controllers]) { c.listen(); c.onChange(() => { anim.active = true; }); }   // (posed by hand from the first change on)
   const T = jet?.doorTune;
   if (!T) return;
