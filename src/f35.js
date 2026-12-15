@@ -48,7 +48,7 @@ const SEAMS = {
   leOut: { seed: [5.5, 2.62, -2.3], dir: [0, 1, 0], a: [4.72, 2.6, -1.88], b: [6.462, 2.64, -2.955] },
   rudder: { seed: [1.65, 3.8, -6.35], dir: [0.9, 0.4, 0], a: [1.514, 3.02, -5.553], b: [2.35, 5.295, -6.807] },
 };
-const POD = { y: 1.52, z0: -2.1, tilt: -0.035, len: 3.55, depth: 0.62, width: 0.6, nose: 0.3, tail: 1.35, muzzle: [0, -0.47, 3.55 - 0.3 * 0.47 / 0.62], hood: { r: 0.085, back: 0.45, front: 0.11, hole: 0.042 }, vent: { y0: -0.3, y1: -0.15, w: 0.24 } };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
+const POD = { y: 1.52, z0: -2.1, tilt: -0.035, len: 3.55, depth: 0.62, width: 0.6, nose: 0.3, tail: 1.35, muzzle: [0, -0.47, 3.55 - 0.3 * 0.47 / 0.62], hood: { r: 0.085, back: 0.45, front: 0.11, hole: 0.042 } };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
 // (the two weapon bays: their insides are modelled, their doors the belly inside each bay's own seams)
 
 // a plane keeping v[axis] * sign >= at * sign
@@ -367,7 +367,7 @@ export async function loadF35(url, cfg) {
 
   // ---- the gun pod: the carrier version has no gun of its own; a pod under the belly's centreline between the bays,
   // after photos of the real one: flat on top against the belly, a deep rounded U underneath (near-upright sides into
-  // a round bottom), a sloped chisel face at the front with the 25 mm muzzle low in its middle under a black vent, and a long tail
+  // a round bottom), a sloped chisel face at the front with the 25 mm muzzle low in its middle, and a long tail
   // whose belly sweeps up to a point at the top; in the skin's grey (local: top at y 0, the tail's point at z 0)
   const gunPod = new THREE.Group(); gunPod.name = 'gunPod';
   {
@@ -405,13 +405,7 @@ export async function loadF35(url, cfg) {
     const hoodM = new THREE.Mesh(hg, under);
     // (inside the hole: the dark barrel cluster's end)
     const bore = new THREE.Mesh(new THREE.CircleGeometry(hood.hole, 16).translate(mz[0], mz[1] / 0.85, 0).scale(1, 0.85, 1).translate(0, 0, mz[2] + hood.front - 0.05), darkMat);
-    // (the purge air inlet: a black rectangle on the chisel face above the muzzle)
-    const vz = (y) => L + y * NOSE / D, nk = 0.004 / Math.hypot(NOSE, D), V = POD.vent;
-    const vp = (x, y) => [x, y - NOSE * nk, vz(y) + D * nk];
-    const vq = [vp(-V.w / 2, V.y1), vp(-V.w / 2, V.y0), vp(V.w / 2, V.y0), vp(V.w / 2, V.y1)];
-    const vg = new THREE.BufferGeometry(); vg.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap(k => vq[k]), 3)); vg.computeVertexNormals();
-    const vent = new THREE.Mesh(vg, darkMat);
-    for (const m of [hoodM, bore, vent]) { m.userData.noSplit = m.userData.noBulk = true; gunPod.add(m); }
+    for (const m of [hoodM, bore]) { m.userData.noSplit = m.userData.noBulk = true; gunPod.add(m); }
     gunPod.position.set(0, POD.y, POD.z0); gunPod.rotation.x = POD.tilt;
     model.add(gunPod);
   }
