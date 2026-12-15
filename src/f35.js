@@ -48,7 +48,7 @@ const SEAMS = {
   leOut: { seed: [5.5, 2.62, -2.3], dir: [0, 1, 0], a: [4.72, 2.6, -1.88], b: [6.462, 2.64, -2.955] },
   rudder: { seed: [1.65, 3.8, -6.35], dir: [0.9, 0.4, 0], a: [1.514, 3.02, -5.553], b: [2.35, 5.295, -6.807] },
 };
-const POD = { y: 1.52, z0: -2.1, tilt: -0.035, len: 3.55, depth: 0.62, width: 0.6, nose: 0.3, tail: 1.35, muzzle: [0.14, -0.38, 3.55 - 0.3 * 0.38 / 0.62] };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
+const POD = { y: 1.52, z0: -2.1, tilt: -0.035, len: 3.55, depth: 0.62, width: 0.6, nose: 0.3, tail: 1.35, muzzle: [0, -0.47, 3.55 - 0.3 * 0.47 / 0.62], hood: { r: 0.085, back: 0.45, front: 0.11, hole: 0.042 }, vent: { y0: -0.3, y1: -0.15, w: 0.24 } };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
 // (the two weapon bays: their insides are modelled, their doors the belly inside each bay's own seams)
 
 // a plane keeping v[axis] * sign >= at * sign
@@ -285,9 +285,11 @@ export async function loadF35(url, cfg) {
     const shut = new THREE.Mesh(M.LandingOff.geometry, under); shut.userData.noSplit = true; model.add(shut); gearRig.shut.push(shut);
     const V3 = (a) => new THREE.Vector3(...a);
     const DOORS = [
-      { is: (c) => c.center.x < -0.25 && c.center.z > 3.5 && lsize(c).z > 2, p: [-0.4471, 2.1306, 5.6987], axis: [0, 0, 1], a: 38.8 },
-      { is: (c) => c.center.x > 0.25 && c.center.z > 3.5 && lsize(c).z > 2, p: [0.4387, 2.128, 5.7451], axis: [0, 0, 1], a: -37.7 },
-      { is: (c) => Math.abs(c.center.x) < 0.1 && c.center.z > 2.4 && c.center.z < 3.5 && lsize(c).x > 0.6, p: [0, 1.6279, 2.5473], axis: [-0.9999, -0.0013, 0.0119], a: 33.2 },
+      // (the nose bay's two long doors and its short aft door: each hinge and shut angle fitted offline by laying the open
+      // door onto the modelled shut one (~2 cm off at worst); the small brackets and actuators on each door ride it)
+      { is: (c) => c.center.x < -0.2 && c.center.z > 3.5 && (lsize(c).z > 2 || (c.center.y > 1.65 && c.center.x > -0.6 && Math.max(lsize(c).x, lsize(c).y, lsize(c).z) < 0.4)), p: [-0.2654, 1.9714, 4.76], axis: [-0.042, 0.1111, 0.9929], a: 87.07 },
+      { is: (c) => c.center.x > 0.2 && c.center.z > 3.5 && (lsize(c).z > 2 || (c.center.y > 1.65 && c.center.x < 0.6 && Math.max(lsize(c).x, lsize(c).y, lsize(c).z) < 0.4)), p: [0.2966, 1.956, 4.76], axis: [0.0227, 0.1398, 0.9899], a: -83.33 },
+      { is: (c) => (Math.abs(c.center.x) < 0.1 && c.center.z > 2.4 && c.center.z < 3.5 && lsize(c).x > 0.6) || (Math.abs(c.center.x) < 0.2 && c.center.z > 2.3 && c.center.z < 3.45 && c.center.y > 1.2), p: [0, 1.8605, 2.4698], axis: [0.9997, 0.0228, 0], a: -28.61 },
       { is: (c) => c.center.x < -2.1 && lsize(c).z > 1.4 && c.box.min.y > 1.5, p: [-2.2247, 2.29, -1.6902], axis: [-0.0423, 0.032, 0.9986], a: 64.8 },
       { is: (c) => c.center.x > 2.1 && lsize(c).z > 1.4 && c.box.min.y > 1.5, p: [2.2246, 2.29, -1.6902], axis: [0.0422, 0.0318, 0.9986], a: -64.6 },
       // (each main bay's long forward door: shut in the model with the gear down, as on the real jet; it swings open
@@ -305,11 +307,11 @@ export async function loadF35(url, cfg) {
       gearRig.doors.push({ turn, axis: V3(D.axis).normalize(), a: D.a * DEG, open: (D.open || 0) * DEG, mid: !!D.mid });
     }
     const LEGS = [
-      { is: (c) => Math.abs(c.center.x) < 0.7 && c.center.z > 2.3, pivot: [0, 2.05, 3.75], fold: 95, twist: 0 },
+      { is: (c) => Math.abs(c.center.x) < 0.7 && c.center.z > 2.3, pivot: [0, 2.05, 3.75], fold: -98, twist: 0 },   // (forward, up into the bay ahead of its trunnion: wholly above the shut doors at 96-100)
       // (the main legs: one hinge each, and a twist along the strut, solved offline so the whole leg, wheel laid over,
-      // ends up in the bay above its shut doors: axis, fold, the strut's own axis and twist; the right the left's mirror)
-      { is: (c) => c.center.x > 1 && c.center.z < 0.3, pivot: [1.87, 2.25, -2.3], axis: [0.3414, 0.6395, -0.6889], fold: -130.62, strut: [0.3, -1.73, 0.23], twist: 191.05 },
-      { is: (c) => c.center.x < -1 && c.center.z < 0.3, pivot: [-1.87, 2.25, -2.3], axis: [0.3414, -0.6395, 0.6889], fold: -130.62, strut: [-0.3, -1.73, 0.23], twist: -191.05 },
+      // ends up in the bay above its shut doors, and on the way never inboard of the bay's opening (into the fuselage) nor out through its hanging doors: nearly straight forward and up, the wheel turning a little; axis, fold, the strut's own axis and twist; the right the left's mirror)
+      { is: (c) => c.center.x > 1 && c.center.z < 0.3, pivot: [1.87, 2.25, -2.3], axis: [0.9804, -0.0483, 0.1912], fold: -95.8, strut: [0.3, -1.73, 0.23], twist: -10.5 },
+      { is: (c) => c.center.x < -1 && c.center.z < 0.3, pivot: [-1.87, 2.25, -2.3], axis: [0.9804, 0.0483, -0.1912], fold: -95.8, strut: [-0.3, -1.73, 0.23], twist: 10.5 },
     ];
     for (const G of LEGS) {
       const list = lc.filter(c => !used.has(c) && G.is(c)); list.forEach(c => used.add(c));
@@ -317,9 +319,8 @@ export async function loadF35(url, cfg) {
       fold.position.set(...P); base.add(fold); fold.add(twist);
       const sz = (c) => { const v = lsize(c); return [v.x, v.y, v.z].sort((a, b) => a - b); };
       // (on a leg: the plates riding it are doors, in the skin's grey, not the gear's white; the carrier version's launch
-      // bar, a long thin rod reaching forward off the nose leg, isn't wanted)
+      // bar, the long thin rod reaching forward off the nose leg, stays on it)
       const plate = (c) => { const [a, b] = sz(c); return a < 0.06 && b > 0.3; };
-      const rod = (c) => G === LEGS[0] && c.center.z > G.pivot[2] + 0.4 && c.center.y > 0.95 && c.center.y < 1.45;
       // (a wheel: round across its axle (x), narrow along it; the big strut is no wheel)
       const isWheel = (c) => { const v = lsize(c); return c.tris.length >= 400 && Math.abs(v.y - v.z) < 0.1 * Math.max(v.y, v.z) && v.x < 0.6 * v.y; };
       // (the bay's own fittings up at the roof, and the nose doors' actuators: they stay with the airframe, shown while
@@ -329,7 +330,7 @@ export async function loadF35(url, cfg) {
       if (fitted.length) { const m = new THREE.Mesh(merge(fitted.map(c => subset(lg, c.tris).toNonIndexed())), gearMat); m.userData.noSplit = m.userData.noBulk = true; model.add(m); gearRig.fixed.push(m); }
       const live = list.filter(c => !bayFit(c));
       const legDoors = live.filter(c => !isWheel(c) && plate(c));
-      const wheels = live.filter(isWheel), rest = live.filter(c => !isWheel(c) && !plate(c) && !rod(c));
+      const wheels = live.filter(isWheel), rest = live.filter(c => !isWheel(c) && !plate(c));
       // (a wheel: painted on its own faces, white inside 0.6 of its radius from the axle (x), black tyre beyond; the
       // faces crossing that circle are split, again and again, so the hub's edge comes out round)
       const hubs = [], tyres = [];
@@ -366,7 +367,7 @@ export async function loadF35(url, cfg) {
 
   // ---- the gun pod: the carrier version has no gun of its own; a pod under the belly's centreline between the bays,
   // after photos of the real one: flat on top against the belly, a deep rounded U underneath (near-upright sides into
-  // a round bottom), a sloped chisel face at the front with the 25 mm muzzle low in it on the left, and a long tail
+  // a round bottom), a sloped chisel face at the front with the 25 mm muzzle low in its middle under a black vent, and a long tail
   // whose belly sweeps up to a point at the top; in the skin's grey (local: top at y 0, the tail's point at z 0)
   const gunPod = new THREE.Group(); gunPod.name = 'gunPod';
   {
@@ -394,11 +395,23 @@ export async function loadF35(url, cfg) {
     const top = new THREE.PlaneGeometry(POD.width, L).rotateX(Math.PI / 2).translate(0, 0, L / 2);
     const g = mergeGeometries([body, nose, top.toNonIndexed()].map(x => { x.deleteAttribute('uv'); return x; }));
     const pod = new THREE.Mesh(g, under); pod.userData.noSplit = true; gunPod.add(pod);
-    // (the muzzle: a dark bore low on the left of the chisel face, a short dark blast deflector round it)
-    const mz = POD.muzzle;
-    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 12).rotateX(Math.PI / 2).translate(mz[0], mz[1], mz[2] - 0.05), darkMat);
-    const defl = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.2).translate(mz[0], mz[1], mz[2] - 0.08), darkMat);
-    for (const m of [bore, defl]) { m.userData.noSplit = m.userData.noBulk = true; gunPod.add(m); }
+    // (the gun's fairing: a small rounded cover standing out of the chisel face low in its middle, in the skin's grey,
+    // the barrels firing out of a round hole in its front; its back buried in the pod)
+    const mz = POD.muzzle, hood = POD.hood;
+    const prof = [[hood.r, -hood.back], [hood.r, 0], [hood.r * 0.92, hood.front * 0.55], [hood.r * 0.7, hood.front * 0.9], [hood.hole + 0.012, hood.front],
+      [hood.hole, hood.front], [hood.hole, hood.front - 0.06]].map(([r, t]) => new THREE.Vector2(r, t));
+    const hg = new THREE.LatheGeometry(prof, 20).rotateX(Math.PI / 2).scale(1, 0.85, 1).translate(mz[0], mz[1], mz[2]);
+    hg.computeVertexNormals();
+    const hoodM = new THREE.Mesh(hg, under);
+    // (inside the hole: the dark barrel cluster's end)
+    const bore = new THREE.Mesh(new THREE.CircleGeometry(hood.hole, 16).translate(mz[0], mz[1] / 0.85, 0).scale(1, 0.85, 1).translate(0, 0, mz[2] + hood.front - 0.05), darkMat);
+    // (the purge air inlet: a black rectangle on the chisel face above the muzzle)
+    const vz = (y) => L + y * NOSE / D, nk = 0.004 / Math.hypot(NOSE, D), V = POD.vent;
+    const vp = (x, y) => [x, y - NOSE * nk, vz(y) + D * nk];
+    const vq = [vp(-V.w / 2, V.y1), vp(-V.w / 2, V.y0), vp(V.w / 2, V.y0), vp(V.w / 2, V.y1)];
+    const vg = new THREE.BufferGeometry(); vg.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap(k => vq[k]), 3)); vg.computeVertexNormals();
+    const vent = new THREE.Mesh(vg, darkMat);
+    for (const m of [hoodM, bore, vent]) { m.userData.noSplit = m.userData.noBulk = true; gunPod.add(m); }
     gunPod.position.set(0, POD.y, POD.z0); gunPod.rotation.x = POD.tilt;
     model.add(gunPod);
   }
@@ -509,7 +522,7 @@ export async function loadF35(url, cfg) {
   const bayAt = (sx, k) => Object.assign(body(sx * (0.46 + 0.25 * k), 1.86, -0.35 + 0.25 * (k - 1)), { bay: sx > 0 ? 0 : 1 });   // (three abreast inside each bay, x 0.32-1.11)
   const rails = [bayAt(1, 0), bayAt(-1, 0), bayAt(1, 1), bayAt(-1, 1), bayAt(1, 2), bayAt(-1, 2), tip(1), tip(-1)];
   await addPilots(model, [{ at: [0, 2.83, 4.55], lean: 7 }]);   // (the pilot in the seat: pilot.js)
-  const jet = { noGunGear: true, gearRig, surfaces: s, leFlaps: extra, stores: new THREE.Group(),
+  const jet = { gearRig, surfaces: s, leFlaps: extra, stores: new THREE.Group(),
     object, model, setPaint: async () => {},
     flareSpots: [{ p: [0.9, 1.9, -4.6], d: [0.3, -1, -0.1] }, { p: [-0.9, 1.9, -4.6], d: [-0.3, -1, -0.1] }],
     cg: CG.clone(), nozzles: [NOZP.clone()], plumeLen: 5.5, hazeBig: 1.35,
@@ -518,7 +531,7 @@ export async function loadF35(url, cfg) {
     // a missile leaving a bay: its door snaps open, stays a moment, shuts
     onLaunch(r) { const b = bays[r.bay]; if (b) { b.want = 1; b.until = performance.now() / 1000 + 1.4; } },
     bayOpen(i) { return bays[i]?.k > 0.5; },
-    muzzles: [body(POD.muzzle[0], POD.y + POD.muzzle[1], POD.z0 + POD.muzzle[2]), body(POD.muzzle[0], POD.y + POD.muzzle[1], POD.z0 + POD.muzzle[2])],   // (one cannon: both 'sides' fire from the pod's muzzle)
+    muzzles: [0, 1].map(() => body(POD.muzzle[0], POD.y + POD.muzzle[1], POD.z0 + POD.muzzle[2] + POD.hood.front)),   // (one cannon: both 'sides' fire from the pod's muzzle)
     contacts: {
       wheels: [body(2.17, 0.08, -2.07), body(-2.17, 0.08, -2.07), body(0, 0.02, 3.78)],
       airframe: [[body(0, 2.6, 7.8), 'nose'], [body(0, 1.6, 1.0)], [body(0, 1.5, -2.5)], [body(0, 2.1, -5.5)], [body(0, 2.4, -6.2), 'tail'], [body(0, 3.7, 4.5), 'canopy'],

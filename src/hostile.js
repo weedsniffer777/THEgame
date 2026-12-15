@@ -20,6 +20,12 @@ export const HOSTILE = {
   // surely hits a jet flying straight; and it hurts, it doesn't kill outright: about two to bring a jet down)
   missile: { thrust: 210, motor: 3.5, drag: 4.5e-5, maxG: 13, life: 13, ignite: 0.15, seeker: 26 * Math.PI / 180, fuse: 7, warhead: 70, blast: 18, notch: 0.4, notchLoss: 1.6 },
   flare: { reload: 20, wait: 3, eject: 24, life: 4.2, every: 0.35, decoy: 0.85, decoyOld: 0.5, view: 32 * Math.PI / 180, reach: 3500 },
+  // the enemy's flares (attackers, bombers, escorts): a missile of ours seen coming (within `notice` m) is weighed once by
+  // the plane it's after and by each escort guarding that plane: with a chance of its own (25-50 %, fixed per plane) it
+  // pops 2-5 pairs, `every` s apart; each pair each of our heat seekers near and seeing it judges once on its own, taking
+  // it at `take` (the same small chance again for every pair: more flares never add up past that per pair); a missile
+  // that takes one flies on to it and bursts there, its blast hurting whatever is near
+  foeFlare: { notice: 2600, chance: [0.25, 0.5], pairs: [2, 5], every: 0.4, take: 0.12, reach: 1800, view: 35 * Math.PI / 180, eject: 18 },
 };
 
 export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
@@ -127,6 +133,45 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     }
   }
 
+  // ---- the enemy's flares
+  const FF = H.foeFlare, roleOf = (d) => d.obj?.userData?.role || ({ Bomber: 'bomber', Attacker: 'attacker', 'Escort fighter': 'escort' })[d.def?.label] || null;
+  const flarer = (d) => { const r = roleOf(d); return r === 'bomber' || r === 'attacker' || r === 'escort'; };
+  const up = (d) => d.alive && !d.falling && !d.hidden && !d.gone;
+  function foePair(d) {
+    const right = _a.set(1, 0, 0).applyQuaternion(d.obj.quaternion);
+    for (const sx of [1, -1]) {
+      const p = d.pos.clone().addScaledVector(right, sx * 1.5).add(_b.set(0, -1, 0));
+      const v = d.vel.clone().addScaledVector(right, sx * FF.eject * 0.6).add(_b.set((Math.random() - 0.5) * 4, -FF.eject * 0.8, (Math.random() - 0.5) * 4));
+      const f = { foe: true, flare: true, def: { hitRadius: 0 }, pos: p, vel: v, t: 0, life: H.flare.life * (0.85 + 0.3 * Math.random()), sd: 0, last: p.clone(), get alive() { return this.t < this.life; } };
+      flares.push(f);
+      // (each of our heat seekers near and seeing it: one roll of its own)
+      for (const m of S.missiles) {
+        if (m.owner !== 'player' || m.kind !== 'ir' || m.t >= 1e9 || !m.target || m.target.flare) continue;
+        _c.subVectors(f.pos, m.p); const r = _c.length();
+        if (r > FF.reach || _c.dot(m.dir) < Math.cos(FF.view) * r) continue;
+        if (Math.random() < FF.take) m.target = f;
+      }
+    }
+  }
+  function foeFlares(dt) {
+    const drones = weapons.drones;
+    for (const m of S.missiles) {
+      if (m.owner !== 'player' || m.t >= 1e9 || !m.target || m.target.flare || !up(m.target)) continue;
+      const tg = m.target, deciders = [tg];
+      for (const d of drones) if (d.guard === tg && up(d) && d.pos.distanceTo(tg.pos) < 2500) deciders.push(d);
+      for (const d of deciders) {
+        if (!flarer(d) || d.pos.distanceTo(m.p) > FF.notice) continue;
+        m.flareSeen ||= new Set(); if (m.flareSeen.has(d)) continue; m.flareSeen.add(d);
+        d.flareP ??= FF.chance[0] + Math.random() * (FF.chance[1] - FF.chance[0]);
+        if (Math.random() < d.flareP) { d.flareQ = Math.max(d.flareQ || 0, FF.pairs[0] + Math.floor(Math.random() * (FF.pairs[1] - FF.pairs[0] + 1))); d.flareT = Math.min(d.flareT ?? 0, 0.1 + Math.random() * 0.3); }
+      }
+    }
+    for (const d of drones) if (d.flareQ > 0) {
+      if (!up(d)) { d.flareQ = 0; continue; }
+      if ((d.flareT -= dt) <= 0) { foePair(d); d.flareQ--; d.flareT = FF.every; }
+    }
+  }
+
   function step(dt, flareHeld) {
     // flares: held, a pair every `every` s
     flareT -= dt;
@@ -150,6 +195,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       // burning bits shed now and then: short sparks falling away
       if (op > 0.3 && Math.random() < dt * 9) S.fx.push({ kind: 'sparkle', p: f.pos.clone(), v: f.vel.clone().multiplyScalar(0.6).add(_c.set(Math.random() - 0.5, -0.6 - Math.random() * 0.4, Math.random() - 0.5).multiplyScalar(14)), t: 0, life: 0.15 + Math.random() * 0.2, s: 0.05 });
     }
+    foeFlares(dt);
     for (let i = flares.length - 1; i >= 0; i--) if (flares[i].t >= flares[i].life || flares[i].pos.y < terrain.heightAt(flares[i].pos.x, flares[i].pos.z)) { if (flares[i].fx) flares[i].fx.life = 0; flares.splice(i, 1); }
 
     // enemy rounds
@@ -176,7 +222,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       if (m.t > M.ignite) { m.v.y -= G * dt * 0.3; m.v.multiplyScalar(1 - M.drag * speed * dt); }
       // a flare burning ahead of it, inside its seeker's view: it may take it instead (each judged once)
       if (m.target === PLAYER) for (const f of flares) {
-        if (m.seen.has(f) || !f.alive) continue;
+        if (f.foe || m.seen.has(f) || !f.alive) continue;
         _a.subVectors(f.pos, m.p); const r = _a.length();
         if (r > H.flare.reach || _a.dot(m.dir) < Math.cos(H.flare.view) * r) continue;
         m.seen.add(f);
@@ -230,7 +276,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
 
   // a fresh start (respawn, restart): nothing of theirs in the air, flares full
   function reset() {
-    rounds.length = 0; for (const f of flares) if (f.fx) f.fx.life = 0; flares.length = 0; S.flaresLeft = S.flaresMax; S.flareFill = 0; flareT = 0; flareIdle = 0;
+    rounds.length = 0; for (const f of flares) if (f.fx) f.fx.life = 0; flares.length = 0; for (const d of weapons.drones) d.flareQ = 0; S.flaresLeft = S.flaresMax; S.flareFill = 0; flareT = 0; flareIdle = 0;
     for (const m of S.missiles) if (m.owner === 'enemy') m.t = 1e9;
   }
 

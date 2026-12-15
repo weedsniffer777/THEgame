@@ -265,11 +265,11 @@ hostile.PLAYER.stealth = PCFG.stealth ?? 1;   // (the F-35: seen and engaged fro
   for (const gear of [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1]) states.push({ gear });
   for (const k of ['pitch', 'roll', 'yaw']) for (const v of [-1, 1]) states.push({ [k]: v });
   for (const engine of [0, 0.5, 0.95, 1.05, 1.1]) states.push({ engine });
-  states.push({ airbrake: 1 }, { canopy: 1 }, { flaps: 1 }, { mach: 2 }, { aoa: 20 });
+  states.push({ airbrake: 1 }, { canopy: 1 }, { flaps: 1 }, { mach: 2 }, { aoa: 20 }, { bays: 1 }, { fold: 1 });   // (bays: the F-35's weapon bay doors; fold: its parked wing fold)
   // (left alone: a rocket pod's rocket tips (each hidden as it fires), number decals, damage plates)
   const skip = (o) => { for (let p = o; p; p = p.parent) if (p.userData.tips?.includes(o) || p.userData.decal || p.userData.cap) return true; return false; };
   bakeRigid(jet.model, { skip, probe: (check) => {
-    for (const st of states) { Object.assign(V, { active: true, cycle: false, pitch: 0, roll: 0, yaw: 0, airbrake: 0, engine: 1, aoa: 0, gear: 1, canopy: 0, mach: 0, flaps: 0 }, st); for (let k = 0; k < 4; k++) jet.animate(ac, k * 0.1); check(); }
+    for (const st of states) { Object.assign(V, { active: true, cycle: false, pitch: 0, roll: 0, yaw: 0, airbrake: 0, engine: 1, aoa: 0, gear: 1, canopy: 0, mach: 0, flaps: 0, bays: 0, fold: 0 }, st); for (let k = 0; k < 4; k++) jet.animate(ac, k * 0.1); check(); }
     for (const k of Object.keys(V)) delete V[k];
     Object.assign(V, saved);
     for (let k = 0; k < 120; k++) jet.animate(ac, 0);
@@ -949,7 +949,7 @@ function agRevive() {
 const isMsl = (t) => t === 'ir' || t === 'long' || t === 'heavy';
 let outT = 0, outWhat = 'ir';
 // what the warning says, by weapon kind
-const OUT_OF = { gear: 'Retract gear!', ir: 'Out of missiles!', long: 'Out of long range missiles!', heavy: 'Out of heavy missiles!', rocket: 'Out of rockets!', bomb: 'Out of bombs!', agm: 'Out of air to ground missiles!' };   // how long the "out of missiles / rockets" notice still shows
+const OUT_OF = { ir: 'Out of missiles!', long: 'Out of long range missiles!', heavy: 'Out of heavy missiles!', rocket: 'Out of rockets!', bomb: 'Out of bombs!', agm: 'Out of air to ground missiles!' };   // how long the "out of missiles / rockets" notice still shows
 // a weapon that had run dry back in stock (reloaded): its key over '... ready!' high in the centre, under the warnings,
 // for a few seconds (gone once it's picked); on touch a tap on it picks it
 const READY = { ir: 'Missiles ready!', long: 'Long range missiles ready!', heavy: 'Heavy missiles ready!', rocket: 'Rockets ready!', bomb: 'Bombs ready!', agm: 'Air to ground missiles ready!' };
@@ -961,24 +961,7 @@ function pickWeapon(k) {
   const kind = weapons.S.slots[k - 1];                  // (the slot's weapon: 'gun', 'ir', 'long' or 'rocket')
   if (!kind) return;
   if (kind !== 'gun' && !inStock(kind)) { outT = 2.5; outWhat = kind; return; }   // (every weapon but the gun runs dry)
-  if (kind === 'gun' && gunBlocked()) { outT = 2.5; outWhat = 'gear'; return; }     // (the F-35's gun with the gear out)
-  gearDesel = false;
   weapons.select(k);
-}
-// a jet whose gun can't fire with the gear out (the F-35's belly pod: jet.noGunGear); the gun put away while it is
-// (another weapon in stock picked instead, else none), and picked again once the gear is up if nothing else was
-const gunBlocked = () => !!jet.noGunGear && (ac.gearCmd > 0 || ac.gear > 0.02);
-let gearDesel = false;
-function gearGun() {
-  const W = weapons.S;
-  if (W.sel === 'gun' && gunBlocked()) {
-    weapons.setFiring(false);
-    const k = W.slots.findIndex(kind => kind !== 'gun' && inStock(kind));
-    weapons.select(k >= 0 ? k + 1 : 0); gearDesel = true;
-  } else if (gearDesel && !gunBlocked()) {
-    gearDesel = false;
-    if (!W.selected && W.allow.gun) weapons.select(1);
-  }
 }
 // landing gear up / down: not before the tutorial is done, and never up while sitting on it
 function toggleGear() {
@@ -1343,7 +1326,6 @@ function notes(dt) {
   // the selected weapon ran dry: back to guns, and say so
   // (the trigger is let go: still holding fire doesn't start the guns, it takes a fresh press)
   if (weapons.S.sel && weapons.S.sel !== 'gun' && OUT_OF[weapons.S.sel] && !inStock(weapons.S.sel) && running && !dead) { weapons.setFiring(false); outWhat = weapons.S.sel; weapons.select(1); outT = 2.5; }
-  if (running && !dead) gearGun();
   outT = Math.max(0, outT - dt);
   // reloaded: a weapon that was out has one again
   weapons.S.slots.forEach((kind, i) => {
@@ -2122,20 +2104,22 @@ if (MODE === 'lobby') {
   for (const p of HANGAR) for (const [k] of p.specials) {
     const [c, w, tough] = JCFG[p.id], n = countOf(p.id, k), G = STORES[k]?.gun;
     perfOf[`${p.id}:${k}`] = { ...jetPerf(armedCfg(c, p.id, k), { alt: MISSION1.playerAlt, maxG: c.maxG ?? INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
-      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.5 * n : k === 'heavy' ? 2.5 * n : 0), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.4 * n : k === 'bomb250' ? 0.3 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
+      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.5 * n : k === 'heavy' ? 2.5 * n : 0), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.3 * n : k === 'bomb250' ? 0.3 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
   }
   const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;   // (against the best jet and special on offer)
   // (each mission's recommended loadout: how much air-to-air and air-to-ground it wants, on the pentagon's own scale;
   // the lobby sets these against the jet and special picked)
   const roles = (id, k) => { const a = stats({ id }, k).axes; return { aa: a[4].k, ag: a[1].k }; };
   window.__roles = () => Object.fromEntries(Object.keys(perfOf).map(key => [key, roles(...key.split(':'))]));   // (dev: every jet and special's)
+  // (air-to-air and air-to-ground: the gun a small baseline of both (its damage a second, the jet's gun and its gun pods
+  // together: 30 %), the rest the missiles / rockets / bombs carried for that job; each scaled so the strongest jet and
+  // special on offer reads full: the Su-25's bomb load tops air-to-ground)
+  const GW = 0.3, rawAA = (q) => GW * q.gun / best('gun') + (1 - GW) * q.aam / best('aam'), rawAG = (q) => GW * q.gun / best('gun') + (1 - GW) * (q.agm ? q.agm / best('agm') : 0);
+  const topAA = Math.max(...Object.values(perfOf).map(rawAA)), topAG = Math.max(...Object.values(perfOf).map(rawAG));
   const stats = (p, sp = specialOf(save, p.id)) => { const q = perfOf[`${p.id}:${sp}`];
-    const GW = 0.4, g = GW * q.gun / best('gun');   // (the gun's share of both: its damage a second, the jet's gun and its gun pods together)
-    const aa = g + (1 - GW) * q.aam / best('aam'), ag = g + (1 - GW) * (q.agm ? q.agm / best('agm') : 0);
+    const aa = rawAA(q) / topAA, ag = rawAG(q) / topAG;
     return {
       axes: [
-        // (air-to-ground and air-to-air: the gun is the baseline of both, so neither is ever empty: 40 % the gun's
-        // damage per second, 60 % the rockets / missiles carried for that job, each against the best jet on offer)
         { label: 'SPEED', k: 0.7 * q.vmax / best('vmax') + 0.3 * q.accel / best('accel') },
         { label: 'AIR-TO\nGROUND', k: ag },
         { label: 'ARMOR', k: q.tough / best('tough') },
@@ -2190,7 +2174,7 @@ if (MODE === 'lobby') {
   const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
   // (a ground-attack mission's enemies, counted from its config: fighters, guns, the convoys' APCs, every truck)
   const foesOf = (M2) => { const nConv = (t) => M2.convoys.reduce((n, c) => n + c.types.filter(x => x === t).length, 0);
-    return [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: M2.fighters.length }, { img: 'ui/enemies/aagun.png', name: 'AA gun', n: M2.bases.reduce((n, b) => n + b.aa, 0) + (M2.hillAA?.length || 0) },
+    return [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: M2.spawn ? M2.spawn.cap : M2.fighters.length }, { img: 'ui/enemies/aagun.png', name: 'AA gun', n: M2.bases.reduce((n, b) => n + b.aa, 0) + (M2.hillAA?.length || 0) },
       { img: 'ui/enemies/apc.png', name: 'APC', n: nConv('car') + LAYOUTS[M2.layout].filter(t => t[0] === 'car').length * M2.bases.length }, { img: 'ui/enemies/truck.png', name: 'Truck', n: nConv('truck') + LAYOUTS[M2.layout].filter(t => t[0] === 'truck').length * M2.bases.length }]; };
   // (Mission 3's waves: fighters (escorts and plain), bombers, ground-attack jets)
   const DN3 = defendRoster(DEFEND), DEF_FOES = [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: DN3.fighter }, { img: 'ui/enemies/escort.png', name: 'Escort fighter', n: DN3.escort }, { img: 'ui/enemies/bomber.png', name: 'Bomber', n: DN3.bomber }, { img: 'ui/enemies/attacker.png', name: 'Attacker', n: DN3.attacker }];
@@ -2202,9 +2186,9 @@ if (MODE === 'lobby') {
     // (each mission's recommended loadout, set by hand on the pentagon's scale (window.__roles lists every jet and special's): Missions 1 and 3 want air-to-air, 2 and 4 air-to-ground)
     modes: [
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
-        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], need: { aa: 0.3 }, done: save.beaten.includes('mission1'), locked: !isUnlocked('missions', 'mission1') },
-        { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy base', foes: foesOf(MISSION2), need: { ag: 0.2 }, done: save.beaten.includes('mission2'), locked: !isUnlocked('missions', 'mission2') },
-        { id: 'mission3', num: 3, title: 'MISSION 3', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.33 }, done: save.beaten.includes('mission3'), locked: !isUnlocked('missions', 'mission3') },
+        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], need: { aa: 0.35 }, done: save.beaten.includes('mission1'), locked: !isUnlocked('missions', 'mission1') },
+        { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy base', foes: foesOf(MISSION2), need: { ag: 0.19 }, done: save.beaten.includes('mission2'), locked: !isUnlocked('missions', 'mission2') },
+        { id: 'mission3', num: 3, title: 'MISSION 3', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.35 }, done: save.beaten.includes('mission3'), locked: !isUnlocked('missions', 'mission3') },
         { id: 'mission4', num: 4, title: 'MISSION 4', brief: 'Destroy the enemy bases', foes: foesOf(MISSION4), need: { ag: 0.6 }, done: save.beaten.includes('mission4'), locked: !isUnlocked('missions', 'mission4') },
         { num: 5, locked: true }] },
       // (free flight: its maps as a list, as the tutorials are; it opens on the one last flown)

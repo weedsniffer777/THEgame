@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { edgeDistance } from './area.js';
 import { FEATURES } from '../config.js';
 
-export const ENEMY_FIGHTER = { g: 7, rollRate: 3.2, react: [0.45, 0.9], loopChance: 0.05, evadeRange: 2600, g0: 8, vMax: 270, speed: [190, 250], accel: 12, spot: 9000, gunRange: 900, gunCone: 0.06, rate: 11, mv: 700, dmg: 0.8,
+export const ENEMY_FIGHTER = { g: 7, rollRate: 3.2, react: [0.45, 0.9], loopChance: 0.05, evadeRange: 2600, g0: 8, vMax: 270, mach: [0.86, 0.92], speed: [190, 250], accel: 12, spot: 9000, gunRange: 900, gunCone: 0.06, rate: 11, mv: 700, dmg: 0.8,
   burst: [0.5, 1.1], burstGap: [0.6, 1.4], missiles: 2, mslRange: [1000, 3000], mslCone: 0.2, mslGap: 12, floor: 220, look: 4, lay: 0.8, scatter: 0.016,
   leash: 4630, guardSpot: 6000, cool: 8 };   // (escorts: back to their charge past 2.5 nm from it; they turn on us within guardSpot of it, not again for `cool` s after breaking off)
 
@@ -68,6 +68,17 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
         if ((s.mode === 'defend' && s.t > 3 + Math.random() * 3) || (s.mode === 'extend' && s.t > 2.5)) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
         if (!live && s.mode !== 'patrol' && s.mode !== 'evade' && s.mode !== 'escort') s.mode = G ? 'escort' : 'patrol';
         if (s.mode === 'evade' && !s.seen && G && gDist > F.leash) s.mode = 'escort';
+        // an escort whose charge (or itself) is fired on: a missile of ours after the charge, or our gun firing at either
+        // with us near: it cuts across just ahead of its charge (from the threat's side over to the other), a few s
+        if (G && s.mode !== 'evade' && s.mode !== 'cover' && live) {
+          const mslG = S && S.missiles.find(m => m.owner === 'player' && m.target === G && m.t < 1e9 && m.p.distanceToSquared(G.pos) < 16e6);
+          const gunned = S && S.firing && S.sel === 'gun' && (S.target === G || S.target === d) && ac.pos.distanceTo(S.target.pos) < 1800;
+          if (mslG || gunned) {
+            s.mode = 'cover'; s.t = 0; s.crossed = false;
+            const T = mslG ? mslG.p : ac.pos, gf = _a.copy(G.vel).setY(0).normalize();
+            s.coverSide = (T.x - G.pos.x) * -gf.z + (T.z - G.pos.z) * gf.x > 0 ? 1 : -1;
+          }
+        } else if (s.mode === 'cover' && (s.t > 6 || !G)) { s.mode = G ? 'escort' : live ? 'attack' : 'patrol'; s.t = 0; s.cool = Math.max(s.cool, 2); }
       }
       // a loop ends once it's come round and down to level flight heading back (or it's slow at the top: it gives up)
       if (s.mode === 'loop' && ((s.t > 4 && s.fwd.y < 0.1 && s.fwd.y > -0.5 && _c.crossVectors(s.loopR, UP).dot(s.fwd) > 0.2) || s.t > 10 || (s.speed < (s.minV ?? 150) + 25 && s.fwd.y > 0))) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
@@ -95,6 +106,12 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
         want.subVectors(slot, d.pos); const gap = want.length(); want.divideScalar(Math.max(gap, 1));
         if (gap < 300) want.lerp(gf, 1 - gap / 300).normalize();             // (there: fly along with it)
         s.gap2 = gap;
+      } else if (s.mode === 'cover') {                                      // across its charge's nose: the threat's side first, then over
+        const gf = _b.copy(G.vel).setY(0); if (gf.lengthSq() < 1) gf.set(0, 0, 1); gf.normalize();
+        const side = s.crossed ? -s.coverSide : s.coverSide;
+        const pt = _a.copy(G.pos).addScaledVector(G.vel, 2).addScaledVector(gf, 260).add(_c.set(-gf.z, 0, gf.x).multiplyScalar(140 * side)); pt.y = G.pos.y + 30;
+        want.subVectors(pt, d.pos); const gap = want.length(); want.divideScalar(Math.max(gap, 1));
+        if (!s.crossed && gap < 220) s.crossed = true;
       } else if (s.mode === 'climb') {
         want.set(s.fwd.x, 0, s.fwd.z).normalize().setY(0.32).normalize();
       } else if (s.mode === 'extend') {
@@ -133,7 +150,11 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       const target = s.mode === 'escort' ? THREE.MathUtils.clamp(G.vel.length() + (s.gap2 || 0) / 15, 120, F.vMax) : s.mode === 'patrol' ? F.speed[0] + 20 : s.mode === 'attack' && dist > 2500 ? F.vMax : s.mode === 'attack' ? Math.min(F.speed[1], Math.max(F.speed[0], ac.vel.length() + 15)) : F.speed[1];   // (running in: fast; closing in: just faster than us, so it turns tight enough to stay on us)
       s.speed += THREE.MathUtils.clamp(target - s.speed, -F.accel * dt, F.accel * dt) - 9.81 * s.fwd.y * dt * 0.5;
       s.minV = s.mode === 'escort' ? 140 : 140 + 60 * (1 - hiK) / 0.35;
-      s.speed = THREE.MathUtils.clamp(s.speed, s.minV, (F.vMax + (s.fwd.y < -0.2 ? 30 : 0)) * (1 + 0.25 * (1 - hiK) / 0.35));   // (high up: never as slow, a little faster at the top)
+      // (and never past the type's real top speed, a Mach number that rises with height: F.mach [low, high], the speed of
+      // sound falling ~4 m/s a km up to 11 km: the early swept-wing fighter never supersonic, the escort only high up)
+      const snd = Math.max(295, 340.3 - 0.0041 * d.pos.y), M = F.mach || [0.86, 0.92];
+      const mCap = snd * THREE.MathUtils.lerp(M[0], M[1], THREE.MathUtils.smoothstep(d.pos.y, 3000, 11000));
+      s.speed = THREE.MathUtils.clamp(s.speed, Math.min(s.minV, mCap - 20), Math.min(mCap, (F.vMax + (s.fwd.y < -0.2 ? 30 : 0)) * (1 + 0.25 * (1 - hiK) / 0.35)));   // (high up: never as slow, a little faster at the top)
       d.vel.copy(s.fwd).multiplyScalar(s.speed);
       d.pos.addScaledVector(d.vel, dt);
       // facing its way, banked (+ right)

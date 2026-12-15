@@ -280,7 +280,7 @@ export async function loadSu25(url, cfg) {
     }
     // the triple bomb racks (only with bombs on): a crossbar under the pylon, a beam down its middle to the bottom bomb,
     // sway braces from the crossbar's ends onto the upper bombs' shoulders and from the beam's foot onto the bottom one's
-    for (const c of triPylons) {
+    triPylons.forEach((c, j) => {
       const t = triAt(c), parts = [], R = TRI.r;
       const strut = (a, b) => { const d = new THREE.Vector3().subVectors(b, a), g = new THREE.CylinderGeometry(0.011, 0.011, d.length(), 6);
         g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize())); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); return g; };
@@ -293,9 +293,12 @@ export async function loadSu25(url, cfg) {
         parts.push(strut(new THREE.Vector3(sx * 0.03, yl + R + 0.01, z - TRI.aft), new THREE.Vector3(sx * R * Math.sin(Math.PI / 4), yl + R * Math.cos(Math.PI / 4), z - TRI.aft)));
       }
       const m = new THREE.Mesh(mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g).map(g => { for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal') g.deleteAttribute(n); return g; })), grey);
-      m.position.set(t.x, t.y0, t.z); m.name = 'bombRack'; m.userData.onlyWith = 'bomb250'; m.userData.noSplit = true;
-      hang(m);
-    }
+      // (in a group of its own, so the bake leaves it whole: emptied, the rack lets go of the pylon (weapons.js), and its
+      // three bombs' stations say which: rackBombs, in bombPts' order)
+      const r = new THREE.Group(); r.add(m); m.userData.noSplit = true;
+      r.position.set(t.x, t.y0, t.z); r.name = 'bombRack'; r.userData.onlyWith = 'bomb250'; r.userData.noSplit = true; r.userData.rackBombs = [j, j + triPylons.length, j + 2 * triPylons.length];
+      hang(r);
+    });
     const prof = []; const TL = 3.3, TR = 0.27;
     for (let k = 0; k <= 24; k++) { const t = k / 24, z = -TL / 2 + TL * t; const e = Math.min(t / 0.32, (1 - t) / 0.22, 1); prof.push(new THREE.Vector2(TR * Math.sqrt(Math.max(0, 1 - (1 - e) ** 2)) + 0.002, z)); }
     const tankGeo = new THREE.LatheGeometry(prof, 20); tankGeo.rotateX(Math.PI / 2); tankGeo.rotateY(Math.PI);   // (lathe's y -> the tank's length, along z)

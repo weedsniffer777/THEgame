@@ -26,11 +26,13 @@ export const MISSION2 = {
     { base: 0, out: 1200, a: 0.6, r: 1400, up: 1400 },                               // two circling over the base
     { base: 0, out: 1200, a: 0.6 + Math.PI, r: 1400, up: 1700 },
     { mid: true, out: 0, a: 2, r: 2600, up: 2600 },                                   // one high over it and the lake
-    // more through the mission: taking off from the airfield's runway (from either end), and flying in from beyond
-    // the area from a random side, each at its time
-    ...[40, 100, 160, 220].map(after => ({ late: true, from: 'runway', after })),
-    ...[70, 150, 230].map(after => ({ late: true, from: 'edge', up: 1500, after })),
+    // more through the mission (spawn): a pool sent in one at a time
+    ...Array.from({ length: 10 }, () => ({ late: true, from: 'spawn', up: 1500 })),
   ],
+  // the fighters sent in: never more than `cap` of ours up at once (the patrols counted), one every `every` s while
+  // there's room, turn about off the airfield (its runway) and from beyond the area on a random side; once the base
+  // they fly from (`field`) has fallen, only from beyond the area and half as often
+  spawn: { cap: 5, field: 0, first: 35, every: [30, 50] },
   // the air-to-ground tutorial (main.js agStep: 'tutorial2', the first Mission 2 after Mission 1, and the lobby's
   // AIR-TO-GROUND TUTORIAL, 'basic2'): we start where the mission does; a tight cluster of three trucks and an
   // anti-aircraft gun stands on a ledge of the ridge's near slope, ~6.5 km ahead on our line in (along our heading
@@ -78,7 +80,9 @@ export const MISSION4 = {
     { mid: true, out: 600, a: 4.2, r: 2600, up: 3800 },                  // high cover over the lot
     { late: true, along: 16500, side: 600, up: 2400, after: 75, by: 'hit' },     // up the valley from beyond the bases
     { late: true, along: -2500, side: 5000, up: 1600, after: 160, by: 'base' },  // round behind us, from the flank
+    ...Array.from({ length: 14 }, () => ({ late: true, from: 'spawn', up: 1800 })),
   ],
+  spawn: { cap: 10, field: 1, first: 45, every: [25, 45] },   // (field: the second base, taking off beside it: no runway there)
   lost: 0.2,                                      // a base counts as destroyed at this share of its strength
 };
 
@@ -101,6 +105,7 @@ export function mission2Layout(M, terrain = null) {
       return { x: a[0], z: a[1], y: 12000, late: true, after: F.after, from: 'runway', at: a, dir: [(b[0] - a[0]) / L, (b[1] - a[1]) / L] };
     }
     if (F.late && F.from === 'edge') return { x: sx, z: sz, y: 12000, up: F.up, late: true, after: F.after, from: 'edge', at: null };
+    if (F.late && F.from === 'spawn') return { x: sx, z: sz, y: 12000, up: F.up, late: true, spawn: true, at: null };
     if (F.late) {
       const x = sx + f[0] * F.along + r[0] * F.side, z = sz + f[1] * F.along + r[1] * F.side, L = Math.hypot(sx - x, sz - z) || 1;
       return { x, z, y: H(x, z) + F.up, late: true, after: F.after, by: F.by, at: [x, z], dir: [(sx - x) / L, (sz - z) / L] };
@@ -162,19 +167,23 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
       ac.reset(new THREE.Vector3(px, M.start.alt, pz), M.heading, M.start.speed);
       rig.reset(ac.quat);
       for (const b of this.bases) b.reset();
-      Object.assign(state, { t: 0, done: false, doneT: 0, escaped: false });
+      Object.assign(state, { t: 0, done: false, doneT: 0, escaped: false, spT: M.spawn?.first ?? 0, spN: 0 });
     },
     // a late one sent in: from its spot, straight at us; off the runway (lifting off over one end or the other, climbing
     // out along it before it turns on us); or from beyond the area on a random side
-    send(d) {
+    send(d, from) {
       d.wait = false; d.sent = true; d.hidden = d.noLock = false; d.obj.visible = true;
-      const P = d.post;
-      if (P.from === 'runway') {
+      const P = d.post; from ||= P.from;
+      if (from === 'field') {   // (beside a base with no runway: lifting off from just outside it, any way)
+        const B = baseSpots[M.spawn.field], th = Math.random() * Math.PI * 2, fx = Math.cos(th), fz = Math.sin(th), x = B.x + fx * 350, z = B.z + fz * 350;
+        d.pos.set(x, terrain.heightAt(x, z) + 15, z);
+        if (d.fs) { d.fs.mode = 'climb'; d.fs.t = 0; d.fs.speed = 110; d.fs.fwd.set(fx, 0.2, fz).normalize(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); }
+      } else if (from === 'runway') {
         const [a, b] = Math.random() < 0.5 ? [M.runway.a, M.runway.b] : [M.runway.b, M.runway.a], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
         const fx = (b[0] - a[0]) / L, fz = (b[1] - a[1]) / L, x = a[0] + fx * 150, z = a[1] + fz * 150;
         d.pos.set(x, terrain.heightAt(x, z) + 12, z);
         if (d.fs) { d.fs.mode = 'climb'; d.fs.t = 0; d.fs.speed = 95; d.fs.fwd.set(fx, 0.18, fz).normalize(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); }
-      } else if (P.from === 'edge') {
+      } else if (from === 'edge') {
         const C = baseSpots[0], th = Math.random() * Math.PI * 2, ux = Math.cos(th), uz = Math.sin(th);
         let R = 3000; while (R < 16000 && edgeDistance(area, C.x + ux * R, C.z + uz * R) > -600) R += 250;
         const x = THREE.MathUtils.clamp(C.x + ux * R, -M.area.lim, M.area.lim), z = THREE.MathUtils.clamp(C.z + uz * R, -M.area.lim, M.area.lim);
@@ -190,7 +199,16 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
       if (this.hold) return false;
       state.t += dt;
       const hit = this.bases.some(b => b.items.some(it => !it.alive)), baseDown = this.bases.some(b => b.frac() <= M.lost);
-      for (const d of fighters) if (d.wait && (state.t > d.post.after || (d.post.by === 'hit' ? hit : d.post.by === 'base' ? baseDown : false))) this.send(d);
+      for (const d of fighters) if (d.wait && !d.post.spawn && (state.t > d.post.after || (d.post.by === 'hit' ? hit : d.post.by === 'base' ? baseDown : false))) this.send(d);
+      // (the pool: one more whenever there's room under the cap and its time has come)
+      if (M.spawn) {
+        const SP = M.spawn, field = this.bases[SP.field], fieldUp = !!field && field.frac() > M.lost;
+        if ((state.spT -= dt) <= 0) {
+          const up = fighters.filter(d => !d.wait && d.alive && !d.falling && !d.gone).length, d = fighters.find(d => d.wait && d.post.spawn);
+          if (d && up < SP.cap) this.send(d, fieldUp && state.spN++ % 2 === 0 ? (M.runway ? 'runway' : 'field') : 'edge');
+          state.spT = (SP.every[0] + Math.random() * (SP.every[1] - SP.every[0])) * (fieldUp ? 1 : 2);
+        }
+      }
       if (this.bases.length && !state.done && this.bases.every(b => b.frac() <= M.lost)) { state.done = true; state.doneT = 0; }
       if (state.done) state.doneT += dt;
       return state.done && state.doneT > 2;
