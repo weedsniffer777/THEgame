@@ -1294,7 +1294,7 @@ let areaK = 0, areaLast = 0;   // outside the mission area: the 'plane lost' loo
 const _p = new THREE.Vector3();
 const _n = new THREE.Vector3(), fpvEl = document.getElementById('fpv');
 const seekerEl = document.getElementById('seeker'), lockEl = document.getElementById('lockc'), tgtEl = document.getElementById('tgt'), tgtEls = [], mslEls = [];
-const armsHud = createArmsHud(document.getElementById('arms'), weapons.S.slots.map(t => ({ type: t, count: t === 'rocket' ? weapons.S.rockets : weapons.S.stocks[t] || 0, small: t === 'bomb' && jet.bombType === 'fab250' })), (k) => { if (running) pickWeapon(k); });
+const armsHud = createArmsHud(document.getElementById('arms'), weapons.S.slots.map(t => ({ type: t, count: t === 'rocket' ? weapons.S.rockets : weapons.S.stocks[t] || 0, small: t === 'bomb' && jet.bombType === 'fab250', guided: t === 'bomb' && jet.bombType === 'gbomb' })), (k) => { if (running) pickWeapon(k); });
 const rpipEl = document.getElementById('rpip');
 const gunSvg = document.getElementById('gunsol'), [gunBox, gunLine, gunCirc] = gunSvg.children;
 

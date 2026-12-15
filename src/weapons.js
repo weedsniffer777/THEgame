@@ -482,7 +482,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // (weapons that lock onto a thing on the ground: the air-to-ground missile, and the guided bomb)
   const isAg = (t) => t === 'agm' || (t === 'bomb' && !!BT.guided);
   const S = {
-    selected: 1, sel: 'gun', slots: SLOTS, seekerFov: cfg.seekerFov, lockTime: cfg.lockTime, reloadK: { ir: 0, long: 0, heavy: 0, rocket: 0, bomb: 0, pods: [] }, stocks: { ir: KIND.filter(t => t === 'ir').length, long: KIND.filter(t => t === 'long').length, heavy: KIND.filter(t => t === 'heavy').length, bomb: BOMBS.length }, bombMax: BOMBS.length, bombAcc: 0, firing: false,
+    selected: 1, sel: 'gun', slots: SLOTS, seekerFov: cfg.seekerFov, lockTime: cfg.lockTime, reloadK: { ir: 0, long: 0, heavy: 0, agm: 0, rocket: 0, bomb: 0, pods: [] }, stocks: { ir: KIND.filter(t => t === 'ir').length, long: KIND.filter(t => t === 'long').length, heavy: KIND.filter(t => t === 'heavy').length, agm: KIND.filter(t => t === 'agm').length, bomb: BOMBS.length }, bombMax: BOMBS.length, bombAcc: 0, firing: false,
     rounds: [], missiles: [], fx: [], kills: [], shots: 0, hits: 0, allow: { gun: true, missile: true },
     rockets: PODS.length * POD.rockets, rocketMax: PODS.length * POD.rockets, rocketsInFlight: [], rocketSmoke: [], podBlasts: [], rocketAcc: 1, podNext: 0, rocketPip: null,
     stock: cfg.missiles, reload: 0, gunAcc: 0, gunSide: 0, flash: [0, 0],
@@ -1274,7 +1274,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // wing section is gone for good); what's reloaded fades in on its station
     {
       const RT = cfg.reloadTime || 5;
-      for (const kind of ['ir', 'long', 'heavy']) {
+      for (const kind of ['ir', 'long', 'heavy', 'agm']) {
         const k = S.loaded.findIndex((l, i) => !l && !S.lost[i] && KIND[i] === kind);
         if (k < 0) { S.reloadK[kind] = 0; continue; }
         S.reloadK[kind] += dt / (MK(kind)?.reloadTime || RT);   // (long-range missiles take longer)
