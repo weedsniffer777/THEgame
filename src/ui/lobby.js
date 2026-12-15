@@ -319,13 +319,22 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
   // (the hangar's weapons box: laid out at its own size, then the whole box scaled down, everything in it alike, until
   // it fits the screen's height: a jet with many specials never squeezes the pentagon on its own)
   function fitArms() {
-    const a = $('.arms'); if (!a || !a.offsetHeight) return;
-    const compact = innerHeight < 560, room = innerHeight / zoom - (compact ? 58 : 96);
-    const k = Math.min(1, room / a.offsetHeight);
-    a.style.setProperty('--ak', k.toFixed(3));
+    const a = $('.arms'), pe = $('.arms .sel .penta'); if (!a || !a.offsetHeight) return;
+    const was = [a.style.getPropertyValue('--rk'), a.style.getPropertyValue('--pk')];
+    a.style.setProperty('--rk', 1); a.style.setProperty('--pk', 1);
+    const compact = innerHeight < 560, room = innerHeight / zoom - (compact ? 58 : 110);
+    const H = a.offsetHeight, P = pe && !pe.classList.contains('off') ? pe.getBoundingClientRect().height / zoom : 0;
+    let rk = 1, pk = 1;
+    if (H > room) {
+      rk = Math.max(0.6, (room - P) / Math.max(1, H - P));
+      if (rk === 0.6 && P) pk = Math.max(0.4, (room - 0.6 * (H - P)) / P);
+    }
+    const now = [rk.toFixed(3), pk.toFixed(3)];
+    a.style.setProperty('--rk', now[0]); a.style.setProperty('--pk', now[1]);
+    void was;   // (same as before: the box ends the size it was, so the observer isn't woken again)
   }
   fit(); addEventListener('resize', fit); addEventListener('resize', fitFoes); addEventListener('resize', fitArms);
-  { const a = $('.arms'); if (a) new ResizeObserver(fitArms).observe(a); }
+  { const a = $('.arms'); let q = 0; if (a) new ResizeObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; fitArms(); }); }).observe(a); }   // (next frame: never inside the observer's own pass)
   { let fw = 0; new ResizeObserver(() => { const w = $('.foes')?.clientWidth || 0; if (w !== fw) { fw = w; fitFoes(); } }).observe($('.foes')); }
   // (the map redrawn whenever its box changes size: the window, or the rows below it settling as their pictures load)
   const mapBox = new ResizeObserver(() => { if (!root.isConnected) mapBox.disconnect(); else if (screen === 'missions') paintMap(); });

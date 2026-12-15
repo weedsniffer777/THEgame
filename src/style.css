@@ -611,7 +611,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 /* the weapons box on the right: its fixed heat seekers (dim: always there) and its gun, then a row per special it can
    take (the store's side picture, every picture at one scale (--ppm a metre), and how many), the one it carries filled
    in; under them the special's name, its line and its bars */
-#lobby .arms { --ppm: 32px; right: var(--pad); top: 50%; transform: translateY(-60%) scale(var(--ak, 1)); transform-origin: right center; width: 260px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; }
+#lobby .arms { --ppm: 32px; right: var(--pad); top: 50%; transform: translateY(-60%); width: 260px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; }
 #lobby .arms .gun { display: flex; align-items: center; gap: 8px; padding: 0 11px; opacity: 0.6; }
 #lobby .arms .gun .ico { width: 56px; height: 10px; }
 #lobby .arms .gun .ico svg { fill: #fff; }
@@ -628,6 +628,10 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .arms .fixed { display: flex; align-items: center; gap: 16px; padding: 0 11px 6px; opacity: 0.6; border-bottom: 1px solid rgba(236,246,238,0.15); margin-bottom: 4px; }
 #lobby .arms .w { display: flex; align-items: center; gap: 8px; }
 #lobby .arms .specials { display: flex; flex-direction: column; gap: 5px; }
+/* (fitted to the screen's height without changing the box's width: its rows and words shrink alike (--rk) and the pentagon
+   keeps its size, shrinking (--pk) only once the rows can't give more: lobby.js fitArms) */
+#lobby .arms > :not(.sel), #lobby .arms .sel > :not(.penta) { zoom: var(--rk, 1); }
+#lobby .arms .sel .penta { width: calc(100% * var(--pk, 1)); margin-left: auto; margin-right: auto; }
 #lobby .sp { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 36px; padding: 0 10px !important; background: rgba(8,12,18,0.5) !important; border: 1.5px solid rgba(236,246,238,0.22) !important; transition: border-color 0.15s, background 0.15s; }
 #lobby .sp img, #lobby .sp .pylon { opacity: 0.65; transition: opacity 0.15s; }
 #lobby .sp:hover { border-color: rgba(236,246,238,0.6) !important; }
@@ -807,7 +811,7 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .cog { width: 34px; height: 34px; }
   #lobby .cog svg { width: 23px; height: 23px; }
   #lobby .stats { top: 50px; max-height: calc(100% - 60px); transform: none; width: 176px; padding: 8px 10px 4px; }
-  #lobby .arms { --ppm: 20px; gap: 4px; top: 50px; transform: scale(var(--ak, 1)); transform-origin: top right; width: 176px; padding: 8px 10px; }   /* (the whole box scaled to fit the screen's height, everything in it kept in proportion: lobby.js fitArms) */
+  #lobby .arms { --ppm: 20px; gap: 4px; top: 50px; transform: none; width: 176px; padding: 8px 10px; }
   #lobby .arms .gun { padding: 0 7px; gap: 6px; }
   #lobby .arms .gun .ico { width: 36px; height: 7px; }
   #lobby .arms .gun span { font-size: 9px; }
@@ -817,14 +821,15 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .arms > * { flex: none; }
   #lobby .arms .sel { display: flex; flex-direction: column; }
   #lobby .arms .sel > * { flex: none; }
-  #lobby .arms .sel .penta { flex: none; margin: 0 auto 2px; width: 92%; }   /* (always its full size: the box scales instead) */
+  #lobby .arms .sel .penta { flex: none; margin: 0 auto 2px; width: calc(92% * var(--pk, 1)); }
   #lobby .arms b { font-size: 10px; }
   #lobby .arms .fixed { padding: 0 7px 4px; margin-bottom: 2px; gap: 10px; }
   #lobby .arms .specials { gap: 3px; }
   #lobby .sp { height: 23px; padding: 0 6px !important; }
   #lobby .penta { margin: 0; }
   #lobby .cards { left: calc(var(--pad) + 186px); bottom: 10px; gap: 6px; right: calc(var(--pad) + 186px); }
-  #lobby .card { width: 150px; }
+  #lobby .cards { flex-wrap: wrap; align-content: flex-end; row-gap: 6px; }   /* (three to a row, two rows: big enough to pick on a phone) */
+  #lobby .card { width: calc((100% - 12px) / 3); flex: none; }
   #lobby .play { height: 34px; font-size: 16px; gap: 8px; }
   #lobby .play .ico { width: 13px; height: 13px; }
   #lobby .modes { top: 50px; width: 140px; gap: 6px; }
