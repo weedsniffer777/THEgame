@@ -631,7 +631,7 @@ export async function loadF35(url, cfg) {
     stations: { rails: rails.slice(6), kinds: ['ir', 'ir'], special: { long: rails.slice(0, 6), gbomb: [gbAt(1), gbAt(-1)], agm } },
     helmet: true,   // (a helmet sight: its seekers look where the pilot looks (the aim point), not only down the nose)
     // a missile leaving a bay: its door snaps open, stays a moment, shuts
-    onLaunch(r) { const b = bays[r.bay]; if (b) { b.want = 1; b.until = clockT + 1.4; } },
+    onLaunch(r) { const b = bays[r.bay]; if (b) { b.want = 1; b.until = clockT + 3; } },   // (open for each launch, staying open 3 s after the last)
     bayOpen(i) { return bays[i]?.k > 0.02; },
     muzzles: [0, 1].map(() => body(POD.muzzle[0], POD.y + POD.muzzle[1], POD.z0 + POD.muzzle[2] + POD.hood.front)),   // (one cannon: both 'sides' fire from the pod's muzzle)
     contacts: {

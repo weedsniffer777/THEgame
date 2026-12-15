@@ -2107,7 +2107,7 @@ if (MODE === 'lobby') {
   for (const p of HANGAR) for (const [k] of p.specials) {
     const [c, w, tough] = JCFG[p.id], n = countOf(p.id, k), G = STORES[k]?.gun;
     perfOf[`${p.id}:${k}`] = { ...jetPerf(armedCfg(c, p.id, k), { alt: MISSION1.playerAlt, maxG: c.maxG ?? INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
-      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.5 * n : k === 'heavy' ? 2.5 * n : 0), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.3 * n : k === 'bomb250' ? 0.3 * n : k === 'gbomb' ? 1.6 * n : k === 'agm' ? 0.45 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
+      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.5 * n : k === 'heavy' ? 2.5 * n : 0), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.3 * n : k === 'bomb250' ? 0.3 * n : k === 'gbomb' ? 1.6 * n : k === 'agm' ? 0.6 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
   }
   const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;   // (against the best jet and special on offer)
   // (each mission's recommended loadout: how much air-to-air and air-to-ground it wants, on the pentagon's own scale;
@@ -2139,7 +2139,7 @@ if (MODE === 'lobby') {
   // missiles: AGILITY (G), RANGE (lock range), POWER (warhead), SPEED (top speed at burnout), LOAD. (Bombs to come:
   // POWER, RADIUS, CAPACITY, ACCURACY, LOAD.)
   const ARMS_REF = { rpm: 8000, round: 2, mv: 1100, spread: 0.003, gunReach: 3000, rockets: 40, warhead: 340, rocketRpm: 1200, rocketReach: 8000,
-    g: 40, lock: 40000, mach: 5, kg: 3000, drag: 0.3, bombWarhead: 1500, bombs: 12, radius: 100 };
+    g: 40, lock: 40000, mach: 5, kg: 3000, drag: 0.3, bombWarhead: 1500, bombs: 12, radius: 100, groundReach: 12000 };
   const c01 = (x) => Math.max(0.05, Math.min(1, x));
   const dist = (m) => `${units.dist(m).toFixed(1)} ${units.distLabel()}`;
   // (a long-range missile's top speed: launched at ~250 m/s, its motor against its drag)
@@ -2157,14 +2157,15 @@ if (MODE === 'lobby') {
       axes = [{ label: 'POWER', k: S.gun.damage / Rf.round, sub: [`${S.mm} MM`] }, { label: 'RANGE', k: W.gunRange / Rf.gunReach, sub: [dist(W.gunRange)] },
         { label: 'ACCURACY', k: 0.5 * mv / Rf.mv + 0.5 * (1 - W.gunSpread / Rf.spread), sub: [`${Math.round(units.alt(mv))} ${units.altLabel()}/S`] },
         load, { label: 'RATE OF\nFIRE', k: rpm / Rf.rpm, sub: [`${rpm} RPM`] }];
-    } else if (k === 'agm') {
-      const A = WEAPONS.agm, mach = topOf(A) / 340;
-      axes = [{ label: 'POWER', k: A.warhead / Rf.warhead }, { label: 'RANGE', k: A.lockRange / Rf.lock, sub: [dist(A.lockRange)] },
-        { label: 'SPEED', k: mach / Rf.mach, sub: [`MACH ${mach.toFixed(1)}`] }, load, { label: 'AGILITY', k: A.maxG / Rf.g, sub: [`${A.maxG} G`] }];
-    } else if (k === 'bomb' || k === 'bomb250' || k === 'gbomb') {
-      const BOMB = BOMB_TYPES[k === 'bomb250' ? 'fab250' : k === 'gbomb' ? 'gbomb' : 'mk84'];   // (the F-16's big bomb, the Su-25's 250 kg class)
+    } else if (k === 'agm' || k === 'gbomb') {
+      // (guided ground weapons: POWER (warhead), RANGE (lock range) in RANGE's corner, CAPACITY, LOAD, RADIUS (the blast's reach))
+      const A = k === 'agm' ? WEAPONS.agm : BOMB_TYPES.gbomb, reach = k === 'agm' ? A.lockRange : WEAPONS.gbomb.lockRange;
+      axes = [{ label: 'POWER', k: A.warhead / Rf.bombWarhead }, { label: 'RANGE', k: reach / Rf.groundReach, sub: [dist(reach)] },
+        { label: 'CAPACITY', k: n / Rf.bombs, sub: [`${n}`] }, load, { label: 'RADIUS', k: A.blast / Rf.radius, sub: [`${Math.round(units.alt(A.blast))} ${units.altLabel()}`] }];
+    } else if (k === 'bomb' || k === 'bomb250') {
+      const BOMB = BOMB_TYPES[k === 'bomb250' ? 'fab250' : 'mk84'];   // (the F-16's big bomb, the Su-25's 250 kg class)
       // (unguided: ACCURACY low, in RANGE's corner; RADIUS the blast's reach; POWER with the bomb's weight class)
-      axes = [{ label: 'POWER', k: BOMB.warhead / Rf.bombWarhead, sub: [`${Math.round(units.mass(BOMB.mass) / 10) * 10} ${units.massLabel()}`] }, { label: 'ACCURACY', k: BOMB.guided ? 0.95 : 0.35 },
+      axes = [{ label: 'POWER', k: BOMB.warhead / Rf.bombWarhead, sub: [`${Math.round(units.mass(BOMB.mass) / 10) * 10} ${units.massLabel()}`] }, { label: 'ACCURACY', k: 0.35 },
         { label: 'CAPACITY', k: n / Rf.bombs, sub: [`${n}`] }, load, { label: 'RADIUS', k: BOMB.blast / Rf.radius, sub: [`${Math.round(units.alt(BOMB.blast))} ${units.altLabel()}`] }];
     } else if (k === 'rocket') {
       const rpm = (JCFG[id][0].rocketRate || 10) * 60;

@@ -1202,8 +1202,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       else { S.lock = Math.max(0, S.lock - dt * 3); if (S.lock <= 0) S.seeker = null; }
     } else S.lock = 0;
     S.locked = S.lock >= S.lockTime;
-    // (a jet with weapon bays opens the bay of the selected missile kind while it has a lock: jet.bayLock)
-    jet.bayLock = S.locked && RAILS.some((r, k) => r.bay !== undefined && KIND[k] === S.sel && S.loaded[k]);
+    // (a jet with weapon bays opens them only to fire, not on a lock)
+    jet.bayLock = false;
 
     // rockets: one every ~0.1 s while held (alternating pods), unguided: a short motor burn, then gravity; they burst on
     // the ground or passing close to an aircraft, with blast damage around
@@ -1336,7 +1336,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         const maxTurn = (m.maxG ?? 20) * G / Math.max(speed, 1) * dt, ang = Math.acos(THREE.MathUtils.clamp(m.dir.dot(want), -1, 1));
         if (ang > 1e-4) m.dir.lerp(want, Math.min(1, maxTurn / ang)).normalize();
         if (m.t > 0.5 && d < Math.max(m.prox ?? 4, 4)) {
-          m.t = 1e9; explode(m.p, new THREE.Vector3(), 1.1);
+          m.t = 1e9; explode(m.p, new THREE.Vector3(), 2.0);
           groundBlast(m.p, m.warhead ?? 300, m.blast ?? 25, 'foe', 'missile');
         }
       } else if (m.target && m.target.alive && m.t > 0.3) {
