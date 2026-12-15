@@ -167,3 +167,4 @@ npm install, then npm run dev. Press ` in game for the tuning panel.
 - Rockets' bursts bigger to look at (explode 2.4 on the ground, 1.7 in the air; a bigger, longer cloud): half way to the 250 kg class bomb's; their blast still 45 m. They burst 4 km out (about 2.2 nm).
 - F-35 gun pod front: the four-barrel cannon out in the open (barrels round a hub, a muzzle clamp and a mid clamp) under a half-round hood over its top only, open below (f35.js POD.hood r 0.1, front 0.2).
 - F-35 bay doors: a face goes with a door only if every corner of it is inside the door's outline (no ragged edges).
+- F-35 gun pod reshaped after the user's photos (f35.js POD): a narrow keel like a pylon (0.2 m wide) dropping from the belly, a round bubble (r 0.26) along its bottom, a keyhole seen from the front, 0.74 m deep in all; the bubble rounded off at the nose round the gun (hood and barrels in its front) and tapering to a point at the tail, the keel sweeping up with it.
