@@ -305,6 +305,12 @@ export async function loadF35(url, cfg) {
       const comp = new Map();
       for (let t = 0; t < nT; t++) if (own[t] !== -2) { const r = find(t); let c = comp.get(r); if (!c) comp.set(r, c = { n: 0, by: new Map(), tris: [] }); c.n++; c.tris.push(t); if (own[t] >= 0) c.by.set(own[t], (c.by.get(own[t]) || 0) + 1); }
       for (const c of comp.values()) { let best = -1, bn = 0; for (const [o, n] of c.by) if (n > bn) { bn = n; best = o; } if (best >= 0 && bn >= 0.9 * c.n) for (const t of c.tris) extraOf[best].add(t); }
+      // (and the door's own inner skin, a thin layer just behind it, whatever piece it belongs to: every face within 6 cm
+      // over the door, inside its outline)
+      for (let t = 0; t < nT; t++) if (own[t] >= 0) {
+        const x = (P.getX(3 * t) + P.getX(3 * t + 1) + P.getX(3 * t + 2)) / 3, y = (P.getY(3 * t) + P.getY(3 * t + 1) + P.getY(3 * t + 2)) / 3, z = (P.getZ(3 * t) + P.getZ(3 * t + 1) + P.getZ(3 * t + 2)) / 3;
+        const h = grids[own[t]].get(cell(x, z)); if (h !== undefined && y < h + 0.06) extraOf[own[t]].add(t);
+      }
     }
     const all = new Set(), idx = new Map(); extraOf.forEach((st, i) => st.forEach(t => { all.add(t); idx.set(t, i); }));
     if (all.size) {
@@ -681,7 +687,8 @@ export async function loadF35(url, cfg) {
       for (const b of bays) {
         if (b.want && now > b.until) b.want = 0;
         const want = V.active ? V.bays ?? b.k : Math.max(b.want, jet.bayLock || acReal.baysOpen ? 1 : 0);
-        if (dtT > 0 || V.active) b.k += THREE.MathUtils.clamp(want - b.k, -0.05, 0.08);
+        if (acReal.baysOpen && !V.active) b.k = 1;   // (parked in the shelter: open at once, whatever the clock does there)
+        else if (dtT > 0 || V.active) b.k += THREE.MathUtils.clamp(want - b.k, -0.05, 0.08);
         for (const d of b.turns) turn(d.t, d.sgn * b.k * 95 * DEG);   // (inner doors toward the keel, outer ones away from it)
       }
       // the outer wings folded (parked in the shelter: ac.wingFold), up about the fold's own seam; only while still on
