@@ -48,7 +48,7 @@ const SEAMS = {
   leOut: { seed: [5.5, 2.62, -2.3], dir: [0, 1, 0], a: [4.72, 2.6, -1.88], b: [6.462, 2.64, -2.955] },
   rudder: { seed: [1.65, 3.8, -6.35], dir: [0.9, 0.4, 0], a: [1.514, 3.02, -5.553], b: [2.35, 5.295, -6.807] },
 };
-const POD = { y: 1.52, z0: -2.1, tilt: -0.035, len: 3.55, depth: 0.74, bubble: 0.26, neck: 0.2, nose: 1.3, tail: 0.6, tipR: 0.11, tipD: 0.4, muzzle: [0, -0.29, 3.55 - 0.02], hood: { r: 0.1, back: 0.3, front: 0.14 } };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
+const POD = { y: 1.52, z0: -2.45, tilt: -0.035, len: 3.15, lead: 0.75, depth: 0.74, bubble: 0.26, neck: 0.2, nose: 1.3, tail: 0.6, tipR: 0.11, tipD: 0.4, muzzle: [0, -0.29, 3.15 - 0.02], hood: { r: 0.1, back: 0.3, front: 0.14 } };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
 // (the two weapon bays: their insides are modelled, their doors the belly inside each bay's own seams)
 
 // a plane keeping v[axis] * sign >= at * sign
@@ -533,7 +533,9 @@ export async function loadF35(url, cfg) {
     // meeting in a sharp point that juts out aft at about half the pod's depth)
     const tk = (t) => THREE.MathUtils.clamp(t / TAIL, 0, 1), yP = -POD.depth * 0.45;
     const radAt = (t) => t < TAIL ? Math.max(0.012, R0 * tk(t)) : R0 + (POD.tipR - R0) * lin(t);
-    const topAt = (t) => t < TAIL ? yP * (1 - tk(t)) : 0;
+    // (and the pylon's front its own leading edge: from the belly down to the bubble's top over its last POD.lead m, so
+    // the pylon is one piece with a front and a back)
+    const topAt = (t) => t < TAIL ? yP * (1 - tk(t)) : t > L - POD.lead ? -(depthAt(t) - 2 * radAt(t)) * ((t - (L - POD.lead)) / POD.lead) ** 1.2 : 0;
     const depthAt = (t) => t < TAIL ? -(yP + (-POD.depth - yP) * tk(t)) : POD.depth + (POD.tipD - POD.depth) * lin(t);   // (the bubble's bottom, below the belly)
     const SEG = 28, NK = 3, NF = 4;
     // (the section: the keel's flat side down from its top, a rounded fillet into the bubble (a curve, no crease), round
@@ -568,7 +570,8 @@ export async function loadF35(url, cfg) {
       for (let k = 0; k < r.length - 1; k++) { const A = r[k], B = r[k + 1]; (flip ? [c, B, A] : [c, A, B]).forEach(v => pos.push(v.x, v.y, v.z)); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
     const g = mergeGeometries([body, cap(L, false), cap(0.002, true)].map(x => { if (x.attributes.uv) x.deleteAttribute('uv'); return x; }));
-    const pod = new THREE.Mesh(g, under); pod.userData.noSplit = true; gunPod.add(pod);
+    const podMat = under.clone(); podMat.side = THREE.DoubleSide;   // (drawn from both sides: no face of it ever missing)
+    const pod = new THREE.Mesh(g, podMat); pod.userData.noSplit = true; gunPod.add(pod);
     // (the gun's front, as on our rotary gun pods: the barrel cluster itself out in the open, four barrels round a hub
     // with a clamp ring near their ends, standing out of the chisel face low in its middle, under a hood over only its
     // top half (a half round shell, like a traffic light's), open below; the shell in the skin's grey, the barrels steel)
