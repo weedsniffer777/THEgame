@@ -19,7 +19,12 @@ export const BOMB = { length: 3.28, radius: 0.229, lugs: 0.356, mass: 925,
 export const FAB250 = { length: 1.92, radius: 0.1625, lugs: 0.25, mass: 250,
   reload: 35, interval: 0.12, drag: 5e-5, warhead: 700, blast: 75 };
 // each kind as a weapon; the big bomb's whole load (the F-16's 4) back in `reload` s too (weapons.js: a whole load at once)
-export const BOMB_TYPES = { mk84: BOMB, fab250: FAB250 };
+// the guided bomb ('gbomb': the F-35's, one a bay): the big bomb with a guidance tail kit in a grey finish (a fat tail
+// cylinder over its cone with four bigger fins) and a band of small strakes round its middle; as a weapon it falls like
+// the big bomb but, given a target on the ground, steers its fall onto it (weapons.js), and its whole load of 2 is back
+// in `reload` s
+export const GBOMB = { ...BOMB, guided: true, reload: 30, interval: 0.6 };
+export const BOMB_TYPES = { mk84: BOMB, fab250: FAB250, gbomb: GBOMB };
 Object.assign(BOMB, { reload: 30 });
 
 let mats = null, wear = null;
@@ -76,6 +81,7 @@ const lathe = (pts, seg = 24, s0 = S0) => new THREE.LatheGeometry(pts.map(([r, s
 
 export function makeBomb(type = 'mk84') {
   if (type === 'fab250') return makeFab250();
+  if (type === 'gbomb') return makeGuided();
   const M = getMats(), R = BOMB.radius, by = new Map();
   const put = (mat, ...gs) => { if (!by.has(mat)) by.set(mat, []); by.get(mat).push(...gs.flat()); };
   // the body: an ogive nose from the fuze's collar out to full width, a long straight-ish middle, a gentle taper aft
@@ -134,5 +140,32 @@ function makeFab250() {
   for (const x of [1, -1]) put(M.greyDark, new THREE.BoxGeometry(0.018, 0.035, 0.3).translate(x * (R + 0.004), 0.03, F0 - 1.12));
   const g = new THREE.Group(); g.name = 'bomb';
   for (const [mat, gs] of by) { const m = new THREE.Mesh(wrapUV(mergeGeometries(gs.map(x => x.index ? x.toNonIndexed() : x).map(x => { for (const n of Object.keys(x.attributes)) if (n !== 'position' && n !== 'normal') x.deleteAttribute(n); return x; }))), mat); m.castShadow = true; g.add(m); }
+  return g;
+}
+
+// the guided bomb: the big bomb, its conical tail and fins swapped for the kit's tail section, strakes round its middle
+function makeGuided() {
+  const g = makeBomb('mk84'), R = BOMB.radius;
+  // (the big bomb's own tail cone and fins are hidden under the kit: drop its fins by taking only the body meshes' faces
+  // ahead of the tail; simpler: the kit is drawn over them, a little bigger)
+  const grey = worn(0x8a9086, 0.25, 0.6);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x3c4038, metalness: 0.3, roughness: 0.65 });
+  const gs = [], ds = [];
+  // the tail section: a cylinder as wide as the body round the cone, closing in a little at its back
+  gs.push(lathe([[0.17, 3.34], [R + 0.004, 3.22], [R + 0.004, 2.43], [R - 0.01, 2.40]]));
+  ds.push(lathe([[0.001, 3.345], [0.17, 3.34]]));
+  // four fins in an X on it, clipped at the back
+  const fin = new THREE.Shape([[R, 2.78], [0.44, 3.02], [0.44, 3.30], [R, 3.30]].map(([r, q]) => new THREE.Vector2(r, S0 - q)));
+  const f0 = new THREE.ExtrudeGeometry(fin, { depth: 0.014, bevelEnabled: false }).translate(0, 0, -0.007).rotateX(Math.PI / 2);
+  for (const k of [1, 3, 5, 7]) gs.push(f0.clone().rotateZ(k * Math.PI / 4));
+  // the strake band round the middle: a thin collar and four small strakes along the body
+  gs.push(lathe([[R + 0.006, 1.42], [R + 0.006, 1.12]]));
+  const st = new THREE.Shape([[R, 1.40], [R + 0.075, 1.30], [R + 0.075, 1.16], [R, 1.13]].map(([r, q]) => new THREE.Vector2(r, S0 - q)));
+  const s0 = new THREE.ExtrudeGeometry(st, { depth: 0.01, bevelEnabled: false }).translate(0, 0, -0.005).rotateX(Math.PI / 2);
+  for (const k of [1, 3, 5, 7]) gs.push(s0.clone().rotateZ(k * Math.PI / 4));
+  const clean = (x) => { x = x.index ? x.toNonIndexed() : x; for (const n of Object.keys(x.attributes)) if (n !== 'position' && n !== 'normal') x.deleteAttribute(n); return x; };
+  g.add(new THREE.Mesh(wrapUV(mergeGeometries(gs.map(clean))), grey));
+  g.add(new THREE.Mesh(mergeGeometries(ds.map(clean)), dark));
+  g.name = 'gbomb';
   return g;
 }

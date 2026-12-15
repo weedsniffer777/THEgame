@@ -391,6 +391,7 @@ export async function storeModel(kind, set = 'west') {
   if (kind === 'rocket') return makePod();
   if (kind === 'bomb') return makeBomb();
   if (kind === 'bomb250') return makeBomb('fab250');
+  if (kind === 'gbomb') return makeBomb('gbomb');
   if (kind.startsWith('gunpod-')) return makeGunPod(kind.slice(7));
   if (MISSILE[kind]) return makeMissile(kind);
   return makeMissile(MSL_SET[set][kind === 'long' || kind === 'heavy' ? kind : 'ir']);
@@ -398,8 +399,8 @@ export async function storeModel(kind, set = 'west') {
 // a jet's stores for show (the lobby): its missiles on their stations, its rocket and gun pods, as the game hangs them
 // (loadout.js arm sets the stations); all in one group (jet.storeGroup, named 'stores') so they can be swapped
 export async function hangStores(jet) {
-  const [ir, long, heavy] = await Promise.all([jet.missileProto ? jet.missileProto : storeModel('ir', jet.mslSet), storeModel('long', jet.mslSet), storeModel('heavy', jet.mslSet)]), JCG = jet.cg || CG;
-  const byKind = { ir, long, heavy };
+  const [ir, long, heavy, agm] = await Promise.all([jet.missileProto ? jet.missileProto : storeModel('ir', jet.mslSet), storeModel('long', jet.mslSet), storeModel('heavy', jet.mslSet), storeModel('agm')]), JCG = jet.cg || CG;
+  const byKind = { ir, long, heavy, agm };
   const g = jet.storeGroup = new THREE.Group(); g.name = 'stores';   // (any it had before are the caller's to take off)
   (jet.rails || RAILS_F5).forEach((r, k) => { const m = (byKind[jet.railKinds?.[k]] || ir).clone(true); m.position.copy(r).add(JCG); m.rotation.x = r.pitch || 0; g.add(m); });   // (r.pitch: a station whose missile hangs nose-down along its rail)
   for (const p of jet.podStations || []) { const m = makePod(); m.position.copy(p).add(JCG).add(new THREE.Vector3(0, -(POD.radius - 0.075), 0)); g.add(m); }
@@ -419,7 +420,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // the jet's own stations, gun ports and missile, where it has them (the MiG-21); else the F-5's
   const RAILS = jet.rails || RAILS_F5, MUZZLES = jet.muzzles || MUZZLES_F5, JCG = jet.cg || CG, mproto = jet.missileProto || proto;
   // what each station carries: the jet's missile, or per station ('ir' / 'long': jet.railKinds)
-  const protoAt = (k) => jet.railKinds?.[k] === 'long' ? longProto : jet.railKinds?.[k] === 'heavy' ? heavyProto : mproto;
+  const agmProto = jet.railKinds?.includes('agm') ? makeMissile('agm') : null;
+  const protoAt = (k) => jet.railKinds?.[k] === 'long' ? longProto : jet.railKinds?.[k] === 'heavy' ? heavyProto : jet.railKinds?.[k] === 'agm' ? agmProto : mproto;
 
   const glow = new Sprites(2500, true), smoke = new Sprites(5000, false), trails = new Trails(), tracers = new Tracers(600, cfg.tracer), vortices = new Vortices();
   scene.add(glow.mesh, smoke.mesh, trails.mesh, tracers.mesh, vortices.mesh);
@@ -473,10 +475,12 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
 
   // the weapon panel's slots, in key order: the gun, then each kind of missile the stations carry (heat seekers, then
   // long-range missiles), then rockets if there are pods; S.selected is the slot's number (1..), S.sel its kind
-  const KIND = RAILS.map((_, k) => ['long', 'heavy'].includes(jet.railKinds?.[k]) ? jet.railKinds[k] : 'ir');
-  const MK = (t) => t === 'long' ? cfg.longRange : t === 'heavy' ? cfg.heavy : null;   // (a missile kind's own numbers; heat seekers: cfg's)
-  const SLOTS = ['gun', ...['ir', 'long', 'heavy'].filter(t => KIND.includes(t)), ...(PODS.length ? ['rocket'] : []), ...(BOMBS.length ? ['bomb'] : [])];
+  const KIND = RAILS.map((_, k) => ['long', 'heavy', 'agm'].includes(jet.railKinds?.[k]) ? jet.railKinds[k] : 'ir');
+  const MK = (t) => t === 'long' ? cfg.longRange : t === 'heavy' ? cfg.heavy : t === 'agm' ? cfg.agm : t === 'bomb' && BT.guided ? cfg.gbomb : null;   // (a missile kind's own numbers; heat seekers: cfg's)
+  const SLOTS = ['gun', ...['ir', 'long', 'heavy', 'agm'].filter(t => KIND.includes(t)), ...(PODS.length ? ['rocket'] : []), ...(BOMBS.length ? ['bomb'] : [])];
   const isMsl = (t) => t === 'ir' || t === 'long' || t === 'heavy';
+  // (weapons that lock onto a thing on the ground: the air-to-ground missile, and the guided bomb)
+  const isAg = (t) => t === 'agm' || (t === 'bomb' && !!BT.guided);
   const S = {
     selected: 1, sel: 'gun', slots: SLOTS, seekerFov: cfg.seekerFov, lockTime: cfg.lockTime, reloadK: { ir: 0, long: 0, heavy: 0, rocket: 0, bomb: 0, pods: [] }, stocks: { ir: KIND.filter(t => t === 'ir').length, long: KIND.filter(t => t === 'long').length, heavy: KIND.filter(t => t === 'heavy').length, bomb: BOMBS.length }, bombMax: BOMBS.length, bombAcc: 0, firing: false,
     rounds: [], missiles: [], fx: [], kills: [], shots: 0, hits: 0, allow: { gun: true, missile: true },
@@ -487,6 +491,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     ground: [],   // targets on the ground (mission/bases.js): { pos, r, side 'foe' | 'friend', alive, hit(dmg, at, by) }
   };
   S.bombs = bombsFalling;   // (the maps draw them)
+  S.guided = !!BT.guided;   // (a guided bomb: it locks onto a thing on the ground like a missile)
   S.podFill = S.reloadK.pods = podMeshes.map(() => 1); S.podCount = podMeshes.length;   // (each pod's share of rockets left, the HUD's pods) S.rockets = podMeshes.length * POD.rockets;   // (before the first step: the HUD's rocket count)
 
   // ---------------- damage: player and drone share the same model and effects
@@ -1152,8 +1157,31 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // seeker and lock
     // (the seeker of the selected kind: the long-range missile's is narrower and slower to lock)
     S.seekerFov = MK(S.sel)?.seekerFov ?? cfg.seekerFov; S.lockTime = S.lockOverride ?? MK(S.sel)?.lockTime ?? cfg.lockTime;   // (lockOverride: the tutorial's)
-    if (!isMsl(S.sel)) S.seeker = null;
-    if (isMsl(S.sel) && S.stocks[S.sel] > 0) {
+    // (a helmet sight (jet.helmet: the F-35): the seeker looks where the player aims, up to helmetMax deg off the nose,
+    // for every weapon that locks; otherwise it looks along the nose)
+    const sdir = _sd.copy(fwd);
+    if (jet.helmet && S.aimDir) { const off = Math.acos(THREE.MathUtils.clamp(fwd.dot(S.aimDir), -1, 1)), lim = (cfg.helmetMax ?? 80) * Math.PI / 180;
+      if (off < lim) sdir.copy(S.aimDir); else if (off > 1e-4) sdir.copy(fwd).lerp(S.aimDir, lim / off).normalize(); }
+    S.seekDir = sdir;
+    if (!isMsl(S.sel) && !isAg(S.sel)) S.seeker = null;
+    if (isAg(S.sel) && S.stocks[S.sel] > 0) {
+      // a lock on a thing on the ground: the enemy's thing nearest the seeker's middle within its circle and the
+      // weapon's reach, in sight
+      const range = MK(S.sel).lockRange, half = S.seekerFov / 2;
+      let best = null, bestAng = 1e9;
+      for (const g of S.ground) {
+        if (!g.alive || g.side !== 'foe') continue;
+        const to = _w.subVectors(g.pos, ac.pos), dist = to.length();
+        if (dist >= range) continue;
+        const ang = Math.acos(THREE.MathUtils.clamp(to.dot(sdir) / dist, -1, 1)) * 180 / Math.PI;
+        const lim = S.locked && g === S.seeker ? half * 1.4 : half;
+        if (ang >= lim || ang >= bestAng || !clearLine(ac.pos, g.pos)) continue;
+        best = g; bestAng = ang;
+      }
+      if (best && best !== S.seeker) S.lock = 0;
+      if (best) { S.seeker = best; S.lock = Math.min(S.lock + dt, S.lockTime); }
+      else { S.lock = Math.max(0, S.lock - dt * 3); if (S.lock <= 0) S.seeker = null; }
+    } else if (isMsl(S.sel) && S.stocks[S.sel] > 0) {
       const range = MK(S.sel)?.lockRange ?? cfg.lockRange;   // (long-range missiles lock from much further out)
       const half = S.seekerFov / 2;
       // pick: anything right by the reticle first (nearest it); then aircraft no missile of ours is after yet; only then
@@ -1163,7 +1191,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       for (const d of drones) {
         if (!d.alive || d.falling || d.hidden || d.noLock || !clearLine(ac.pos, d.pos)) continue;   // no locks through terrain, on aircraft going down (missiles in flight keep after them) or on ones the mission hides
         const to = _w.subVectors(d.pos, ac.pos), dist = to.length();
-        const ang = Math.acos(THREE.MathUtils.clamp(to.dot(fwd) / dist, -1, 1)) * 180 / Math.PI;
+        const ang = Math.acos(THREE.MathUtils.clamp(to.dot(sdir) / dist, -1, 1)) * 180 / Math.PI;
         const lim = S.locked && d === S.seeker ? half * 1.4 : half;
         if (dist >= range || ang >= lim) continue;
         const score = ang + (ang < cfg.lockCentre ? 0 : chased(d) ? 2000 : 1000);
@@ -1286,7 +1314,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     S.stocks.ir = S.loaded.filter((l, k) => l && !S.lost[k] && KIND[k] === 'ir').length;
     S.stocks.long = S.loaded.filter((l, k) => l && !S.lost[k] && KIND[k] === 'long').length;
     S.stocks.heavy = S.loaded.filter((l, k) => l && !S.lost[k] && KIND[k] === 'heavy').length;
+    S.stocks.agm = S.loaded.filter((l, k) => l && !S.lost[k] && KIND[k] === 'agm').length;
     S.stocks.bomb = bombLoaded.filter((l, k) => l && onJet(bombMeshes[k])).length;
+    // (a bomb in a weapon bay shows only while its door is open)
+    bombMeshes.forEach((m, k) => { if (BOMBS[k].bay !== undefined) m.visible = bombLoaded[k] && !!jet.bayOpen?.(BOMBS[k].bay); });
 
     // missiles in flight
     for (const m of S.missiles) {
@@ -1299,7 +1330,16 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (m.t > IGNITE) { m.v.y -= G * dt * 0.3; m.v.multiplyScalar(1 - (m.drag ?? cfg.missileDrag) * speed * dt); }
       // out of energy after burnout: it can't catch anything any more, so it self-destructs
       if (m.t > IGNITE + (m.motor ?? cfg.motorTime) && speed < cfg.missileMinSpeed) m.t = Math.max(m.t, m.life ?? cfg.missileLife);
-      if (m.target && m.target.alive && m.t > 0.3) {
+      if (m.ground && m.target && m.t > 0.3) {
+        // (an air-to-ground missile: flies onto its thing on the ground, bursting on it or on the ground near it)
+        const want = _w.copy(m.target.pos).sub(m.p); const d = want.length(); want.divideScalar(Math.max(d, 1e-6));
+        const maxTurn = (m.maxG ?? 20) * G / Math.max(speed, 1) * dt, ang = Math.acos(THREE.MathUtils.clamp(m.dir.dot(want), -1, 1));
+        if (ang > 1e-4) m.dir.lerp(want, Math.min(1, maxTurn / ang)).normalize();
+        if (m.t > 0.5 && d < Math.max(m.prox ?? 4, 4)) {
+          m.t = 1e9; explode(m.p, new THREE.Vector3(), 1.1);
+          groundBlast(m.p, m.warhead ?? 300, m.blast ?? 25, 'foe', 'missile');
+        }
+      } else if (m.target && m.target.alive && m.t > 0.3) {
         const lead = _w.copy(m.target.pos).addScaledVector(m.target.vel, m.p.distanceTo(m.target.pos) / Math.max(speed, 300));
         const want = lead.sub(m.p).normalize();
         const maxTurn = (m.maxG ?? cfg.missileMaxG) * G / Math.max(speed, 1) * dt;
@@ -1375,6 +1415,14 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     for (let k = bombsFalling.length - 1; k >= 0; k--) {
       const b = bombsFalling[k];
       b.t += dt; bombFall(b.v, dt);
+      // (a guided bomb with a target: its fins turn its fall toward the thing, at most cfg.gbomb.steer m/s² across its
+      // path, and a little lift against gravity so it glides on to it)
+      if (b.tgt && b.t > 0.4) {
+        const to = _bbd.subVectors(b.tgt.pos, b.obj.position), sp = b.v.length();
+        const want = to.normalize().multiplyScalar(sp).sub(b.v), a = want.length(), amax = cfg.gbomb?.steer ?? 25;
+        if (a > 1e-6) b.v.addScaledVector(want, Math.min(1, amax * dt / a));
+        b.v.y += G * 0.35 * dt;
+      }
       b.obj.position.addScaledVector(b.v, dt);
       // (nose into the flight path, once clear of the jet: the fins swing it round)
       if (b.t > 0.25) b.obj.quaternion.slerp(_bbq.setFromUnitVectors(_bbz.set(0, 0, 1), _bbd.copy(b.v).normalize()), Math.min(1, dt * 2.5));
@@ -1390,10 +1438,12 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (!bombLoaded[k] || !onJet(m)) continue;
       bombNext = (k + 1) % bombMeshes.length;
       bombLoaded[k] = false; m.visible = false;
+      jet.onLaunch?.(BOMBS[k], k);   // (one out of a weapon bay: its door snaps open)
       // (a copy falls from where it hung, pushed off down and away from the jet)
       S.bombLast = S.simT;
       const o = makeBomb(jet.bombType); m.updateMatrixWorld(); m.matrixWorld.decompose(o.position, o.quaternion, o.scale); scene.add(o);
-      bombsFalling.push({ obj: o, v: ac.vel.clone().add(_v.set(0, -2.5, 0).applyQuaternion(ac.quat)), t: 0 });
+      bombsFalling.push({ obj: o, v: ac.vel.clone().add(_v.set(0, -2.5, 0).applyQuaternion(ac.quat)), t: 0, tgt: BT.guided && S.locked && S.seeker?.alive ? S.seeker : null });
+      if (BT.guided) S.lock = 0;
       S.shots++;
       return;
     }
@@ -1580,7 +1630,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     pipOn = true; return _pipS.addVectors(ac.pos, _pipO);
   }
 
-  const _mp = new THREE.Vector3(), _mp2 = new THREE.Vector3();
+  const _mp = new THREE.Vector3(), _mp2 = new THREE.Vector3(), _sd = new THREE.Vector3();
   function fireMissile(now) {
     if (!S.locked || !S.seeker || S.seeker.falling) return;   // no lock, no launch (and never at a wreck)
     let k = -1;
@@ -1594,7 +1644,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     S.missiles.push({ obj, p, prev: p.clone(), v: ac.vel.clone().add(_v.set(0, -4, 0).applyQuaternion(ac.quat)), dir, t: 0, target: S.locked ? S.seeker : null, trail: trails.start(), owner: 'player',
       // (a long-range missile: its own motor (harder: it turns wider at the same G), drag and flight time, for its reach)
       kind: KIND[k], ...(MK(KIND[k]) ? { motor: MK(KIND[k]).motorTime, thrust: MK(KIND[k]).thrust, drag: MK(KIND[k]).drag, life: MK(KIND[k]).life, maxG: MK(KIND[k]).maxG, warhead: MK(KIND[k]).warhead, blast: MK(KIND[k]).blast, prox: MK(KIND[k]).proximity } : {}),
-      folds: KIND[k] === 'heavy' });
+      folds: KIND[k] === 'heavy', ground: KIND[k] === 'agm' });
     S.lock = 0;
   }
 
@@ -2044,7 +2094,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     },
     foeStep(dt) { S.simT = (S.simT || 0) + dt; for (const d of drones) flyDrone(d, dt); },
     setFiring(on, now) {
-      if (on && !S.firing && isMsl(S.sel) && S.allow.missile) fireMissile(now);
+      if (on && !S.firing && (isMsl(S.sel) || S.sel === 'agm') && S.allow.missile) fireMissile(now);
       S.firing = on;
     },
     select(k) { S.selected = k; S.sel = SLOTS[k - 1] || null; S.lock = 0; },

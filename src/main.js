@@ -946,7 +946,7 @@ function agRevive() {
   tutGo('ag_select', 0.8);
 }
 // selecting a weapon: not until the tutorial has taught it, and never an empty one (that says so instead)
-const isMsl = (t) => t === 'ir' || t === 'long' || t === 'heavy';
+const isMsl = (t) => t === 'ir' || t === 'long' || t === 'heavy' || t === 'agm' || (t === 'bomb' && !!weapons?.S?.guided);   // (and the weapons that lock onto ground things: the seeker and lock circles show for them too)
 let outT = 0, outWhat = 'ir';
 // what the warning says, by weapon kind
 const OUT_OF = { ir: 'Out of missiles!', long: 'Out of long range missiles!', heavy: 'Out of heavy missiles!', rocket: 'Out of rockets!', bomb: 'Out of bombs!', agm: 'Out of air to ground missiles!' };   // how long the "out of missiles / rockets" notice still shows
@@ -1050,7 +1050,7 @@ function cursorSteer(dt) {
 }
 addEventListener('contextmenu', e => e.preventDefault());
 
-const aimPoint = new THREE.Vector3();
+const aimPoint = new THREE.Vector3(), _aimD = new THREE.Vector3();
 let manual = false, recentre = 0;   // seconds left of easing the camera back onto the nose after keyboard flying
 // crash: the jet blows up and burns on the ground; the camera holds on it for a few seconds before respawning
 // crash: the airframe keeps its momentum and is simulated as a tumbling, bouncing, sliding body until it stops,
@@ -1261,6 +1261,7 @@ function physics(dt) {
   }
   document.body.classList.toggle('lost', lost);
   ac.step(dt);
+  weapons.S.aimDir = _aimD.subVectors(aimPoint, ac.pos).normalize();   // (where the player aims: a helmet sight's seeker looks there)
   weapons.step(dt, performance.now() / 1000);
   hostile.step(dt, FEATURES.flares && !ending.on && (held('flare') || touchFlare));
   for (const b of bases) b.tick(dt);
@@ -1496,7 +1497,7 @@ function hud(dt = 1 / 60) {
   { const o = (W.sel === 'rocket' || W.sel === 'bomb') && W.rocketPip ? '0' : '1'; if (noseEl.style.opacity !== o) noseEl.style.opacity = o; }
   seekerEl.hidden = lockEl.hidden = !msl;
   if (msl) {
-    const nosePt = _n.set(0, 0, 1).applyQuaternion(drawQuat).multiplyScalar(D).add(drawPos);
+    const nosePt = W.seekDir && jet.helmet ? _n.copy(W.seekDir).multiplyScalar(D).add(drawPos) : _n.set(0, 0, 1).applyQuaternion(drawQuat).multiplyScalar(D).add(drawPos);   // (a helmet sight: where the seeker looks, not the nose)
     place(seekerEl, nosePt);
     const r = Math.tan(W.seekerFov / 2 * Math.PI / 180) / Math.tan(camera.fov / 2 * Math.PI / 180) * innerHeight / 2;
     seekerEl.style.width = seekerEl.style.height = `${2 * r}px`; seekerEl.style.margin = `${-r}px 0 0 ${-r}px`;
@@ -2104,7 +2105,7 @@ if (MODE === 'lobby') {
   for (const p of HANGAR) for (const [k] of p.specials) {
     const [c, w, tough] = JCFG[p.id], n = countOf(p.id, k), G = STORES[k]?.gun;
     perfOf[`${p.id}:${k}`] = { ...jetPerf(armedCfg(c, p.id, k), { alt: MISSION1.playerAlt, maxG: c.maxG ?? INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
-      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.5 * n : k === 'heavy' ? 2.5 * n : 0), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.3 * n : k === 'bomb250' ? 0.3 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
+      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.5 * n : k === 'heavy' ? 2.5 * n : 0), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.3 * n : k === 'bomb250' ? 0.3 * n : k === 'gbomb' ? 1.6 * n : k === 'agm' ? 0.45 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
   }
   const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;   // (against the best jet and special on offer)
   // (each mission's recommended loadout: how much air-to-air and air-to-ground it wants, on the pentagon's own scale;
@@ -2154,10 +2155,14 @@ if (MODE === 'lobby') {
       axes = [{ label: 'POWER', k: S.gun.damage / Rf.round, sub: [`${S.mm} MM`] }, { label: 'RANGE', k: W.gunRange / Rf.gunReach, sub: [dist(W.gunRange)] },
         { label: 'ACCURACY', k: 0.5 * mv / Rf.mv + 0.5 * (1 - W.gunSpread / Rf.spread), sub: [`${Math.round(units.alt(mv))} ${units.altLabel()}/S`] },
         load, { label: 'RATE OF\nFIRE', k: rpm / Rf.rpm, sub: [`${rpm} RPM`] }];
-    } else if (k === 'bomb' || k === 'bomb250') {
-      const BOMB = BOMB_TYPES[k === 'bomb250' ? 'fab250' : 'mk84'];   // (the F-16's big bomb, the Su-25's 250 kg class)
+    } else if (k === 'agm') {
+      const A = WEAPONS.agm, mach = topOf(A) / 340;
+      axes = [{ label: 'POWER', k: A.warhead / Rf.warhead }, { label: 'RANGE', k: A.lockRange / Rf.lock, sub: [dist(A.lockRange)] },
+        { label: 'SPEED', k: mach / Rf.mach, sub: [`MACH ${mach.toFixed(1)}`] }, load, { label: 'AGILITY', k: A.maxG / Rf.g, sub: [`${A.maxG} G`] }];
+    } else if (k === 'bomb' || k === 'bomb250' || k === 'gbomb') {
+      const BOMB = BOMB_TYPES[k === 'bomb250' ? 'fab250' : k === 'gbomb' ? 'gbomb' : 'mk84'];   // (the F-16's big bomb, the Su-25's 250 kg class)
       // (unguided: ACCURACY low, in RANGE's corner; RADIUS the blast's reach; POWER with the bomb's weight class)
-      axes = [{ label: 'POWER', k: BOMB.warhead / Rf.bombWarhead, sub: [`${Math.round(units.mass(BOMB.mass) / 10) * 10} ${units.massLabel()}`] }, { label: 'ACCURACY', k: 0.35 },
+      axes = [{ label: 'POWER', k: BOMB.warhead / Rf.bombWarhead, sub: [`${Math.round(units.mass(BOMB.mass) / 10) * 10} ${units.massLabel()}`] }, { label: 'ACCURACY', k: BOMB.guided ? 0.95 : 0.35 },
         { label: 'CAPACITY', k: n / Rf.bombs, sub: [`${n}`] }, load, { label: 'RADIUS', k: BOMB.blast / Rf.radius, sub: [`${Math.round(units.alt(BOMB.blast))} ${units.altLabel()}`] }];
     } else if (k === 'rocket') {
       const rpm = (JCFG[id][0].rocketRate || 10) * 60;

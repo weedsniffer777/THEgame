@@ -148,7 +148,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     }
     // (each of our missiles near and seeing the pair: one roll of its own, any missile: flares and chaff together)
     for (const m of S.missiles) {
-      if (m.owner !== 'player' || m.t >= 1e9 || !m.target || m.target.flare) continue;
+      if (m.owner !== 'player' || m.t >= 1e9 || !m.target || m.target.flare || m.ground) continue;
       const f = pair[Math.random() < 0.5 ? 0 : 1];
       _c.subVectors(f.pos, m.p); const r = _c.length();
       if (r > FF.reach || _c.dot(m.dir) < Math.cos(FF.view) * r) continue;
@@ -158,7 +158,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
   function foeFlares(dt) {
     const drones = weapons.drones;
     for (const m of S.missiles) {
-      if (m.owner !== 'player' || m.t >= 1e9 || !m.target || m.target.flare || !up(m.target)) continue;
+      if (m.owner !== 'player' || m.t >= 1e9 || !m.target || m.target.flare || m.ground || !up(m.target)) continue;
       const tg = m.target, deciders = [tg];
       for (const d of drones) if (d.guard === tg && up(d) && d.pos.distanceTo(tg.pos) < 2500) deciders.push(d);
       for (const d of deciders) {

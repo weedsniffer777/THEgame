@@ -22,6 +22,7 @@ export const MISSILE = {
   r60: { length: 2.09, radius: 0.06 },
   r77: { length: 3.6, radius: 0.1 },
   r37: { length: 4.2, radius: 0.19 },
+  agm: { length: 1.8, radius: 0.09 },   // (our small air-to-ground missile, the F-35's: eight in its bays)
 };
 export const MSL_SET = { west: { ir: 'aim9', long: 'aim120', heavy: 'aim120' }, east: { ir: 'r60', long: 'r77', heavy: 'r37' } };
 
@@ -91,6 +92,7 @@ const gridFin = (r0, h, w, d, z, s, frameT, webT, rBody, angles = X4) => {
 };
 
 export function makeMissile(type = 'aim9') {
+  if (type === 'agm') return makeAgm();
   const M = getMats(), D = MISSILE[type], L = D.length, R = D.radius, h = L / 2, by = new Map();
   const put = (mat, ...gs) => { if (!by.has(mat)) by.set(mat, []); by.get(mat).push(...gs.flat()); };
   let folds = null;
@@ -188,4 +190,35 @@ export function makeMissile(type = 'aim9') {
 // a missile's folded fins (the r37's upper tail fins) toward open (k 1) or shut (0)
 export function unfoldFins(obj, k) {
   obj.traverse(o => { const f = o.userData.fold; if (f) o.rotation.z = f.shut + (f.open - f.shut) * k; });
+}
+
+// our small air-to-ground missile (the F-35's, four a bay; built here, no third-party model): a short grey body with a
+// rounded nose and a dark glass seeker window in its tip, a small air scoop under its belly, two slim wings folded flat
+// along its back while carried, four small tail fins in an X and a recessed nozzle. Nose +Z, centred on its middle
+function makeAgm() {
+  const M = getMats(), L = MISSILE.agm.length, R = MISSILE.agm.radius, h = L / 2;
+  const grey = M.agmGrey ||= std(0x8f948f, 0.3, 0.55), by = new Map();
+  const put = (mat, ...gs) => { if (!by.has(mat)) by.set(mat, []); by.get(mat).push(...gs.flat()); };
+  const lz = (pts, seg = 20) => new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(Math.max(r, 1e-4), z)), seg).rotateX(Math.PI / 2);
+  // the body tail to nose (lathe profiles run from the back: z from -h to +h; the lathe's y becomes -z after the turn)
+  const prof = [[0.055, h], [R - 0.004, h - 0.02], [R, h - 0.05], [R, -h + 0.42]];
+  for (let k = 1; k <= 8; k++) { const t = k / 8; prof.push([R * Math.sqrt(1 - t * t * 0.92), -h + 0.42 - 0.34 * t]); }
+  put(grey, lz(prof));
+  put(M.glass, lz([[R * 0.3, -h + 0.08], [R * 0.16, -h + 0.04], [0.001, -h + 0.035]]));
+  put(M.dark, lz([[0.055, h + 0.002], [0.04, h - 0.04], [0.001, h - 0.05]]));
+  // the scoop under the belly: a short box faired into it
+  put(grey, new THREE.BoxGeometry(0.07, 0.045, 0.34).translate(0, -R - 0.012, -0.05));
+  put(M.dark, new THREE.BoxGeometry(0.055, 0.03, 0.01).translate(0, -R - 0.012, -0.225));   // (its mouth, facing the nose once turned)
+  // the wings folded flat along the back (two thin plates, one a side of the spine)
+  for (const sx of [1, -1]) put(grey, new THREE.BoxGeometry(0.11, 0.008, 0.62).translate(sx * 0.055, R + 0.005, 0.02));
+  // four small tail fins in an X
+  const fin = new THREE.Shape([[R, h - 0.04], [R + 0.075, h - 0.08], [R + 0.075, h - 0.17], [R, h - 0.22]].map(([r, z]) => new THREE.Vector2(r, z)));
+  const f0 = new THREE.ExtrudeGeometry(fin, { depth: 0.006, bevelEnabled: false }).translate(0, 0, -0.003).rotateX(Math.PI / 2);
+  for (const a of X4) put(grey, f0.clone().rotateZ(a));
+  const g = new THREE.Group();
+  for (const [mat, gs] of by) g.add(new THREE.Mesh(mergeGeometries(gs.map(x => { x = x.index ? x.toNonIndexed() : x; for (const n of Object.keys(x.attributes)) if (n !== 'position' && n !== 'normal') x.deleteAttribute(n); return x; })), mat));
+  g.rotation.y = 0; g.name = 'missile:agm';
+  // (the lathe runs its profile along -z: turn the whole thing so the nose (the glass) points +Z)
+  g.children.forEach(m => m.geometry.rotateY(Math.PI));
+  return g;
 }
