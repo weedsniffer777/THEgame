@@ -48,7 +48,7 @@ const SEAMS = {
   leOut: { seed: [5.5, 2.62, -2.3], dir: [0, 1, 0], a: [4.72, 2.6, -1.88], b: [6.462, 2.64, -2.955] },
   rudder: { seed: [1.65, 3.8, -6.35], dir: [0.9, 0.4, 0], a: [1.514, 3.02, -5.553], b: [2.35, 5.295, -6.807] },
 };
-const POD = { y: 1.52, z0: -2.1, tilt: -0.035, len: 3.55, depth: 0.74, bubble: 0.26, neck: 0.2, nose: 1.3, tail: 1.2, tipR: 0.11, tipD: 0.4, muzzle: [0, -0.29, 3.55 - 0.02], hood: { r: 0.1, back: 0.3, front: 0.14 } };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
+const POD = { y: 1.52, z0: -2.1, tilt: -0.035, len: 3.55, depth: 0.74, bubble: 0.26, neck: 0.2, nose: 1.3, tail: 0.4, tipR: 0.11, tipD: 0.4, muzzle: [0, -0.29, 3.55 - 0.02], hood: { r: 0.1, back: 0.3, front: 0.14 } };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
 // (the two weapon bays: their insides are modelled, their doors the belly inside each bay's own seams)
 
 // a plane keeping v[axis] * sign >= at * sign
@@ -529,8 +529,8 @@ export async function loadF35(url, cfg) {
     // (the front tapers too, in a straight slope: the bubble's bottom rising and its radius shrinking at a constant rate
     // from the deepest point to a small round tip where the gun comes out)
     const lin = (t) => THREE.MathUtils.clamp((t - (L - NOSE)) / NOSE, 0, 1);
-    const radAt = (t) => t < TAIL ? R0 * (0.12 + 0.88 * ease(t / TAIL)) : R0 + (POD.tipR - R0) * lin(t);
-    const depthAt = (t) => t < TAIL ? POD.depth * (0.22 + 0.78 * ease(t / TAIL)) : POD.depth + (POD.tipD - POD.depth) * lin(t);   // (the bubble's bottom, below the belly)
+    const radAt = (t) => t < TAIL ? R0 * (0.15 + 0.85 * t / TAIL) : R0 + (POD.tipR - R0) * lin(t);   // (the back: a short, sharp angled cut, straight)
+    const depthAt = (t) => t < TAIL ? POD.depth * (0.2 + 0.8 * t / TAIL) : POD.depth + (POD.tipD - POD.depth) * lin(t);   // (the bubble's bottom, below the belly)
     const SEG = 28, NK = 3;
     const ring = (t) => {
       const R = radAt(t), cy = -(depthAt(t) - R), n = Math.min(N0, R * 0.8), h = Math.sqrt(R * R - n * n), pts = [];
@@ -549,12 +549,18 @@ export async function loadF35(url, cfg) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
       g.computeVertexNormals(); return g.toNonIndexed(); };
     const span = (a, b, n) => Array.from({ length: n + 1 }, (_, k) => a + (b - a) * k / n);
-    const body = sheet([...span(0.002, TAIL, 16), ...span(TAIL, L - NOSE, 4).slice(1), ...span(L - NOSE, L, 6).slice(1)]);
+    const body = sheet([...span(0.002, TAIL, 4), ...span(TAIL, L - NOSE, 6).slice(1), ...span(L - NOSE, L, 6).slice(1)]);
+    // (the keel's top, closed against the belly from end to end: one piece, not two walls)
+    const top = (() => { const pos = [], ts = [0.002, L];
+      const [a, b] = ts.map(ring);
+      const quad = (p0, p1, q0, q1) => [p0, q0, p1, p1, q0, q1].forEach(v => pos.push(v.x, v.y, v.z));
+      quad(a[0], a[NP - 1], b[0], b[NP - 1]);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; })();
     // (the nose's face: the last ring closed with a fan; the tail's point likewise)
     const cap = (t, flip) => { const r = ring(t), c = r.reduce((a, v) => a.add(v), new THREE.Vector3()).multiplyScalar(1 / r.length), pos = [];
       for (let k = 0; k < r.length - 1; k++) { const A = r[k], B = r[k + 1]; (flip ? [c, B, A] : [c, A, B]).forEach(v => pos.push(v.x, v.y, v.z)); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
-    const g = mergeGeometries([body, cap(L, false), cap(0.002, true)].map(x => { if (x.attributes.uv) x.deleteAttribute('uv'); return x; }));
+    const g = mergeGeometries([body, top, cap(L, false), cap(0.002, true)].map(x => { if (x.attributes.uv) x.deleteAttribute('uv'); return x; }));
     const pod = new THREE.Mesh(g, under); pod.userData.noSplit = true; gunPod.add(pod);
     // (the gun's front, as on our rotary gun pods: the barrel cluster itself out in the open, four barrels round a hub
     // with a clamp ring near their ends, standing out of the chisel face low in its middle, under a hood over only its
