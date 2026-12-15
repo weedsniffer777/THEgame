@@ -618,7 +618,9 @@ export async function loadF35(url, cfg) {
   const rails = [bayAt(1, 0), bayAt(-1, 0), bayAt(1, 1), bayAt(-1, 1), bayAt(1, 2), bayAt(-1, 2), tip(1), tip(-1)];
   // (the ground specials, in the bays too: a guided bomb up under each bay's roof, or four small ground missiles a bay)
   const gbAt = (sx) => Object.assign(body(sx * 0.87, 2.33, -0.35), { bay: sx > 0 ? 0 : 1 });
-  const agAt = (sx, k) => Object.assign(body(sx * (0.56 + 0.2 * k), 2.43, -0.2 + 0.25 * (k % 2)), { bay: sx > 0 ? 0 : 1 });
+  // (the ground missiles two abreast and two deep in each bay (2 x 2), low enough that their backs and folded wings
+  // stay under the bay's roof)
+  const agAt = (sx, k) => Object.assign(body(sx * (k % 2 ? 1.0 : 0.72), 2.33, -0.35 + (k < 2 ? 1.0 : -1.0)), { bay: sx > 0 ? 0 : 1 });
   const agm = [0, 1, 2, 3].flatMap(k => [agAt(1, k), agAt(-1, k)]);
   await addPilots(model, [{ at: [0, 2.83, 4.55], lean: 7 }]);   // (the pilot in the seat: pilot.js)
   const jet = { gearRig, surfaces: s, leFlaps: extra, stores: new THREE.Group(),

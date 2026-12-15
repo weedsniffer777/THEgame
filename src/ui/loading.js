@@ -15,14 +15,37 @@ const DEFAULT = { files: 0.34, enemies: 0.42, weapons: 0.5, build: 0.62, quiet: 
 let run = null, shown = 0, anim = false;
 
 // every fetch and texture load, counted by size while one is pending
-const net = { pending: new Map(), done: 0, total: 0, last: 0 };
+const net = { pending: new Map(), done: 0, total: 0, last: 0, ops: 0, opsDone: 0 };
 let nid = 0;
-const start = (w) => { const id = ++nid; net.pending.set(id, w); net.total += w; net.last = performance.now(); return id; };
-const finish = (id) => { const w = net.pending.get(id); if (w == null) return; net.pending.delete(id); net.done += w; net.last = performance.now(); };
+const start = (w) => { const id = ++nid; net.pending.set(id, w); net.total += w; net.ops++; net.last = performance.now(); return id; };
+const finish = (id) => { const w = net.pending.get(id); if (w == null) return; net.pending.delete(id); net.done += w; net.opsDone++; net.last = performance.now(); };
 const rawFetch = window.fetch.bind(window);
 // (a fetch the loading screen doesn't wait for: free flight's map fetched in the lobby's background)
 export const uncountedFetch = rawFetch;
+// A plain GET (every file the game loads) is fetched whole, body and all, within a time limit, and tried again
+// (fresh from the server) if it stalls: right after an update the host can leave a request hanging, and a few hung
+// ones hold every connection the browser allows the host, so the whole load (pictures too) stood still
+const TRY_MS = 15000, TRIES = 4;
+const plainGet = (a) => (typeof a[0] === 'string' || a[0] instanceof URL) && (!a[1] || ((!a[1].method || a[1].method === 'GET') && !a[1].signal));
 window.fetch = (...a) => {
+  if (plainGet(a)) {
+    const id = start(200e3);
+    const attempt = async (k) => {
+      const ctl = new AbortController();
+      rawTimeout(() => ctl.abort(), TRY_MS * (k + 1));
+      try {
+        const r = await rawFetch(a[0], { ...(a[1] || {}), signal: ctl.signal, ...(k ? { cache: 'reload' } : {}) });
+        const n = +r.headers.get('content-length');
+        if (n > 0 && net.pending.has(id)) { net.total += n - net.pending.get(id); net.pending.set(id, n); }
+        const body = await r.blob();
+        return new Response(body, { status: r.status, statusText: r.statusText, headers: r.headers });
+      } catch (e) {
+        if (k + 1 < TRIES && (e.name === 'AbortError' || e instanceof TypeError)) { console.warn('fetch stalled, trying again: ' + a[0]); return attempt(k + 1); }
+        throw e;
+      }
+    };
+    return attempt(0).finally(() => finish(id));
+  }
   const id = start(200e3);
   return rawFetch(...a).then(r => {
     const n = +r.headers.get('content-length');
@@ -51,7 +74,9 @@ function target() {
   const step = now - run.stepT, expect = run.expect[names[i]] || 800;
   const byTime = step / expect;
   const byNet = net.total > run.net0 ? (net.done - run.done0) / (net.total - run.net0) : 0;
-  return a + (b - a) * Math.min(0.96, Math.max(byTime * 0.9, byNet));
+  // (and by the operations finished in this step: every file, picture and texture done moves it on a little)
+  const ops = net.ops - run.ops0, byOps = ops > 1 ? (net.opsDone - run.opsDone0) / ops : 0;
+  return a + (b - a) * Math.min(0.96, Math.max(byTime * 0.9, byNet, byOps * 0.95));
 }
 function paint() {
   const t = Math.max(shown, target());
@@ -68,7 +93,7 @@ export const loading = {
     const share = {}, expect = {};
     let prev = 0;
     for (const n of order) { share[n] = T?.share?.[n] ?? DEFAULT[n] ?? 1; expect[n] = (share[n] - prev) * total; prev = share[n]; }
-    run = { kind, order, i: 0, t0: performance.now(), stepT: performance.now(), share, expect, at: {}, net0: net.total, done0: net.done };
+    run = { kind, order, i: 0, t0: performance.now(), stepT: performance.now(), share, expect, at: {}, net0: net.total, done0: net.done, ops0: net.ops, opsDone0: net.opsDone };
     shown = 0; bar.style.transform = 'scaleX(0)';
     el.classList.remove('fade', 'quiet', 'blur'); el.classList.add('show', 'bar');
     animate();
@@ -79,7 +104,7 @@ export const loading = {
     const now = performance.now();
     run.at[name] = now - run.t0;
     run.i = Math.min(run.order.length - 1, run.order.indexOf(name) + 1); run.stepT = now;
-    run.net0 = net.total; run.done0 = net.done;
+    run.net0 = net.total; run.done0 = net.done; run.ops0 = net.ops; run.opsDone0 = net.opsDone;
   },
   // nothing being fetched or decoded for a moment (cap: 30 s)
   async quiet(ms = 250) {
