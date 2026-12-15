@@ -569,6 +569,7 @@ export async function loadF35(url, cfg) {
   const flaps = { le: 0, te: 0 };
   // (each outer wing: its part as split, folding about the fold's hinge line (z), the left up one way, the right the other)
   const folds = [1, -1].map(sx => { const o = partObj('wingOuter' + (sx > 0 ? 'L' : 'R')); return o && { o, sx, home: o.parent, q0: o.quaternion.clone(), p0: o.position.clone(), h: new THREE.Vector3(sx * 4.55, 2.67, 0) }; }).filter(Boolean);
+  let clockT = 0, lastT = 0;
   let foldSet = 0, foldStores = null; const _fq = new THREE.Quaternion(), _fz = new THREE.Vector3(0, 0, 1);
 
   // stations: two heat seekers under the wingtip racks; the long-range missiles in the bays, three a bay (side by
@@ -584,7 +585,7 @@ export async function loadF35(url, cfg) {
     rails, railKinds: ['long', 'long', 'long', 'long', 'long', 'long', 'ir', 'ir'],
     stations: { rails: rails.slice(6), kinds: ['ir', 'ir'], special: { long: rails.slice(0, 6) } },
     // a missile leaving a bay: its door snaps open, stays a moment, shuts
-    onLaunch(r) { const b = bays[r.bay]; if (b) { b.want = 1; b.until = performance.now() / 1000 + 1.4; } },
+    onLaunch(r) { const b = bays[r.bay]; if (b) { b.want = 1; b.until = clockT + 1.4; } },
     bayOpen(i) { return bays[i]?.k > 0.02; },
     muzzles: [0, 1].map(() => body(POD.muzzle[0], POD.y + POD.muzzle[1], POD.z0 + POD.muzzle[2] + POD.hood.front)),   // (one cannon: both 'sides' fire from the pod's muzzle)
     contacts: {
@@ -599,6 +600,7 @@ export async function loadF35(url, cfg) {
       lerx: { pts: [[1.45, 2.75, 3.4], [1.6, 2.72, 2.4], [1.72, 2.7, 1.4], [1.85, 2.66, 0.6]], rate: 120, len: 3.0, peel: 0.06 }, tips: [[6.55, 2.63, -3.9], [-6.55, 2.63, -3.9]],
       collar: { y: 2.45, z0: 1.8 }, contrail: [0, NOZ.y, -6.6] },   // (the collar on the fuselage's own axis there, just aft of the canopy)
     animate(acReal, time = performance.now() / 1000) {
+      const dtT = time - lastT; lastT = time;
       const V = viewerAnim;
       if (V.active && V.cycle) {
         const t = performance.now() / 1000;
@@ -639,10 +641,13 @@ export async function loadF35(url, cfg) {
       for (const m of gearRig.shut) m.visible = false;
       for (const m of gearRig.fixed) m.visible = gk > 0.002;
       // the bay doors: snapping open for a launch (about a quarter second), shutting once it's gone
-      const now = performance.now() / 1000;
+      // (on the game's own clock, so the cinematic camera's frozen moment keeps them as they were; posed by hand only
+      // once its bays slider is set)
+      const now = time; clockT = time;
       for (const b of bays) {
         if (b.want && now > b.until) b.want = 0;
-        b.k += THREE.MathUtils.clamp((V.active ? V.bays ?? 0 : b.want) - b.k, -0.05, 0.08);
+        const want = V.active ? V.bays ?? b.k : Math.max(b.want, jet.bayLock || acReal.baysOpen ? 1 : 0);
+        if (dtT > 0 || V.active) b.k += THREE.MathUtils.clamp(want - b.k, -0.05, 0.08);
         for (const d of b.turns) turn(d.t, d.sgn * b.k * 95 * DEG);   // (inner doors toward the keel, outer ones away from it)
       }
       // the outer wings folded (parked in the shelter: ac.wingFold), up about the fold's own seam; only while still on

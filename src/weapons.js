@@ -1174,6 +1174,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       else { S.lock = Math.max(0, S.lock - dt * 3); if (S.lock <= 0) S.seeker = null; }
     } else S.lock = 0;
     S.locked = S.lock >= S.lockTime;
+    // (a jet with weapon bays opens the bay of the selected missile kind while it has a lock: jet.bayLock)
+    jet.bayLock = S.locked && RAILS.some((r, k) => r.bay !== undefined && KIND[k] === S.sel && S.loaded[k]);
 
     // rockets: one every ~0.1 s while held (alternating pods), unguided: a short motor burn, then gravity; they burst on
     // the ground or passing close to an aircraft, with blast damage around
