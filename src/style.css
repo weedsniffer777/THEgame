@@ -60,6 +60,14 @@ body.viewing #game { cursor: grab; }
 #lockc.flashW, #seeker.flashW { border-color: #fff; }
 #lockc.flashR, #seeker.flashR { border-color: #ff463c; }
 #lockc.locked { border-color: #ff463c; border-width: 2.5px; }
+/* a ground weapon's seeker: [ ] brackets (the box's own border hidden, its colour carried by the two brackets), and
+   its lock a diamond instead of the circle; the colours as the air-to-air ones */
+#seeker.ground, #lockc.ground { border-radius: 0; border-style: none; box-shadow: none; }
+#seeker.ground::before, #seeker.ground::after { content: ''; position: absolute; top: 0; bottom: 0; width: 14%; border: 1.5px solid; border-color: inherit; filter: drop-shadow(0 0 1.5px rgba(0,0,0,0.6)); }
+#seeker.ground::before { left: 0; border-right: none; }
+#seeker.ground::after { right: 0; border-left: none; }
+#lockc.ground::before { content: ''; position: absolute; inset: 3px; border: 2px solid; border-color: inherit; transform: rotate(45deg); filter: drop-shadow(0 0 1.5px rgba(0,0,0,0.6)); }
+#lockc.ground.locked::before { border-width: 2.5px; }
 #tgt, #hud .tgtc { width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 1px; border: none; }
 #arms { position: absolute; right: 148px; bottom: 22px; display: flex; align-items: flex-end; gap: 10px; color: #fff; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.6)); }
 #arms .col { display: flex; flex-direction: column; align-items: center; gap: 7px; opacity: 0.66; padding: 4px 4px 3px; border-bottom: 2px solid transparent; }

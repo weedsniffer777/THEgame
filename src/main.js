@@ -1510,7 +1510,9 @@ function hud(dt = 1 / 60) {
 
     // searching: both circles flash white / red; locked: both solid red
     const st = W.locked ? 'locked' : tracking ? (performance.now() % 250 < 125 ? 'flashW' : 'flashR') : '';
-    lockEl.className = st; seekerEl.className = st;
+    // (a ground weapon (ground missiles, guided bombs): [ ] brackets for the seeker and a diamond for the lock, the same colours)
+    const gnd = W.sel === 'agm' || (W.sel === 'bomb' && W.guided) ? ' ground' : '';
+    lockEl.className = st + gnd; seekerEl.className = st + gnd;
   }
   // enemies: what kind of aircraft it is above each. The distance under that only on a few: the nearest enemy, the
   // one nearest the middle of the screen, and the gun or missile target (nm, then ft inside 1.5 nm; km, then m inside 2 km, like missiles)

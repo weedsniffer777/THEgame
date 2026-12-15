@@ -199,7 +199,8 @@ function makeAgm() {
   const M = getMats(), L = MISSILE.agm.length, R = MISSILE.agm.radius, h = L / 2;
   const grey = M.agmGrey ||= std(0x8f948f, 0.3, 0.55), by = new Map();
   const put = (mat, ...gs) => { if (!by.has(mat)) by.set(mat, []); by.get(mat).push(...gs.flat()); };
-  const lz = (pts, seg = 20) => new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(Math.max(r, 1e-4), z)), seg).rotateX(Math.PI / 2);
+  // (a lathe faces outward with its profile running up: a profile given nose-to-tail is turned round first)
+  const lz = (pts, seg = 20) => new THREE.LatheGeometry((pts[0][1] > pts.at(-1)[1] ? [...pts].reverse() : pts).map(([r, z]) => new THREE.Vector2(Math.max(r, 1e-4), z)), seg).rotateX(Math.PI / 2);
   // the body tail to nose (lathe profiles run from the back: z from -h to +h; the lathe's y becomes -z after the turn)
   const prof = [[0.055, h], [R - 0.004, h - 0.02], [R, h - 0.05], [R, -h + 0.42]];
   for (let k = 1; k <= 8; k++) { const t = k / 8; prof.push([R * Math.sqrt(1 - t * t * 0.92), -h + 0.42 - 0.34 * t]); }
