@@ -51,6 +51,8 @@ All CC-BY 4.0, converted by `tools/model/ground_pack.py` (textures shrunk to 102
 | "VBL Low Poly" | Waroxed | https://skfb.ly/pypYr | enemy car (small armoured car) |
 | "Ural 4320" | Brout | https://skfb.ly/o8L7U | enemy truck (base and convoys) |
 | "Flakpanzer Gepard — Animated Low Poly" | xFORTUNAx | https://skfb.ly/pPtBG | enemy anti-aircraft gun (its turret, guns and radar turn) |
+| "Leopard 2" | Arthur C. Galuppo | https://skfb.ly/pPL6z | enemy tank (convoys; darkened and grimed) |
+| "G6 Howitzer" | DesertFox | https://skfb.ly/o8YZ6 | enemy self-propelled howitzer (convoys; toned olive by `tools/paint/ground_tone.py`) |
 
 ### Pending
 
