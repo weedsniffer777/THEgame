@@ -1164,7 +1164,28 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (off < lim) sdir.copy(S.aimDir); else if (off > 1e-4) sdir.copy(fwd).lerp(S.aimDir, lim / off).normalize(); }
     S.seekDir = sdir;
     if (!isMsl(S.sel) && !isAg(S.sel)) S.seeker = null;
-    if (isAg(S.sel) && S.stocks[S.sel] > 0) {
+    S.gbox = null;
+    if (S.sel === 'bomb' && BT.guided && S.stocks.bomb > 0) {
+      // a guided bomb: where it would fall unguided, and round it how far its fins can still take it (wider the higher and
+      // faster we are: the longer the fall, the more it can steer: ~3.5 m/s² across its path, held for the whole fall);
+      // the box on the HUD shows that ground, and only a thing inside it, in sight, can be locked (the nearest its middle)
+      const imp = bombImpact();
+      if (imp) {
+        const R = THREE.MathUtils.clamp(1.75 * (S.bombFallT || 0) ** 2, 40, 3500);
+        S.gbox = { p: imp.clone(), r: R };
+        let best = null, bd = Infinity;
+        for (const g of S.ground) {
+          if (!g.alive || g.side !== 'foe') continue;
+          const dx = g.pos.x - imp.x, dz = g.pos.z - imp.z, q = Math.hypot(dx, dz);
+          const lim = S.locked && g === S.seeker ? R * 1.15 : R;
+          if (q >= lim || q >= bd || !groundClear(ac.pos, g.pos)) continue;
+          best = g; bd = q;
+        }
+        if (best && best !== S.seeker) S.lock = 0;
+        if (best) { S.seeker = best; S.lock = Math.min(S.lock + dt, S.lockTime); }
+        else { S.lock = Math.max(0, S.lock - dt * 3); if (S.lock <= 0) S.seeker = null; }
+      } else { S.lock = 0; S.seeker = null; }
+    } else if (isAg(S.sel) && S.stocks[S.sel] > 0) {
       // a lock on a thing on the ground: the enemy's thing nearest the seeker's middle within its circle and the
       // weapon's reach, in sight
       const range = MK(S.sel).lockRange, half = S.seekerFov / 2;
@@ -1175,7 +1196,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         if (dist >= range) continue;
         const ang = Math.acos(THREE.MathUtils.clamp(to.dot(sdir) / dist, -1, 1)) * 180 / Math.PI;
         const lim = S.locked && g === S.seeker ? half * 1.4 : half;
-        if (ang >= lim || ang >= bestAng || !clearLine(ac.pos, g.pos)) continue;
+        if (ang >= lim || ang >= bestAng || !groundClear(ac.pos, g.pos)) continue;
         best = g; bestAng = ang;
       }
       if (best && best !== S.seeker) S.lock = 0;
@@ -1263,7 +1284,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     S.rocketsInFlight = S.rocketsInFlight.filter(r => r.t < 1e9);
     // where they'd land if fired now (for the pipper): the same flight, stepped ahead
     S.rocketFar = false;
-    S.rocketPip = smoothPip(S.sel === 'rocket' && S.rockets > 0 ? rocketImpact(fwd) : S.sel === 'bomb' && S.stocks.bomb > 0 ? bombImpact() : null, dt);
+    S.rocketPip = smoothPip(S.sel === 'rocket' && S.rockets > 0 ? rocketImpact(fwd) : S.sel === 'bomb' && S.stocks.bomb > 0 && !BT.guided ? bombImpact() : null, dt);
 
     // reload
     // a station whose wing section broke off is gone (its missile went down with the piece)
@@ -1287,7 +1308,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         const on = podMeshes.filter(onJet), short = on.some(p => p.userData.left < POD.rockets);
         const last = podMeshes.reduce((t, p) => Math.max(t, p.userData.fired ?? -1e9), -1e9);
         if (!short) S.reloadK.rocket = 0;
-        else if (S.simT - last > AG_WAIT && (S.reloadK.rocket += dt / (cfg.podReloadTime || RT)) >= 1) {
+        else if (S.simT - last > AG_WAIT && (S.reloadK.rocket += dt * (S.agFast || 1) / (cfg.podReloadTime || RT)) >= 1) {
           S.reloadK.rocket = 0;
           for (const p of on) { const u = p.userData; u.dropAt = 0; while (u.left < POD.rockets) { u.left++; u.tips[POD.rockets - u.left].visible = true; } if (!p.visible) { p.visible = true; fadeIn(p); } }
         }
@@ -1297,7 +1318,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       {
         const empty = bombLoaded.some((l, i) => !l && onJet(bombMeshes[i]));
         if (!empty) S.reloadK.bomb = 0;
-        else if (S.simT - (S.bombLast ?? -1e9) > AG_WAIT && (S.reloadK.bomb += dt / BT.reload) >= 1) {
+        else if (S.simT - (S.bombLast ?? -1e9) > AG_WAIT && (S.reloadK.bomb += dt * (S.agFast || 1) / BT.reload) >= 1) {
           S.reloadK.bomb = 0;
           bombLoaded.forEach((l, i) => { if (!l && onJet(bombMeshes[i])) { bombLoaded[i] = true; bombMeshes[i].visible = true; fadeIn(bombMeshes[i]); } });
           for (const r of racks) if (!r.visible && onJet(r)) { r.visible = true; fadeIn(r); }
@@ -1388,6 +1409,18 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     return true;
   }
 
+  // the same for a thing on the ground: finer (every ~20 m) and tighter (2 m over the ground), the last 40 m before
+  // it left out (the ground it stands on), so a ridge or a valley wall between always hides it
+  function groundClear(a, b) {
+    const d = a.distanceTo(b), n = Math.max(2, Math.ceil(d / 20)), end = Math.max(0, 1 - 40 / Math.max(d, 1));
+    for (let i = 1; i < n; i++) {
+      const t = i / n; if (t > end) break;
+      const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
+      if (y < terrain.heightAt(x, z) + 2) return false;
+    }
+    return true;
+  }
+
   // the live drone closest to the nose direction, skipping 'skip' (so repeated presses cycle through them)
   function nearestToNose(fwd, skip) {
     let best = null, bestA = 1e9;
@@ -1456,7 +1489,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     for (let t = 0; t < 60; t += dt) {
       _ip0.copy(p); bombFall(v, dt); p.addScaledVector(v, dt);
       const dy = p.y - terrain.heightAt(p.x, p.z);
-      if (dy <= 0) { p.lerpVectors(_ip0, p, dy0 / Math.max(1e-6, dy0 - dy)); p.y = terrain.heightAt(p.x, p.z); return p; }   // (the crossing between the two steps)
+      if (dy <= 0) { p.lerpVectors(_ip0, p, dy0 / Math.max(1e-6, dy0 - dy)); p.y = terrain.heightAt(p.x, p.z); S.bombFallT = t; return p; }   // (the crossing between the two steps)
       dy0 = dy;
     }
     return null;
@@ -1562,9 +1595,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   function rocketBurst(p, vel, air, target = null, foe = false, owner = null) {
     const wet = !air && terrain.isWater(p.x, p.z);
     if (wet) splash(p, vel, 2.4);                                  // on water: a white column of spray, no fireball or soot
-    else explode(p, vel.clone().multiplyScalar(air ? 0.3 : 0.05), air ? 1.1 : 1.5, !air);
+    else explode(p, vel.clone().multiplyScalar(air ? 0.3 : 0.05), air ? 1.7 : 2.4, !air);   // (half way between what it was (1.1 / 1.5) and the 250 kg class bomb's)
     // a thick dark cloud where it went off, lingering
-    if (!wet) for (let n = 0; n < (air ? 4 : 7); n++) S.rocketSmoke.push({ p: p.clone().add(_w.set(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5).multiplyScalar(6)), t: S.simT + n * 0.04, seed: Math.random(), s0: 2.2 + Math.random() * 1.5, burst: 1, drift: new THREE.Vector3(Math.random() - 0.5, 0.6 + Math.random() * 0.8, Math.random() - 0.5) });
+    if (!wet) for (let n = 0; n < (air ? 5 : 9); n++) S.rocketSmoke.push({ p: p.clone().add(_w.set(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5).multiplyScalar(9)), t: S.simT + n * 0.04, seed: Math.random(), s0: 3.4 + Math.random() * 2, burst: 1, drift: new THREE.Vector3(Math.random() - 0.5, 0.6 + Math.random() * 0.8, Math.random() - 0.5) });
     // its warhead: the same kind of blast as a missile's (a hit kills by the damage it does), on anything near
     // (an enemy's rocket (foe): only our side's things on the ground)
     if (!foe) for (const d of drones) if (d.alive && (d === target || d.pos.distanceTo(p) < ROCKET.blast + (d.def.hitRadius || 7))) warheadBlast(d, p, ROCKET.warhead, ROCKET.blast, 'rocket');
@@ -1641,7 +1674,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     const p = RAILS[k].clone().applyQuaternion(ac.quat).add(ac.pos);
     const obj = protoAt(k).clone(true); scene.add(obj);
     const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(ac.quat);
-    S.missiles.push({ obj, p, prev: p.clone(), v: ac.vel.clone().add(_v.set(0, -4, 0).applyQuaternion(ac.quat)), dir, t: 0, target: S.locked ? S.seeker : null, trail: trails.start(), owner: 'player',
+    S.missiles.push({ obj, p, prev: p.clone(), o: p.clone(), v: ac.vel.clone().add(_v.set(0, -4, 0).applyQuaternion(ac.quat)), dir, t: 0, target: S.locked ? S.seeker : null, trail: trails.start(), owner: 'player',
       // (a long-range missile: its own motor (harder: it turns wider at the same G), drag and flight time, for its reach)
       kind: KIND[k], ...(MK(KIND[k]) ? { motor: MK(KIND[k]).motorTime, thrust: MK(KIND[k]).thrust, drag: MK(KIND[k]).drag, life: MK(KIND[k]).life, maxG: MK(KIND[k]).maxG, warhead: MK(KIND[k]).warhead, blast: MK(KIND[k]).blast, prox: MK(KIND[k]).proximity } : {}),
       folds: KIND[k] === 'heavy', ground: KIND[k] === 'agm' });

@@ -283,6 +283,7 @@ const rig = new CameraRig(camera, CAMERA);
 const overlay = createOverlay();
 const mission = MODE === 'mission1' ? createMission1({ weapons, ac, rig, terrain, scene }) : GM ? createMission2({ weapons, ac, rig, terrain, hostile, M: GM, tut: AGT })
   : DEF ? createDefence({ weapons, ac, rig, terrain, hostile, scene, M: { ...DEFEND, cgY: jet.cg?.y ?? 1.9 } }) : null;
+if (TUT_MODE) { hostile.tutK = 0.5; for (const d of mission?.stragglers || []) d.noFlare = true; }   // (the first tutorial: enemy flares at half, its two lesson bombers none)
 // the mission's base (mission/base.js): ours at the valley's far end in Mission 1 (the bombers' target; not in the Basic
 // tutorial), the enemy's in Mission 2; its strength shown by a marker (baseMarks)
 const bases = [];
@@ -532,6 +533,7 @@ function spawn() {
   const s = mapSpawn();
   weapons.rearm(); jet.damage.repair(); weapons.clearFx();
   if (mission && (BASIC || BASIC2)) tutFinished = false;   // (the Basic tutorials replay their lessons)
+  if (AGT) { for (const b of bases) if (b.practice) b.reset?.(); tut.spent = false; tut.dry = 0; }   // (the air-to-ground lessons' targets back up for a replay)
   if (mission) { mission.start(weapons.S.simT || 0, !!tutActive()); tutReset(); missionEnded = false; overlay.hideEnd(); }   // (a restart replays the whole mission)
   else { weapons.S.allow.gun = weapons.S.allow.missile = true; ac.reset(new THREE.Vector3(s.x, s.y, s.z), s.heading, s.speed); rig.reset(ac.quat); weapons.placeDrones(); }
   revive();
@@ -875,15 +877,14 @@ function agHold(on) { mission?.setHold?.(on); for (const b of bases) if (b.side 
 // (a spotlight on the nearest target, while it's on screen)
 const groundSpot = (r = 34) => ({ at: () => { const it = agTarget(), c = it && screenOf(it.pos); return c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight ? [c[0], c[1], r] : null; } });
 function agStep(dt) {
-  // out of rockets with targets still standing: a quick fade to black, back where we started with a full load, and
-  // the fade back (that section over again, rather than waiting out the reload)
-  if (tut.step.startsWith('ag_') && tut.step !== 'ag_base' && !agDown() && agDry()) {
-    tut.dry = (tut.dry || 0) + dt;
-    if (tut.dry > 0.8 && !document.body.classList.contains('tut-fade')) document.body.classList.add('tut-fade');
-    if (tut.dry > 1.3) { tut.dry = 0; agRevive(); }
-    return;
-  }
-  tut.dry = 0;
+  // (the lessons reload rockets and bombs twice as fast (weapons.S.agFast); out of them, the weapons are simply put
+  // away, the lesson stays where it is: once they're back, pick them again)
+  const lesson = tut.step.startsWith('ag_') && tut.step !== 'ag_base';
+  weapons.S.agFast = lesson ? 2 : 1;
+  if (lesson && !agDown() && agDry()) { if (!tut.spent) { tut.spent = true; weapons.setFiring(false); weapons.select(0); } }
+  // (half the targets down: the rest go up with them)
+  if (lesson && practice && !agDown()) { const n = practice.items.length, dead = practice.items.filter(q => !q.alive).length;
+    if (dead * 2 >= n) for (const q of practice.items) if (q.alive) q.hit(1e6, q.pos.clone(), 'tut'); }
   if ((tut.wait -= dt) > 0) return;
   if (tut.showT > 0) { if ((tut.showT -= dt) <= 0) { overlay.clear(); const f = tut.after; tut.after = null; f?.(); } return; }
   const first = !tut.entered; tut.entered = true; tut.t += dt;
@@ -906,7 +907,7 @@ function agStep(dt) {
       break;
     case 'ag_close':
       if (first) { overlay.say('Get closer'); overlay.spot([groundSpot(), { sel: AG_SEL, round: true, pad: 6 }], 0.2); }
-      if (W.selected !== rs) { tutGo('ag_select', 0); break; }
+      if (W.selected !== rs && !tut.spent) { tutGo('ag_select', 0); break; }
       if (far <= AG_RANGE) tutGo('ag_aim', 0);
       break;
     case 'ag_aim':     // aim and shoot, one step (as the guns lesson): its line and spotlight stay until they're down
@@ -916,7 +917,7 @@ function agStep(dt) {
         if (T) { overlay.say('Point the reticle at the enemy!\nHold to shoot'); overlay.spot([...aim, { sel: '.t-fire', round: true, pad: 6 }], 0.35); overlay.point([{ sel: '.t-fire', round: true, pad: 6, from: fromFor('.t-fire') }]); }
         else { overlay.say('Point the reticle at the enemy!\nShoot by pressing'); showKeys(() => overlay.keys(FIRE_KEYS())); overlay.spot(aim, 0.15); }
       }
-      if (W.selected !== rs) { tutGo('ag_select', 0); break; }
+      if (W.selected !== rs && !tut.spent) { tutGo('ag_select', 0); break; }
       tut.f = Math.min(1, tut.f + (W.firing ? dt / 0.8 : 0)); for (let k = 0; k < 6; k++) overlay.fill(k, tut.f);
       if (far > AG_RANGE * 1.25) tutGo('ag_close', 0);
       break;
@@ -943,7 +944,7 @@ function agRevive() {
   revive();
   weapons.select(0); weapons.S.allow.gun = weapons.S.allow.missile = false;
   for (const k in tutAllow) tutAllow[k] = k[0] !== 'w';
-  tutGo('ag_select', 0.8);
+  tut.spent = false; tutGo('ag_select', 0.8);
 }
 // selecting a weapon: not until the tutorial has taught it, and never an empty one (that says so instead)
 const isMsl = (t) => t === 'ir' || t === 'long' || t === 'heavy' || t === 'agm' || (t === 'bomb' && !!weapons?.S?.guided);   // (and the weapons that lock onto ground things: the seeker and lock circles show for them too)
@@ -1497,9 +1498,13 @@ function hud(dt = 1 / 60) {
   { const o = (W.sel === 'rocket' || W.sel === 'bomb') && W.rocketPip ? '0' : '1'; if (noseEl.style.opacity !== o) noseEl.style.opacity = o; }
   seekerEl.hidden = lockEl.hidden = !msl;
   if (msl) {
-    const nosePt = W.seekDir && jet.helmet ? _n.copy(W.seekDir).multiplyScalar(D).add(drawPos) : _n.set(0, 0, 1).applyQuaternion(drawQuat).multiplyScalar(D).add(drawPos);   // (a helmet sight: where the seeker looks, not the nose)
+    const gb = W.sel === 'bomb' && W.guided ? W.gbox : null;   // (a guided bomb: the box sits where it would fall, as big as the ground it can still reach)
+    const nosePt = gb ? _n.copy(gb.p) : W.seekDir && jet.helmet ? _n.copy(W.seekDir).multiplyScalar(D).add(drawPos) : _n.set(0, 0, 1).applyQuaternion(drawQuat).multiplyScalar(D).add(drawPos);   // (a helmet sight: where the seeker looks, not the nose)
+    seekerEl.style.visibility = W.sel === 'bomb' && W.guided && !gb ? 'hidden' : '';
     place(seekerEl, nosePt);
-    const r = Math.tan(W.seekerFov / 2 * Math.PI / 180) / Math.tan(camera.fov / 2 * Math.PI / 180) * innerHeight / 2;
+    let r = Math.tan(W.seekerFov / 2 * Math.PI / 180) / Math.tan(camera.fov / 2 * Math.PI / 180) * innerHeight / 2;
+    if (gb) { const c = screenOf(gb.p), e = screenOf(_p.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(gb.r).add(gb.p));
+      r = c && e ? THREE.MathUtils.clamp(Math.hypot(e[0] - c[0], e[1] - c[1]), 14, innerHeight * 0.45) : 14; }
     seekerEl.style.width = seekerEl.style.height = `${2 * r}px`; seekerEl.style.margin = `${-r}px 0 0 ${-r}px`;
     const tracking = W.seeker && !W.locked;
     // the lock circle slides from the middle of the seeker onto the target as the lock builds (S.lock / lockTime)
@@ -2447,7 +2452,7 @@ if (isTouch) {
   applyLayout();                                         // (the player's own button positions, if moved)
 }
 
-window.__game = { haze, ac, rig, terrain, camera, jet, renderer, scene, weapons, hostile, bases, crash, wreck, tut, overlay, mission, viewerAnim, ending, state: () => ({ running, locked, started, dead }), setAreaT: (v) => { areaT = v; } };
+window.__game = { haze, ac, rig, terrain, camera, jet, renderer, scene, weapons, hostile, bases, crash, wreck, tut, overlay, mission, viewerAnim, ending, state: () => ({ running, locked, started, dead, halt: [...(halt.reasons?.() || [])] }), go: () => setRunning(true), setAreaT: (v) => { areaT = v; } };
 
 // --- the end of loading: nothing shows until everything is in. Every file and texture fetched (the shelter's, the
 // paints...), the lobby's reflections captured, every shader compiled and every texture on the GPU (hidden things too:

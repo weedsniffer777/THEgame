@@ -48,7 +48,7 @@ const SEAMS = {
   leOut: { seed: [5.5, 2.62, -2.3], dir: [0, 1, 0], a: [4.72, 2.6, -1.88], b: [6.462, 2.64, -2.955] },
   rudder: { seed: [1.65, 3.8, -6.35], dir: [0.9, 0.4, 0], a: [1.514, 3.02, -5.553], b: [2.35, 5.295, -6.807] },
 };
-const POD = { y: 1.52, z0: -2.1, tilt: -0.035, len: 3.55, depth: 0.62, width: 0.6, nose: 0.3, tail: 1.35, muzzle: [0, -0.47, 3.55 - 0.3 * 0.47 / 0.62], hood: { r: 0.085, back: 0.45, front: 0.11, hole: 0.042 } };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
+const POD = { y: 1.52, z0: -2.1, tilt: -0.035, len: 3.55, depth: 0.62, width: 0.6, nose: 0.3, tail: 1.35, muzzle: [0, -0.47, 3.55 - 0.3 * 0.47 / 0.62], hood: { r: 0.1, back: 0.3, front: 0.2 } };   // (the gun pod: its axis's height and its tail, nose slightly up, so its top runs along the belly)
 // (the two weapon bays: their insides are modelled, their doors the belly inside each bay's own seams)
 
 // a plane keeping v[axis] * sign >= at * sign
@@ -307,9 +307,12 @@ export async function loadF35(url, cfg) {
       for (const c of comp.values()) { let best = -1, bn = 0; for (const [o, n] of c.by) if (n > bn) { bn = n; best = o; } if (best >= 0 && bn >= 0.9 * c.n) for (const t of c.tris) extraOf[best].add(t); }
       // (and the door's own inner skin, a thin layer just behind it, whatever piece it belongs to: every face within 6 cm
       // over the door, inside its outline)
+      // (every corner of the face inside the door's outline, not just its middle: a face straddling the door's edge
+      // stays put whole, so the edge stays clean instead of ragged)
       for (let t = 0; t < nT; t++) if (own[t] >= 0) {
-        const x = (P.getX(3 * t) + P.getX(3 * t + 1) + P.getX(3 * t + 2)) / 3, y = (P.getY(3 * t) + P.getY(3 * t + 1) + P.getY(3 * t + 2)) / 3, z = (P.getZ(3 * t) + P.getZ(3 * t + 1) + P.getZ(3 * t + 2)) / 3;
-        const h = grids[own[t]].get(cell(x, z)); if (h !== undefined && y < h + 0.06) extraOf[own[t]].add(t);
+        const G = grids[own[t]]; let ok = true;
+        for (let k = 0; k < 3 && ok; k++) { const h = G.get(cell(P.getX(3 * t + k), P.getZ(3 * t + k))); ok = h !== undefined && P.getY(3 * t + k) < h + 0.06 && P.getY(3 * t + k) > h - 0.03; }
+        if (ok) extraOf[own[t]].add(t);
       }
     }
     const all = new Set(), idx = new Map(); extraOf.forEach((st, i) => st.forEach(t => { all.add(t); idx.set(t, i); }));
@@ -542,17 +545,26 @@ export async function loadF35(url, cfg) {
     const top = new THREE.PlaneGeometry(POD.width, L).rotateX(Math.PI / 2).translate(0, 0, L / 2);
     const g = mergeGeometries([body, nose, top.toNonIndexed()].map(x => { x.deleteAttribute('uv'); return x; }));
     const pod = new THREE.Mesh(g, under); pod.userData.noSplit = true; gunPod.add(pod);
-    // (the gun's fairing: a small rounded cover standing out of the chisel face low in its middle, in the skin's grey,
-    // the barrels firing out of a round hole in its front; its back buried in the pod)
-    const mz = POD.muzzle, hood = POD.hood;
-    const prof = [[hood.r, -hood.back], [hood.r, 0], [hood.r * 0.92, hood.front * 0.55], [hood.r * 0.7, hood.front * 0.9], [hood.hole + 0.012, hood.front],
-      [hood.hole, hood.front], [hood.hole, hood.front - 0.06]].map(([r, t]) => new THREE.Vector2(r, t));
-    const hg = new THREE.LatheGeometry(prof, 20).rotateX(Math.PI / 2).scale(1, 0.85, 1).translate(mz[0], mz[1], mz[2]);
-    hg.computeVertexNormals();
-    const hoodM = new THREE.Mesh(hg, under);
-    // (inside the hole: the dark barrel cluster's end)
-    const bore = new THREE.Mesh(new THREE.CircleGeometry(hood.hole, 16).translate(mz[0], mz[1] / 0.85, 0).scale(1, 0.85, 1).translate(0, 0, mz[2] + hood.front - 0.05), darkMat);
-    for (const m of [hoodM, bore]) { m.userData.noSplit = m.userData.noBulk = true; gunPod.add(m); }
+    // (the gun's front, as on our rotary gun pods: the barrel cluster itself out in the open, four barrels round a hub
+    // with a clamp ring near their ends, standing out of the chisel face low in its middle, under a hood over only its
+    // top half (a half round shell, like a traffic light's), open below; the shell in the skin's grey, the barrels steel)
+    const mz = POD.muzzle, hood = POD.hood, zF = mz[2] + hood.front;
+    const hoodMat = under.clone(); hoodMat.side = THREE.DoubleSide;
+    const steel = new THREE.MeshStandardMaterial({ color: 0x55585c, metalness: 0.75, roughness: 0.38 });
+    const hl = hood.front + hood.back;
+    const shell = new THREE.CylinderGeometry(hood.r, hood.r, hl, 24, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(mz[0], mz[1], zF - hl / 2);
+    const lip = new THREE.TorusGeometry(hood.r, 0.006, 6, 24, Math.PI).translate(mz[0], mz[1], zF);   // (a rolled edge round the hood's mouth)
+    const hoodM = new THREE.Mesh(mergeGeometries([shell.toNonIndexed(), lip.toNonIndexed()].map(x => { x.deleteAttribute('uv'); return x; })), hoodMat);
+    const gun = new THREE.Group(); gun.position.set(mz[0], mz[1], 0);
+    const BL = hood.back + hood.front + 0.02, BR = 0.016, RR = 0.042;
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI / 2 + Math.PI / 4, x = Math.cos(a) * RR, y = Math.sin(a) * RR;
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(BR, BR, BL, 12).rotateX(Math.PI / 2), steel); b.position.set(x, y, zF - BL / 2 + 0.01); gun.add(b);
+      const bore = new THREE.Mesh(new THREE.CircleGeometry(BR * 0.55, 10), darkMat); bore.position.set(x, y, zF + 0.012); gun.add(bore);
+    }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, BL, 12).rotateX(Math.PI / 2), darkMat); hub.position.z = zF - BL / 2; gun.add(hub);
+    for (const dz of [-0.03, -0.2]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(RR + BR + 0.008, RR + BR + 0.008, 0.03, 20).rotateX(Math.PI / 2), steel); c.position.z = zF + dz; gun.add(c); }   // (the muzzle clamp and a mid clamp)
+    for (const m of [hoodM, gun]) { m.traverse(o => { if (o.isMesh) o.userData.noSplit = o.userData.noBulk = true; }); m.userData.noSplit = m.userData.noBulk = true; gunPod.add(m); }
     gunPod.position.set(0, POD.y, POD.z0); gunPod.rotation.x = POD.tilt;
     model.add(gunPod);
   }

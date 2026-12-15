@@ -25,7 +25,7 @@ export const HOSTILE = {
   // pops 2-5 pairs, `every` s apart; each pair each of our heat seekers near and seeing it judges once on its own, taking
   // it at `take` (the same small chance again for every pair: more flares never add up past that per pair); a missile
   // that takes one flies on to it and bursts there, its blast hurting whatever is near
-  foeFlare: { notice: 2000, chance: [1, 1], pairs: [5, 10], every: 0.4, take: 0.06, reach: 1800, view: 35 * Math.PI / 180, eject: 18 },
+  foeFlare: { notice: 1500, chance: [1, 1], cap: 16, cool: 8, minFrom: 500, pairs: [5, 10], every: 0.4, take: 0.045, reach: 1800, view: 35 * Math.PI / 180, eject: 18 },
 };
 
 export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
@@ -135,7 +135,10 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
 
   // ---- the enemy's flares
   const FF = H.foeFlare, roleOf = (d) => d.obj?.userData?.role || ({ Bomber: 'bomber', Attacker: 'attacker', 'Escort fighter': 'escort' })[d.def?.label] || null;
-  const flarer = (d) => { const r = roleOf(d); return r === 'bomber' || r === 'attacker' || r === 'escort'; };
+  // (the first tutorial (tutorial / basic): half the flares, half the chance to pop them, half their pull; its two
+  // lesson bombers (d.noFlare) none at all)
+  let tutK = 1;
+  const flarer = (d) => { if (d.noFlare) return false; const r = roleOf(d); return r === 'bomber' || r === 'attacker' || r === 'escort'; };
   const up = (d) => d.alive && !d.falling && !d.hidden && !d.gone;
   function foePair(d) {
     const right = _a.set(1, 0, 0).applyQuaternion(d.obj.quaternion);
@@ -152,7 +155,8 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       const f = pair[Math.random() < 0.5 ? 0 : 1];
       _c.subVectors(f.pos, m.p); const r = _c.length();
       if (r > FF.reach || _c.dot(m.dir) < Math.cos(FF.view) * r) continue;
-      if (Math.random() < FF.take) m.target = f;
+      if (m.o && f.pos.distanceTo(m.o) < FF.minFrom) continue;   // (fired too close: its lock is too strong for flares)
+      if (Math.random() < FF.take * tutK) m.target = f;
     }
   }
   function foeFlares(dt) {
@@ -164,13 +168,17 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       for (const d of deciders) {
         if (!flarer(d) || d.pos.distanceTo(m.p) > FF.notice) continue;
         m.flareSeen ||= new Set(); if (m.flareSeen.has(d)) continue; m.flareSeen.add(d);
-        d.flareP ??= FF.chance[0] + Math.random() * (FF.chance[1] - FF.chance[0]);
-        if (Math.random() < d.flareP) { d.flareQ = Math.max(d.flareQ || 0, FF.pairs[0] + Math.floor(Math.random() * (FF.pairs[1] - FF.pairs[0] + 1))); d.flareT = Math.min(d.flareT ?? 0, 0.1 + Math.random() * 0.3); }
+        // (a capacity of its own (FF.cap pairs, half in the tutorial), and once a burst is over a cooldown (FF.cool s)
+        // before it answers another missile)
+        d.flaresLeft ??= Math.round(FF.cap * tutK);
+        if (d.flareQ > 0 || (d.flareCool ?? 0) > S.simT || d.flaresLeft <= 0) continue;
+        d.flareP ??= (FF.chance[0] + Math.random() * (FF.chance[1] - FF.chance[0])) * tutK;
+        if (Math.random() < d.flareP) { d.flareQ = Math.min(d.flaresLeft, FF.pairs[0] + Math.floor(Math.random() * (FF.pairs[1] - FF.pairs[0] + 1))); d.flareT = 0.1 + Math.random() * 0.3; }
       }
     }
     for (const d of drones) if (d.flareQ > 0) {
       if (!up(d)) { d.flareQ = 0; continue; }
-      if ((d.flareT -= dt) <= 0) { foePair(d); d.flareQ--; d.flareT = FF.every; }
+      if ((d.flareT -= dt) <= 0) { foePair(d); d.flareQ--; d.flaresLeft--; d.flareT = FF.every; if (d.flareQ <= 0) d.flareCool = S.simT + FF.cool; }
     }
   }
 
@@ -282,7 +290,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     for (const m of S.missiles) if (m.owner === 'enemy') m.t = 1e9;
   }
 
-  return { PLAYER, fire, launch, step, render, reset, flares, rounds, playerHit, playerBlast };
+  return { PLAYER, fire, launch, step, render, reset, flares, rounds, playerHit, playerBlast, set tutK(k) { tutK = k; } };
 }
 
 function segDist(a, b, p) {
