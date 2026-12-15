@@ -234,6 +234,15 @@ export async function loadF35(url, cfg) {
   const order = [];
   for (const sx of [1, -1]) for (const k of ['flap', 'aileron', 'leIn', 'leOut', 'rudder']) order.push([k, sx]);
   const geos = takeRegions(order.map(([k, sx]) => { const S = SEAMS[k]; return [mir(S.seed, sx), mir(S.dir, sx)]; }));
+  // (each flaperon's inboard end cap: the little wall at the wing root closing the flaperon's end, a piece of its own
+  // behind the seam, which stayed behind as a floating sliver when the flap moved: the faces facing in or out along the
+  // span within 1.2 cm of the flaperon's root, inside its chord and thickness, go with it)
+  order.forEach(([k, sx], n) => {
+    if (k !== 'flap') return;
+    const bb = new THREE.Box3().setFromBufferAttribute(geos[n].attributes.position), x0 = sx > 0 ? bb.min.x : -bb.max.x;
+    const cap = takeIf((x, y, z, nn) => Math.abs(x * sx - x0) < 0.012 && Math.abs(nn.x) > 0.85 && y > bb.min.y && y < bb.max.y && z > bb.min.z && z < bb.max.z);
+    if (cap.attributes.position.count) { for (const k2 of Object.keys(cap.attributes)) if (!geos[n].attributes[k2]) cap.deleteAttribute(k2); for (const k2 of Object.keys(geos[n].attributes)) if (!cap.attributes[k2]) geos[n].deleteAttribute(k2); geos[n] = mergeGeometries([geos[n], cap]) || geos[n]; }
+  });
   const rudders = [];
   order.forEach(([k, sx], n) => {
     const S = SEAMS[k], sd = sx > 0 ? 'L' : 'R', a = mir(S.a, sx), b = mir(S.b, sx);
@@ -277,20 +286,36 @@ export async function loadF35(url, cfg) {
       return m;
     });
     const owner = (x, y, z) => { for (let i = 0; i < grids.length; i++) { const h = grids[i].get(cell(x, z)); if (h !== undefined && y < h + 0.16 && y > h - 0.03) return i; } return -1; };
+    // (only whole pieces of the model: the triangles near the bays joined into pieces by their shared corners, and a
+    // piece goes with a door only if nearly all of it (90 %) lies inside that door's outline; a piece that crosses it (a
+    // bay wall, a rib running on into the airframe) stays put, so no edge is sliced into shards)
     const extraOf = geos.map(() => new Set());
-    { const P = skinGeo.attributes.position; for (let t = 0; t < P.count; t += 3) {
-      const x = (P.getX(t) + P.getX(t + 1) + P.getX(t + 2)) / 3, y = (P.getY(t) + P.getY(t + 1) + P.getY(t + 2)) / 3, z = (P.getZ(t) + P.getZ(t + 1) + P.getZ(t + 2)) / 3;
-      const o = owner(x, y, z); if (o >= 0) extraOf[o].add(t / 3);
-    } }
+    { const P = skinGeo.attributes.position, nT = P.count / 3, own = new Int16Array(nT).fill(-2), par = new Int32Array(nT).map((_, i) => i);
+      const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+      const vkey = new Map();
+      for (let t = 0; t < nT; t++) {
+        const x = (P.getX(3 * t) + P.getX(3 * t + 1) + P.getX(3 * t + 2)) / 3, y = (P.getY(3 * t) + P.getY(3 * t + 1) + P.getY(3 * t + 2)) / 3, z = (P.getZ(3 * t) + P.getZ(3 * t + 1) + P.getZ(3 * t + 2)) / 3;
+        if (Math.abs(x) > 1.8 || y > 2.7 || z < -3.2 || z > 3.2) continue;
+        own[t] = owner(x, y, z);
+        for (let k = 0; k < 3; k++) {
+          const key = Math.round(P.getX(3 * t + k) * 1000) + ',' + Math.round(P.getY(3 * t + k) * 1000) + ',' + Math.round(P.getZ(3 * t + k) * 1000);
+          const o = vkey.get(key); if (o === undefined) vkey.set(key, t); else { const ra = find(o), rb = find(t); if (ra !== rb) par[ra] = rb; }
+        }
+      }
+      const comp = new Map();
+      for (let t = 0; t < nT; t++) if (own[t] !== -2) { const r = find(t); let c = comp.get(r); if (!c) comp.set(r, c = { n: 0, by: new Map(), tris: [] }); c.n++; c.tris.push(t); if (own[t] >= 0) c.by.set(own[t], (c.by.get(own[t]) || 0) + 1); }
+      for (const c of comp.values()) { let best = -1, bn = 0; for (const [o, n] of c.by) if (n > bn) { bn = n; best = o; } if (best >= 0 && bn >= 0.9 * c.n) for (const t of c.tris) extraOf[best].add(t); }
+    }
     const all = new Set(), idx = new Map(); extraOf.forEach((st, i) => st.forEach(t => { all.add(t); idx.set(t, i); }));
     if (all.size) {
       const parts = geos.map(() => []);
+      const order = [...all].sort((p, q) => p - q);   // (takeIf keeps the skin's order: the j-th taken is order[j])
       const taken = takeIf(null, all);   // (by index: every extra triangle at once)
       // (split what was taken back to its own door by the same test)
       const P = taken.attributes.position;
       for (let t = 0; t < P.count; t += 3) {
         const x = (P.getX(t) + P.getX(t + 1) + P.getX(t + 2)) / 3, y = (P.getY(t) + P.getY(t + 1) + P.getY(t + 2)) / 3, z = (P.getZ(t) + P.getZ(t + 1) + P.getZ(t + 2)) / 3;
-        const o = owner(x, y, z); if (o >= 0) parts[o].push(t);
+        parts[idx.get(order[t / 3])].push(t);
       }
       geos.forEach((g, i) => { if (!parts[i].length) return; const sub = new THREE.BufferGeometry();
         for (const k in taken.attributes) { const at = taken.attributes[k], m = at.itemSize, arr = new at.array.constructor(parts[i].length * 3 * m);
@@ -340,10 +365,15 @@ export async function loadF35(url, cfg) {
   // top of its strut (the nose leg forward; the main legs forward, their wheels turning flat as they go). Once the
   // doors are shut, the modelled shut doors take their place.
   const gearRig = { legs: [], doors: [], shut: [], fixed: [] };
+  const gearClip = { model: new THREE.Plane(new THREE.Vector3(0, -1, 0), 2.64), world: new THREE.Plane() };
   {
     const lg = M.LandingOn.geometry, lc = pieces(lg), lsize = (c) => c.box.getSize(new THREE.Vector3());
     M.LandingOff.removeFromParent(); M.LandingOn.removeFromParent();
-    const shut = new THREE.Mesh(M.LandingOff.geometry, under); shut.userData.noSplit = true; model.add(shut); gearRig.shut.push(shut);
+    // (the modelled shut doors, 1.5 cm in behind ours: shown only once the gear is up and our doors shut, they fill the
+    // slivers between our doors and their openings with paint instead of the dark bay; our doors cover the rest, so
+    // nothing pops)
+    const shutG = M.LandingOff.geometry.clone(); shutG.translate(0, 0.015, 0);
+    const shut = new THREE.Mesh(shutG, under); shut.userData.noSplit = true; model.add(shut); gearRig.shut.push(shut);
     const V3 = (a) => new THREE.Vector3(...a);
     const DOORS = [
       // (the nose bay's two long doors and its short aft door: each hinge fitted section by section along the bay (a 2D fit of
@@ -371,8 +401,8 @@ export async function loadF35(url, cfg) {
       { is: (c) => Math.abs(c.center.x) < 0.7 && c.center.z > 2.3, pivot: [0, 2.05, 3.75], fold: -98, twist: 0 },   // (forward, up into the bay ahead of its trunnion: wholly above the shut doors at 96-100)
       // (the main legs: one hinge each, and a twist along the strut, solved offline so the whole leg, wheel laid over,
       // ends up in the bay above its shut doors, and on the way never inboard of the bay's opening (into the fuselage) nor out through its hanging doors: nearly straight forward and up, the wheel turning a little; axis, fold, the strut's own axis and twist; the right the left's mirror)
-      { is: (c) => c.center.x > 1 && c.center.z < 0.3, pivot: [1.87, 2.25, -2.3], axis: [0.9804, -0.0483, 0.1912], fold: -95.8, strut: [0.3, -1.73, 0.23], twist: -10.5 },
-      { is: (c) => c.center.x < -1 && c.center.z < 0.3, pivot: [-1.87, 2.25, -2.3], axis: [0.9804, 0.0483, -0.1912], fold: -95.8, strut: [-0.3, -1.73, 0.23], twist: 10.5 },
+      { is: (c) => c.center.x > 1 && c.center.z < 0.3, pivot: [1.87, 2.25, -2.3], axis: [0.8636, 0.4527, -0.2221], fold: -99.23, strut: [0.3, -1.73, 0.23], twist: 110.31, twistAt: 0.526 },
+      { is: (c) => c.center.x < -1 && c.center.z < 0.3, pivot: [-1.87, 2.25, -2.3], axis: [0.8636, -0.4527, 0.2221], fold: -99.23, strut: [-0.3, -1.73, 0.23], twist: -110.31, twistAt: 0.526 },
     ];
     for (const G of LEGS) {
       const list = lc.filter(c => !used.has(c) && G.is(c)); list.forEach(c => used.add(c));
@@ -416,13 +446,16 @@ export async function loadF35(url, cfg) {
           q.setAttribute('position', new THREE.BufferAttribute(P, 3)); q.setAttribute('normal', new THREE.BufferAttribute(N, 3)); q.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(list.length * 2), 2)); return q; };
         if (hubT.length) hubs.push(toGeo(hubT)); if (tyreT.length) tyres.push(toGeo(tyreT));
       }
+      // (a main leg: cut at a plane just under the wing's upper skin (y 2.64; the skin over the bay is 2.66-2.77), so
+      // nothing of it can show above the wing late in the swing, where its top rises past the skin)
+      const main = Math.abs(G.pivot[0]) > 1, clipM = (mm) => { if (!main) return mm; const c = mm.clone(); c.clippingPlanes = [gearClip.world]; return c; };
       for (const [gs, mm] of [[rest.map(c => subset(lg, c.tris).toNonIndexed()), gearMat], [legDoors.map(c => subset(lg, c.tris).toNonIndexed()), under], [hubs, gearMat], [tyres, tyreMat]]) {
         if (!gs.length) continue;
         const geo = merge(gs); geo.translate(-P[0], -P[1], -P[2]);
-        const m = new THREE.Mesh(geo, mm); m.userData.noSplit = m.userData.noBulk = true; twist.add(m);
+        const m = new THREE.Mesh(geo, clipM(mm)); m.userData.noSplit = m.userData.noBulk = true; twist.add(m);
       }
       model.add(base);
-      gearRig.legs.push({ base, fold, twist, fold0: G.fold * DEG, twist0: G.twist * DEG, axis: G.axis ? V3(G.axis).normalize() : null, strut: G.strut ? V3(G.strut).normalize() : null });
+      gearRig.legs.push({ base, fold, twist, fold0: G.fold * DEG, twist0: G.twist * DEG, axis: G.axis ? V3(G.axis).normalize() : null, strut: G.strut ? V3(G.strut).normalize() : null, twistAt: G.twistAt || 0 });
     }
   }
 
@@ -630,15 +663,16 @@ export async function loadF35(url, cfg) {
       // gear: the doors open first, then the legs come down (the reverse going up)
       const gk = V.active ? (V.gear ?? 1) : (acReal.gear || 0);
       const doorK = THREE.MathUtils.smoothstep(gk, 0, 0.15), legK = THREE.MathUtils.smoothstep(gk, 0.15, 0.85), up = 1 - legK;
+      model.updateMatrixWorld(true); gearClip.world.copy(gearClip.model).applyMatrix4(model.matrixWorld);
       for (const l of gearRig.legs) {
-        if (l.axis) { l.fold.quaternion.setFromAxisAngle(l.axis, up * l.fold0); l.twist.quaternion.setFromAxisAngle(l.strut, up * l.twist0); }
+        if (l.axis) { l.fold.quaternion.setFromAxisAngle(l.axis, up * l.fold0); l.twist.quaternion.setFromAxisAngle(l.strut, THREE.MathUtils.smoothstep(up, l.twistAt || 0, 1) * l.twist0); }
         else { l.fold.rotation.x = up * l.fold0; l.twist.rotation.y = up * l.twist0; }
         l.base.visible = gk > 0.002;
       }
       // (the doors are never swapped for the modelled shut ones: they shut flush on their own hinges, so nothing pops)
       const midK = THREE.MathUtils.smoothstep(gk, 0, 0.15) * (1 - THREE.MathUtils.smoothstep(gk, 0.88, 1));
       for (const d of gearRig.doors) d.turn.quaternion.setFromAxisAngle(d.axis, d.mid ? d.open * midK : d.a * (1 - doorK));
-      for (const m of gearRig.shut) m.visible = false;
+      for (const m of gearRig.shut) m.visible = gk < 0.005;
       for (const m of gearRig.fixed) m.visible = gk > 0.002;
       // the bay doors: snapping open for a launch (about a quarter second), shutting once it's gone
       // (on the game's own clock, so the cinematic camera's frozen moment keeps them as they were; posed by hand only

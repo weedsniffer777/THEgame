@@ -1954,9 +1954,11 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         e.ph = (e.ph ?? Math.random() * 9) + dt;
         const op = e.op ?? 1, f = 0.75 + 0.5 * Math.random(), slow = 0.8 + 0.2 * Math.sin(e.ph * 7.3) + 0.12 * Math.sin(e.ph * 17.9);
         const tail = e.v.lengthSq() > 1 ? tmpB.copy(e.v).multiplyScalar(-0.045).add(e.p) : null;
-        glow.push(e.p, tail, 1.0, 1.0, 0.97, 2.8 * f * op, e.s * 0.22, Math.random(), 1);
-        glow.push(e.p, null, 1.0, 0.93, 0.72, 1.1 * f * op, e.s * (0.55 + 0.25 * Math.random()), Math.random(), 1);
-        glow.push(e.p, null, 1.0, 0.6, 0.28, 0.35 * slow * op, e.s * 1.3 * slow, Math.random(), 1);
+        // (seen from further off it grows, so a flare reads as a bright point at a few km, not a speck)
+        const far = 1 + Math.min(e.p.distanceTo(cam) / 600, 8);
+        glow.push(e.p, tail, 1.0, 1.0, 0.97, 3.6 * f * op, e.s * 0.3 * far, Math.random(), 1);
+        glow.push(e.p, null, 1.0, 0.93, 0.72, 1.8 * f * op, e.s * (0.8 + 0.3 * Math.random()) * far, Math.random(), 1);
+        glow.push(e.p, null, 1.0, 0.6, 0.28, 0.6 * slow * op, e.s * 2.0 * slow * far, Math.random(), 1);
       } else if (e.kind === 'sparkle') {                    // a short spark streak
         const tail = tmpB.copy(e.v).multiplyScalar(-0.03).add(e.p);
         glow.push(e.p, tail, 1.0, 0.7, 0.35, 0.9 * (1 - k), e.s);

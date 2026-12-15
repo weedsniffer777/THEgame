@@ -25,7 +25,7 @@ export const HOSTILE = {
   // pops 2-5 pairs, `every` s apart; each pair each of our heat seekers near and seeing it judges once on its own, taking
   // it at `take` (the same small chance again for every pair: more flares never add up past that per pair); a missile
   // that takes one flies on to it and bursts there, its blast hurting whatever is near
-  foeFlare: { notice: 2600, chance: [0.25, 0.5], pairs: [2, 5], every: 0.4, take: 0.12, reach: 1800, view: 35 * Math.PI / 180, eject: 18 },
+  foeFlare: { notice: 2000, chance: [1, 1], pairs: [5, 10], every: 0.4, take: 0.06, reach: 1800, view: 35 * Math.PI / 180, eject: 18 },
 };
 
 export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
@@ -139,18 +139,20 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
   const up = (d) => d.alive && !d.falling && !d.hidden && !d.gone;
   function foePair(d) {
     const right = _a.set(1, 0, 0).applyQuaternion(d.obj.quaternion);
+    const pair = [];
     for (const sx of [1, -1]) {
       const p = d.pos.clone().addScaledVector(right, sx * 1.5).add(_b.set(0, -1, 0));
       const v = d.vel.clone().addScaledVector(right, sx * FF.eject * 0.6).add(_b.set((Math.random() - 0.5) * 4, -FF.eject * 0.8, (Math.random() - 0.5) * 4));
       const f = { foe: true, flare: true, def: { hitRadius: 0 }, pos: p, vel: v, t: 0, life: H.flare.life * (0.85 + 0.3 * Math.random()), sd: 0, last: p.clone(), get alive() { return this.t < this.life; } };
-      flares.push(f);
-      // (each of our heat seekers near and seeing it: one roll of its own)
-      for (const m of S.missiles) {
-        if (m.owner !== 'player' || m.kind !== 'ir' || m.t >= 1e9 || !m.target || m.target.flare) continue;
-        _c.subVectors(f.pos, m.p); const r = _c.length();
-        if (r > FF.reach || _c.dot(m.dir) < Math.cos(FF.view) * r) continue;
-        if (Math.random() < FF.take) m.target = f;
-      }
+      flares.push(f); pair.push(f);
+    }
+    // (each of our missiles near and seeing the pair: one roll of its own, any missile: flares and chaff together)
+    for (const m of S.missiles) {
+      if (m.owner !== 'player' || m.t >= 1e9 || !m.target || m.target.flare) continue;
+      const f = pair[Math.random() < 0.5 ? 0 : 1];
+      _c.subVectors(f.pos, m.p); const r = _c.length();
+      if (r > FF.reach || _c.dot(m.dir) < Math.cos(FF.view) * r) continue;
+      if (Math.random() < FF.take) m.target = f;
     }
   }
   function foeFlares(dt) {

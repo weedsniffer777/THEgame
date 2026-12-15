@@ -84,6 +84,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       if (s.mode === 'loop' && ((s.t > 4 && s.fwd.y < 0.1 && s.fwd.y > -0.5 && _c.crossVectors(s.loopR, UP).dot(s.fwd) > 0.2) || s.t > 10 || (s.speed < (s.minV ?? 150) + 25 && s.fwd.y > 0))) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
       // just off a runway: climbing out straight ahead until it's well up (or a while has passed), then after us
       if (s.mode === 'climb' && (s.t > 12 || d.pos.y - terrain.heightAt(d.pos.x, d.pos.z) > 700)) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
+      if ((s.mode === 'cover' || s.mode === 'escort') && !G) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }   // (its charge gone between decisions)
       // where it wants to go
       const want = _c;
       if (s.mode === 'attack') {

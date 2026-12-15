@@ -243,13 +243,13 @@ export const WEAPONS = {
   missileThrust: 230,     // m/s² while the motor burns
   motorTime: 4,           // s
   missileDrag: 4e-5,      // speed loss per second = this x speed²
-  missileMaxG: 28,
+  missileMaxG: 32,       // (the heat seekers; long-range missiles keep their own 28)
   reloadTime: 10,         // s to reload each heat seeker, one at a time (long-range missiles: longRange.reloadTime)
   podReloadTime: 20,      // s for a rocket pod to reload from empty (each pod its own, a rocket at a time, from ROCKET_WAIT s after it last fired)
   missileLife: 14,        // s: self-destructs after this (flies ~11 km)
   // long-range missiles: their own motor (harder: faster, so they turn wider at the same G), drag and flight time;
   // lock out to 15 nm (they fly ~33 km in their 30 s, ending at ~920 m/s)
-  longRange: { lockRange: 27780, thrust: 380, motorTime: 3.5, drag: 1.5e-5, life: 30, seekerFov: 12, lockTime: 1.25, reloadTime: 15 },   // (a narrower seeker circle, slower to lock)
+  longRange: { lockRange: 27780, thrust: 380, motorTime: 3.5, drag: 1.5e-5, life: 30, seekerFov: 12, lockTime: 1.25, reloadTime: 15, maxG: 28 },   // (a narrower seeker circle, slower to lock)
   // heavy missiles (the Su-30's special, R-37 style): out to 20 nm, a long slow-burning motor, a narrow seeker slow to
   // lock, a poor turn (useless against a fighter that turns), and a big warhead whose blast reaches the bombers flying
   // near the one it's after (every aircraft within blast m takes it, falling off with distance)
