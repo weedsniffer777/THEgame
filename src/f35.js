@@ -535,16 +535,25 @@ export async function loadF35(url, cfg) {
     const radAt = (t) => t < TAIL ? Math.max(0.012, R0 * tk(t)) : R0 + (POD.tipR - R0) * lin(t);
     const topAt = (t) => t < TAIL ? yP * (1 - tk(t)) : 0;
     const depthAt = (t) => t < TAIL ? -(yP + (-POD.depth - yP) * tk(t)) : POD.depth + (POD.tipD - POD.depth) * lin(t);   // (the bubble's bottom, below the belly)
-    const SEG = 28, NK = 3;
+    const SEG = 28, NK = 3, NF = 4;
+    // (the section: the keel's flat side down from its top, a rounded fillet into the bubble (a curve, no crease), round
+    // under the bubble, and up the other side the same way)
     const ring = (t) => {
       const R = radAt(t), cy = -(depthAt(t) - R), n = Math.min(N0, R * 0.8), h = Math.sqrt(R * R - n * n), pts = [];
-      const y0 = Math.min(topAt(t), cy + h), top = Math.min(y0, cy + h);
-      for (let k = 0; k < NK; k++) pts.push(new THREE.Vector3(-n, y0 + (top - y0) * k / NK, t));             // (the keel's left side, down from the belly)
-      const a0 = Math.atan2(h, -n), a1 = Math.atan2(h, n) + 2 * Math.PI;                         // (round the bubble, under it, from left to right)
-      for (let k = 0; k <= SEG; k++) { const a = a0 + (a1 - a0) * k / SEG; pts.push(new THREE.Vector3(R * Math.cos(a), cy + R * Math.sin(a), t)); }
-      for (let k = NK - 1; k >= 0; k--) pts.push(new THREE.Vector3(n, y0 + (top - y0) * k / NK, t));       // (the keel's right side, back up)
+      const top = cy + h, y0 = Math.max(topAt(t), top), f = Math.min(0.08, Math.max(0, y0 - top) * 0.6);   // (f: the fillet's height up the keel)
+      const a0 = Math.atan2(h, -n) + Math.min(0.5, f / Math.max(R, 0.02) * 2.2), a1 = 3 * Math.PI - a0;  // (the arc starts a little round from the junction, both sides alike)
+      const P2 = (a) => new THREE.Vector2(R * Math.cos(a), cy + R * Math.sin(a));
+      const side = (sx) => {
+        const out = [], e = P2(sx < 0 ? a0 : a1), p0 = new THREE.Vector2(sx * n, top + f), c = new THREE.Vector2(sx * n, top);
+        for (let k = 0; k < NK; k++) out.push(new THREE.Vector2(sx * n, y0 + (top + f - y0) * k / NK));
+        for (let k = 0; k < NF; k++) { const u = k / NF; out.push(new THREE.Vector2((1 - u) ** 2 * p0.x + 2 * u * (1 - u) * c.x + u * u * e.x, (1 - u) ** 2 * p0.y + 2 * u * (1 - u) * c.y + u * u * e.y)); }
+        return out; };
+      const L2 = side(-1), R2 = side(1).reverse();
+      for (const q of L2) pts.push(new THREE.Vector3(q.x, q.y, t));
+      for (let k = 0; k <= SEG; k++) { const q = P2(a0 + (a1 - a0) * k / SEG); pts.push(new THREE.Vector3(q.x, q.y, t)); }
+      for (const q of R2) pts.push(new THREE.Vector3(q.x, q.y, t));
       return pts; };
-    const NP = SEG + 1 + 2 * NK;
+    const NP = SEG + 1 + 2 * (NK + NF);
     const sheet = (ts) => { const pos = [], idx = [], rows = ts.map(ring);
       rows.forEach(r => r.forEach(v => pos.push(v.x, v.y, v.z)));
       for (let a = 0; a < rows.length - 1; a++) for (let k = 0; k < NP; k++) {   // (k = NP - 1: the keel's top, closing the ring)
