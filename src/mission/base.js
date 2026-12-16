@@ -427,8 +427,8 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   // swing their turrets onto something of it still standing and fire, tanks flat and often, howitzers lobbed and
   // slower; each round a glowing slug flying a real arc, bursting where it lands (weapons.groundBlast on our side's
   // things: the base's pool takes STRIKE.tank / .shell for every one that lands inside it)
-  const SIEGE = { tank: { every: [9, 12], T: (d) => 0.4 + d / 1100, spread: 14, D: 40, R: 15, by: 'tank', size: 0.9 },
-    artillery: { every: [12, 16], T: (d) => 9 + d / 700, spread: 40, D: 70, R: 25, by: 'shell', size: 1.5 } };
+  const SIEGE = { tank: { every: [9, 12], T: (d) => 0.4 + d / 1100, spread: 14, D: 10, R: 15, by: 'tank', size: 0.9 },
+    artillery: { every: [12, 16], T: (d) => 9 + d / 700, spread: 40, D: 20, R: 25, by: 'shell', size: 1.5 } };
   const shells = [], shellGeo = new THREE.CylinderGeometry(0.25, 0.25, 3, 6).rotateX(Math.PI / 2);
   const shellMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false });
   const _g = new THREE.Vector3(0, -9.81, 0), _s = new THREE.Vector3(), _t = new THREE.Vector3();
@@ -439,8 +439,10 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       if (!m.open || !m.done || !m.it.alive || !cn || !S0 || !B) continue;
       // (a target: something of the base still standing, picked again now and then)
       if (!m.tgt?.alive || (m.retgt = (m.retgt ?? 0) - dt) <= 0) {
+        // (nothing left standing: the base's middle, its strength still draining)
         const left = B.items.filter(it => it.alive && it.core);
-        m.tgt = left.length ? left[Math.floor(Math.random() * left.length)] : null; m.retgt = 20 + Math.random() * 20;
+        m.tgt = left.length ? left[Math.floor(Math.random() * left.length)] : { alive: true, x: B.centre.x + (Math.random() - 0.5) * 120, z: B.centre.z + (Math.random() - 0.5) * 120, pos: new THREE.Vector3(B.centre.x, B.centre.y + 2, B.centre.z) };
+        m.retgt = left.length ? 20 + Math.random() * 20 : 8;
         m.t ??= 2 + Math.random() * 6;
       }
       if (!m.tgt) continue;

@@ -2095,9 +2095,11 @@ if (MODE === 'lobby') {
       // its vehicles there; our way in from the north-east, over the base; drawn over the RIDGE's plain picture)
       const pic = gmPic[id] ??= Object.assign(new Image(), { onload: () => lobbyRedraw?.(), src: `ui/maps/${SIEGE.map}_plain.jpg` });
       const L = siegeLayout(SIEGE), C = L.centre, hd = SIEGE.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)];
-      const routes = SIEGE.convoys.map(c => [...c.path, c.units[0][1].at(-1)]);
-      const convoys = SIEGE.convoys.map(c => { const [a, b] = c.path, n = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(a[0] - b[0]) / n, (a[1] - b[1]) / n];
-        return { p: a, foe: true, noRing: true, guns: c.units.map((_, k) => [a[0] + u[0] * k * 120, a[1] + u[1] * k * 120, true]) }; });
+      const routes = SIEGE.convoys.map(c => [...c.path, ...c.via.tank, c.stop.tank[0]]);
+      // (each road's columns where they start, staggered along it, a square per vehicle (spread out to read on the map))
+      const along = (P, d) => { for (let i = 1; i < P.length; i++) { const L = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (d <= L || i === P.length - 1) { const t = Math.max(0, d) / L; return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t]; } d -= L; } return P[0]; };
+      const convoys = SIEGE.convoys.flatMap(c => SIEGE.columns.map(col => ({ p: along(c.path, col.at), foe: true, noRing: true,
+        guns: col.kinds.map((_, k) => [...along(c.path, Math.max(0, col.at - k * 60)), true]) })));
       mapHud.drawBriefing(cv, w, h, { area: L.area, heading: SIEGE.heading, start: L.start, pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], routes,
         bases: [{ p: C, foe: false, guns: L.extra.map(t => [t[1], t[2], false]) }, ...convoys], foes: [],
         fit: [...L.area], pad: 600, res, bg: pic.complete && pic.naturalWidth ? { img: pic, ox: -20000, oz: -20000, extent: 40000 } : 'blank' });
@@ -2218,7 +2220,7 @@ if (MODE === 'lobby') {
   const DN3 = defendRoster(DEFEND), DEF_FOES = [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: DN3.fighter }, { img: 'ui/enemies/escort.png', name: 'Escort fighter', n: DN3.escort }, { img: 'ui/enemies/bomber.png', name: 'Bomber', n: DN3.bomber }, { img: 'ui/enemies/attacker.png', name: 'Attacker', n: DN3.attacker }];
   // (the siege: the convoys' vehicles by type, the raiding attackers)
   const SIEGE_FOES = [['tank', 'Tank', 'tank'], ['artillery', 'Artillery', 'artillery'], ['spaag', 'AA gun', 'aagun'], ['car', 'APC', 'apc'], ['truck', 'Truck', 'truck']]
-    .map(([k, name, img]) => ({ img: `ui/enemies/${img}.png`, name, n: SIEGE.convoys.reduce((n, c) => n + c.units.filter(u => u[0] === k).length, 0) })).filter(f => f.n)
+    .map(([k, name, img]) => ({ img: `ui/enemies/${img}.png`, name, n: SIEGE.convoys.length * SIEGE.columns.reduce((n, c) => n + c.kinds.filter(u => u === k).length, 0) })).filter(f => f.n)
     .concat([{ img: 'ui/enemies/attacker.png', name: 'Attacker', n: SIEGE.raids.pool }]);
   lobbyRedraw = () => ui.redrawMap();
   const ui = createLobby({

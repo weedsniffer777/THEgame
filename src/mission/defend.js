@@ -55,26 +55,49 @@ export const SIEGE = {
   raids: { first: 45, every: [45, 75], n: [1, 2], pool: 12 },
   passes: 1,          // (one rocket pass each, then on out of the area: gone)
   attackerAgl: 260, lost: 0.25,
+  // the three roads in: each driven by several columns (columns: how far along the road each starts, its line beside the
+  // road's (m to the right, each point a little off at random too) and its vehicles, front first); at the road's end each
+  // vehicle goes on to a place of its own: tanks (by way of `via`) spread along their stretch 1.5-2 km out, howitzers
+  // along theirs on a hill 3-4 km out, the rest (AA guns, trucks, APCs) along theirs by the howitzers
   convoys: [
     // from the south-west along the lake: howitzers up on the hill south of the town, tanks on toward it
-    { v: 16, path: [[5200, -6300], [6000, -6800], [6700, -7200]], units: [
-      ['tank', [[7400, -7550], [7900, -7950]]], ['tank', [[7400, -7550], [8050, -7750]]],
-      ['spaag', [[6950, -7250]]], ['artillery', [[6850, -7400]]], ['artillery', [[7050, -7330]]], ['truck', [[6780, -7280]]]] },
+    { v: 16, path: [[3500, -5000], [4400, -5700], [5200, -6300], [6000, -6800], [6700, -7200]],
+      via: { tank: [[7400, -7550]] }, stop: { tank: [[7750, -8100], [8150, -7650]], artillery: [[6750, -7450], [7150, -7280]], other: [[6550, -7350], [6850, -7100]] } },
     // from the south-east: tanks across the flats, howitzers stopping short
-    { v: 16, path: [[12700, -5800], [12200, -6400], [11800, -7000]], units: [
-      ['tank', [[11300, -7500], [10900, -7900]]], ['tank', [[11300, -7500], [11250, -8250]]],
-      ['spaag', [[12050, -7050]]], ['artillery', [[12400, -7300]]], ['artillery', [[12600, -7500]]], ['car', [[12150, -7250]]]] },
+    { v: 16, path: [[14000, -3500], [13300, -4700], [12700, -5800], [12200, -6400], [11800, -7000]],
+      via: { tank: [[11300, -7500]] }, stop: { tank: [[10800, -7850], [11350, -8350]], artillery: [[12300, -7200], [12750, -7600]], other: [[11900, -6850], [12250, -7150]] } },
     // from the north, out of the hills: howitzers on the low hills, tanks on down toward the canal
-    { v: 16, path: [[8000, -12900], [8500, -12600], [9300, -12250]], units: [
-      ['tank', [[9700, -12000], [9200, -11000]]], ['tank', [[9700, -12000], [9450, -10900]]],
-      ['spaag', [[9550, -12100]]], ['artillery', [[9700, -12000]]], ['artillery', [[9950, -11900]]], ['truck', [[9500, -12200]]]] },
+    { v: 16, path: [[6100, -14300], [7000, -13300], [8000, -12900], [8500, -12600], [9300, -12250]],
+      via: { tank: [[9400, -11500]] }, stop: { tank: [[9000, -10950], [9600, -10850]], artillery: [[9550, -12100], [10050, -11850]], other: [[9050, -12350], [9450, -12200]] } },
   ],
+  columns: [
+    { at: 2600, side: 0, kinds: ['tank', 'tank', 'car', 'artillery', 'artillery', 'spaag', 'truck', 'truck'] },
+    { at: 1300, side: 24, kinds: ['tank', 'car', 'artillery', 'truck', 'tank', 'artillery', 'truck', 'spaag'] },
+    { at: 0, side: -24, kinds: ['car', 'tank', 'tank', 'artillery', 'truck', 'artillery', 'spaag', 'truck'] },
+  ],
+  spacing: 28,        // (m between the vehicles of a column)
 };
 // where it all is (also the lobby's briefing): the base, our start, the area, the raids' ways in, the convoys' vehicles
 // as open routes (base.js patrols, q.open), each starting behind the one before
 export function siegeLayout(M) {
-  const patrols = [];
-  for (const c of M.convoys) c.units.forEach(([type, tail], k) => patrols.push({ type, route: [...c.path, ...tail], v: c.v, d0: -k * 30, open: true }));
+  const patrols = [], J = () => (Math.random() - 0.5) * 2;
+  for (const c of M.convoys) {
+    // (each type's places: spread evenly along its stretch, a little off at random)
+    const want = {}, slots = {};
+    for (const col of M.columns) for (const t of col.kinds) { const g = t === 'tank' || t === 'artillery' ? t : 'other'; want[g] = (want[g] || 0) + 1; }
+    for (const [g, n] of Object.entries(want)) { const [a, b] = c.stop[g]; slots[g] = Array.from({ length: n }, (_, i) => { const t = n > 1 ? i / (n - 1) : 0.5; return [a[0] + (b[0] - a[0]) * t + J() * 8, a[1] + (b[1] - a[1]) * t + J() * 8]; }); }
+    for (const col of M.columns) {
+      // (the column's own line: the road's moved to one side, each point a little off)
+      const P = c.path, line = P.map((p, i) => {
+        const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L], o = col.side + J() * 10;
+        return [p[0] + n[0] * o, p[1] + n[1] * o];
+      });
+      col.kinds.forEach((type, k) => {
+        const g = type === 'tank' || type === 'artillery' ? type : 'other';
+        patrols.push({ type, route: [...line, ...(c.via[type] || []), slots[g].shift()], v: c.v, d0: col.at - k * M.spacing, open: true });
+      });
+    }
+  }
   return { heading: M.heading, start: [M.start.x, M.start.z], layout: 'friendly', area: M.area, entries: M.entries, centre: M.base, mid: M.base, patrols,
     extra: M.baseAA.map(([x, z]) => ['spaag', x, z]) };
 }
@@ -373,8 +396,8 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
         }
         bombsStep(dt);
         if (this.base && this.base.frac() <= M.lost) state.escaped = true;
-        // won once every convoy vehicle but their anti-aircraft guns is down
-        if (!state.done && this.convoy && this.convoy.items.every(it => !it.alive || it.type === 'spaag')) { state.done = true; state.doneT = 0; }
+        // won once every tank and howitzer of the convoys is down (their trucks, APCs and AA guns needn't be)
+        if (!state.done && this.convoy && this.convoy.items.every(it => !it.alive || (it.type !== 'tank' && it.type !== 'artillery'))) { state.done = true; state.doneT = 0; }
         if (state.done) state.doneT += dt;
         return state.done && state.doneT > 1.5;
       }
