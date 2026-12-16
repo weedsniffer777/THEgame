@@ -40,6 +40,44 @@ export const DEFEND = {
   // the escorts: quicker and better turning than the plain fighters
   escortTune: { g: 8.5, g0: 10, rollRate: 5, accel: 28, vMax: 320, mach: [0.95, 1.4], speed: [235, 300], react: [0.3, 0.6], spot: 5000, evadeRange: 3400 },   // (vMax under Mach 1 low down)
 };
+// Mission 3 (mode 'mission5', on the RIDGE): three enemy convoys drive in on our base by the lakeside town and take up
+// positions round it, their tanks close and their howitzers on the hills, and shell it (base.js shellAt); now and then
+// a ground-attack jet or two makes one rocket pass on it and flies on out of the area. We come in from the north-east,
+// over the base. Won once every convoy vehicle but their anti-aircraft guns is destroyed; failed when the base is down
+// to `lost`. Each convoy: its road in (path), then each vehicle's own way on to where it stops (in column order)
+export const SIEGE = {
+  siege: true, map: 'jura',
+  base: [9900, -8950], baseHeading: 0,
+  baseAA: [[9350, -8500], [10500, -9450]],          // (our anti-aircraft guns, out round the base)
+  start: { x: 17000, z: -16000, alt: 1700, speed: 220 }, heading: 225,
+  area: [[1500, -19300], [19600, -19300], [19600, -1500], [1500, -1500]],
+  entries: { n: [10000, -18500], nw: [2800, -18000], w: [2500, -10500], sw: [3000, -2800], s: [10500, -2500], se: [18500, -2800], e: [18800, -9500] },
+  raids: { first: 45, every: [45, 75], n: [1, 2], pool: 12 },
+  passes: 1,          // (one rocket pass each, then on out of the area: gone)
+  attackerAgl: 260, lost: 0.25,
+  convoys: [
+    // from the south-west along the lake: howitzers up on the hill south of the town, tanks on toward it
+    { v: 16, path: [[5200, -6300], [6000, -6800], [6700, -7200]], units: [
+      ['tank', [[7400, -7550], [7900, -7950]]], ['tank', [[7400, -7550], [8050, -7750]]],
+      ['spaag', [[6950, -7250]]], ['artillery', [[6850, -7400]]], ['artillery', [[7050, -7330]]], ['truck', [[6780, -7280]]]] },
+    // from the south-east: tanks across the flats, howitzers stopping short
+    { v: 16, path: [[12700, -5800], [12200, -6400], [11800, -7000]], units: [
+      ['tank', [[11300, -7500], [10900, -7900]]], ['tank', [[11300, -7500], [11250, -8250]]],
+      ['spaag', [[12050, -7050]]], ['artillery', [[12400, -7300]]], ['artillery', [[12600, -7500]]], ['car', [[12150, -7250]]]] },
+    // from the north, out of the hills: howitzers on the low hills, tanks on down toward the canal
+    { v: 16, path: [[8000, -12900], [8500, -12600], [9300, -12250]], units: [
+      ['tank', [[9700, -12000], [9200, -11000]]], ['tank', [[9700, -12000], [9450, -10900]]],
+      ['spaag', [[9550, -12100]]], ['artillery', [[9700, -12000]]], ['artillery', [[9950, -11900]]], ['truck', [[9500, -12200]]]] },
+  ],
+};
+// where it all is (also the lobby's briefing): the base, our start, the area, the raids' ways in, the convoys' vehicles
+// as open routes (base.js patrols, q.open), each starting behind the one before
+export function siegeLayout(M) {
+  const patrols = [];
+  for (const c of M.convoys) c.units.forEach(([type, tail], k) => patrols.push({ type, route: [...c.path, ...tail], v: c.v, d0: -k * 30, open: true }));
+  return { heading: M.heading, start: [M.start.x, M.start.z], layout: 'friendly', area: M.area, entries: M.entries, centre: M.base, mid: M.base, patrols,
+    extra: M.baseAA.map(([x, z]) => ['spaag', x, z]) };
+}
 const WAVE_GAP = 4;   // s between a wave being down (or its share) and the next coming in
 export const ATTACK = { g: 7, gEvade: 9, gJink: 6, rollRate: 4.2, speed: 225, vMax: 262, accel: 18, floor: 110, look: 4, passes: Infinity, salvo: 6, every: 0.13,
   ip: 5200, pop: 3200, fire: [2300, 1100], spread: 0.012, seeMsl: 3000, jink: 1200, budget: 0.06 };   // (vMax ~Mach 0.78 low down, the real type's top speed: never supersonic)
@@ -47,6 +85,7 @@ export const BOMB = { extend: 3500, n: 5, every: 0.35, warhead: 500, blast: 55, 
 // how many of each the waves need (main.js loads them)
 export function defendRoster(M) {
   const n = { attacker: 0, bomber: 0, fighter: 0, escort: 0 };
+  if (M.siege) { n.attacker = M.raids.pool; return n; }
   for (const w of M.waves) for (const g of w.groups) { n[g.type] += g.n; n.escort += g.esc || 0; }
   return n;
 }
@@ -81,8 +120,8 @@ const bombGeo = new THREE.CylinderGeometry(0.22, 0.22, 2.2, 8).rotateX(Math.PI /
 const bombMat = new THREE.MeshStandardMaterial({ color: 0x3d4238, roughness: 0.7, metalness: 0.2 });
 
 export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) {
-  const Lay = defendLayout(M), area = Lay.area, S = weapons.S;
-  const state = { t: 0, wave: 0, sent: [], ready: 0, done: false, doneT: 0, escaped: false };
+  const Lay = M.siege ? siegeLayout(M) : defendLayout(M), area = Lay.area, S = weapons.S;
+  const state = { t: 0, wave: 0, sent: [], ready: 0, done: false, doneT: 0, escaped: false, raidT: 0 };
   const drones = weapons.drones, bombs = S.foeBombs = [];   // (falling bombs; the maps draw them)
   const pool = { attacker: [], bomber: [], fighter: [], escort: [] };
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1);
@@ -172,7 +211,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       } else if (s.mode === 'off') {                           // pulling off hard to one side, out low
         want.copy(s.fwd).setY(0).normalize().addScaledVector(right.setY(0).normalize(), s.mt < 4 ? 1.6 * s.dir : 0).add(_a.set(0, s.mt < 2 ? 0.25 : 0, 0)).normalize(); g = ATTACK.gEvade;
         if (s.mt > 9) {
-          if (s.passes >= ATTACK.passes) s.mode = 'leave';
+          if (s.passes >= (M.passes ?? ATTACK.passes)) s.mode = 'leave';
           else { s.mode = 'in'; s.side += (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.6); }
           s.mt = 0;
         }
@@ -296,7 +335,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
   }
 
   mission = {
-    area, state, layout: Lay.layout, centre: Lay.centre, base: null, start: { x: Lay.start[0], z: Lay.start[1] }, heading: Lay.heading, runway: Lay.runway,
+    area, state, layout: Lay.layout, centre: Lay.centre, base: null, convoy: null, start: { x: Lay.start[0], z: Lay.start[1] }, heading: Lay.heading, runway: Lay.runway, patrols: Lay.patrols, extra: Lay.extra,
     start() {
       for (const k of Object.keys(pool)) pool[k].length = 0;
       for (const d of drones) {
@@ -310,6 +349,10 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       for (const d of drones) { d.wait = true; d.hidden = d.noLock = true; d.obj.visible = false; d.pos.set(Lay.centre[0], 15000 + Math.random() * 500, Lay.centre[1]); d.obj.position.copy(d.pos); d.fs = null; if (d.ai === fighters || d.ai === escorts) d.ai.place(d), d.pos.y = 15000, d.obj.position.copy(d.pos); }
       for (const b of bombs) scene.remove(b.mesh); bombs.length = 0;
       weapons.resetStats();
+      this.base?.reset(); this.convoy?.reset();
+      Object.assign(state, { t: 0, wave: 0, sent: [], ready: 0, done: false, doneT: 0, escaped: false, raidT: M.raids?.first ?? 0 });
+      // (the siege: in the air, coming in over the base)
+      if (M.siege) { ac.reset(new THREE.Vector3(M.start.x, M.start.alt, M.start.z), M.heading, M.start.speed); rig.reset(ac.quat); return; }
       // on the runway, standing: level on its wheels, gear down, the engine at idle (the player opens the throttle)
       const [sx, sz] = Lay.start, gy = terrain.heightAt(sx, sz);
       ac.reset(new THREE.Vector3(sx, gy + (M.cgY ?? 1.9) + 0.05, sz), Lay.heading, 0);
@@ -317,11 +360,24 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       ac.quat.setFromUnitVectors(_a.set(0, 0, 1), _b.set(Math.sin(hd), 0, -Math.cos(hd)));
       ac.input.pitch = 0; ac.gear = ac.gearCmd = 1; ac.throttle = 0; ac.engine = 0; ac.vel.set(0, 0, 0);
       rig.reset(ac.quat);
-      this.base?.reset();
-      Object.assign(state, { t: 0, wave: 0, sent: [], ready: 0, done: false, doneT: 0, escaped: false });
     },
     update(dt) {
       state.t += dt;
+      if (M.siege) {
+        // raids: one or two attackers now and then from a random way in, one pass each (those gone come round again)
+        if ((state.raidT -= dt) <= 0) {
+          const R = M.raids; state.raidT = R.every[0] + Math.random() * (R.every[1] - R.every[0]);
+          for (const d of drones) if (d.gone && d.alive && !d.falling && d.obj.userData.role === 'attacker' && !pool.attacker.includes(d)) { d.wait = true; pool.attacker.push(d); }
+          const ks = Object.keys(Lay.entries), from = ks[Math.floor(Math.random() * ks.length)];
+          sendGroup({ from, type: 'attacker', n: R.n[0] + Math.floor(Math.random() * (R.n[1] - R.n[0] + 1)) });
+        }
+        bombsStep(dt);
+        if (this.base && this.base.frac() <= M.lost) state.escaped = true;
+        // won once every convoy vehicle but their anti-aircraft guns is down
+        if (!state.done && this.convoy && this.convoy.items.every(it => !it.alive || it.type === 'spaag')) { state.done = true; state.doneT = 0; }
+        if (state.done) state.doneT += dt;
+        return state.done && state.doneT > 1.5;
+      }
       // the next wave: once the one before is down (or its `after` share of it), WAVE_GAP s later
       const W = M.waves, down = (d) => !d.alive || d.falling || d.gone;
       const prev = state.sent[state.sent.length - 1];

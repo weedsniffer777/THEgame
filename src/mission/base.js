@@ -74,14 +74,14 @@ export const LAYOUTS = {
   ],
 };
 // hit points per kind (a round of ours does 0.9-3; a rocket's or missile's burst ~27 at the middle: weapons.js groundBlast)
-export const BASE_HP = { hangar: 50, tower: 12, tent: 8, truck: 12, car: 9, spaag: 16 };
+export const BASE_HP = { hangar: 50, tower: 12, tent: 8, truck: 12, car: 9, spaag: 16, tank: 24, artillery: 20 };
 // the anti-aircraft guns: reach, rounds a second (both barrels), bursts on and off, their scatter
 export const AA0 = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6], spread: 0.011, walk: 0.05, speed: 1000, dmg: 0.55, lead: [0.5, 0.95], friendDmg: 0.5 };   // (lead: the share of the lead it takes, per burst)
 // beyond these (m) a ground thing isn't drawn: hangars, everything else
 export const LOD = { big: 16000, small: 6500 };
 // how far the enemy layout's core reaches from its middle (for findFlat)
 export const BASE_SIZE = { x0: -120, x1: 175, z0: -120, z1: 80 };   // (its core: the guns and dump outside may stand on slopes)
-const SIZE = { 0: 26, hangar: 26, tower: 9, tent: 10, truck: 11, car: 10, spaag: 11 };   // (a target's reach: its sphere's radius; generous, so hits count)
+const SIZE = { 0: 26, hangar: 26, tower: 9, tent: 10, truck: 11, car: 10, spaag: 11, tank: 11, artillery: 12 };   // (a target's reach: its sphere's radius; generous, so hits count)
 
 // where a base's anti-aircraft guns (sq false) and patrol vehicles (at their start, sq true) stand, without building it
 // (the lobby's briefing map): [x, z, sq]
@@ -184,7 +184,7 @@ function dryRoute0(T, pts) {
   return R;
 }
 
-export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null, aa = null, aaPick = null, aaTune = null, extra = [], keepOut = [] } = {}) {
+export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null, aa = null, aaPick = null, aaTune = null, extra = [], keepOut = [], shellAt = null } = {}) {
   const AA = { ...AA0, ...aaTune };   // (a mission may make its guns easier: shorter bursts, a worse lead)
   let L0 = typeof layout === 'string' ? LAYOUTS[layout] : layout;
   if (aa != null) { const gi = L0.map((t, i) => t[0] === 'spaag' ? i : -1).filter(i => i >= 0), keep = new Set((aaPick || gi.map((_, k) => k)).slice(0, aa).map(k => gi[k])); L0 = L0.filter((t, i) => t[0] !== 'spaag' || keep.has(i)); }
@@ -246,6 +246,13 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       for (let n = 0; n < 8 && wet(R); n++) R *= 0.85;
       return { it, R, v, a: a0, a0, w };
     }
+    // an open route (q.open: a convoy on its way somewhere): driven once to its end, where it stops and stays (m.done);
+    // q.d0 metres along it to start (behind its first point: still coming up the road), laid by hand round water
+    if (q.open) {
+      const pts = q.route, cum = [0];
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      return { it, route: pts, cum, len: cum[pts.length - 1], v: q.v, d: q.d0 || 0, d0: q.d0 || 0, open: true, done: false, fire: q.fire ?? null };
+    }
     // a route: its length so far at each point (closed: back to the first)
     const pts = dryRoute(terrain, q.route), cum = [0];
     for (let i = 1; i <= pts.length; i++) { const a = pts[i - 1], b = pts[i % pts.length]; cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
@@ -253,6 +260,12 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     return { it, route: pts, cum, len, v: q.v, d: d0, d0 };
   });
   const along = (m, d) => {   // (a point on a route, d metres round it)
+    if (m.open) {   // (before its start: back along the first stretch; past its end: on along the last)
+      const R = m.route, n = R.length;
+      const [a, b, d0, L] = d < 0 ? [R[0], R[1], 0, m.cum[1]] : d >= m.len ? [R[n - 2], R[n - 1], m.cum[n - 2], m.cum[n - 1] - m.cum[n - 2]] : (() => { let i = 1; while (m.cum[i] < d) i++; return [R[i - 1], R[i], m.cum[i - 1], m.cum[i] - m.cum[i - 1]]; })();
+      const t = (d - d0) / Math.max(1e-6, L);
+      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    }
     d = ((d % m.len) + m.len) % m.len;
     let i = 1; while (m.cum[i] < d) i++;
     const a = m.route[i - 1], b = m.route[i % m.route.length], t = (d - m.cum[i - 1]) / Math.max(1e-6, m.cum[i] - m.cum[i - 1]);
@@ -260,7 +273,11 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   };
   const drive = (m, dt) => {
     let px, pz, qx, qz;
-    if (m.route) { m.d += m.v * dt; [px, pz] = along(m, m.d); [qx, qz] = along(m, m.d + 6); }
+    if (m.open) {
+      m.d = Math.min(m.len, m.d + m.v * dt); if (m.d >= m.len) m.done = true;
+      [px, pz] = along(m, m.d); [qx, qz] = along(m, m.d + 6);
+    }
+    else if (m.route) { m.d += m.v * dt; [px, pz] = along(m, m.d); [qx, qz] = along(m, m.d + 6); }
     else {
       m.a += m.v / m.R * dt;
       const r = (a) => m.R * (1 + m.w * Math.sin(3 * a + m.a0));
@@ -271,6 +288,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     it.pos.set(px, y + Math.min(o.userData.ground.size.y * 0.45, 6), pz);
   };
   for (const m of movers) drive(m, 0);
+  // (a stopped convoy's turret keeps the way it was last aimed: its drive no longer turns the hull)
   const hpMax = items.reduce((n, it) => n + it.hp0, 0);
   // its strength: what's still standing of its core, each thing by its size (a hangar counts for more than a tent)
   const core = items.some(it => it.core) ? items.filter(it => it.core) : items, coreW = core.reduce((n, it) => n + it.hp0, 0);
@@ -352,7 +370,8 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     }
     if (fallQ?.length) { for (const q of fallQ) q.t -= dt; while (fallQ.length && fallQ[0].t <= 0) { const { it } = fallQ.shift(); hitItem(it, 1e9, it.pos, 'fall'); } }
     if (hostile && (lodT -= dt) <= 0) { lodT = 0.5; lod(hostile.PLAYER.pos); }
-    for (const m of movers) if (m.it.alive) drive(m, dt);
+    for (const m of movers) if (m.it.alive && !(m.open && m.done)) drive(m, dt);
+    if (shellAt) siege(dt);
     for (const g of guns) {
       g.rig.tick(dt);
       if (!g.it.alive || !hostile || hold || (side === 'foe' && !hostile.PLAYER.alive)) { g.on = false; continue; }   // (hold: a tutorial's lesson, its guns quiet)
@@ -404,9 +423,64 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       while (g.acc >= 1) { g.acc -= 1; hostile.fire(_m.clone().addScaledVector(shoot, 3), shoot, new THREE.Vector3(), side === 'foe' ? AA.dmg : AA.friendDmg, AA.speed, side !== 'foe'); }
     }
   }
+  // the siege (shellAt: the base they're after): a convoy's tanks and howitzers, once at the end of their route,
+  // swing their turrets onto something of it still standing and fire, tanks flat and often, howitzers lobbed and
+  // slower; each round a glowing slug flying a real arc, bursting where it lands (weapons.groundBlast on our side's
+  // things: the base's pool takes STRIKE.tank / .shell for every one that lands inside it)
+  const SIEGE = { tank: { every: [9, 12], T: (d) => 0.4 + d / 1100, spread: 14, D: 40, R: 15, by: 'tank', size: 0.9 },
+    artillery: { every: [12, 16], T: (d) => 9 + d / 700, spread: 40, D: 70, R: 25, by: 'shell', size: 1.5 } };
+  const shells = [], shellGeo = new THREE.CylinderGeometry(0.25, 0.25, 3, 6).rotateX(Math.PI / 2);
+  const shellMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false });
+  const _g = new THREE.Vector3(0, -9.81, 0), _s = new THREE.Vector3(), _t = new THREE.Vector3();
+  function siege(dt) {
+    const B = hold ? null : shellAt();
+    for (const m of movers) {
+      const o = m.it.object, cn = o.userData.cannon, S0 = SIEGE[m.it.type];
+      if (!m.open || !m.done || !m.it.alive || !cn || !S0 || !B) continue;
+      // (a target: something of the base still standing, picked again now and then)
+      if (!m.tgt?.alive || (m.retgt = (m.retgt ?? 0) - dt) <= 0) {
+        const left = B.items.filter(it => it.alive && it.core);
+        m.tgt = left.length ? left[Math.floor(Math.random() * left.length)] : null; m.retgt = 20 + Math.random() * 20;
+        m.t ??= 2 + Math.random() * 6;
+      }
+      if (!m.tgt) continue;
+      // (where to aim: a round flying T seconds to land on it, a little off each time)
+      if (!m.aimAt) m.aimAt = new THREE.Vector3();
+      _s.set(o.position.x, o.position.y + 2.6, o.position.z);
+      const dist = Math.hypot(m.tgt.x - _s.x, m.tgt.z - _s.z), T = S0.T(dist);
+      _t.set(m.tgt.x, m.tgt.pos.y - 2, m.tgt.z);
+      const v = _t.clone().sub(_s).addScaledVector(_g, -0.5 * T * T).divideScalar(T);
+      const yaw = Math.atan2(v.x, v.z) - o.rotation.y, pitch = Math.atan2(v.y, Math.hypot(v.x, v.z));
+      m.yaw = m.yaw ?? 0; m.pitch = m.pitch ?? 0;
+      const dy = Math.atan2(Math.sin(yaw - m.yaw), Math.cos(yaw - m.yaw));
+      m.yaw += THREE.MathUtils.clamp(dy, -0.5 * dt, 0.5 * dt); m.pitch += THREE.MathUtils.clamp(pitch - m.pitch, -0.25 * dt, 0.25 * dt);
+      cn.aim(m.yaw, m.pitch);
+      if ((m.t -= dt) > 0 || Math.abs(dy) > 0.05) continue;
+      m.t = S0.every[0] + Math.random() * (S0.every[1] - S0.every[0]);
+      // fire: off a little (spread at the far end), a flash and a puff at the muzzle
+      const off = new THREE.Vector3((Math.random() - 0.5) * 2, 0, (Math.random() - 0.5) * 2).multiplyScalar(S0.spread);
+      const v2 = _t.clone().add(off).sub(_s).addScaledVector(_g, -0.5 * T * T).divideScalar(T);
+      const dir = v2.clone().normalize(), mz = _s.clone().addScaledVector(dir, m.it.type === 'tank' ? 6 : 8);
+      weapons?.explode(mz, new THREE.Vector3(), S0.size * 0.35);
+      const mesh = new THREE.Mesh(shellGeo, shellMat); mesh.scale.setScalar(S0.size); mesh.position.copy(mz); group.add(mesh);
+      shells.push({ p: mz, v: v2, t: 0, mesh, S: S0 });
+    }
+    for (let i = shells.length - 1; i >= 0; i--) {
+      const q = shells[i];
+      q.v.addScaledVector(_g, dt); q.p.addScaledVector(q.v, dt); q.t += dt;
+      q.mesh.position.copy(q.p); q.mesh.lookAt(_s.copy(q.p).add(q.v));
+      const gy = terrain ? terrain.heightAt(q.p.x, q.p.z) : 0;
+      if (q.p.y > gy && q.t < 60) continue;
+      q.p.y = Math.max(q.p.y, gy);
+      weapons?.explode(q.p.clone(), new THREE.Vector3(), q.S.size * 1.3, true);
+      weapons?.groundBlast(q.p.clone(), q.S.D, q.S.R, 'friend', q.S.by);
+      group.remove(q.mesh); shells.splice(i, 1);
+    }
+  }
   // everything whole again (a restart)
   function reset() {
     fallQ = null; boomQ = []; pool = 1;
+    for (const q of shells) group.remove(q.mesh); shells.length = 0;
     for (const it of items) {
       it.hp = it.hp0; it.alive = true;
       it.object.traverse(o => { if (o.isMesh && o.userData.mat0) { o.material = o.userData.mat0; delete o.userData.mat0; } });
@@ -414,7 +488,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       it.object.position.y = it.pos.y - Math.min(it.object.userData.ground.size.y * 0.45, 6);
     }
     for (const g of guns) { g.on = false; g.t = Math.random() * 2; }
-    for (const m of movers) { m.a = m.a0; m.d = m.d0; drive(m, 0); }
+    for (const m of movers) { m.a = m.a0; m.d = m.d0; m.done = false; m.tgt = null; m.t = undefined; m.yaw = m.pitch = 0; m.it.object.userData.cannon?.aim(0, 0); drive(m, 0); }
   }
   const hp = () => items.reduce((n, it) => n + Math.max(0, it.hp), 0);
   return { group, items, guns, movers, centre, side, hpMax, hp, frac, tick, reset, fall, get fallen() { return !!fallQ; }, get hold() { return hold; }, set hold(v) { hold = v; }, blast, set onBoom(f) { onBoom = f; }, set onDestroyed(f) { onDestroyed = f; } };
