@@ -49,7 +49,7 @@ export const SIEGE = {
   siege: true, map: 'jura',
   base: [9900, -8950], baseHeading: 0,
   baseAA: [[9350, -8500], [10500, -9450]],          // (our anti-aircraft guns, out round the base)
-  start: { x: 17000, z: -16000, alt: 1700, speed: 220 }, heading: 225,
+  start: { x: 17000, z: -16000, alt: 1700, speed: 220 }, heading: 180,   // (due south, along the map's east side: the briefing comes out square)
   area: [[1500, -19300], [19600, -19300], [19600, -1500], [1500, -1500]],
   entries: { n: [10000, -18500], nw: [2800, -18000], w: [2500, -10500], sw: [3000, -2800], s: [10500, -2500], se: [18500, -2800], e: [18800, -9500] },
   raids: { first: 45, every: [45, 75], n: [1, 2], pool: 12 },
