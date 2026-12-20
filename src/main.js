@@ -2416,7 +2416,7 @@ if (MODE === 'lobby') {
   for (const p of HANGAR) for (const [k] of p.specials) {
     const [c, w, tough] = JCFG[p.id], n = countOf(p.id, k), G = STORES[k]?.gun;
     perfOf[`${p.id}:${k}`] = { ...jetPerf(armedCfg(c, p.id, k), { alt: MISSION1.playerAlt, maxG: c.maxG ?? INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
-      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.25 * n : k === 'heavy' ? 1.6 * n : 0), stealth: 1 - (c.stealth ?? 1), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.3 * n : k === 'bomb250' ? 0.3 * n : k === 'gbomb' ? 1.6 * n : k === 'agm' ? 0.6 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
+      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.25 * n : k === 'heavy' ? 1.6 * n : 0), stealth: 1 - (c.stealth ?? 1), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.3 * n : k === 'bomb250' ? 0.3 * n : k === 'gbomb' ? 2.2 * n : k === 'agm' ? 0.9 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
   }
   const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;   // (against the best jet and special on offer)
   // (each mission's recommended loadout: how much air-to-air and air-to-ground it wants, on the pentagon's own scale;
@@ -2431,7 +2431,10 @@ if (MODE === 'lobby') {
   // mostly by number (a long-range one 1.25, a heavy one 1.6); the Su-30's long-range load and the F-35's both read full)
   const frame = (q) => 0.5 * q.turn / best('turn') + 0.3 * q.vmax / best('vmax') + 0.2 * q.stealth / 0.5;
   const rawAA = (q) => 0.15 * q.gun / best('gun') + 0.5 * q.aam / best('aam') + 0.35 * frame(q);
-  const GW = 0.3, rawAG = (q) => GW * q.gun / best('gun') + (1 - GW) * (q.agm ? q.agm / best('agm') : 0);
+  // (air-to-ground counts the airframe too (25 %: how much it takes to bring down, stealth against the guns and missiles
+  // on the ground, speed to get in and out), so a stealthy jet with a big guided load reads as full as the Su-25's bombs)
+  const frameAG = (q) => 0.45 * q.tough / best('tough') + 0.35 * q.stealth / 0.5 + 0.2 * q.vmax / best('vmax');
+  const rawAG = (q) => 0.2 * q.gun / best('gun') + 0.55 * (q.agm ? q.agm / best('agm') : 0) + 0.25 * frameAG(q);
   const topAA = Math.min(...['su30:long', 'f35:long'].map(k => perfOf[k] ? rawAA(perfOf[k]) : Infinity)), topAG = Math.max(...Object.values(perfOf).map(rawAG));
   const stats = (p, sp = specialOf(save, p.id)) => { const q = perfOf[`${p.id}:${sp}`];
     const aa = Math.min(1, rawAA(q) / topAA), ag = rawAG(q) / topAG;

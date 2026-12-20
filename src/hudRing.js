@@ -4,6 +4,7 @@ import * as THREE from 'three';
 // outside it or off screen: a red triangle with the aircraft type and distance just outside. Items are generic
 // ({ pos, kind, label }) so friendlies and missile warnings can live on the same ring later.
 const R = 104;                         // ring radius (px)
+const RM = 58;                         // the missile warnings' own ring (px): just round the reticle, never drawn
 const _v = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 export function createRing(root) {
@@ -25,6 +26,7 @@ export function createRing(root) {
   // centre: [x, y] on screen (the reticle); items: [{ pos, kind: 'foe', type, dist }]
   return function update(center, items, camera) {
     el.style.display = center && items.length ? '' : 'none';
+    el.firstChild.style.visibility = items.some(it => !String(it.kind).startsWith('msl')) ? '' : 'hidden';   // (the big ring's circle only while something is on it)
     let n = 0;
     if (center && items.length) {
       el.style.transform = `translate(${center[0]}px, ${center[1]}px)`;
@@ -38,11 +40,12 @@ export function createRing(root) {
         const p = ptr(n++);
         p.style.display = '';
         p.className = 'ptr ' + (it.kind || 'foe');
-        const x = Math.sin(ang) * R, y = -Math.cos(ang) * R;
+        const inner = String(it.kind).startsWith('msl'), r = inner ? RM : R;   // (missile warnings sit on the small ring round the reticle)
+        const x = Math.sin(ang) * r, y = -Math.cos(ang) * r;
         p.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
         p.firstChild.style.transform = `translate(-8px, -7px) rotate(${ang}rad)`;
         // the label sits just outside the ring, kept upright
-        const lx = Math.sin(ang) * 30, ly = -Math.cos(ang) * 22;
+        const lx = Math.sin(ang) * (inner ? 26 : 30), ly = -Math.cos(ang) * (inner ? 20 : 22);
         p.lastChild.style.transform = `translate(calc(${lx.toFixed(1)}px - 50%), calc(${ly.toFixed(1)}px - 50%))`;
         const fr = it.star ? Math.round((it.frac ?? 1) * 40) / 40 : 0, txt = (it.star ? '*' + fr : (it.warn ? '!' : '') + it.type) + '|' + it.dist;
         if (txt !== p._txt) {
