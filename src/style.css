@@ -889,3 +889,39 @@ body.lobby #pause .page.settings.on { width: 100%; height: 100%; max-height: non
    or wheel on phones, so every control (the exit button too) can be reached */
 .lil-gui.root { max-height: calc(100dvh - 80px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
 .lil-gui.root * { touch-action: pan-y; }
+/* incoming missiles: their pointers on the ring over everything else on it, flashing red / white (main.js) */
+#ring .ptr.msl { z-index: 3; }
+#ring .ptr.msl > svg { transform-origin: 8px 7px; scale: 1.35; }
+#ring .ptr.msl > svg path { fill: #ff2e22; }
+#ring .ptr.msl.hot > svg path { fill: #ffffff; }
+#ring .ptr.msl b i { color: #ff2e22; font-weight: 800; }
+#ring .ptr.msl.hot b i { color: #ffffff; }
+/* a missile coming at us: the screen's edges red, deeper the closer it is */
+#mslvig { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(255,0,0,0) 55%, rgba(200,0,0,0.38) 85%, rgba(170,0,0,0.6) 100%); }
+/* the flares prompt: as a 'ready' notice, in the warning colour */
+#warns div.rdy.flr { color: #ffd9d4; }
+#warns .rdy.flr b { border-color: #ffd9d4; }
+body.flare-cue .t-flare { animation: flarecue 0.6s ease-in-out infinite alternate; }
+@keyframes flarecue { from { box-shadow: 0 0 0 0 rgba(255,80,60,0); } to { box-shadow: 0 0 0 5px rgba(255,80,60,0.75); } }
+body.halted.flare-cue .t-flare { animation-play-state: paused; }
+/* whoever is attacking our base: an arrow flashing red / white, a warning triangle by it flashing the other way */
+#ring .ptr.atk { z-index: 2; }
+#ring .ptr.atk > svg path { fill: #ff3a2e; }
+#ring .ptr.atk.hot > svg path { fill: #ffffff; }
+#ring .ptr.atk b i { display: flex; align-items: center; gap: 3px; color: #ff5a4a; }
+#ring .ptr b i svg.wt { position: static; display: inline-block; filter: drop-shadow(0 0 1.5px rgba(0,0,0,0.7)); }
+#ring .ptr.atk .wt path { fill: #ffffff; stroke: #ff2e22; stroke-width: 3; stroke-linejoin: round; }
+#ring .ptr.atk .wt rect { fill: #ff2e22; }
+#ring .ptr.atk.hot .wt path { fill: #ff2e22; stroke: #ffffff; }
+#ring .ptr.atk.hot .wt rect { fill: #ffffff; }
+/* our base's strength, always in view in a mission with one (top, right of the heading tape): its ring and star, the
+   ring draining toward the point it falls; a hit flashes it white and the lost part lingers red, fading */
+#basehp { position: absolute; left: calc(50% + min(170px * var(--hk, 1), 20%) + 22px); top: calc(max(34px, 7%) - 12px); width: calc(40px * var(--hk, 1)); height: calc(40px * var(--hk, 1)); pointer-events: none; }
+#basehp svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.7)); }
+#basehp .bg { fill: rgba(0,0,0,0.3); stroke: rgba(150,150,150,0.85); stroke-width: 3.4; }
+#basehp .hp { fill: none; stroke: #3d8bff; stroke-width: 3.4; transition: stroke 0.15s; }
+#basehp .lost { fill: none; stroke: #ff3a2e; stroke-width: 3.4; opacity: 0; }
+#basehp .star { fill: #3d8bff; transition: fill 0.15s; }
+#basehp.hit .hp, #basehp.hit .star { stroke: #fff; transition: none; }
+#basehp.hit .star { fill: #fff; }
+body.bigmap #basehp { visibility: hidden; }

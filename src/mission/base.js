@@ -436,7 +436,8 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     const B = hold ? null : shellAt();
     for (const m of movers) {
       const o = m.it.object, cn = o.userData.cannon, S0 = SIEGE[m.it.type];
-      if (!m.open || !m.done || !m.it.alive || !cn || !S0 || !B) continue;
+      m.it.shelling = !!(m.open && m.done && m.it.alive && cn && S0 && B);   // (main.js: the ring's pointer to whoever is attacking our base)
+      if (!m.it.shelling) continue;
       // (a target: something of the base still standing, picked again now and then)
       if (!m.tgt?.alive || (m.retgt = (m.retgt ?? 0) - dt) <= 0) {
         // (nothing left standing: the base's middle, its strength still draining)

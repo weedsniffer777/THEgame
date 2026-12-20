@@ -875,7 +875,7 @@ function tutorialStep(dt) {
 // impact point (the pipper) on them and shoot. Meanwhile the base's guns hold their fire, its fighters circle without
 // turning on us and the mission's clock waits (agHold). Once they're down: the replay ('basic2') is done (Mission
 // complete a moment later); Mission 2 carries on: the view turns to the enemy base and it's the mission from there.
-const GROUND_WORD = { truck: 'Truck', car: 'APC', spaag: 'AA gun' };   // (the ring's word for a ground target)
+const GROUND_WORD = { truck: 'Truck', car: 'APC', spaag: 'AA gun', tank: 'Tank', artillery: 'Artillery' };   // (the ring's word for a ground target)
 const AG_RANGE = AGK === 'rocket' ? 4000 : AGK === 'bomb' ? 2500 : 1800;   // (in reach: the rockets' 4 km (weapons.js ROCKET.range); bombs from a little further than they'll throw; the gun's reach)
 const AG_WORD = { rocket: 'rockets', bomb: 'bombs', gun: 'the gun' }[AGK] || 'rockets', AG_SEL = AGK === 'gun' ? '#aim' : '#rpip';
 const agDry = () => AGK === 'rocket' ? weapons.S.rockets === 0 && !weapons.S.rocketsInFlight.length : AGK === 'bomb' ? !weapons.S.stocks.bomb && !weapons.S.bombs?.length : false;
@@ -1331,10 +1331,21 @@ function place(el, worldPoint) {
   if (vis) el.style.transform = `translate(${(_p.x * 0.5 + 0.5) * innerWidth}px, ${(-_p.y * 0.5 + 0.5) * innerHeight}px)`;
 }
 let gStrain = 0, gTime = 0, breakupT = 0.6;
+// a missile coming at us: the screen's edges go red, deeper the closer it is (main.js ring block); a new one brings up
+// the flares prompt (its key over Flares, as a 'ready' notice; on touch the FLARE button pulses) for 3 s or until flares go
+const mslVig = document.createElement('div'); mslVig.id = 'mslvig'; document.getElementById('hud').appendChild(mslVig);
+let mslVigK = -1, flarePromptT = 0, flarePromptId = 0;
+const mslSeen = new WeakSet();
+function mslWarn(near) {
+  const k = near < Infinity ? THREE.MathUtils.clamp(1 - near / 6000, 0.15, 1) : 0, q = Math.round(k * 50) / 50;
+  if (q !== mslVigK) { mslVigK = q; mslVig.style.opacity = q.toFixed(2); }
+  if (!FEATURES.flares) return;
+  for (const m of weapons.S.missiles) if (m.owner === 'enemy' && m.target?.player && !mslSeen.has(m)) { mslSeen.add(m); flarePromptT = 3; flarePromptId++; }
+}
 // notices: warnings (gear blown back by speed, out of missiles) high in the centre in light red; status (airbrake out,
 // gear down) a little below the centre in white; one per row
 const notesEl = document.getElementById('notes'), warnsEl = document.getElementById('warns');
-let lastNotes = '', lastWarns = '';
+let lastNotes = '', lastWarns = '', flareCount0 = 0;
 warnsEl.addEventListener('pointerdown', e => { const r = e.target.closest('.rdy'); if (!r) return; e.preventDefault(); pickWeapon(+r.dataset.k); });   // (touch: tap a 'ready' notice to pick it)
 function notes(dt) {
   // the selected weapon ran dry: back to guns, and say so
@@ -1356,9 +1367,14 @@ function notes(dt) {
   if (ac.gearCmd > 0 && (ac.t.mach || 0) >= 0.8) warn.push('Retract landing gear!');   // (down this fast: only a reminder, nothing breaks)
   const show = running && !dead, row = (t) => `<div>${t}</div>`;
   const rdy = show ? reloaded : [];
-  const w = show ? warn.join('|') + '#' + rdy.map(r => r.id).join(',') : '';
+  if (flarePromptT > 0 && (weapons.S.flaresLeft < flareCount0 || !show)) flarePromptT = 0;   // (flares gone: the prompt has done its job)
+  flarePromptT = Math.max(0, flarePromptT - dt); flareCount0 = weapons.S.flaresLeft;
+  const fp = show && flarePromptT > 0 && weapons.S.flaresLeft > 0;
+  document.body.classList.toggle('flare-cue', fp);
+  const w = show ? warn.join('|') + '#' + rdy.map(r => r.id).join(',') + (fp ? 'F' + flarePromptId : '') : '';
   if (w !== lastWarns) {   // (rebuilt only when something comes or goes; a notice already up carries on where its fade was)
-    warnsEl.innerHTML = show ? warn.map(t => t === 'Retract landing gear!' ? `<div class="flash">${t}</div>` : row(t)).join('') + rdy.map(r => `<div class="rdy" data-k="${r.k}" style="animation-delay:-${r.t.toFixed(2)}s"><b>${r.k}</b>${READY[r.kind]}</div>`).join('') : '';
+    warnsEl.innerHTML = show ? warn.map(t => t === 'Retract landing gear!' ? `<div class="flash">${t}</div>` : row(t)).join('') + rdy.map(r => `<div class="rdy" data-k="${r.k}" style="animation-delay:-${r.t.toFixed(2)}s"><b>${r.k}</b>${READY[r.kind]}</div>`).join('')
+      + (fp ? `<div class="rdy flr">${isTouchDev ? '' : `<b>${flareKey.textContent || 'F'}</b>`}Flares</div>` : '') : '';
     lastWarns = w;
   }
   // status: each has its own row (airbrake first, gear below), so one coming or going never moves the other
@@ -1414,6 +1430,32 @@ const baseEls = bases.map(b => {
   el._tag = tagFor('bm'); el._hp = el.querySelector('.hp'); el._k = -1; el._b = el._tag._b; el._txt = '';   // (b: its distance, as on an aircraft's label)
   return el;
 });
+// our base's strength, always in view in a mission with one of ours (style.css #basehp): its ring and star, the ring
+// draining toward the point it falls; a hit flashes it white and the part just lost lingers red, then fades back
+const HOME = bases.find(b => b.side !== 'foe' && !b.convoy);
+const baseHp = HOME ? document.createElement('div') : null;
+if (baseHp) {
+  baseHp.id = 'basehp';
+  baseHp.innerHTML = `<svg viewBox="-20 -20 40 40"><circle class="bg" r="15"/><circle class="lost" r="15" transform="rotate(-90)"/><circle class="hp" r="15" transform="rotate(-90)"/><path class="star" d="${starPath(8.5, 3.6)}"/></svg>`;
+  document.getElementById('hud').appendChild(baseHp);
+  Object.assign(baseHp, { _hp: baseHp.querySelector('.hp'), _lost: baseHp.querySelector('.lost'), _k: -1, _hi: -1, _hold: 0, _hit: 0, _t: performance.now() });
+}
+function baseHpStep() {
+  if (!baseHp) return;
+  const now = performance.now(), dt = Math.min(0.1, (now - baseHp._t) / 1000); baseHp._t = now;
+  const show = running && !dead && !ending.on && MODE !== 'lobby';
+  if (baseHp.hidden !== !show) baseHp.hidden = !show;
+  if (!show) return;
+  const k = HOME.fallen ? 0 : THREE.MathUtils.clamp(baseShown(HOME), 0, 1), C = 2 * Math.PI * 15;
+  if (baseHp._k >= 0 && k < baseHp._k - 1e-4) { baseHp._hit = 0.18; baseHp._hold = 0.5; baseHp._hi = Math.max(baseHp._hi, baseHp._k); }
+  if (k > baseHp._k + 1e-4) baseHp._hi = k;   // (back up: a restart)
+  if ((baseHp._hold -= dt) <= 0 && baseHp._hi > k) baseHp._hi = Math.max(k, baseHp._hi - Math.max(0.02, baseHp._hi - k) * dt * 2.5);
+  baseHp.classList.toggle('hit', (baseHp._hit -= dt) > 0);
+  if (Math.abs(k - baseHp._k) > 1e-4) { baseHp._k = k; baseHp._hp.style.strokeDasharray = `${(k * C).toFixed(2)} ${C.toFixed(2)}`; baseHp._hp.style.strokeDashoffset = (-(1 - k) * C).toFixed(2); }
+  const hi = Math.max(baseHp._hi, k), L = hi - k;
+  baseHp._lost.style.opacity = L > 0.002 ? '1' : '0';
+  if (L > 0.002) { baseHp._lost.style.strokeDasharray = `${(L * C).toFixed(2)} ${C.toFixed(2)}`; baseHp._lost.style.strokeDashoffset = (-(1 - hi) * C).toFixed(2); }
+}
 // a base's strength as its ring shows it (the mission's own reading: empty at the point it falls); where it falls
 function baseShown(b) { return mission?.shown ? mission.shown(b) : b.frac(); }
 function baseLost(b) { return b.side === 'foe' ? GM?.lost ?? 0 : DEF ? DM.lost : BOMBING.lost; }
@@ -1421,6 +1463,7 @@ function starPath(R, r) { let d = ''; for (let i = 0; i < 10; i++) { const a = -
 const _bm = new THREE.Vector3(), BMARK = { lo: 60, hi: 200, max: 1.15 };   // (base markers: the lowest and highest they float over the base (m), their biggest)
 const gboxEls = [], _gb = new THREE.Vector3();   // (ground targets' boxes: hud below)
 function baseMarks() {
+  baseHpStep();
   bases.forEach((b, i) => {
     const el = baseEls[i]; if (!el) return;
     // (fallen: everything of it left goes up, base.js fall, and its marker goes)
@@ -1630,6 +1673,38 @@ function hud(dt = 1 / 60) {
         items.push({ pos: at, kind, star: true, frac: baseShown(b), type: '', dist: distText(at.distanceTo(ac.pos)) });
       }
     }
+    // whoever is attacking our base (bombers and attackers within ~10 km of it and closing, or over it; convoy guns
+    // shelling it): a pointer each (the two nearest the base), an arrow flashing red and white with a warning triangle
+    // by it flashing the other way, the type and distance
+    if (running && !dead && !ending.on) {
+      const home = bases.find(b => b.side !== 'foe' && !b.convoy && !b.fallen);
+      if (home) {
+        const C = home.centre, atk = [];
+        for (const d of weapons.drones) {
+          if (!d.alive || d.falling || d.hidden) continue;
+          const role = d.obj.userData.role || (d.def.label === 'Bomber' ? 'bomber' : d.def.label === 'Attacker' ? 'attacker' : '');
+          if (role !== 'bomber' && role !== 'attacker') continue;
+          const dx = C.x - d.pos.x, dz = C.z - d.pos.z, L = Math.hypot(dx, dz);
+          if (L < 2500 || (L < 10000 && (d.vel.x * dx + d.vel.z * dz) / L > 30)) atk.push([d.obj.position, L, d.def.label || 'Bomber']);
+        }
+        for (const b of bases) if (b.convoy) for (const it of b.items) if (it.alive && it.shelling) atk.push([it.pos, Math.hypot(C.x - it.pos.x, C.z - it.pos.z), GROUND_WORD[it.type] || '']);
+        const on = Math.floor(performance.now() / 350) % 2 === 0;
+        for (const [pos, , type] of atk.sort((a, b) => a[1] - b[1]).slice(0, 2)) items.push({ pos, kind: on ? 'atk hot' : 'atk', warn: true, type, dist: distText(pos.distanceTo(ac.pos)) });
+      }
+    }
+    // missiles coming at us: a triangle each on the ring toward it, over everything else on it, flashing between red and
+    // white (faster the closer), MSL and its distance by it (the nearest three)
+    let mslNear = Infinity;
+    if (running && !dead) {
+      const inc = weapons.S.missiles.filter(m => m.owner === 'enemy' && m.target?.player).map(m => [m, m.p.distanceTo(ac.pos)]).sort((a, b) => a[1] - b[1]).slice(0, 3);
+      const now = performance.now() / 1000;
+      for (const [m, dd] of inc) {
+        const per = THREE.MathUtils.clamp(dd / 5000, 0.07, 0.45), on = Math.floor(now / per) % 2 === 0;
+        items.push({ pos: m.p, kind: on ? 'msl hot' : 'msl', type: 'MSL', dist: distText(dd) });
+        mslNear = Math.min(mslNear, dd);
+      }
+    }
+    mslWarn(mslNear);
     // (round the reticle; with the view turned to a target it stays in the middle of the screen, eased by rig.trackK)
     const rc = screenOf(_n.copy(camera.position).addScaledVector(rig.fwd, D)), tk = rig.trackK || 0;
     ringHud(rc && tk > 0.001 ? [rc[0] + (innerWidth / 2 - rc[0]) * tk, rc[1] + (innerHeight / 2 - rc[1]) * tk] : tk > 0.5 ? [innerWidth / 2, innerHeight / 2] : rc, items, camera);
