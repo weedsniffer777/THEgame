@@ -48,9 +48,12 @@ export const SURVEIL = {
   respawn: { type: 'light', spares: 8, delay: 10, dist: 11000 },   // (an escort down: another in from ~11 km beyond the plane, 10 s on, until it falls)
   slot: (i) => [(i % 2 ? 1 : -1) * 320, 260, 120],
   awacsTune: { speed: 175, bank: 0.3 },
-  lightTune: { g: 7.5, g0: 9, rollRate: 4.2, accel: 20, vMax: 330, mach: [0.95, 1.5], speed: [220, 300], react: [0.55, 1.0], spot: 7000, dmg: 0.6, evadeRange: 3000,
-    leash: 9000, guardSpot: 9000, missileOn: true, missiles: 2, mslRange: [2000, 6500], mslCone: 0.3, mslGap: 16 },
+  lightTune: { g: 7.5, g0: 9, rollRate: 4.2, accel: 20, vMax: 330, mach: [0.95, 1.5], speed: [220, 300], react: [0.55, 1.0], spot: 20000, dmg: 0.6, evadeRange: 3000,
+    leash: 25000, guardSpot: 20000, missileOn: true, missiles: 2, mslRange: [2000, 6500], mslCone: 0.3, mslGap: 16 },   // (after us from ~11 nm out, of themselves or their charge)
 };
+// the lobby's FLARES TUTORIAL ('basic3'): the flare lesson alone, one light fighter ahead of us on the same map, no radar
+// plane; won once it's down
+export const SURVEIL_BASIC = { ...SURVEIL, wave1: [['light', 1, 5000, 1000, 5500, 3000]], win: 'light', respawn: null, startA: Math.PI };
 
 // how many of each it needs (main.js: the roster)
 export function airRoster(M) {

@@ -27,7 +27,7 @@ import { held, press, release, releaseAll, actionsOf, isBound, codeOfMouse, capO
 import { paintEnemy } from './enemy.js';
 import { createMission1, MISSION1, FULL_SLOTS, BOMBING } from './mission/mission1.js';
 import { createMission2, MISSION2, MISSION4, mission2Layout } from './mission/mission2.js';
-import { createAirBattle, AIRBATTLE, SURVEIL, airRoster, airLayout } from './mission/airbattle.js';
+import { createAirBattle, AIRBATTLE, SURVEIL, SURVEIL_BASIC, airRoster, airLayout } from './mission/airbattle.js';
 import { createDefence, DEFEND, SIEGE, defendLayout, siegeLayout, siegeCols, defendRoster } from './mission/defend.js';
 import { createBase, baseMarkers, LAYOUTS } from './mission/base.js';
 import { createHostile } from './hostile.js';
@@ -160,7 +160,9 @@ if (save.plane === 'f16n') save.plane = 'f16';   // (the new F-16's dev kit name
 // the air-to-ground tutorial: 'tutorial2' is Mission 2 with its lessons (the first Mission 2 after Mission 1, until they've
 // been done: save.agDone); 'basic2' the lobby's AIR-TO-GROUND TUTORIAL, the lessons alone (no base, no fighters)
 const AGT = WANT === 'tutorial2' || WANT === 'basic2', BASIC2 = WANT === 'basic2';
-const MODE = AGT ? 'mission2' : ['free', 'lobby', 'mission2', 'mission3', 'mission4', 'mission5', 'mission6', 'mission7'].includes(WANT) ? WANT : 'mission1';
+// (the flare lesson: 'tutorial3' Mission 3's first run, with it, until save.flareDone; 'basic3' the lobby's FLARES TUTORIAL, the lesson alone)
+const FLT = WANT === 'tutorial3' || WANT === 'basic3', BASIC3 = WANT === 'basic3';
+const MODE = AGT ? 'mission2' : FLT ? 'mission7' : ['free', 'lobby', 'mission2', 'mission3', 'mission4', 'mission5', 'mission6', 'mission7'].includes(WANT) ? WANT : 'mission1';
 // the ground-attack missions' config (mission2.js): Mission 2 on the LAKE, Mission 4 on the PLAINS; Mission 3 defends
 // our airfield (defend.js), on the VALLEY
 const GM = MODE === 'mission2' ? MISSION2 : MODE === 'mission4' ? MISSION4 : null;
@@ -169,7 +171,7 @@ const GM = MODE === 'mission2' ? MISSION2 : MODE === 'mission4' ? MISSION4 : nul
 const SIEGE_M = MODE === 'mission5', DEF = MODE === 'mission3' || SIEGE_M, DM = SIEGE_M ? SIEGE : DEFEND;
 // (Mission 3 in the lobby is now mode 'mission6': the air battle over the GORGE, airbattle.js)
 // (and mode 'mission7': the radar plane over the GLACIER, the same module with its own config, SURVEIL)
-const SURV = MODE === 'mission7', AIRB = MODE === 'mission6' || SURV, AIRM = SURV ? SURVEIL : AIRBATTLE;
+const SURV = MODE === 'mission7', AIRB = MODE === 'mission6' || SURV, AIRM = SURV ? (BASIC3 ? SURVEIL_BASIC : SURVEIL) : AIRBATTLE;
 const PLANE0 = ['su25', 'f16', 'f16old', 'su30', 'f35'].includes(save.plane) && !(MODE === 'lobby' && save.plane === 'f16old') ? save.plane : save.plane === 'f16old' ? 'f16' : 'f5';
 // (the lobby never parks a jet not yet unlocked: the F-5, always open, in its place; the dev kit flies anything)
 const PLANE = MODE === 'lobby' && !isUnlocked('planes', PLANE0 === 'f16old' ? 'f16' : PLANE0) ? 'f5' : PLANE0;
@@ -250,10 +252,10 @@ if (DEF) {
 let awacsProto = null;
 if (SURV) {
   // (the radar plane, and its escorts: the F-16 with its long-range missiles hung, flown as light fighters)
-  const [aw, f16] = await Promise.all([loadEnemy('awacs'), loadF16New('models/jets/f16n.gltf.json', F16)]);
+  const [aw, f16] = await Promise.all([BASIC3 ? null : loadEnemy('awacs'), loadF16New('models/jets/f16n.gltf.json', F16)]);
   if (gone()) return;
-  bakeRigid(aw); awacsProto = aw; awacsProto.userData.role = 'awacs';
-  lightProto = await foeJet(f16, 'long', { speed: [220, 300], radius: [1000, 2000], hitRadius: 8, toughness: 1.2, missileSave: 0.2, flareNotice: 2500, crippled: 'fighter', label: 'Light fighter' }, 1.2);
+  if (aw) { bakeRigid(aw); awacsProto = aw; awacsProto.userData.role = 'awacs'; }
+  lightProto = await foeJet(f16, 'long', { speed: [220, 300], radius: [1000, 2000], hitRadius: 8, toughness: 1.2, missileSave: 0.45, flareNotice: 2500, crippled: 'fighter', label: 'Light fighter' }, 1.2);
   lightProto.userData.role = 'light';
 } else if (AIRB || GM?.fighters.some(f => f.heavy)) {
   const [f5, su] = await Promise.all([AIRB ? loadJet('models/jets/f5.gltf.json', F5) : null, loadSu30('models/jets/su30.gltf.json', SU30)]);
@@ -268,7 +270,7 @@ const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES, jet.haz
 function relaunch(mode, lock = false) { boot(mode, lock); }
 const DN = DEF && defendRoster(DM);
 const AN = AIRB && airRoster(AIRM);
-const roster = SURV ? [{ proto: awacsProto, count: AN.awacs }, { proto: lightProto, count: AN.light }] : AIRB ? [{ proto: enemyProto, count: AN.fighter }, { proto: lightProto, count: AN.light }, { proto: heavyProto, count: AN.heavy }] : DEF ? [{ proto: attackerProto, count: DN.attacker }, { proto: escortProto, count: DN.escort }, { proto: bomberProto, count: DN.bomber }, { proto: enemyProto, count: DN.fighter }] :
+const roster = SURV ? [...(awacsProto ? [{ proto: awacsProto, count: AN.awacs }] : []), { proto: lightProto, count: AN.light }] : AIRB ? [{ proto: enemyProto, count: AN.fighter }, { proto: lightProto, count: AN.light }, { proto: heavyProto, count: AN.heavy }] : DEF ? [{ proto: attackerProto, count: DN.attacker }, { proto: escortProto, count: DN.escort }, { proto: bomberProto, count: DN.bomber }, { proto: enemyProto, count: DN.fighter }] :
   GM ? [{ proto: enemyProto, count: BASIC2 ? 0 : GM.fighters.filter(f => !f.heavy).length }, { proto: heavyProto, count: BASIC2 ? 0 : GM.fighters.filter(f => f.heavy).length }] :   // (Mission 2: fighters over the enemy bases, more sent in later)
   MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, count: BASIC ? 2 : 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
   [{ proto: enemyProto, count: WEAPONS.drones - 1 }, { proto: bomberProto, count: 1 }];
@@ -371,7 +373,7 @@ function startEnding(win = true) {
   // (the last kill's shot for a mission and the first run's tutorial; only the replayed one (the lobby's Basic
   // tutorial), like any mission failed, lets go of our own jet)
   const lastK = weapons.S.kills[weapons.S.kills.length - 1]?.d;
-  const kill = win && !BASIC && !BASIC2 && (MODE === 'mission1' || AIRB || (DEF && !SIEGE_M)) && !!lastK?.alive;   // (Mission 2's win is the base: the camera lets go of our jet)
+  const kill = win && !BASIC && !BASIC2 && !BASIC3 && (MODE === 'mission1' || AIRB || (DEF && !SIEGE_M)) && !!lastK?.alive;   // (Mission 2's win is the base: the camera lets go of our jet)
   const d = kill ? (weapons.S.kills[weapons.S.kills.length - 1]?.d || weapons.drones[0]) : { obj: jet.object, vel: ac.vel };
   // (a ground-attack mission won: first a shot of the base that just fell, low over the ground, as it goes up in one big
   // blast; then back behind our jet, and from there as ever)
@@ -419,7 +421,7 @@ function endingStep(dt) {
     ending.card = true; missionEnded = true;
     document.body.classList.add('ending-blur');
     // (won for good by now: kept, so the lobby opens on the next mission not yet beaten)
-    const won = BASIC ? 'basic' : BASIC2 ? 'basic2' : MODE;
+    const won = BASIC ? 'basic' : BASIC2 ? 'basic2' : BASIC3 ? 'basic3' : MODE;
     if (ending.win && !save.beaten.includes(won)) { save.beaten.push(won); writeSave(); unlock(); }   // (and what beating it opens: save.js UNLOCKS)
     if (ending.win) overlay.showEnd(mission.stats(), () => { spawn(); resume(); }, () => relaunch('lobby'));
     else overlay.showDeath(() => { spawn(); resume(); }, () => relaunch('lobby'));
@@ -569,6 +571,7 @@ function spawn() {
   const s = mapSpawn();
   weapons.rearm(); jet.damage.repair(); weapons.clearFx();
   if (mission && (BASIC || BASIC2)) tutFinished = false;   // (the Basic tutorials replay their lessons)
+  if (FLT) { fltReset(); overlay.clear(); }   // (the flare lesson again, unless it's done in Mission 3's own run)
   if (AGT) { for (const b of bases) if (b.practice) b.reset?.(); tut.spent = false; tut.dry = 0; }   // (the air-to-ground lessons' targets back up for a replay)
   if (mission) { mission.start(weapons.S.simT || 0, !!tutActive()); tutReset(); missionEnded = false; overlay.hideEnd(); }   // (a restart replays the whole mission)
   else { weapons.S.allow.gun = weapons.S.allow.missile = true; ac.reset(new THREE.Vector3(s.x, s.y, s.z), s.heading, s.speed); rig.reset(ac.quat); weapons.placeDrones(); }
@@ -626,10 +629,57 @@ const tutAllow = { throttle: true, brake: true, gear: true, w1: true, w2: true, 
 // tracking is off meanwhile (and on touch its button is hidden for the whole tutorial)
 const TUT_GUNS = ['select1', 'close', 'aim', 'kill'], TUT_MSL = ['spotB', 'lock', 'spotB2', 'fire', 'chase'];
 function tutForced() {
+  if (flt.st === 'msl' && flt.m) return { alive: true, pos: flt.m.p };   // (the flare lesson: the view on the missile, zoomed)
   if (!mission || tut.step === 'off' || !tutActive()) return null;
   if (AGT) { if (tut.step !== 'ag_select' && tut.step !== 'ag_close') return null; const it = agTarget(); return it && { alive: true, obj: it.obj, pos: it.pos }; }   // (zoomed while they pick rockets and close in)
   const d = TUT_GUNS.includes(tut.step) ? tut.gt : TUT_MSL.includes(tut.step) ? mission.stragglers[1] : null;
   return d && d.alive && !d.falling && !d.hidden ? d : null;
+}
+// The flare lesson (FLT: Mission 3's first run, 'tutorial3', and the lobby's FLARES TUTORIAL, 'basic3'): the first
+// missile fired at us (a light fighter after us within 6.5 km fires one at once if none has yet) slows the game right
+// down (slowK: everything on the game's clock), turns and zooms the view onto it, and spotlights it and the flare
+// control under 'Flares!' with the flare key; close in it all but stops until flares go. The first flares take it
+// for sure; the game speeds back up and the view lets go; save.flareDone.
+let slowK = 1;
+const flt = { st: FLT ? 'wait' : 'off', m: null, t: 0 };
+function fltReset() { flt.st = FLT && (BASIC3 || !save.flareDone) ? 'wait' : 'off'; flt.m = null; flt.t = 0; slowK = 1; }
+const mslSpot = () => { const m = flt.m; if (!m) return null; const q = screenOf(m.p); return q && [q[0], q[1], 34]; };
+function flareLesson(rdt) {
+  if (flt.st === 'off' || !mission) { slowK = 1; return; }
+  const ease = (to, rate) => { slowK += (to - slowK) * Math.min(1, rdt * rate); if (Math.abs(slowK - to) < 0.002) slowK = to; };
+  if (!running || dead || ending.on) { ease(1, 4); return; }
+  flt.t += rdt;
+  if (flt.st === 'wait') {
+    flt.m = weapons.S.missiles.find(m => m.owner === 'enemy' && m.target?.player && m.t < 1e9) || null;
+    if (!flt.m) for (const d of weapons.drones) {
+      if (d.obj.userData.role !== 'light' || !d.alive || d.falling || d.hidden || d.fs?.mode !== 'attack' || d.pos.distanceTo(ac.pos) > 6500) continue;
+      flt.m = hostile.launch(d); d.fs.msl = Math.max(0, (d.fs.msl ?? 1) - 1); d.fs.mslT = 20; break;
+    }
+    if (flt.m) { flt.st = 'msl'; flt.t = 0; flt.n0 = hostile.flares.filter(f => !f.foe).length; }
+    return;
+  }
+  if (flt.st === 'msl') {
+    const m = flt.m, dd = m.p.distanceTo(ac.pos);
+    tut.camT = 0.25; tut.camD = { pos: m.p };                                  // (the view turned onto it)
+    // slower and slower: a slow look at it first, then nearly still as it closes, standing still at the last
+    ease(dd < 350 ? 0 : flt.t < 1.2 ? 0.3 : 0.07, 3);
+    if (flt.t > 0.5 && !flt.said) {
+      flt.said = true;
+      overlay.say('Flares!');
+      if (isTouchDev) { overlay.spot([{ at: mslSpot }, { sel: '.t-flare', round: true, pad: 6 }], 0.35); overlay.point([{ sel: '.t-flare', round: true, pad: 6, from: fromFor('.t-flare') }]); }
+      else { showKeys(() => overlay.keys([cap('flare')])); overlay.spot([{ at: mslSpot }, { sel: '#flarebox', pad: 6 }], 0.35); }
+    }
+    // flares out: the first of ours takes the missile for sure
+    const mine = hostile.flares.filter(f => !f.foe);
+    if (mine.length > (flt.n0 || 0) || !weapons.S.missiles.includes(m)) {
+      if (mine.length && weapons.S.missiles.includes(m)) m.target = mine[mine.length - 1];
+      flt.st = 'done'; flt.t = 0; overlay.done(); overlay.point([]); overlay.spot([]);
+    }
+    return;
+  }
+  // done: back up to speed, the view let go, the line (green) gone after a moment
+  ease(1, 2.5);
+  if (flt.t > 2) { overlay.clear(); flt.st = 'off'; slowK = 1; save.flareDone = true; writeSave(); }
 }
 function tutUnlock() { for (const k in tutAllow) tutAllow[k] = true; }
 // touch: only this weapon's column of the panel shows (null: all of them)
@@ -1399,10 +1449,11 @@ function notes(dt) {
   flarePromptT = Math.max(0, flarePromptT - dt); flareCount0 = weapons.S.flaresLeft;
   const fp = show && flarePromptT > 0 && weapons.S.flaresLeft > 0;
   document.body.classList.toggle('flare-cue', fp);
-  const w = show ? warn.join('|') + '#' + rdy.map(r => r.id).join(',') + (fp ? 'F' + flarePromptId : '') : '';
+  const fpT = fp && flt.st !== 'msl';   // (the flare lesson's own keycap stands in for the prompt)
+  const w = show ? warn.join('|') + '#' + rdy.map(r => r.id).join(',') + (fpT ? 'F' + flarePromptId : '') : '';
   if (w !== lastWarns) {   // (rebuilt only when something comes or goes; a notice already up carries on where its fade was)
     warnsEl.innerHTML = show ? warn.map(t => t === 'Retract landing gear!' ? `<div class="flash">${t}</div>` : row(t)).join('') + rdy.map(r => `<div class="rdy" data-k="${r.k}" style="animation-delay:-${r.t.toFixed(2)}s"><b>${r.k}</b>${READY[r.kind]}</div>`).join('')
-      + (fp ? `<div class="rdy flr">${isTouchDev ? '' : `<b>${flareKey.textContent || 'F'}</b>`}Flares</div>` : '') : '';
+      + (fpT ? `<div class="rdy flr">${isTouchDev ? '' : `<b>${flareKey.textContent || 'F'}</b>`}Flares</div>` : '') : '';
     lastWarns = w;
   }
   // status: each has its own row (airbrake first, gear below), so one coming or going never moves the other
@@ -1911,9 +1962,11 @@ function frameBody(now) {
   // halted (halt.js): nothing moves, and nothing is drawn but the frames just after a resize
   if (halt.on && redraw <= 0) { last = now; requestAnimationFrame(frame); return; }
   if (halt.on) redraw--;
-  const dt = halt.on ? 0 : Math.min((now - last) / 1000, 0.1); last = now;
+  const rdt = halt.on ? 0 : Math.min((now - last) / 1000, 0.1); last = now;
+  if (!halt.on && !overlay.open && !viewer.on) flareLesson(rdt);
+  const dt = rdt * slowK;   // (the flare lesson's slow motion: everything on the game's clock)
   // paused or in the cinematic camera: every effect stands still (the game clock stops)
-  overlay.tick(running ? dt : 0);
+  overlay.tick(running ? rdt : 0);
   const frozen = (started && !running) || viewer.on || overlay.open, vdt = frozen ? 0 : dt;   // (the cinematic camera and tutorial cards freeze the moment too)
   gameT += vdt;
   if (models.on) { models.render(); requestAnimationFrame(frame); return; }   // dev model viewer: its own static scene
@@ -2412,12 +2465,14 @@ if (MODE === 'lobby') {
       { id: 'tutorial', name: 'TUTORIAL', list: true, missions: [{ id: 'basic', title: 'BASIC TUTORIAL', foes: [{ ...BOMBERS, n: 2 }] },
         // (the air-to-ground lessons alone, on the Su-25: open with it, after Mission 1)
         { id: 'basic2', title: 'AIR-TO-GROUND TUTORIAL', named: true, locked: !isUnlocked('planes', 'su25'), foes: [['truck', 'Truck', 'truck'], ['car', 'APC', 'apc'], ['spaag', 'AA gun', 'aagun']].map(([k, name, img]) => ({ img: `ui/enemies/${img}.png`, name, n: MISSION2.tut.targets.filter(t => t[0] === k).length })).filter(f => f.n) },
+        // (the flare lesson alone: one light fighter sure to fire a missile at us; open with Mission 3)
+        { id: 'basic3', title: 'FLARES TUTORIAL', named: true, locked: !isUnlocked('missions', 'mission7'), foes: [{ img: 'ui/enemies/escort.png', name: 'Light fighter', n: 1 }] },
         { locked: true }] }],
     onPick: showJet,
     special: (id) => specialOf(save, id), onSpecial: setSpecial, bars,
     // (free flight's map picked and left picked for a moment: its files start downloading, so START finds them in, as
     // it does the Engadin's; not every map clicked past while browsing)
-    onChoose: (id) => { clearTimeout(prefetchT); const m = id.startsWith('free:') ? id.slice(5) : GMS[id] ? GMS[id].map : id === 'basic2' ? MISSION2.map : id === 'mission5' ? SIEGE.map : id === 'mission6' ? AIRBATTLE.map : id === 'mission7' ? SURVEIL.map : null; if (m) prefetchT = setTimeout(() => prefetchTerrain(`terrain/${m}/`), 1500); },
+    onChoose: (id) => { clearTimeout(prefetchT); const m = id.startsWith('free:') ? id.slice(5) : GMS[id] ? GMS[id].map : id === 'basic2' ? MISSION2.map : id === 'mission5' ? SIEGE.map : id === 'mission6' ? AIRBATTLE.map : id === 'mission7' || id === 'basic3' ? SURVEIL.map : null; if (m) prefetchT = setTimeout(() => prefetchTerrain(`terrain/${m}/`), 1500); },
     onScreen: (sc) => {
       document.body.classList.toggle('lobby-mis', sc === 'missions');
       if (sc === 'missions') { hangarPose = { p: camera.position.clone(), t: controls.target.clone() }; glide(MIS_POSE); }
@@ -2432,6 +2487,7 @@ if (MODE === 'lobby') {
       save.plane = planeId;
       if (mis.startsWith('free:')) { save.map = mis.slice(5); mis = 'free'; }   // (free flight on the map picked)
       if (mis === 'mission2' && !save.agDone) mis = 'tutorial2';                 // (its first run: with the air-to-ground lessons)
+      if (mis === 'mission7' && !save.flareDone) mis = 'tutorial3';              // (Mission 3's first run: with the flare lesson)
       writeSave();
       if (!isTouch) lockMouse();               // (the click: the mouse is captured now and stays so into the mission)
       setTimeout(() => relaunch(mis, true), 380);   // (after the screen fades out)
