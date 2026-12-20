@@ -60,7 +60,7 @@ export const MISSION4 = {
   start: { x: -9900, z: 7000, alt: 2000, speed: 220 },
   // the three enemy bases (flat dry spots: two on the valley floor, the left one staggered ~3 km further up on a terrace), nearest first; each with its own few anti-aircraft
   // guns (aa: how many, aaPick: which of the layout's)
-  bases: [{ x: -3350, z: 3400, aa: 2, aaPick: [0, 2] }, { x: 2550, z: -1400, aa: 3, aaPick: [1, 3, 5] }, { x: 1350, z: 2350, aa: 1, aaPick: [3], sams: [[-230, 240, -30], [390, -90, 90]] }],
+  bases: [{ x: -3350, z: 3400, aa: 2, aaPick: [0, 2] }, { x: 2550, z: -1400, aa: 3, aaPick: [1, 3, 5], sams: [[-260, -220, 200], [330, 210, 40]] }, { x: 1350, z: 2350, aa: 1, aaPick: [3], sams: [[-230, 240, -30], [390, -90, 90]] }],
   area: { from: -3500, to: 17500, half: 9500, lim: 19600 },   // a rough square round it all, from our start (~21 x 19 km)
   // the convoys' loop (convoyRoute: base to base on the low ground, ~260 m beside each)
   route: [[-2898, 3288], [-2790, 3050], [-2432, 2674], [-1988, 2292], [-1535, 1923], [-1081, 1554], [-627, 1185], [-173, 815], [281, 446], [746, 91],
@@ -74,20 +74,18 @@ export const MISSION4 = {
   // (`along` our heading from the start, `side` m to the right of it) and are sent at us after `after` s, or sooner when `by` happens ('hit': the first
   // thing destroyed; 'base': the first base down)
   fighters: [
-    { base: 2, out: 1400, a: 0.6, r: 1500, up: 2000 },
-    { base: 2, out: 1400, a: 0.6 + Math.PI, r: 1500, up: 2250 },
-    { base: 1, out: 900, a: 2.4, r: 1100, up: 1300 },
-    { mid: true, out: 600, a: 4.2, r: 2600, up: 3800 },                  // high cover over the lot
-    { late: true, along: 16500, side: 600, up: 2400, after: 75, by: 'hit' },     // up the valley from beyond the bases
-    { late: true, along: -2500, side: 5000, up: 1600, after: 160, by: 'base' },  // round behind us, from the flank
-    ...Array.from({ length: 7 }, () => ({ late: true, from: 'spawn', up: 1800 })),
-    // (heavy fighters, the Su-30 with its missiles: half the pool, sent in turn with the plain ones; last in the list,
-    // as main.js's roster has them)
-    ...Array.from({ length: 7 }, () => ({ late: true, from: 'spawn', up: 2400, heavy: true })),
+    // (every one a heavy fighter, the Su-30 with its missiles: no plain fighters on this one)
+    { base: 2, out: 1400, a: 0.6, r: 1500, up: 2000, heavy: true },
+    { base: 2, out: 1400, a: 0.6 + Math.PI, r: 1500, up: 2250, heavy: true },
+    { base: 1, out: 900, a: 2.4, r: 1100, up: 1300, heavy: true },
+    { mid: true, out: 600, a: 4.2, r: 2600, up: 3800, heavy: true },                  // high cover over the lot
+    { late: true, along: 16500, side: 600, up: 2400, after: 75, by: 'hit', heavy: true },     // up the valley from beyond the bases
+    { late: true, along: -2500, side: 5000, up: 1600, after: 160, by: 'base', heavy: true },  // round behind us, from the flank
+    ...Array.from({ length: 8 }, () => ({ late: true, from: 'spawn', up: 2400, heavy: true })),
   ],
-  heavyTune: { g: 8, g0: 9.5, rollRate: 4.4, accel: 22, vMax: 320, mach: [0.95, 1.5], speed: [230, 300], react: [0.6, 1.1], spot: 12000, dmg: 0.6,
-    missileOn: true, anyAspect: true, missiles: 4, mslRange: [2500, 7500], mslCone: 0.3, mslGap: 16 },
-  spawn: { cap: 10, field: 1, first: 45, every: [25, 45] },   // (field: the second base, taking off beside it: no runway there)
+  heavyTune: { g: 8, g0: 9.5, rollRate: 4.4, accel: 22, vMax: 320, mach: [0.95, 1.5], speed: [230, 300], react: [0.6, 1.1], spot: 18000, dmg: 0.6,
+    missileOn: true, anyAspect: true, missiles: 4, mslRange: [2500, 14000], mslKind: 'long', mslCone: 0.3, mslGap: 12 },
+  spawn: { cap: 5, field: 1, first: 45, every: [25, 45] },   // (field: the second base, taking off beside it: no runway there)
   lost: 0.2,                                      // a base counts as destroyed at this share of its strength
 };
 

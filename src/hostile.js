@@ -19,9 +19,12 @@ export const HOSTILE = {
   round: { speed: 720, life: 2.6, hitR: 5.5, tracerLen: 26, tracerPx: 3.0 },
   // (easy to beat: a hard turn outruns its fins, flying across its line (the beam) loses it, flares fool it; it only
   // surely hits a jet flying straight; and it hurts, it doesn't kill outright: about two to bring a jet down)
-  missile: { reach: 9000, thrust: 210, motor: 3.5, drag: 4.5e-5, maxG: 13, life: 16, ignite: 0.15, seeker: 26 * Math.PI / 180, fuse: 7, warhead: 70, blast: 18, notch: 0.4, notchLoss: 1.6 },
+  missile: { reach: 9000, thrust: 210, motor: 3.5, drag: 4.5e-5, maxG: 18, life: 16, ignite: 0.15, seeker: 30 * Math.PI / 180, fuse: 8, warhead: 70, blast: 18, notch: 0.35, notchLoss: 1.0 },
   // a surface-to-air missile (base.js SAM): a big, slower-turning missile with a long motor, fired from the ground out
   // to ~20 km; flares decoy it as they do a heat seeker; one never kills a whole jet (playerBlast)
+  // (a long-range missile, the light and heavy fighters' (tune mslKind 'long'): fired from ~13 km out, a longer, harder motor,
+  // giving up after 22 km of flight; as easy to notch and decoy as the heat seeker)
+  long: { reach: 22000, thrust: 150, motor: 6, drag: 4e-5, maxG: 16, life: 40, ignite: 0.3, seeker: 30 * Math.PI / 180, fuse: 9, warhead: 70, blast: 18, notch: 0.35, notchLoss: 1.0 },
   sam: { reach: 26000, thrust: 150, motor: 7, drag: 3.2e-5, maxG: 9, life: 40, ignite: 0.05, seeker: 30 * Math.PI / 180, fuse: 14, warhead: 90, blast: 26, notch: 0.45, notchLoss: 1.8, leadV: 800, gate: 2.5 },
   flare: { reload: 20, wait: 1, eject: 24, life: 4.2, every: 0.35, decoy: 0.85, decoyOld: 0.5, view: 32 * Math.PI / 180, reach: 3500 },
   // the enemy's flares (attackers, bombers, escorts): a missile of ours seen coming (within `notice` m) is weighed once by
@@ -127,12 +130,13 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     rounds.push({ p: p.clone(), prev: p.clone(), start: p.clone(), v: dir.clone().multiplyScalar(speed).add(carry), t: 0, dmg, dark: Math.random() < 0.35, friend });
   }
   // an enemy heat seeker off `from` (a drone: launched from under its nose, along its heading) at our jet
-  function launch(from) {
+  function launch(from, kind) {
+    const cfg = kind === 'long' ? H.long : H.missile;
     const obj = proto.clone(true); scene.add(obj);
     const fwd = _a.set(0, 0, 1).applyQuaternion(from.obj.quaternion).normalize();
     const p = from.pos.clone().addScaledVector(fwd, 3).add(_b.set(0, -1.2, 0));
-    const m = { obj, p, prev: p.clone(), v: from.vel.clone(), dir: fwd.clone(), t: 0, target: PLAYER, trail: weapons.trails.start(), owner: 'enemy', kind: 'ir',
-      motor: H.missile.motor, life: H.missile.life, seen: new Set(), o: p.clone(), flown: 0 };
+    const m = { obj, p, prev: p.clone(), v: from.vel.clone(), dir: fwd.clone(), t: 0, target: PLAYER, trail: weapons.trails.start(), owner: 'enemy', kind: 'ir', cfg,
+      motor: cfg.motor, life: cfg.life, seen: new Set(), o: p.clone(), flown: 0 };
     S.missiles.push(m);
     return m;
   }
@@ -185,7 +189,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       if (m.o && f.pos.distanceTo(m.o) < FF.minFrom) continue;   // (fired too close: its lock is too strong for flares)
       // (a pair from another plane than the one the missile's after pulls a good deal less (FF.other), unless an escort's)
       const k = d === m.target || roleOf(d) === 'escort' ? 1 : FF.other;
-      if (Math.random() < FF.take * tutK * k) m.target = f;
+      if (Math.random() < FF.take * tutK * k * (d.def?.flareTake ?? 1)) m.target = f;
     }
   }
   function foeFlares(dt) {

@@ -331,7 +331,7 @@ if (mission?.practice) {
   const P = mission.practice, cx = P.reduce((n, q) => n + q[1], 0) / P.length, cz = P.reduce((n, q) => n + q[2], 0) / P.length;
   practice = await createBase({ terrain, x: cx, z: cz, layout: [], side: 'foe', weapons, hostile, patrols: [], extra: P });
   if (gone()) return;
-  practice.convoy = practice.practice = true; practice.hold = true;   // (its gun a target only: it holds its fire)
+  practice.convoy = practice.practice = practice.marked = true; practice.hold = true;   // (its gun a target only: it holds its fire)
   scene.add(practice.group); bases.push(practice);
 }
 // Mission 3's airfield: ours, round the runway we start on, with its own anti-aircraft guns (they shoot at the enemy)
@@ -345,7 +345,7 @@ if (DEF) {
     const P = mission.patrols, cx = P.reduce((n, q) => n + q.route[0][0], 0) / P.length, cz = P.reduce((n, q) => n + q.route[0][1], 0) / P.length;
     const c = await createBase({ terrain, x: cx, z: cz, layout: [], side: 'foe', weapons, hostile, patrols: P, shellAt: () => mission.base.frac() > DM.lost ? mission.base : null });
     if (gone()) return;
-    c.convoy = true; scene.add(c.group); bases.push(c); mission.convoy = c;
+    c.convoy = c.marked = true; scene.add(c.group); bases.push(c); mission.convoy = c;
   }
 }
 // Mission 2's convoys: vehicles driving the loop between the bases (a 'base' of their own with no layout: on the maps
@@ -629,7 +629,7 @@ const tutAllow = { throttle: true, brake: true, gear: true, w1: true, w2: true, 
 // tracking is off meanwhile (and on touch its button is hidden for the whole tutorial)
 const TUT_GUNS = ['select1', 'close', 'aim', 'kill'], TUT_MSL = ['spotB', 'lock', 'spotB2', 'fire', 'chase'];
 function tutForced() {
-  if (flt.st === 'msl' && flt.m) return { alive: true, pos: flt.m.p };   // (the flare lesson: the view on the missile, zoomed)
+  if ((flt.st === 'msl' || flt.st === 'follow') && flt.m) return { alive: true, pos: flt.st === 'follow' && flt.boom ? flt.boom : flt.m.p };   // (the flare lesson: the view on the missile, zoomed, to its burst)
   if (!mission || tut.step === 'off' || !tutActive()) return null;
   if (AGT) { if (tut.step !== 'ag_select' && tut.step !== 'ag_close') return null; const it = agTarget(); return it && { alive: true, obj: it.obj, pos: it.pos }; }   // (zoomed while they pick rockets and close in)
   const d = TUT_GUNS.includes(tut.step) ? tut.gt : TUT_MSL.includes(tut.step) ? mission.stragglers[1] : null;
@@ -638,8 +638,10 @@ function tutForced() {
 // The flare lesson (FLT: Mission 3's first run, 'tutorial3', and the lobby's FLARES TUTORIAL, 'basic3'): the first
 // missile fired at us (a light fighter after us within 6.5 km fires one at once if none has yet) slows the game right
 // down (slowK: everything on the game's clock), turns and zooms the view onto it, and spotlights it and the flare
-// control under 'Flares!' with the flare key; close in it all but stops until flares go. The first flares take it
-// for sure; the game speeds back up and the view lets go; save.flareDone.
+// control under 'Flares' with the flare key; close in it all but stops until flares go. The first flares take it
+// for sure and the view stays on it (the game a little slowed) until it bursts: on reaching our flare, or the flare
+// burnt out, it goes off at once (anything else it hits ends it too); a moment on the burst, then the game speeds back
+// up and the view lets go; save.flareDone.
 let slowK = 1;
 const flt = { st: FLT ? 'wait' : 'off', m: null, t: 0 };
 function fltReset() { flt.st = FLT && (BASIC3 || !save.flareDone) ? 'wait' : 'off'; flt.m = null; flt.t = 0; slowK = 1; }
@@ -653,7 +655,7 @@ function flareLesson(rdt) {
     flt.m = weapons.S.missiles.find(m => m.owner === 'enemy' && m.target?.player && m.t < 1e9) || null;
     if (!flt.m) for (const d of weapons.drones) {
       if (d.obj.userData.role !== 'light' || !d.alive || d.falling || d.hidden || d.fs?.mode !== 'attack' || d.pos.distanceTo(ac.pos) > 6500) continue;
-      flt.m = hostile.launch(d); d.fs.msl = Math.max(0, (d.fs.msl ?? 1) - 1); d.fs.mslT = 20; break;
+      flt.m = hostile.launch(d, 'long'); d.fs.msl = Math.max(0, (d.fs.msl ?? 1) - 1); d.fs.mslT = 20; break;
     }
     if (flt.m) { flt.st = 'msl'; flt.t = 0; flt.n0 = hostile.flares.filter(f => !f.foe).length; }
     return;
@@ -665,7 +667,7 @@ function flareLesson(rdt) {
     ease(dd < 350 ? 0 : flt.t < 1.2 ? 0.3 : 0.07, 3);
     if (flt.t > 0.5 && !flt.said) {
       flt.said = true;
-      overlay.say('Flares!');
+      overlay.say('Flares');
       if (isTouchDev) { overlay.spot([{ at: mslSpot }, { sel: '.t-flare', round: true, pad: 6 }], 0.35); overlay.point([{ sel: '.t-flare', round: true, pad: 6, from: fromFor('.t-flare') }]); }
       else { showKeys(() => overlay.keys([cap('flare')])); overlay.spot([{ at: mslSpot }, { sel: '#flarebox', pad: 6 }], 0.35); }
     }
@@ -673,8 +675,19 @@ function flareLesson(rdt) {
     const mine = hostile.flares.filter(f => !f.foe);
     if (mine.length > (flt.n0 || 0) || !weapons.S.missiles.includes(m)) {
       if (mine.length && weapons.S.missiles.includes(m)) m.target = mine[mine.length - 1];
-      flt.st = 'done'; flt.t = 0; overlay.done(); overlay.point([]); overlay.spot([]);
+      flt.st = 'follow'; flt.t = 0; flt.boom = null; overlay.done(); overlay.point([]); overlay.spot([]);
     }
+    return;
+  }
+  if (flt.st === 'follow') {
+    const m = flt.m, tg = m.target;
+    tut.camT = 0.25; tut.camD = { pos: flt.boom || m.p };
+    ease(flt.boom ? 0.6 : 0.35, 3);
+    if (!flt.boom) {
+      // (on our flare, or the flare burnt out from under it: it goes off there and then)
+      if (m.t < 1e9 && tg?.flare && (!tg.alive || m.p.distanceTo(tg.pos) < 60)) { weapons.explode(m.p, tg.vel || m.v, 0.6); m.t = 1e9; }
+      if (m.t >= 1e9 || !weapons.S.missiles.includes(m) || flt.t > 8) { flt.boom = m.p.clone(); flt.t = 0; }
+    } else if (flt.t > 1.2) { flt.st = 'done'; flt.t = 0; }
     return;
   }
   // done: back up to speed, the view let go, the line (green) gone after a moment
@@ -949,7 +962,7 @@ function tutorialStep(dt) {
 // impact point (the pipper) on them and shoot. Meanwhile the base's guns hold their fire, its fighters circle without
 // turning on us and the mission's clock waits (agHold). Once they're down: the replay ('basic2') is done (Mission
 // complete a moment later); Mission 2 carries on: the view turns to the enemy base and it's the mission from there.
-const GROUND_WORD = { sam: 'Surface to air missile', truck: 'Truck', car: 'APC', spaag: 'AA gun', tank: 'Tank', artillery: 'Artillery' };   // (the ring's word for a ground target)
+const GROUND_WORD = { sam: 'Missile launcher', truck: 'Truck', car: 'APC', spaag: 'AA gun', tank: 'Tank', artillery: 'Artillery' };   // (the ring's word for a ground target)
 const AG_RANGE = AGK === 'rocket' ? 4000 : AGK === 'bomb' ? 2500 : 1800;   // (in reach: the rockets' 4 km (weapons.js ROCKET.range); bombs from a little further than they'll throw; the gun's reach)
 const AG_WORD = { rocket: 'rockets', bomb: 'bombs', gun: 'the gun' }[AGK] || 'rockets', AG_SEL = AGK === 'gun' ? '#aim' : '#rpip';
 const agDry = () => AGK === 'rocket' ? weapons.S.rockets === 0 && !weapons.S.rocketsInFlight.length : AGK === 'bomb' ? !weapons.S.stocks.bomb && !weapons.S.bombs?.length : false;
@@ -1410,12 +1423,20 @@ let gStrain = 0, gTime = 0, breakupT = 0.6;
 // the flares prompt (its key over Flares, as a 'ready' notice; on touch the FLARE button pulses) for 3 s or until flares go
 const mslVig = document.createElement('div'); mslVig.id = 'mslvig'; document.getElementById('hud').appendChild(mslVig);
 let mslVigK = -1, flarePromptT = 0, flarePromptId = 0;
-const mslSeen = new WeakSet();
+const mslSeen = new WeakSet(), _fp = new THREE.Vector3(), _fv = new THREE.Vector3();
+// (an enemy missile still a threat: in the air, still after us, and closing; past us, decoyed or lost it's no more)
+const mslThreat = (m) => m.owner === 'enemy' && m.t < 1e9 && !!m.target?.player && _fp.subVectors(ac.pos, m.p).dot(_fv.subVectors(m.v, ac.vel)) > 0;
 function mslWarn(near) {
   const k = near < Infinity ? THREE.MathUtils.clamp(1 - near / 6000, 0.15, 1) : 0, q = Math.round(k * 50) / 50;
   if (q !== mslVigK) { mslVigK = q; mslVig.style.opacity = q.toFixed(2); }
   if (!FEATURES.flares) return;
-  for (const m of weapons.S.missiles) if (m.owner === 'enemy' && m.target?.player && !mslSeen.has(m)) { mslSeen.add(m); flarePromptT = 3; flarePromptId++; }
+  // (the flares prompt: up while any missile is still after us and closing, gone once it's past, decoyed or spent)
+  flarePromptT = 0;
+  for (const m of weapons.S.missiles) {
+    if (!mslThreat(m)) continue;
+    if (!mslSeen.has(m)) { mslSeen.add(m); flarePromptId++; }
+    flarePromptT = 1;
+  }
   // (the flares prompt flashes hard between red and white with the nearest missile's pointer: faster the closer)
   const fl = warnsEl.querySelector('.flr');
   if (fl) { const per = THREE.MathUtils.clamp((near < Infinity ? near : 5000) / 5000, 0.07, 0.45); fl.classList.toggle('hot', Math.floor(performance.now() / 1000 / per) % 2 === 0); }
@@ -1437,23 +1458,23 @@ function notes(dt) {
     if (has && hadStock[kind] === false && running && !dead && tutAllow['w' + (i + 1)]) { reloaded = reloaded.filter(r => r.kind !== kind); reloaded.push({ kind, k: i + 1, t: 0, id: ++readyId }); }
     hadStock[kind] = has;
   });
-  for (const r of reloaded) r.t += dt;
+  // (the flares prompt comes first: while it's up the '... ready!' notices wait, their clocks held, and show once it's gone)
+  const fpUp = running && !dead && flarePromptT > 0 && weapons.S.flaresLeft > 0;
+  if (!fpUp) for (const r of reloaded) r.t += dt;
   reloaded = reloaded.filter(r => r.t < READY_T && weapons.S.sel !== r.kind);
   // warnings: high in the centre, light red, one per row; status: a little below the centre, white, one per row
   const warn = [];
   if (outT > 0) warn.push(OUT_OF[outWhat] || OUT_OF.ir);
   if (ac.gearCmd > 0 && (ac.t.mach || 0) >= 0.8) warn.push('Retract landing gear!');   // (down this fast: only a reminder, nothing breaks)
   const show = running && !dead, row = (t) => `<div>${t}</div>`;
-  const rdy = show ? reloaded : [];
-  if (flarePromptT > 0 && (weapons.S.flaresLeft < flareCount0 || !show)) flarePromptT = 0;   // (flares gone: the prompt has done its job)
-  flarePromptT = Math.max(0, flarePromptT - dt); flareCount0 = weapons.S.flaresLeft;
-  const fp = show && flarePromptT > 0 && weapons.S.flaresLeft > 0;
+  const fp = show && fpUp;
+  const rdy = show && !fp ? reloaded : [];
   document.body.classList.toggle('flare-cue', fp);
   const fpT = fp && flt.st !== 'msl';   // (the flare lesson's own keycap stands in for the prompt)
   const w = show ? warn.join('|') + '#' + rdy.map(r => r.id).join(',') + (fpT ? 'F' + flarePromptId : '') : '';
   if (w !== lastWarns) {   // (rebuilt only when something comes or goes; a notice already up carries on where its fade was)
-    warnsEl.innerHTML = show ? warn.map(t => t === 'Retract landing gear!' ? `<div class="flash">${t}</div>` : row(t)).join('') + rdy.map(r => `<div class="rdy" data-k="${r.k}" style="animation-delay:-${r.t.toFixed(2)}s"><b>${r.k}</b>${READY[r.kind]}</div>`).join('')
-      + (fpT ? `<div class="rdy flr">${isTouchDev ? '' : `<b>${flareKey.textContent || 'F'}</b>`}Flares</div>` : '') : '';
+    warnsEl.innerHTML = show ? (fpT ? `<div class="rdy flr">${isTouchDev ? '' : `<b>${flareKey.textContent || 'F'}</b>`}Flares</div>` : '') + warn.map(t => t === 'Retract landing gear!' ? `<div class="flash">${t}</div>` : row(t)).join('') + rdy.map(r => `<div class="rdy" data-k="${r.k}" style="animation-delay:-${r.t.toFixed(2)}s"><b>${r.k}</b>${READY[r.kind]}</div>`).join('')
+      : '';
     lastWarns = w;
   }
   // status: each has its own row (airbrake first, gear below), so one coming or going never moves the other
@@ -1708,8 +1729,8 @@ function hud(dt = 1 / 60) {
         el.hidden = false; el.style.transform = `translate(${q[0].toFixed(1)}px, ${q[1].toFixed(1)}px)`;
         const s2 = Math.round(THREE.MathUtils.clamp(it.r * 1400 / Math.max(1, it.pos.distanceTo(camera.position)), 12, 56));
         if (el._s !== s2) { el._s = s2; el.style.width = el.style.height = s2 + 'px'; el.style.margin = `${-s2 / 2}px 0 0 ${-s2 / 2}px`; if (el._tag) el._b.style.top = `${-s2 / 2 - 13}px`; }
-        el._it = b.convoy ? it : null;
-        if (b.convoy) { const dd = it.pos.distanceToSquared(ac.pos), dm = (q[0] - cx0) ** 2 + (q[1] - cy0) ** 2; if (dd < cNd) { cNd = dd; cNear = it; } if (dm < cMd) { cMd = dm; cMid = it; } }
+        el._it = b.marked ? it : null;   // (distances only on convoys the mission is about: the siege's, the lessons' targets)
+        if (b.marked) { const dd = it.pos.distanceToSquared(ac.pos), dm = (q[0] - cx0) ** 2 + (q[1] - cy0) ** 2; if (dd < cNd) { cNd = dd; cNear = it; } if (dm < cMd) { cMd = dm; cMid = it; } }
         n++;
       }
     }
@@ -1793,7 +1814,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
     // white (faster the closer), MSL and its distance by it (the nearest three)
     let mslNear = Infinity;
     if (running && !dead) {
-      const inc = weapons.S.missiles.filter(m => m.owner === 'enemy' && m.target?.player).map(m => [m, m.p.distanceTo(ac.pos)]).sort((a, b) => a[1] - b[1]).slice(0, 3);
+      const inc = weapons.S.missiles.filter(mslThreat).map(m => [m, m.p.distanceTo(ac.pos)]).sort((a, b) => a[1] - b[1]).slice(0, 3);
       const now = performance.now() / 1000;
       for (const [m, dd] of inc) {
         const per = THREE.MathUtils.clamp(dd / 5000, 0.07, 0.45), on = Math.floor(now / per) % 2 === 0;
@@ -1815,7 +1836,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
       let el = mslEls[k];
       if (!el) { el = mslEls[k] = document.createElement('div'); el.className = 'mmark'; el.innerHTML = '<b></b><u>MSL</u>'; el._b = el.firstChild; el._txt = ''; tgtEl.parentNode.appendChild(el); }
       const m = ms[k];
-      if (!m || !running) { el.style.display = 'none'; continue; }
+      if (!m || !running || (m.owner !== 'player' && !mslThreat(m))) { el.style.display = 'none'; continue; }   // (the enemy's: only while it's still after us)
       if (el._own !== m.owner) {
         const foe = m.owner !== 'player'; el.classList.toggle('foe', foe); el._own = m.owner;
         // (the enemy's: a warning triangle with the ! cut out in place of MSL, flashing red / white as the ring's pointer does)
@@ -2430,8 +2451,9 @@ if (MODE === 'lobby') {
   const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
   // (a ground-attack mission's enemies, counted from its config: fighters, guns, the convoys' APCs, every truck)
   const foesOf = (M2) => { const nConv = (t) => M2.convoys.reduce((n, c) => n + c.types.filter(x => x === t).length, 0);
-    const nH = M2.fighters.filter(f => f.heavy).length, nF = M2.spawn ? M2.spawn.cap - (nH ? Math.round(M2.spawn.cap / 2) : 0) : M2.fighters.length - nH;   // (the cap shared: half heavy, when there are any)
-    return [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: nF }, ...(nH ? [{ img: 'ui/enemies/heavy.png', name: 'Heavy fighter', n: Math.round(M2.spawn.cap / 2) }] : []), { img: 'ui/enemies/aagun.png', name: 'AA gun', n: M2.bases.reduce((n, b) => n + b.aa, 0) + (M2.hillAA?.length || 0) }, ...(M2.bases.some(b => b.sams?.length) ? [{ img: 'ui/enemies/sam.png', name: 'Surface to air missile', n: M2.bases.reduce((n, b) => n + (b.sams?.length || 0), 0) }] : []),
+    const nH = M2.fighters.filter(f => f.heavy).length, allH = nH === M2.fighters.length, nF = allH ? 0 : M2.spawn ? M2.spawn.cap - (nH ? Math.round(M2.spawn.cap / 2) : 0) : M2.fighters.length - nH;   // (the cap shared: half heavy, when there are any; all of it when every one is)
+    const nHs = allH ? (M2.spawn ? M2.spawn.cap : nH) : Math.round((M2.spawn?.cap ?? 0) / 2);
+    return [...(nF ? [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: nF }] : []), ...(nH ? [{ img: 'ui/enemies/heavy.png', name: 'Heavy fighter', n: nHs }] : []), { img: 'ui/enemies/aagun.png', name: 'AA gun', n: M2.bases.reduce((n, b) => n + b.aa, 0) + (M2.hillAA?.length || 0) }, ...(M2.bases.some(b => b.sams?.length) ? [{ img: 'ui/enemies/sam.png', name: 'Missile launcher', n: M2.bases.reduce((n, b) => n + (b.sams?.length || 0), 0) }] : []),
       { img: 'ui/enemies/apc.png', name: 'APC', n: nConv('car') + LAYOUTS[M2.layout].filter(t => t[0] === 'car').length * M2.bases.length }, { img: 'ui/enemies/truck.png', name: 'Truck', n: nConv('truck') + LAYOUTS[M2.layout].filter(t => t[0] === 'truck').length * M2.bases.length }]; };
   // (Mission 3's waves: fighters (escorts and plain), bombers, ground-attack jets)
   const DN3 = defendRoster(DEFEND), DEF_FOES = [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: DN3.fighter }, { img: 'ui/enemies/escort.png', name: 'Light fighter', n: DN3.escort }, { img: 'ui/enemies/bomber.png', name: 'Bomber', n: DN3.bomber }, { img: 'ui/enemies/attacker.png', name: 'Attacker', n: DN3.attacker }];

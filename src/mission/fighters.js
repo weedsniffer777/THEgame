@@ -206,9 +206,9 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       // a heat seeker: behind us (our tail toward it; a heavy fighter from any side: tune anyAspect), near its nose, in its
       // range, now and then (only where the mission's tune lets them, missileOn, or FEATURES.enemyMissiles)
       const behind = ourFwd.dot(to) > 0.5;
-      if ((F.missileOn ?? FEATURES.enemyMissiles) && s.mode === 'attack' && s.msl > 0 && s.mslT <= 0 && (behind || F.anyAspect) && nose > Math.cos(F.mslCone) && dist > F.mslRange[0] && dist < F.mslRange[1] && Math.random() < dt * 0.8) {
-        s.msl--; s.mslT = F.mslGap + Math.random() * 6;
-        hostile.launch(d);
+      if ((F.missileOn ?? FEATURES.enemyMissiles) && s.mode === 'attack' && s.msl > 0 && s.mslT <= 0 && (behind || F.anyAspect) && nose > Math.cos(F.mslCone) && dist > F.mslRange[0] && dist < F.mslRange[1] && Math.random() < dt * 2) {
+        s.msl--; s.mslT = F.mslGap + Math.random() * 4;
+        hostile.launch(d, F.mslKind);
       }
     },
   };

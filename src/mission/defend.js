@@ -38,7 +38,8 @@ export const DEFEND = {
   attackerAgl: 260,      // m over the ground, running in
   lost: 0.25,            // the airfield counts as destroyed at this share of its strength
   // the escorts: quicker and better turning than the plain fighters
-  escortTune: { g: 8.5, g0: 10, rollRate: 5, accel: 28, vMax: 320, mach: [0.95, 1.4], speed: [235, 300], react: [0.3, 0.6], spot: 5000, evadeRange: 3400 },   // (vMax under Mach 1 low down)
+  escortTune: { g: 8.5, g0: 10, rollRate: 5, accel: 28, vMax: 320, mach: [0.95, 1.4], speed: [235, 300], react: [0.3, 0.6], spot: 5000, evadeRange: 3400,
+    missileOn: true, anyAspect: true, missiles: 2, mslRange: [1500, 5500], mslCone: 0.3, mslGap: 12 },   // (vMax under Mach 1 low down)
 };
 // Mission 3 (mode 'mission5', on the RIDGE): three enemy convoys drive in on our base by the lakeside town and take up
 // positions round it, their tanks close and their howitzers on the hills, and shell it (base.js shellAt); now and then

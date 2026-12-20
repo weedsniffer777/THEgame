@@ -1170,11 +1170,11 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     S.gbox = null;
     if (S.sel === 'bomb' && BT.guided && S.stocks.bomb > 0) {
       // a guided bomb: where it would fall unguided, and round it how far its fins can still take it (wider the higher and
-      // faster we are: the longer the fall, the more it can steer: ~3.5 m/s² across its path, held for the whole fall);
+      // faster we are, mostly the faster: the speed it's thrown with carries it on in a glide, the fall's length a little);
       // the box on the HUD shows that ground, and only a thing inside it, in sight, can be locked (the nearest its middle)
       const imp = bombImpact();
       if (imp) {
-        const R = THREE.MathUtils.clamp(1.75 * (S.bombFallT || 0) ** 2, 40, 3500);
+        const T = S.bombFallT || 0, R = THREE.MathUtils.clamp(0.35 * Math.hypot(ac.vel.x, ac.vel.z) * T + 1.2 * T * T, 60, 5000);
         S.gbox = { p: imp.clone(), r: R };
         let best = null, bd = Infinity;
         for (const g of S.ground) {
@@ -1459,13 +1459,13 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     for (let k = bombsFalling.length - 1; k >= 0; k--) {
       const b = bombsFalling[k];
       b.t += dt; bombFall(b.v, dt);
-      // (a guided bomb with a target: its fins turn its fall toward the thing, at most cfg.gbomb.steer m/s² across its
-      // path, and a little lift against gravity so it glides on to it)
+      // (a guided bomb with a lock: its fins fly it straight at the thing, at most cfg.gbomb.steer m/s² across its path,
+      // gliding (gravity held off) at no less than 140 m/s, so it gets there unless something else is in the way)
       if (b.tgt && b.t > 0.4) {
-        const to = _bbd.subVectors(b.tgt.pos, b.obj.position), sp = b.v.length();
-        const want = to.normalize().multiplyScalar(sp).sub(b.v), a = want.length(), amax = cfg.gbomb?.steer ?? 25;
+        const to = _bbd.subVectors(b.tgt.pos, b.obj.position), sp = Math.max(b.v.length(), 140);
+        b.v.y += G * dt;
+        const want = to.normalize().multiplyScalar(sp).sub(b.v), a = want.length(), amax = cfg.gbomb?.steer ?? 60;
         if (a > 1e-6) b.v.addScaledVector(want, Math.min(1, amax * dt / a));
-        b.v.y += G * 0.35 * dt;
       }
       b.obj.position.addScaledVector(b.v, dt);
       // (nose into the flight path, once clear of the jet: the fins swing it round)

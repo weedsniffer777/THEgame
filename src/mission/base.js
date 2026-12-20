@@ -82,7 +82,7 @@ export const LOD = { big: 16000, small: 6500 };
 // a surface-to-air missile launcher: sees us out to reach (times our stealth) while we're more than low m over the
 // ground under us and in its line of sight, swings onto us (yaw / pitch rad/s), fires once it has held us for lock s,
 // one missile of a base's in the air at a time, its rail reloaded every reload s
-export const SAM = { reach: 18000, low: 120, yaw: 0.6, pitch: 0.4, lock: 3, reload: 25, first: [4, 10] };
+export const SAM = { reach: 18000, low: 120, yaw: 0.6, pitch: 0.4, lock: 2.5, reload: 12, first: [4, 10] };
 // how far the enemy layout's core reaches from its middle (for findFlat)
 export const BASE_SIZE = { x0: -120, x1: 175, z0: -120, z1: 80 };   // (its core: the guns and dump outside may stand on slopes)
 const SIZE = { 0: 26, sam: 12, hangar: 26, tower: 9, tent: 10, truck: 11, car: 10, spaag: 11, tank: 11, artillery: 12 };   // (a target's reach: its sphere's radius; generous, so hits count)
@@ -433,9 +433,12 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   // the surface-to-air missile launchers (SAM): swing onto us, hold us, fire; one of this base's missiles up at a time
   const _l = new THREE.Vector3(), _ld = new THREE.Vector3();
   function samStep(dt) {
-    const P0 = hostile?.PLAYER, up = launchers.some(l => l.msl && l.msl.t < 1e9);
+    const P0 = hostile?.PLAYER;
+    // (a missile spent: burst, or burnt out and gone from the sky (its clock left at its life, never 1e9))
+    for (const l of launchers) if (l.msl && (l.msl.t >= (l.msl.life ?? 1e9) || !weapons?.S.missiles.includes(l.msl))) l.msl = null;
+    // (one in the air per launcher, the base's launchers taking turns: never two let go at once)
+    let up = launchers.some(l => l.msl && l.msl.t < 0.8);
     for (const l of launchers) {
-      if (l.msl && l.msl.t >= 1e9) l.msl = null;
       if (!l.it.alive) { l.L.loaded(false); continue; }
       if (l.wait > 0) { l.wait -= dt; if (l.wait <= 0 && !l.ready) { l.ready = true; l.L.loaded(true); } }
       if (!P0 || hold || side !== 'foe' || !P0.alive) { l.held = 0; continue; }
@@ -451,10 +454,10 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       l.L.aim(l.yaw, l.pitch);
       const on = Math.abs(dy) < 0.06 && Math.abs(wp - l.pitch) < 0.06;
       l.held = on ? l.held + dt : Math.max(0, l.held - dt);
-      if (l.ready && !up && l.held > SAM.lock) {
+      if (l.ready && !up && !l.msl && l.held > SAM.lock) {
         const ay = o.rotation.y + l.yaw, cp = Math.cos(l.pitch), dir = new THREE.Vector3(Math.sin(ay) * cp, Math.sin(l.pitch), Math.cos(ay) * cp);
         l.msl = hostile.launchFrom(l.L.muzzle(new THREE.Vector3()), dir, l.L.fly());
-        l.L.loaded(false); l.ready = false; l.wait = SAM.reload; l.held = 0;
+        l.L.loaded(false); l.ready = false; l.wait = SAM.reload; l.held = 0; up = true;
         weapons?.S.fx?.push({ kind: 'smoke', p: o.position.clone().setY(o.position.y + 2), v: new THREE.Vector3(0, 2, 0), t: 0, life: 3, s: 6, seed: Math.random(), spread: 4, fade: 0.6 });
         break;
       }

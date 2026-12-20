@@ -26,9 +26,10 @@ export const AIRBATTLE = {
   // (wingmen: out to the side and a little back and up from their leader, by their place in it)
   slot: (i) => [(i % 2 ? 1 : -1) * (180 + 120 * Math.floor((i - 1) / 2)), 140 + 90 * Math.floor((i - 1) / 2), 25],
   fighterTune: { react: [0.75, 1.3], g: 6.5, dmg: 0.6, spot: 6000 },
-  lightTune: { g: 7.5, g0: 9, rollRate: 4.2, accel: 20, vMax: 300, mach: [0.92, 1.2], speed: [220, 285], react: [0.55, 1.0], spot: 6500, dmg: 0.6, evadeRange: 3000 },
-  heavyTune: { g: 8, g0: 9.5, rollRate: 4.4, accel: 22, vMax: 320, mach: [0.95, 1.5], speed: [230, 300], react: [0.55, 1.0], spot: 12000, dmg: 0.7,
-    missileOn: true, anyAspect: true, missiles: 4, mslRange: [2500, 7500], mslCone: 0.3, mslGap: 14 },
+  lightTune: { g: 7.5, g0: 9, rollRate: 4.2, accel: 20, vMax: 300, mach: [0.92, 1.2], speed: [220, 285], react: [0.55, 1.0], spot: 6500, dmg: 0.6, evadeRange: 3000,
+    missileOn: true, anyAspect: true, missiles: 2, mslRange: [1500, 6000], mslCone: 0.3, mslGap: 10 },   // (heat seekers, the two it carries)
+  heavyTune: { g: 8, g0: 9.5, rollRate: 4.4, accel: 22, vMax: 320, mach: [0.95, 1.5], speed: [230, 300], react: [0.55, 1.0], spot: 18000, dmg: 0.7,
+    missileOn: true, anyAspect: true, missiles: 4, mslRange: [2500, 14000], mslKind: 'long', mslCone: 0.3, mslGap: 10 },
 };
 
 // Mission 3 (mode 'mission7'): the radar plane over the GLACIER (terrain/jungfrau). It circles high over the
@@ -38,7 +39,7 @@ export const AIRBATTLE = {
 export const SURVEIL = {
   map: 'jungfrau',
   heading: 90,
-  start: { x: -6000, z: 1000, alt: 4500, speed: 230 },   // (~11 km short of the radar plane's circle, under it; clear of the highest peaks (~4.2 km))
+  start: { x: -2500, z: 1000, alt: 3500, speed: 230 },   // (~2.5 km short of the radar plane's circle, well under it; ~1 km over the ridges on the way in (~2.4 km))
   area: { from: -6000, to: 30000, half: 13000, lim: 19600 },
   // [type, how many, x, z, height (m), circle radius (m), its escorts [type, how many]]
   wave1: [['awacs', 1, 5000, 1000, 9200, 5000, ['light', 2]]],
@@ -49,7 +50,7 @@ export const SURVEIL = {
   slot: (i) => [(i % 2 ? 1 : -1) * 320, 260, 120],
   awacsTune: { speed: 175, bank: 0.3 },
   lightTune: { g: 7.5, g0: 9, rollRate: 4.2, accel: 20, vMax: 330, mach: [0.95, 1.5], speed: [220, 300], react: [0.55, 1.0], spot: 20000, dmg: 0.6, evadeRange: 3000,
-    leash: 25000, guardSpot: 20000, missileOn: true, missiles: 2, mslRange: [2000, 6500], mslCone: 0.3, mslGap: 16 },   // (after us from ~11 nm out, of themselves or their charge)
+    leash: 25000, guardSpot: 20000, missileOn: true, anyAspect: true, missiles: 4, mslRange: [2500, 14000], mslKind: 'long', mslCone: 0.3, mslGap: 10 },   // (after us from ~11 nm out, of themselves or their charge)
 };
 // the lobby's FLARES TUTORIAL ('basic3'): the flare lesson alone, one light fighter ahead of us on the same map, no radar
 // plane; won once it's down
