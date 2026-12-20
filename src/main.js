@@ -979,6 +979,8 @@ function agTarget() {   // (the nearest practice target still standing)
 function agDown() { return !!practice && practice.items.every(it => !it.alive); }
 function agHold(on) { mission?.setHold?.(on); for (const b of bases) if (b.side === 'foe' && !b.practice) b.hold = on; }
 // (a spotlight on the nearest target, while it's on screen)
+// (spotlights on our bombs in the air (up to three), as the missiles': the bomb lessons follow them down)
+const bombSpots = () => [0, 1, 2].map(k => ({ at: () => { const b = weapons.S.bombs?.[k], c = b && screenOf(b.obj.position); return c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight ? [c[0], c[1], 22] : null; } }));
 const groundSpot = (r = 34) => ({ at: () => { const it = agTarget(), c = it && screenOf(it.pos); return c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight ? [c[0], c[1], r] : null; } });
 function agStep(dt) {
   // (the lessons reload rockets and bombs twice as fast (weapons.S.agFast); out of them, the weapons are simply put
@@ -1043,7 +1045,7 @@ function agStep(dt) {
       break;
     }
     case 'ag_chase': {  // (the missile / bomb on its way: the target and the weapon stay lit)
-      if (first) overlay.spot(AGK === 'agm' ? [groundSpot(), ...missileSpots()] : [groundSpot()], T ? TDIM : 0.2);
+      if (first) overlay.spot(AGK === 'agm' ? [groundSpot(), ...missileSpots()] : [groundSpot(), ...bombSpots()], T ? TDIM : 0.2);
       const flying = AGK === 'agm' ? W.missiles.some(m => m.owner === 'player') : !!W.bombs?.length;
       if (!flying && tut.t > 0.5) { tutAllow['w' + rs] = true; tutGo('ag_select', 0.6); }   // (down: whatever still stands, again)
       break;
@@ -1051,7 +1053,7 @@ function agStep(dt) {
     case 'ag_aim':     // aim and shoot, one step (as the guns lesson): its line and spotlight stay until they're down
       if (first) {
         W.allow.gun = true;
-        const aim = [{ sel: AG_SEL, round: true, pad: 1 }, groundSpot(18)];   // (each only the size of the reticle)
+        const aim = [{ sel: AG_SEL, round: true, pad: 1 }, groundSpot(18), ...(AGK === 'bomb' ? bombSpots() : [])];   // (each only the size of the reticle)
         if (T) { overlay.say('Point the reticle at the enemy!\nHold to shoot'); overlay.spot([...aim, { sel: '.t-fire', round: true, pad: 6 }], 0.35); overlay.point([{ sel: '.t-fire', round: true, pad: 6, from: fromFor('.t-fire') }]); }
         else { overlay.say('Point the reticle at the enemy!\nShoot by pressing'); showKeys(() => overlay.keys(FIRE_KEYS())); overlay.spot(aim, 0.15); }
       }
