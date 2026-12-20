@@ -1877,13 +1877,17 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
       let el = mslEls[k];
       if (!el) { el = mslEls[k] = document.createElement('div'); el.className = 'mmark'; el.innerHTML = '<b></b><u>MSL</u>'; el._b = el.firstChild; el._txt = ''; tgtEl.parentNode.appendChild(el); }
       const m = ms[k];
-      if (!m || !running || (m.owner !== 'player' && !mslThreat(m))) { el.style.display = 'none'; continue; }   // (the enemy's: only while it's still after us)
-      if (el._own !== m.owner) {
-        const foe = m.owner !== 'player'; el.classList.toggle('foe', foe); el._own = m.owner;
-        // (the enemy's: a warning triangle with the ! cut out in place of MSL, flashing red / white as the ring's pointer does)
-        el.lastChild.innerHTML = foe ? '<svg class="wt" width="16" height="15" viewBox="0 0 26 24"><path fill-rule="evenodd" d="M13 1.5 L25 22.5 H1 Z M11.6 8 H14.4 V15.5 H11.6 Z M11.6 17.2 H14.4 V20 H11.6 Z"/></svg>' : 'MSL';
+      if (!m || !running || m.t >= 1e9) { el.style.display = 'none'; continue; }
+      // (the enemy's: while it's still after us a warning triangle with the ! cut out, flashing red / white as the ring's
+      // pointer does; once it has passed or lost us (or been decoyed) it stays in the air as a plain red MSL with its
+      // distance, never flashing)
+      const warn = m.owner !== 'player' && mslThreat(m), kind = m.owner + (warn ? '!' : '');
+      if (el._kind !== kind) {
+        el._kind = kind; el.classList.toggle('foe', m.owner !== 'player');
+        el.lastChild.innerHTML = warn ? '<svg class="wt" width="16" height="15" viewBox="0 0 26 24"><path fill-rule="evenodd" d="M13 1.5 L25 22.5 H1 Z M11.6 8 H14.4 V15.5 H11.6 Z M11.6 17.2 H14.4 V20 H11.6 Z"/></svg>' : 'MSL';
+        if (!warn) { el._hot = false; el.classList.remove('hot'); }
       }
-      if (m.owner !== 'player') { const per = THREE.MathUtils.clamp(m.p.distanceTo(ac.pos) / 5000, 0.07, 0.45), hot = Math.floor(performance.now() / 1000 / per) % 2 === 0; if (el._hot !== hot) { el._hot = hot; el.classList.toggle('hot', hot); } }
+      if (warn) { const per = THREE.MathUtils.clamp(m.p.distanceTo(ac.pos) / 5000, 0.07, 0.45), hot = Math.floor(performance.now() / 1000 / per) % 2 === 0; if (el._hot !== hot) { el._hot = hot; el.classList.toggle('hot', hot); } }
       // ours: none while the motor burns (the smoke trail shows where it is), fading in as the trail ends; the enemy's:
       // a moment after launch, fading in over half a second
       const burnout = 0.12 + (m.motor ?? WEAPONS.motorTime);
