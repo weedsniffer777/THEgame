@@ -251,7 +251,7 @@ if (AIRB || GM?.fighters.some(f => f.heavy)) {
   if (gone()) return;
   if (f5) { await f5.setPaint('camo');
   lightProto = await foeJet(f5, 'none', { speed: [210, 285], radius: [1000, 2000], hitRadius: 7, toughness: 1, crippled: 'fighter', label: 'Light fighter' }, 1); lightProto.userData.role = 'light'; }
-  heavyProto = await foeJet(su, 'long', { speed: [220, 300], radius: [1200, 2400], hitRadius: 10, toughness: 1.5, crippled: 'fighter', label: 'Heavy fighter' }, 1.5);
+  heavyProto = await foeJet(su, 'long', { speed: [220, 300], radius: [1200, 2400], hitRadius: 10, toughness: 1.5, missileSave: 0.5, flareNotice: 3500, crippled: 'fighter', label: 'Heavy fighter' }, 1.5);   // (half of a missile's would-be fatal hits miss it; flares from 3.5 km)
   enemyProto.userData.role = 'fighter'; heavyProto.userData.role = 'heavy';
 }
 const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES, jet.hazeBig || 1);

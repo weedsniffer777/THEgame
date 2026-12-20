@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 const _tp = new THREE.Vector3();
 import { Tracers } from './weapons.js';
+import { PART_HP, BODY_HP, FATAL } from './damage.js';
 import { makeMissile } from './missiles.js';
 import { loadGltfJson } from './gltf.js';
 
@@ -18,7 +19,7 @@ export const HOSTILE = {
   round: { speed: 720, life: 2.6, hitR: 5.5, tracerLen: 26, tracerPx: 3.0 },
   // (easy to beat: a hard turn outruns its fins, flying across its line (the beam) loses it, flares fool it; it only
   // surely hits a jet flying straight; and it hurts, it doesn't kill outright: about two to bring a jet down)
-  missile: { thrust: 210, motor: 3.5, drag: 4.5e-5, maxG: 13, life: 13, ignite: 0.15, seeker: 26 * Math.PI / 180, fuse: 7, warhead: 70, blast: 18, notch: 0.4, notchLoss: 1.6 },
+  missile: { reach: 9000, thrust: 210, motor: 3.5, drag: 4.5e-5, maxG: 13, life: 16, ignite: 0.15, seeker: 26 * Math.PI / 180, fuse: 7, warhead: 70, blast: 18, notch: 0.4, notchLoss: 1.6 },
   flare: { reload: 20, wait: 1, eject: 24, life: 4.2, every: 0.35, decoy: 0.85, decoyOld: 0.5, view: 32 * Math.PI / 180, reach: 3500 },
   // the enemy's flares (attackers, bombers, escorts): a missile of ours seen coming (within `notice` m) is weighed once by
   // the plane it's after and by each escort guarding that plane: with a chance of its own (25-50 %, fixed per plane) it
@@ -91,14 +92,28 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     weapons.hitFx(at, ac.vel);
     S.onPlayerHit?.();
   }
-  // a blast near our jet: the nearest parts and the airframe take it, falling off with distance
+  // a blast near our jet (an enemy missile): the nearest parts and the airframe take it, falling off with distance.
+  // Softened by how whole we are (h, 0..1: the airframe and the parts): whole, it does 70 % and spares whatever would
+  // bring us down (the wing roots, the tail, both stabilisers, the airframe: left at a quarter, the airframe at 30 %), so
+  // one missile never kills a whole jet; the more damaged, the less of both: no sparing once h is below 0.7 (a second
+  // hit usually is), full damage at h 0
   function playerBlast(p, D, R) {
     if (!PLAYER.alive) return;
-    const P = jet.damage.parts, d0 = ac.pos.distanceTo(p);
+    const dmgr = jet.damage, P = dmgr.parts, d0 = ac.pos.distanceTo(p), tough = jet.model.userData.toughness || 1;
     if (d0 > R + 8) return;
-    const near = Object.keys(P).filter(n => !P[n].broken).map(n => [n, P[n].obj.getWorldPosition(_a).distanceTo(p)]).sort((x, y) => x[1] - y[1]);
-    for (const [n, d] of near) if ((P[n].hp -= D * Math.max(0, 1 - d / R) / 10) <= 0) jet.damage.breakPart(n, ac.vel, 6);
-    jet.damage.bodyHp -= D * Math.max(0, 1 - Math.max(0, d0 - 3) / R) / 6;
+    const max = (n) => (PART_HP[n] || 5) * tough, bodyMax = BODY_HP * tough, names = Object.keys(P);
+    const h = 0.5 * THREE.MathUtils.clamp(dmgr.bodyHp / bodyMax, 0, 1) + 0.5 * (names.length ? names.reduce((a, n) => a + (P[n].broken ? 0 : THREE.MathUtils.clamp(P[n].hp / max(n), 0, 1)), 0) / names.length : 1);
+    const k = 1 - 0.3 * h, spare = THREE.MathUtils.clamp((h - 0.7) / 0.25, 0, 1);
+    const vital = (n) => FATAL.includes(n) || dmgr.fatal(n) || n === 'stabL' || n === 'stabR';
+    const near = names.filter(n => !P[n].broken).map(n => [n, P[n].obj.getWorldPosition(_a).distanceTo(p)]).sort((x, y) => x[1] - y[1]);
+    for (const [n, d] of near) {
+      const hit = k * D * Math.max(0, 1 - d / R) / 10;
+      let hp = P[n].hp - hit;
+      if (vital(n) && spare > 0) hp = Math.min(P[n].hp, Math.max(hp, 0.25 * spare * max(n)));
+      if ((P[n].hp = hp) <= 0) dmgr.breakPart(n, ac.vel, 6);
+    }
+    const bhit = k * D * Math.max(0, 1 - Math.max(0, d0 - 3) / R) / 6;
+    dmgr.bodyHp = spare > 0 ? Math.min(dmgr.bodyHp, Math.max(dmgr.bodyHp - bhit, 0.3 * spare * bodyMax)) : dmgr.bodyHp - bhit;
     for (let i = 0; i < 6; i++) weapons.hitFx(_a.copy(ac.pos).add(_b.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(6)), ac.vel);
     S.onPlayerHit?.();
   }
@@ -114,7 +129,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     const fwd = _a.set(0, 0, 1).applyQuaternion(from.obj.quaternion).normalize();
     const p = from.pos.clone().addScaledVector(fwd, 3).add(_b.set(0, -1.2, 0));
     const m = { obj, p, prev: p.clone(), v: from.vel.clone(), dir: fwd.clone(), t: 0, target: PLAYER, trail: weapons.trails.start(), owner: 'enemy', kind: 'ir',
-      motor: H.missile.motor, life: H.missile.life, seen: new Set() };
+      motor: H.missile.motor, life: H.missile.life, seen: new Set(), o: p.clone(), flown: 0 };
     S.missiles.push(m);
     return m;
   }
@@ -168,7 +183,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       const tg = m.target, deciders = [tg];
       for (const d of drones) if (d.guard === tg && up(d) && d.pos.distanceTo(tg.pos) < 2500) deciders.push(d);
       for (const d of deciders) {
-        if (!flarer(d) || d.pos.distanceTo(m.p) > FF.notice) continue;
+        if (!flarer(d) || d.pos.distanceTo(m.p) > (d.def?.flareNotice ?? FF.notice)) continue;   // (heavy fighters: from further out)
         m.flareSeen ||= new Set(); if (m.flareSeen.has(d)) continue; m.flareSeen.add(d);
         // (a capacity of its own (FF.cap pairs, half in the tutorial), and once a burst is over a cooldown (FF.cool s)
         // before it answers another missile)
@@ -261,8 +276,10 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       const along = m.v.dot(m.dir); _c.copy(m.v).addScaledVector(m.dir, -along);
       const pl = _c.length();
       if (along > 0 && pl > 1e-6) m.v.addScaledVector(_c, -Math.min(pl, 1.5 * M.maxG * G * dt * Math.min(1, along / 120)) / pl);
-      if (m.t < 1e9) m.p.addScaledVector(m.v, dt);
+      if (m.t < 1e9) { m.p.addScaledVector(m.v, dt); m.flown = (m.flown || 0) + speed * dt; }
       if (m.t > M.ignite + M.motor && speed < 250) m.t = Math.max(m.t, M.life);
+      // (out of reach: past M.reach of flight it gives up, so a long shot can be outrun)
+      if (m.t < 1e9 && m.flown > M.reach) m.t = Math.max(m.t, M.life);
       if (m.t < 1e9 && m.p.y < terrain.heightAt(m.p.x, m.p.z)) { weapons.explode(m.p, _b.set(0, 0, 0), 0.6); m.t = 1e9; }
       if (m.t > M.ignite && m.t < M.ignite + M.motor) {
         const last = m.trail.pts[m.trail.pts.length - 1], tp = S.exhaustOf ? S.exhaustOf(m, _tp) : m.p;   // (laid from its exhaust)

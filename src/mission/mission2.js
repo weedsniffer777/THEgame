@@ -85,8 +85,8 @@ export const MISSION4 = {
     // as main.js's roster has them)
     ...Array.from({ length: 7 }, () => ({ late: true, from: 'spawn', up: 2400, heavy: true })),
   ],
-  heavyTune: { g: 7, g0: 8.5, rollRate: 3.6, accel: 22, vMax: 320, mach: [0.95, 1.5], speed: [230, 300], react: [0.6, 1.1], spot: 12000, dmg: 0.6,
-    missileOn: true, anyAspect: true, missiles: 4, mslRange: [1500, 5000], mslCone: 0.3, mslGap: 16 },
+  heavyTune: { g: 8, g0: 9.5, rollRate: 4.4, accel: 22, vMax: 320, mach: [0.95, 1.5], speed: [230, 300], react: [0.6, 1.1], spot: 12000, dmg: 0.6,
+    missileOn: true, anyAspect: true, missiles: 4, mslRange: [2500, 7500], mslCone: 0.3, mslGap: 16 },
   spawn: { cap: 10, field: 1, first: 45, every: [25, 45] },   // (field: the second base, taking off beside it: no runway there)
   lost: 0.2,                                      // a base counts as destroyed at this share of its strength
 };

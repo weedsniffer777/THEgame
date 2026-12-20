@@ -27,8 +27,8 @@ export const AIRBATTLE = {
   slot: (i) => [(i % 2 ? 1 : -1) * (180 + 120 * Math.floor((i - 1) / 2)), 140 + 90 * Math.floor((i - 1) / 2), 25],
   fighterTune: { react: [0.75, 1.3], g: 6.5, dmg: 0.6, spot: 6000 },
   lightTune: { g: 7.5, g0: 9, rollRate: 4.2, accel: 20, vMax: 300, mach: [0.92, 1.2], speed: [220, 285], react: [0.55, 1.0], spot: 6500, dmg: 0.6, evadeRange: 3000 },
-  heavyTune: { g: 7, g0: 8.5, rollRate: 3.6, accel: 22, vMax: 320, mach: [0.95, 1.5], speed: [230, 300], react: [0.55, 1.0], spot: 12000, dmg: 0.7,
-    missileOn: true, anyAspect: true, missiles: 4, mslRange: [1500, 5000], mslCone: 0.3, mslGap: 14 },
+  heavyTune: { g: 8, g0: 9.5, rollRate: 4.4, accel: 22, vMax: 320, mach: [0.95, 1.5], speed: [230, 300], react: [0.55, 1.0], spot: 12000, dmg: 0.7,
+    missileOn: true, anyAspect: true, missiles: 4, mslRange: [2500, 7500], mslCone: 0.3, mslGap: 14 },
 };
 
 // how many of each it needs (main.js: the roster)

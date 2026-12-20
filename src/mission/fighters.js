@@ -12,7 +12,7 @@ import { edgeDistance } from './area.js';
 import { FEATURES } from '../config.js';
 
 export const ENEMY_FIGHTER = { g: 7, rollRate: 3.2, react: [0.45, 0.9], loopChance: 0.05, evadeRange: 2600, g0: 8, vMax: 270, mach: [0.86, 0.92], speed: [190, 250], accel: 12, spot: 9000, gunRange: 900, gunCone: 0.06, rate: 11, mv: 700, dmg: 0.8,
-  burst: [0.5, 1.1], burstGap: [0.6, 1.4], missiles: 2, mslRange: [1000, 3000], mslCone: 0.2, mslGap: 12, floor: 220, look: 4, lay: 0.8, scatter: 0.016,
+  burst: [0.5, 1.1], burstGap: [0.6, 1.4], missiles: 2, mslRange: [1500, 5500], mslCone: 0.2, mslGap: 12, floor: 220, look: 4, lay: 0.8, scatter: 0.016,
   leash: 4630, guardSpot: 6000, cool: 8 };   // (escorts: back to their charge past 2.5 nm from it; they turn on us within guardSpot of it, not again for `cool` s after breaking off)
 
 const UP = new THREE.Vector3(0, 1, 0);
