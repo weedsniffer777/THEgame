@@ -181,9 +181,10 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
         }
         if (s.burst <= 0) s.gap = F.burstGap[0] + Math.random() * (F.burstGap[1] - F.burstGap[0]);
       } else if (aimOk && s.gap <= 0 && s.mode === 'attack') { s.burst = F.burst[0] + Math.random() * (F.burst[1] - F.burst[0]); s.acc = 1; }
-      // a heat seeker: behind us (our tail toward it), near its nose, in its range, now and then
+      // a heat seeker: behind us (our tail toward it; a heavy fighter from any side: tune anyAspect), near its nose, in its
+      // range, now and then (only where the mission's tune lets them, missileOn, or FEATURES.enemyMissiles)
       const behind = ourFwd.dot(to) > 0.5;
-      if (FEATURES.enemyMissiles && s.mode === 'attack' && s.msl > 0 && s.mslT <= 0 && behind && nose > Math.cos(F.mslCone) && dist > F.mslRange[0] && dist < F.mslRange[1] && Math.random() < dt * 0.8) {
+      if ((F.missileOn ?? FEATURES.enemyMissiles) && s.mode === 'attack' && s.msl > 0 && s.mslT <= 0 && (behind || F.anyAspect) && nose > Math.cos(F.mslCone) && dist > F.mslRange[0] && dist < F.mslRange[1] && Math.random() < dt * 0.8) {
         s.msl--; s.mslT = F.mslGap + Math.random() * 6;
         hostile.launch(d);
       }

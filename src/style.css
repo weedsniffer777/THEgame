@@ -904,16 +904,16 @@ body.lobby #pause .page.settings.on { width: 100%; height: 100%; max-height: non
 body.flare-cue .t-flare { animation: flarecue 0.6s ease-in-out infinite alternate; }
 @keyframes flarecue { from { box-shadow: 0 0 0 0 rgba(255,80,60,0); } to { box-shadow: 0 0 0 5px rgba(255,80,60,0.75); } }
 body.halted.flare-cue .t-flare { animation-play-state: paused; }
-/* whoever is attacking our base: an arrow flashing red / white, a warning triangle by it flashing the other way */
+/* warnings on the ring: whoever is attacking our base or engaging us, a red arrow and a steady white triangle with the !
+   cut out; a missile coming at us (.msl), the arrow and the triangle flashing red / white the other way round */
 #ring .ptr.atk { z-index: 2; }
 #ring .ptr.atk > svg path { fill: #ff3a2e; }
-#ring .ptr.atk.hot > svg path { fill: #ffffff; }
-#ring .ptr.atk b i { display: flex; align-items: center; gap: 3px; color: #ff5a4a; }
-#ring .ptr b i svg.wt { position: static; display: inline-block; filter: drop-shadow(0 0 1.5px rgba(0,0,0,0.7)); }
-#ring .ptr.atk .wt path { fill: #ffffff; stroke: #ff2e22; stroke-width: 3; stroke-linejoin: round; }
-#ring .ptr.atk .wt rect { fill: #ff2e22; }
-#ring .ptr.atk.hot .wt path { fill: #ff2e22; stroke: #ffffff; }
-#ring .ptr.atk.hot .wt rect { fill: #ffffff; }
+#ring .ptr.atk b i, #ring .ptr.msl b i { display: flex; align-items: center; gap: 3px; }
+#ring .ptr.atk b i { color: #ff5a4a; }
+#ring .ptr b i svg.wt { position: static; display: inline-block; filter: drop-shadow(0 0 1.5px rgba(0,0,0,0.8)); }
+#ring .ptr .wt path { fill: #ffffff; }
+#ring .ptr.msl .wt path { fill: #ffffff; }
+#ring .ptr.msl.hot .wt path { fill: #ff2e22; }
 /* our base's strength, always in view in a mission with one (top, right of the heading tape): its ring and star, the
    ring draining toward the point it falls; a hit flashes it white and the lost part lingers red, fading */
 #basehp { position: absolute; left: calc(50% + min(170px * var(--hk, 1), 20%) + 22px); top: calc(max(34px, 7%) - 12px); width: calc(40px * var(--hk, 1)); height: calc(40px * var(--hk, 1)); pointer-events: none; }

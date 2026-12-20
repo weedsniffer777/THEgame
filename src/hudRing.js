@@ -49,7 +49,7 @@ export function createRing(root) {
           // (a base: its marker in small, the ring emptying clockwise into grey round the star, as over the base itself)
           if (it.star) { const C = 2 * Math.PI * 0.84;
             p._t.innerHTML = `<svg width="18" height="18" viewBox="-1 -1 2 2"><circle class="rb" r="0.84"/><circle class="rh" r="0.84" transform="rotate(-90)" stroke-dasharray="${(C * fr).toFixed(3)} ${C.toFixed(3)}"/><path transform="scale(0.5)" d="M0 -1 L0.235 -0.324 L0.951 -0.309 L0.38 0.124 L0.588 0.809 L0 0.4 L-0.588 0.809 L-0.38 0.124 L-0.951 -0.309 L-0.235 -0.324 Z"/></svg>`; }
-          else if (it.warn) p._t.innerHTML = `<svg class="wt" width="13" height="12" viewBox="0 0 26 24"><path d="M13 2 L24.5 22 H1.5 Z"/><rect x="11.6" y="8" width="2.8" height="7.5" rx="1"/><rect x="11.6" y="17.2" width="2.8" height="2.8" rx="1"/></svg>${it.type}`;
+          else if (it.warn) p._t.innerHTML = `<svg class="wt" width="13" height="12" viewBox="0 0 26 24"><path fill-rule="evenodd" d="M13 1.5 L25 22.5 H1 Z M11.6 8 H14.4 V15.5 H11.6 Z M11.6 17.2 H14.4 V20 H11.6 Z"/></svg>${it.type}`;   // (a solid triangle, the ! cut out of it)
           else p._t.textContent = it.type;
           p._d.innerHTML = it.dist; p._txt = txt;
         }
