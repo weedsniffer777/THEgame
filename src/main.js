@@ -246,13 +246,13 @@ if (DEF) {
 }
 // the air battle's own: the light fighter (the escort's F-5 in its camo, flown as a fighter, with flares) and the heavy
 // fighter (the Su-30 with its long-range missiles hung; it fires heat seekers at us)
-if (AIRB) {
-  const [f5, su] = await Promise.all([loadJet('models/jets/f5.gltf.json', F5), loadSu30('models/jets/su30.gltf.json', SU30)]);
+if (AIRB || GM?.fighters.some(f => f.heavy)) {
+  const [f5, su] = await Promise.all([AIRB ? loadJet('models/jets/f5.gltf.json', F5) : null, loadSu30('models/jets/su30.gltf.json', SU30)]);
   if (gone()) return;
-  await f5.setPaint('camo');
-  lightProto = await foeJet(f5, 'none', { speed: [210, 285], radius: [1000, 2000], hitRadius: 7, toughness: 1, crippled: 'fighter', label: 'Light fighter' }, 1);
+  if (f5) { await f5.setPaint('camo');
+  lightProto = await foeJet(f5, 'none', { speed: [210, 285], radius: [1000, 2000], hitRadius: 7, toughness: 1, crippled: 'fighter', label: 'Light fighter' }, 1); lightProto.userData.role = 'light'; }
   heavyProto = await foeJet(su, 'long', { speed: [220, 300], radius: [1200, 2400], hitRadius: 10, toughness: 1.5, crippled: 'fighter', label: 'Heavy fighter' }, 1.5);
-  enemyProto.userData.role = 'fighter'; lightProto.userData.role = 'light'; heavyProto.userData.role = 'heavy';
+  enemyProto.userData.role = 'fighter'; heavyProto.userData.role = 'heavy';
 }
 const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES, jet.hazeBig || 1);
 // another mode: this run ends and that one starts, in this page (lock: a click asked for it, the mouse is captured now)
@@ -260,7 +260,7 @@ function relaunch(mode, lock = false) { boot(mode, lock); }
 const DN = DEF && defendRoster(DM);
 const AN = AIRB && airRoster(AIRBATTLE);
 const roster = AIRB ? [{ proto: enemyProto, count: AN.fighter }, { proto: lightProto, count: AN.light }, { proto: heavyProto, count: AN.heavy }] : DEF ? [{ proto: attackerProto, count: DN.attacker }, { proto: escortProto, count: DN.escort }, { proto: bomberProto, count: DN.bomber }, { proto: enemyProto, count: DN.fighter }] :
-  GM ? [{ proto: enemyProto, count: BASIC2 ? 0 : GM.fighters.length }] :   // (Mission 2: fighters over the enemy bases, more sent in later)
+  GM ? [{ proto: enemyProto, count: BASIC2 ? 0 : GM.fighters.filter(f => !f.heavy).length }, { proto: heavyProto, count: BASIC2 ? 0 : GM.fighters.filter(f => f.heavy).length }] :   // (Mission 2: fighters over the enemy bases, more sent in later)
   MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, count: BASIC ? 2 : 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
   [{ proto: enemyProto, count: WEAPONS.drones - 1 }, { proto: bomberProto, count: 1 }];
 window.__loadStage = 'weapons';
@@ -1356,6 +1356,9 @@ function mslWarn(near) {
   if (q !== mslVigK) { mslVigK = q; mslVig.style.opacity = q.toFixed(2); }
   if (!FEATURES.flares) return;
   for (const m of weapons.S.missiles) if (m.owner === 'enemy' && m.target?.player && !mslSeen.has(m)) { mslSeen.add(m); flarePromptT = 3; flarePromptId++; }
+  // (the flares prompt flashes hard between red and white with the nearest missile's pointer: faster the closer)
+  const fl = warnsEl.querySelector('.flr');
+  if (fl) { const per = THREE.MathUtils.clamp((near < Infinity ? near : 5000) / 5000, 0.07, 0.45); fl.classList.toggle('hot', Math.floor(performance.now() / 1000 / per) % 2 === 0); }
 }
 // notices: warnings (gear blown back by speed, out of missiles) high in the centre in light red; status (airbrake out,
 // gear down) a little below the centre in white; one per row
@@ -2342,7 +2345,8 @@ if (MODE === 'lobby') {
   const BOMBERS = { img: 'ui/enemies/bomber.png', name: 'Bomber', n: FULL_SLOTS.length };
   // (a ground-attack mission's enemies, counted from its config: fighters, guns, the convoys' APCs, every truck)
   const foesOf = (M2) => { const nConv = (t) => M2.convoys.reduce((n, c) => n + c.types.filter(x => x === t).length, 0);
-    return [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: M2.spawn ? M2.spawn.cap : M2.fighters.length }, { img: 'ui/enemies/aagun.png', name: 'AA gun', n: M2.bases.reduce((n, b) => n + b.aa, 0) + (M2.hillAA?.length || 0) },
+    const nH = M2.fighters.filter(f => f.heavy).length, nF = M2.spawn ? M2.spawn.cap - (nH ? Math.round(M2.spawn.cap / 2) : 0) : M2.fighters.length - nH;   // (the cap shared: half heavy, when there are any)
+    return [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: nF }, ...(nH ? [{ img: 'ui/enemies/heavy.png', name: 'Heavy fighter', n: Math.round(M2.spawn.cap / 2) }] : []), { img: 'ui/enemies/aagun.png', name: 'AA gun', n: M2.bases.reduce((n, b) => n + b.aa, 0) + (M2.hillAA?.length || 0) },
       { img: 'ui/enemies/apc.png', name: 'APC', n: nConv('car') + LAYOUTS[M2.layout].filter(t => t[0] === 'car').length * M2.bases.length }, { img: 'ui/enemies/truck.png', name: 'Truck', n: nConv('truck') + LAYOUTS[M2.layout].filter(t => t[0] === 'truck').length * M2.bases.length }]; };
   // (Mission 3's waves: fighters (escorts and plain), bombers, ground-attack jets)
   const DN3 = defendRoster(DEFEND), DEF_FOES = [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: DN3.fighter }, { img: 'ui/enemies/escort.png', name: 'Escort fighter', n: DN3.escort }, { img: 'ui/enemies/bomber.png', name: 'Bomber', n: DN3.bomber }, { img: 'ui/enemies/attacker.png', name: 'Attacker', n: DN3.attacker }];

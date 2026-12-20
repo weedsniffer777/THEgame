@@ -64,8 +64,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
         }
         // a loop or an over-the-top now and then just to fly at us from above (BFM: trading speed for height)
         else if (s.mode === 'attack' && live && dist > 900 && dist < 3500 && s.speed > 230 && ac.pos.y > d.pos.y + 200 && Math.random() < F.loopChance && canLoop(d, s)) { s.mode = 'loop'; s.t = 0; s.loopR.copy(right0); s.loopCool = 15; }
-        if (s.mode === 'attack' && dist < 250) { s.mode = 'extend'; s.t = 0; }
-        if ((s.mode === 'defend' && s.t > 3 + Math.random() * 3) || (s.mode === 'extend' && s.t > 2.5)) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
+        if ((s.mode === 'defend' && s.t > 3 + Math.random() * 3) || (s.mode === 'extend' && s.t > 2.5 && (dist > 900 || s.t > 6))) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
         if (!live && s.mode !== 'patrol' && s.mode !== 'evade' && s.mode !== 'escort') s.mode = G ? 'escort' : 'patrol';
         if (s.mode === 'evade' && !s.seen && G && gDist > F.leash) s.mode = 'escort';
         // an escort whose charge (or itself) is fired on: a missile of ours after the charge, or our gun firing at either
@@ -79,6 +78,24 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
             s.coverSide = (T.x - G.pos.x) * -gf.z + (T.z - G.pos.z) * gf.x > 0 ? 1 : -1;
           }
         } else if (s.mode === 'cover' && (s.t > 6 || !G)) { s.mode = G ? 'escort' : live ? 'attack' : 'patrol'; s.t = 0; s.cool = Math.max(s.cool, 2); }
+      }
+      // not ramming us (head-on above all): checked every frame, from where the two paths pass closest. Closing to pass
+      // within ~300 m in the next 3.5 s (so from ~700-1000 m head-on), it breaks off along the side it would pass on,
+      // then extends away before coming round again
+      if (live && s.mode !== 'avoid' && s.mode !== 'evade') {
+        const rx = d.pos.x - ac.pos.x, ry = d.pos.y - ac.pos.y, rz = d.pos.z - ac.pos.z, vx = d.vel.x - ac.vel.x, vy = d.vel.y - ac.vel.y, vz = d.vel.z - ac.vel.z;
+        const vv = vx * vx + vy * vy + vz * vz, tc = vv > 1 ? -(rx * vx + ry * vy + rz * vz) / vv : -1;
+        if (tc > 0 && tc < 3.5 && dist < 1400) {
+          const mx = rx + vx * tc, my = ry + vy * tc, mz = rz + vz * tc, miss = Math.hypot(mx, my, mz);
+          if (miss < 300) {
+            s.mode = 'avoid'; s.t = 0;
+            if (miss > 5) s.avoidDir = new THREE.Vector3(mx, my * 0.5, mz).normalize(); else s.avoidDir = right0.clone().multiplyScalar(Math.random() < 0.5 ? -1 : 1);
+          }
+        }
+      }
+      if (s.mode === 'avoid' && s.t > 1.5) {
+        const away = _a.subVectors(d.pos, ac.pos), opening = away.dot(_b.subVectors(d.vel, ac.vel)) > 0;
+        if (opening || s.t > 4) { s.mode = 'extend'; s.t = 0; }
       }
       // a loop ends once it's come round and down to level flight heading back (or it's slow at the top: it gives up)
       if (s.mode === 'loop' && ((s.t > 4 && s.fwd.y < 0.1 && s.fwd.y > -0.5 && _c.crossVectors(s.loopR, UP).dot(s.fwd) > 0.2) || s.t > 10 || (s.speed < (s.minV ?? 150) + 25 && s.fwd.y > 0))) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
@@ -115,6 +132,8 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
         if (!s.crossed && gap < 220) s.crossed = true;
       } else if (s.mode === 'climb') {
         want.set(s.fwd.x, 0, s.fwd.z).normalize().setY(0.32).normalize();
+      } else if (s.mode === 'avoid') {                                      // breaking off our line: hard toward the side it would pass on
+        want.copy(s.fwd).addScaledVector(s.avoidDir, 3).normalize();
       } else if (s.mode === 'extend') {
         want.copy(s.fwd).setY(THREE.MathUtils.clamp(s.fwd.y, -0.1, 0.1)).normalize();
       } else {                                                                  // patrol: a wide circle round its post
@@ -139,7 +158,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       const fx = d.dmg.effects();
       // (high up the thin air takes some of it: ~0.8x at the bombers' 9.5 km, ~0.65x by 13 km, as on our own jets)
       const hiK = 1 - 0.35 * THREE.MathUtils.smoothstep(d.pos.y, 6000, 13000);
-      const v = s.speed, maxW = (s.mode === 'loop' || s.mode === 'evade' ? F.g0 : F.g) * hiK * 9.81 / Math.max(v, 50) * (1 - 0.4 * (fx.wobble || 0));
+      const v = s.speed, maxW = (s.mode === 'loop' || s.mode === 'evade' || s.mode === 'avoid' ? F.g0 : F.g) * hiK * 9.81 / Math.max(v, 50) * (1 - 0.4 * (fx.wobble || 0));
       const ang = Math.acos(THREE.MathUtils.clamp(s.fwd.dot(want), -1, 1));
       const turn = Math.min(ang, maxW * dt);
       const right = _b.crossVectors(s.fwd, UP); if (right.lengthSq() < 1e-6) right.set(1, 0, 0); right.normalize();

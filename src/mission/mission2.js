@@ -80,8 +80,13 @@ export const MISSION4 = {
     { mid: true, out: 600, a: 4.2, r: 2600, up: 3800 },                  // high cover over the lot
     { late: true, along: 16500, side: 600, up: 2400, after: 75, by: 'hit' },     // up the valley from beyond the bases
     { late: true, along: -2500, side: 5000, up: 1600, after: 160, by: 'base' },  // round behind us, from the flank
-    ...Array.from({ length: 14 }, () => ({ late: true, from: 'spawn', up: 1800 })),
+    ...Array.from({ length: 7 }, () => ({ late: true, from: 'spawn', up: 1800 })),
+    // (heavy fighters, the Su-30 with its missiles: half the pool, sent in turn with the plain ones; last in the list,
+    // as main.js's roster has them)
+    ...Array.from({ length: 7 }, () => ({ late: true, from: 'spawn', up: 2400, heavy: true })),
   ],
+  heavyTune: { g: 7, g0: 8.5, rollRate: 3.6, accel: 22, vMax: 320, mach: [0.95, 1.5], speed: [230, 300], react: [0.6, 1.1], spot: 12000, dmg: 0.6,
+    missileOn: true, anyAspect: true, missiles: 4, mslRange: [1500, 5000], mslCone: 0.3, mslGap: 16 },
   spawn: { cap: 10, field: 1, first: 45, every: [25, 45] },   // (field: the second base, taking off beside it: no runway there)
   lost: 0.2,                                      // a base counts as destroyed at this share of its strength
 };
@@ -148,6 +153,7 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
   if (tut) for (const b of baseSpots) b.extra = [];   // (the tutorial: no guns on the ridge)
   const fighters = weapons.drones;
   const ai = fighterAI({ ac, terrain, hostile, area, S: weapons.S, tune: M.fighterTune });
+  const aiHeavy = M.heavyTune ? fighterAI({ ac, terrain, hostile, area, S: weapons.S, tune: M.heavyTune }) : ai;
   const state = { t: 0, done: false, doneT: 0, escaped: false };
 
   return {
@@ -158,7 +164,7 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
     start() {
       fighters.forEach((d, i) => {
         const P = posts[i % posts.length];
-        d.ai = ai; d.post = P; d.sent = false; d.wait = !!P.late || tut; d.calm = this.hold;   // (the tutorial: no fighters at all, every one kept parked out of sight)
+        d.ai = P.heavy ? aiHeavy : ai; d.post = P; d.sent = false; d.wait = !!P.late || tut; d.calm = this.hold;   // (the tutorial: no fighters at all, every one kept parked out of sight)
         d.hidden = d.noLock = d.wait;
       });
       weapons.placeDrones();
@@ -204,7 +210,9 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
       if (M.spawn && !tut) {
         const SP = M.spawn, field = this.bases[SP.field], fieldUp = !!field && field.frac() > M.lost;
         if ((state.spT -= dt) <= 0) {
-          const up = fighters.filter(d => !d.wait && d.alive && !d.falling && !d.gone).length, d = fighters.find(d => d.wait && d.post.spawn);
+          // (plain and heavy fighters in turn, while both are left)
+          const up = fighters.filter(d => !d.wait && d.alive && !d.falling && !d.gone).length, hv = !!(state.spH = !state.spH);
+          const d = fighters.find(d => d.wait && d.post.spawn && !!d.post.heavy === hv) || fighters.find(d => d.wait && d.post.spawn);
           if (d && up < SP.cap) this.send(d, fieldUp && state.spN++ % 2 === 0 ? (M.runway ? 'runway' : 'field') : 'edge');
           state.spT = (SP.every[0] + Math.random() * (SP.every[1] - SP.every[0])) * (fieldUp ? 1 : 2);
         }
