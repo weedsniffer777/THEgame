@@ -376,8 +376,8 @@ export const STORES = {
   rocket: { mass: 250, drag: 0.04, rockets: 5, name: 'Rockets', desc: '' },
   'gunpod-rotary': { mass: 780, drag: 0.04, gun: { rate: 50, damage: 0.9, tracerEvery: 2 }, mm: 20, name: 'Gun Pods', desc: '' },
   bomb: { mass: 925, drag: 0.05, name: 'Bombs', desc: '' },
-  gbomb: { mass: 0, drag: 0, name: 'Guided Bombs', desc: '' },   // (inside the bays: no weight or drag counted, as the bays' missiles)
-  agm: { mass: 0, drag: 0, name: 'Air To Ground Missiles', desc: '' },
+  gbomb: { mass: 960, drag: 0, name: 'Guided Bombs', desc: '' },   // (inside the bays: their weight, no drag)
+  agm: { mass: 100, drag: 0, name: 'Air To Ground Missiles', desc: '' },
   bomb250: { mass: 190, drag: 0.012, name: 'Bombs', desc: '' },   // (a 250 kg class bomb with its share of the triple racks: the Su-25's 24)   // (a 2,000 lb class bomb; the F-16's inner pylons, only there with bombs, are in its config weight)
   'gunpod-twin': { mass: 218, drag: 0.034, gun: { rate: 28, damage: 1.4, tracerEvery: 1, tracerWidthPx: 3.0 }, mm: 23, name: 'Gun Pods', desc: '' },   // (23 mm: 20 mm-sized tracers)
 };
