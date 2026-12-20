@@ -6,7 +6,7 @@ import { fighterAI } from './fighters.js';
 // west along the big valley; ahead, formations patrol over it at 3.5-4.5 km (above every peak): fighters in threes and
 // light fighters (the escort's F-5 in its camo, flown as a fighter, with flares) in pairs, each formation circling its
 // post with its wingmen in their slots until we come near (tune spot), then breaking to fight. Once enough of them are
-// down (wave2.after) a second wave comes in from the far end: light fighters and a few heavy fighters (the Su-30) that
+// down (wave2.after) a second wave comes in from the far end: three heavy fighters (the Su-30) that
 // fire heat seekers at us from any side. Won once the second wave is in and every enemy aircraft is down.
 export const AIRBATTLE = {
   map: 'ticino',
@@ -22,7 +22,7 @@ export const AIRBATTLE = {
     ['fighter', 3, 9500, 3000, 4100, 2600],
   ],
   // the second wave: once `after` of the first is down, from the far end at `alt`, in pairs straight at us
-  wave2: { after: 0.6, gap: 4, from: [17500, 1500], alt: 4800, groups: [['light', 2], ['heavy', 1], ['light', 2], ['heavy', 1]] },
+  wave2: { after: 0.6, gap: 4, from: [17500, 1500], alt: 4800, groups: [['heavy', 3]] },
   // (wingmen: out to the side and a little back and up from their leader, by their place in it)
   slot: (i) => [(i % 2 ? 1 : -1) * (180 + 120 * Math.floor((i - 1) / 2)), 140 + 90 * Math.floor((i - 1) / 2), 25],
   fighterTune: { react: [0.75, 1.3], g: 6.5, dmg: 0.6, spot: 6000 },
@@ -86,12 +86,12 @@ export function createAirBattle({ weapons, ac, rig, terrain, hostile, M }) {
       rig.reset(ac.quat);
       Object.assign(state, { t: 0, sent: false, ready: 0, done: false, doneT: 0, escaped: false });
     },
-    // the second wave: in pairs from the far end, a little apart, straight at us
+    // the second wave: abreast from the far end, ~900 m apart, straight at us
     sendSecond() {
       const W = M.wave2, [ex, ez] = W.from;
       let k = 0;
       for (const d of second) {
-        const lane = (k % 4) - 1.5, back = Math.floor(k / 2) * 350, x = ex + back, z = ez + lane * 900;
+        const lane = k - (second.length - 1) / 2, back = 0, x = ex + back, z = ez + lane * 900;
         d.wait = false; d.sent = true; d.hidden = d.noLock = false; d.obj.visible = true;
         d.post = { x, y: W.alt, z, r: 1500, a: 0 };
         d.ai.place(d);
