@@ -256,7 +256,7 @@ export const WEAPONS = {
   // air-to-ground missiles (kind 'agm', the F-35's special: 8 in its bays): lock onto a thing on the ground out to 10 km
   // (a 10 deg circle, 1 s to lock), a fast motor, a 20 G turn, a warhead for one target and those right by it; the
   // whole load back in 25 s (reloadTime each, one at a time like the other missiles)
-  agm: { lockRange: 10000, thrust: 300, motorTime: 3, drag: 2e-5, life: 25, seekerFov: 10, lockTime: 0.5, reloadTime: 10, maxG: 20, warhead: 800, blast: 70, proximity: 4 },   // (its punch on the ground between a 250 kg class bomb's (700, 75 m) and the 2,000 lb bomb's (1200, 100 m))
+  agm: { lockRange: 10000, thrust: 300, motorTime: 3, drag: 2e-5, life: 25, seekerFov: 10, lockTime: 0.5, reloadTime: 10, maxG: 32, warhead: 800, blast: 70, proximity: 4 },   // (its punch on the ground between a 250 kg class bomb's (700, 75 m) and the 2,000 lb bomb's (1200, 100 m))
   // the guided bomb's lock (BOMB_TYPES gbomb): out to 8 km, a 12 deg circle, 1 s; steer: how hard its fins turn its fall (m/s²)
   gbomb: { lockRange: 8000, seekerFov: 12, lockTime: 1, steer: 25 },
   helmetMax: 80,          // deg: how far off the nose a helmet sight's seeker can look (jet.helmet: the F-35)

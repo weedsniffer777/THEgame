@@ -618,7 +618,7 @@ export async function loadF35(url, cfg) {
   // stay under the bay's roof)
   const agAt = (sx, k) => Object.assign(body(sx * (k % 2 ? 1.0 : 0.72), 2.33, -0.35 + (k < 2 ? 1.0 : -1.0)), { bay: sx > 0 ? 0 : 1 });
   const agm = [0, 1, 2, 3].flatMap(k => [agAt(1, k), agAt(-1, k)]);
-  await addPilots(model, [{ at: [0, 2.83, 4.55], lean: 7 }]);   // (the pilot in the seat: pilot.js)
+  await addPilots(model, [{ at: [0, 2.77, 4.55], lean: 7 }]);   // (the pilot in the seat: pilot.js)
   const jet = { gearRig, surfaces: s, leFlaps: extra, stores: new THREE.Group(),
     object, model, setPaint: async () => {},
     flareSpots: [{ p: [0.9, 1.9, -4.6], d: [0.3, -1, -0.1] }, { p: [-0.9, 1.9, -4.6], d: [-0.3, -1, -0.1] }],

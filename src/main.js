@@ -27,7 +27,7 @@ import { held, press, release, releaseAll, actionsOf, isBound, codeOfMouse, capO
 import { paintEnemy } from './enemy.js';
 import { createMission1, MISSION1, FULL_SLOTS, BOMBING } from './mission/mission1.js';
 import { createMission2, MISSION2, MISSION4, mission2Layout } from './mission/mission2.js';
-import { createDefence, DEFEND, SIEGE, defendLayout, siegeLayout, defendRoster } from './mission/defend.js';
+import { createDefence, DEFEND, SIEGE, defendLayout, siegeLayout, siegeCols, defendRoster } from './mission/defend.js';
 import { createBase, baseMarkers, LAYOUTS } from './mission/base.js';
 import { createHostile } from './hostile.js';
 import { createLobby } from './ui/lobby.js';
@@ -1564,8 +1564,8 @@ function hud(dt = 1 / 60) {
   // ground targets (an enemy base's buildings, vehicles and guns, the convoys): a red box on each still standing, at
   // any distance, unless the ground hides it (looked at again every ~0.3 s each, in turn); bigger the closer
   {
-    let n = 0;
-    const now = performance.now();
+    let n = 0, cNear = null, cMid = null, cNd = Infinity, cMd = Infinity;   // (a convoy's vehicles: the one nearest us and the one nearest the screen's middle carry a distance)
+    const now = performance.now(), cx0 = innerWidth / 2, cy0 = innerHeight / 2;
     if (running && !dead && !ending.on) for (const b of bases) {
       const ours = b.side !== 'foe';   // (ours: only our anti-aircraft guns, boxed in blue)
       for (const it of b.items) {
@@ -1580,11 +1580,20 @@ function hud(dt = 1 / 60) {
         if (el._f !== ours) { el._f = ours; el.classList.toggle('friend', ours); }
         el.hidden = false; el.style.transform = `translate(${q[0].toFixed(1)}px, ${q[1].toFixed(1)}px)`;
         const s2 = Math.round(THREE.MathUtils.clamp(it.r * 1400 / Math.max(1, it.pos.distanceTo(camera.position)), 12, 56));
-        if (el._s !== s2) { el._s = s2; el.style.width = el.style.height = s2 + 'px'; el.style.margin = `${-s2 / 2}px 0 0 ${-s2 / 2}px`; }
+        if (el._s !== s2) { el._s = s2; el.style.width = el.style.height = s2 + 'px'; el.style.margin = `${-s2 / 2}px 0 0 ${-s2 / 2}px`; if (el._tag) el._b.style.top = `${-s2 / 2 - 13}px`; }
+        el._it = b.convoy ? it : null;
+        if (b.convoy) { const dd = it.pos.distanceToSquared(ac.pos), dm = (q[0] - cx0) ** 2 + (q[1] - cy0) ** 2; if (dd < cNd) { cNd = dd; cNear = it; } if (dm < cMd) { cMd = dm; cMid = it; } }
         n++;
       }
     }
     for (let i = n; i < gboxEls.length; i++) if (!gboxEls[i].hidden) gboxEls[i].hidden = true;
+    for (const el of gboxEls) {
+      const it = el.hidden ? null : el._it, txt = it && (it === cNear || it === cMid) ? distText(it.pos.distanceTo(ac.pos)) : '';
+      if (txt && !el._tag) { el._tag = tagFor('m'); el._b = el._tag._b; el._txt = ''; el._b.style.top = `${-(el._s || 20) / 2 - 13}px`; }
+      if (!el._tag) continue;
+      if (txt !== el._txt) { el._b.innerHTML = txt; el._txt = txt; }
+      syncTag(el); if (!txt && el._tag.style.display !== 'none') el._tag.style.display = 'none';
+    }
   }
   // the ring round the reticle: a pointer toward the nearest enemy, only while no enemy at all is on screen
   {
@@ -2085,7 +2094,7 @@ if (MODE === 'lobby') {
       const L = defendLayout(DEFEND), C = L.centre, used = [...new Set(DEFEND.waves.map(w => w.from))];
       const foes = used.map(k => { const E = L.entries[k], dx = C[0] - E[0], dz = C[1] - E[1], n = Math.hypot(dx, dz); return [E[0], E[1], dx / n, dz / n]; });
       const routes = foes.map(([x, z, dx, dz]) => { const n = Math.hypot(C[0] - x, C[1] - z); return [[x + dx * 600, z + dz * 600], [x + dx * n * 0.55, z + dz * n * 0.55]]; });
-      mapHud.drawBriefing(cv, w, h, { area: L.area, heading: DEFEND.valley, start: L.start, routes, foes,
+      mapHud.drawBriefing(cv, w, h, { area: L.area, heading: DEFEND.valley + 180, start: L.start, routes, foes,
         bases: [{ p: C, foe: false, guns: L.layout.filter(t => t[0] === 'spaag').map(t => [C[0] + t[1], C[1] + t[2], false]) }],
         fit: [...L.area], pad: 600, res });
       return;
@@ -2098,7 +2107,7 @@ if (MODE === 'lobby') {
       const routes = SIEGE.convoys.map(c => [...c.path, ...c.via.tank, c.stop.tank[0]]);
       // (each road's columns where they start, staggered along it, a square per vehicle (spread out to read on the map))
       const along = (P, d) => { for (let i = 1; i < P.length; i++) { const L = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (d <= L || i === P.length - 1) { const t = Math.max(0, d) / L; return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t]; } d -= L; } return P[0]; };
-      const convoys = SIEGE.convoys.flatMap(c => SIEGE.columns.map(col => ({ p: along(c.path, col.at), foe: true, noRing: true,
+      const convoys = SIEGE.convoys.flatMap(c => siegeCols(SIEGE, c).map(col => ({ p: along(c.path, col.at), foe: true, noRing: true,
         guns: col.kinds.map((_, k) => [...along(c.path, Math.max(0, col.at - k * 60)), true]) })));
       mapHud.drawBriefing(cv, w, h, { area: L.area, heading: SIEGE.heading, start: L.start, pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], routes,
         bases: [{ p: C, foe: false, guns: L.extra.map(t => [t[1], t[2], false]) }, ...convoys], foes: [],
@@ -2220,7 +2229,7 @@ if (MODE === 'lobby') {
   const DN3 = defendRoster(DEFEND), DEF_FOES = [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: DN3.fighter }, { img: 'ui/enemies/escort.png', name: 'Escort fighter', n: DN3.escort }, { img: 'ui/enemies/bomber.png', name: 'Bomber', n: DN3.bomber }, { img: 'ui/enemies/attacker.png', name: 'Attacker', n: DN3.attacker }];
   // (the siege: the convoys' vehicles by type, the raiding attackers)
   const SIEGE_FOES = [['tank', 'Tank', 'tank'], ['artillery', 'Artillery', 'artillery'], ['spaag', 'AA gun', 'aagun'], ['car', 'APC', 'apc'], ['truck', 'Truck', 'truck']]
-    .map(([k, name, img]) => ({ img: `ui/enemies/${img}.png`, name, n: SIEGE.convoys.length * SIEGE.columns.reduce((n, c) => n + c.kinds.filter(u => u === k).length, 0) })).filter(f => f.n)
+    .map(([k, name, img]) => ({ img: `ui/enemies/${img}.png`, name, n: SIEGE.convoys.reduce((n, c) => n + siegeCols(SIEGE, c).reduce((m, col) => m + col.kinds.filter(u => u === k).length, 0), 0) })).filter(f => f.n)
     .concat([{ img: 'ui/enemies/attacker.png', name: 'Attacker', n: SIEGE.raids.pool }]);
   lobbyRedraw = () => ui.redrawMap();
   const ui = createLobby({

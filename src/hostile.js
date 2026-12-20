@@ -19,7 +19,7 @@ export const HOSTILE = {
   // (easy to beat: a hard turn outruns its fins, flying across its line (the beam) loses it, flares fool it; it only
   // surely hits a jet flying straight; and it hurts, it doesn't kill outright: about two to bring a jet down)
   missile: { thrust: 210, motor: 3.5, drag: 4.5e-5, maxG: 13, life: 13, ignite: 0.15, seeker: 26 * Math.PI / 180, fuse: 7, warhead: 70, blast: 18, notch: 0.4, notchLoss: 1.6 },
-  flare: { reload: 20, wait: 3, eject: 24, life: 4.2, every: 0.35, decoy: 0.85, decoyOld: 0.5, view: 32 * Math.PI / 180, reach: 3500 },
+  flare: { reload: 20, wait: 1, eject: 24, life: 4.2, every: 0.35, decoy: 0.85, decoyOld: 0.5, view: 32 * Math.PI / 180, reach: 3500 },
   // the enemy's flares (attackers, bombers, escorts): a missile of ours seen coming (within `notice` m) is weighed once by
   // the plane it's after and by each escort guarding that plane: with a chance of its own (25-50 %, fixed per plane) it
   // pops 2-5 pairs, `every` s apart; each pair each of our heat seekers near and seeing it judges once on its own, taking
@@ -190,7 +190,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     if (flareHeld && flareT <= 0 && S.flaresLeft > 0 && PLAYER.alive) { dispense(); flareT = H.flare.every; flareIdle = 0; S.flareFill = 0; }
     // (reloading: once none has gone for `wait` s, the whole load comes back over `reload` s)
     flareIdle += dt;
-    if (S.flaresLeft < S.flaresMax && flareIdle > H.flare.wait && PLAYER.alive) { S.flareFill += dt / H.flare.reload; if (S.flareFill >= 1) { S.flaresLeft = S.flaresMax; S.flareFill = 0; } }
+    if (S.flaresLeft < S.flaresMax && (S.flaresLeft === 0 || flareIdle > H.flare.wait) && PLAYER.alive) { S.flareFill += dt / H.flare.reload; if (S.flareFill >= 1) { S.flaresLeft = S.flaresMax; S.flareFill = 0; } }
     for (const f of flares) {
       f.t += dt;
       f.vel.multiplyScalar(Math.exp(-1.0 * dt)); f.vel.y -= G * 0.55 * dt;   // (slowed hard by the air: the jet's speed falls away behind it)

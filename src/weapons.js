@@ -1298,14 +1298,14 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // reload
     // a station whose wing section broke off is gone (its missile went down with the piece)
     // (a missile in a weapon bay (its station's .bay) shows only while the bay's door is open: jet.bayOpen)
-    railMeshes.forEach((m, k) => { S.lost[k] = !onJet(m); m.visible = S.loaded[k] && (RAILS[k].bay === undefined || !!jet.bayOpen?.(RAILS[k].bay)); });
+    railMeshes.forEach((m, k) => { S.lost[k] = !onJet(m); m.visible = (S.loaded[k] || S.bayOut === k) && (RAILS[k].bay === undefined || !!jet.bayOpen?.(RAILS[k].bay)); });
     jet.gunFiring = S.firing && S.sel === 'gun' && S.allow.gun;   // (a jet with a gun door opens it: f35.js)
     // reloading: each missile group and the pods, one at a time, cfg.reloadTime each (a station that broke off with its
     // wing section is gone for good); what's reloaded fades in on its station
     {
       const RT = cfg.reloadTime || 5;
       for (const kind of ['ir', 'long', 'heavy', 'agm']) {
-        const k = S.loaded.findIndex((l, i) => !l && !S.lost[i] && KIND[i] === kind);
+        const k = S.loaded.findIndex((l, i) => !l && !S.lost[i] && KIND[i] === kind && i !== S.bayOut);
         if (k < 0) { S.reloadK[kind] = 0; continue; }
         S.reloadK[kind] += dt / (MK(kind)?.reloadTime || RT);   // (long-range missiles take longer)
         if (S.reloadK[kind] >= 1) { S.reloadK[kind] = 0; S.loaded[k] = true; fadeIn(railMeshes[k]); }
@@ -1356,11 +1356,12 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (m.folds) { unfoldFins(m.obj, THREE.MathUtils.smoothstep(m.t, 0.05, 0.35)); if (m.t > 0.35) m.folds = false; }   // (the heavy missile's folded upper fins swing out once it's off the jet)
       m.prev.copy(m.p);
       const speed = m.v.length();
-      if (m.t > IGNITE && m.t < IGNITE + (m.motor ?? cfg.motorTime)) m.v.addScaledVector(m.dir, (m.thrust ?? cfg.missileThrust) * dt);
-      if (m.t > IGNITE) { m.v.y -= G * dt * 0.3; m.v.multiplyScalar(1 - (m.drag ?? cfg.missileDrag) * speed * dt); }
+      if (m.t > (m.ign ?? IGNITE) && m.t < (m.ign ?? IGNITE) + (m.motor ?? cfg.motorTime)) m.v.addScaledVector(m.dir, (m.thrust ?? cfg.missileThrust) * dt);
+      if (m.t > (m.ign ?? IGNITE)) { m.v.y -= G * dt * 0.3; m.v.multiplyScalar(1 - (m.drag ?? cfg.missileDrag) * speed * dt); }
+      else if (m.ign > IGNITE) m.v.y -= G * dt * 0.6;   // (dropped out of a bay: falling clear before the motor lights)
       // out of energy after burnout: it can't catch anything any more, so it self-destructs
-      if (m.t > IGNITE + (m.motor ?? cfg.motorTime) && speed < cfg.missileMinSpeed) m.t = Math.max(m.t, m.life ?? cfg.missileLife);
-      if (m.ground && m.target && m.t > 0.3) {
+      if (m.t > (m.ign ?? IGNITE) + (m.motor ?? cfg.motorTime) && speed < cfg.missileMinSpeed) m.t = Math.max(m.t, m.life ?? cfg.missileLife);
+      if (m.ground && m.target && m.t > (m.ign ?? IGNITE) + 0.18) {
         // (an air-to-ground missile: flies onto its thing on the ground, bursting on it or on the ground near it)
         const want = _w.copy(m.target.pos).sub(m.p); const d = want.length(); want.divideScalar(Math.max(d, 1e-6));
         const maxTurn = (m.maxG ?? 20) * G / Math.max(speed, 1) * dt, ang = Math.acos(THREE.MathUtils.clamp(m.dir.dot(want), -1, 1));
@@ -1369,7 +1370,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
           m.t = 1e9; explode(m.p, new THREE.Vector3(), 2.0);
           groundBlast(m.p, m.warhead ?? 300, m.blast ?? 25, 'foe', 'missile');
         }
-      } else if (m.target && m.target.alive && m.t > 0.3) {
+      } else if (m.target && m.target.alive && m.t > (m.ign ?? IGNITE) + 0.18) {
         const lead = _w.copy(m.target.pos).addScaledVector(m.target.vel, m.p.distanceTo(m.target.pos) / Math.max(speed, 300));
         const want = lead.sub(m.p).normalize();
         const maxTurn = (m.maxG ?? cfg.missileMaxG) * G / Math.max(speed, 1) * dt;
@@ -1399,7 +1400,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       }
       m.p.addScaledVector(m.v, dt);
       if (m.p.y < terrain.heightAt(m.p.x, m.p.z)) { if (terrain.isWater(m.p.x, m.p.z)) splash(m.p, m.v, 2.4); else { explode(m.p, new THREE.Vector3(), 0.6); groundBlast(m.p, m.warhead ?? (cfg.missileWarhead || 220), m.blast ?? (cfg.missileBlast || 30), 'foe', 'missile'); } m.t = 1e9; }   // (on water: a white column, no fireball)
-      if (m.t > IGNITE && m.t < IGNITE + (m.motor ?? cfg.motorTime)) {                  // a trail point every 6 m of flight
+      if (m.t > (m.ign ?? IGNITE) && m.t < (m.ign ?? IGNITE) + (m.motor ?? cfg.motorTime)) {                  // a trail point every 6 m of flight
         const last = m.trail.pts[m.trail.pts.length - 1], tp = exhaustOf(m, _mp);
         if (!last || last.p.distanceTo(tp) > 6) trails.add(m.trail, tp, S.simT);
       }
@@ -1686,17 +1687,23 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
 
   const _mp = new THREE.Vector3(), _mp2 = new THREE.Vector3(), _sd = new THREE.Vector3();
   function fireMissile(now) {
-    if (!S.locked || !S.seeker || S.seeker.falling) return;   // no lock, no launch (and never at a wreck)
+    if (!S.locked || !S.seeker || S.seeker.falling || S.bayHold) return;   // no lock, no launch (and never at a wreck; one bay launch at a time)
     let k = -1;
     for (let i = RAILS.length - 1; i >= 0; i--) if (S.loaded[i] && !S.lost[i] && KIND[i] === S.sel) { k = i; break; }
     if (k < 0) return;
-    if (bayWait(RAILS[k], k, () => fireMissile(now))) return;
+    // (out of a weapon bay whose doors are shut: it counts as fired now (gone from the stock), the doors open and it is
+    // pushed out downward BAY_DELAY s later, falling clear of the jet before its motor lights)
+    const bay = RAILS[k].bay !== undefined && jet.bayReady && !jet.bayReady(RAILS[k].bay);
     S.loaded[k] = false;
+    if (bay) { const tgt = S.seeker; S.bayOut = k; jet.onLaunch?.(RAILS[k], k); S.bayHold = { at: S.simT + BAY_DELAY, go: () => { S.bayOut = -1; launchMissile(k, tgt, true); } }; S.lock = 0; return; }
+    launchMissile(k, S.seeker, RAILS[k].bay !== undefined);
+  }
+  function launchMissile(k, tgt, fromBay) {
     jet.onLaunch?.(RAILS[k], k);   // (a missile out of a weapon bay: its door snaps open)
     const p = RAILS[k].clone().applyQuaternion(ac.quat).add(ac.pos);
     const obj = protoAt(k).clone(true); scene.add(obj);
     const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(ac.quat);
-    S.missiles.push({ obj, p, prev: p.clone(), o: p.clone(), v: ac.vel.clone().add(_v.set(0, -4, 0).applyQuaternion(ac.quat)), dir, t: 0, target: S.locked ? S.seeker : null, trail: trails.start(), owner: 'player',
+    S.missiles.push({ obj, p, prev: p.clone(), o: p.clone(), v: ac.vel.clone().add(_v.set(0, fromBay ? -9 : -4, 0).applyQuaternion(ac.quat)), dir, t: 0, ign: fromBay ? 0.4 : IGNITE, target: tgt && tgt.alive !== false ? tgt : null, trail: trails.start(), owner: 'player',
       // (a long-range missile: its own motor (harder: it turns wider at the same G), drag and flight time, for its reach)
       kind: KIND[k], ...(MK(KIND[k]) ? { motor: MK(KIND[k]).motorTime, thrust: MK(KIND[k]).thrust, drag: MK(KIND[k]).drag, life: MK(KIND[k]).life, maxG: MK(KIND[k]).maxG, warhead: MK(KIND[k]).warhead, blast: MK(KIND[k]).blast, prox: MK(KIND[k]).proximity } : {}),
       folds: KIND[k] === 'heavy', ground: KIND[k] === 'agm' });
@@ -2161,7 +2168,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     resetStats() { S.kills.length = 0; S.shots = 0; S.hits = 0; },
     rocketBurst: (p, v, air = false) => rocketBurst(p, v, air),   // (dev: test a rocket burst)
     rearm() {
-      S.loaded.fill(true); S.firing = false; podFalling.forEach(f => scene.remove(f.m)); podFalling.length = 0;
+      S.loaded.fill(true); S.firing = false; S.bayHold = null; S.bayOut = -1; podFalling.forEach(f => scene.remove(f.m)); podFalling.length = 0;
       S.reloadK.ir = S.reloadK.long = S.reloadK.rocket = S.reloadK.bomb = 0;
       bombLoaded.fill(true); bombMeshes.forEach(m => { m.visible = true; }); bombsFalling.forEach(b => scene.remove(b.obj)); bombsFalling.length = 0;
       racks.forEach(r => { r.visible = true; }); rackFalling.forEach(f => scene.remove(f.m)); rackFalling.length = 0;

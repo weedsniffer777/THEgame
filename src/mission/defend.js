@@ -14,7 +14,7 @@ import { setBombBay } from '../enemy.js';
 export const DEFEND = {
   map: 'engadin',
   runway: { a: [7160, 2220], b: [7980, 600] },   // the runway's two ends (the middle of each; SW and NE, from the aerial photo)
-  startAt: 60,                                   // m along it from the SW end: where we stand, ready to roll
+  startAt: 60,                                   // m in from the NE end: where we stand, ready to roll (facing SW)
   valley: 41,                                    // deg, the valley's heading (up it, to the NE)
   area: { from: -19500, to: 14500, half: 10000, lim: 19600 },   // a band along the valley round the airfield (~34 x 20 km)
   // where the waves come in from: m along the valley from the runway's middle, m to its right
@@ -64,10 +64,10 @@ export const SIEGE = {
     { v: 16, path: [[3500, -5000], [4400, -5700], [5200, -6300], [6000, -6800], [6700, -7200]],
       via: { tank: [[7400, -7550]] }, stop: { tank: [[7750, -8100], [8150, -7650]], artillery: [[6750, -7450], [7150, -7280]], other: [[6550, -7350], [6850, -7100]] } },
     // from the south-east: tanks across the flats, howitzers stopping short
-    { v: 16, path: [[14000, -3500], [13300, -4700], [12700, -5800], [12200, -6400], [11800, -7000]],
+    { v: 16, cols: [1, 2], path: [[14000, -3500], [13300, -4700], [12700, -5800], [12200, -6400], [11800, -7000]],
       via: { tank: [[11300, -7500]] }, stop: { tank: [[10800, -7850], [11350, -8350]], artillery: [[12300, -7200], [12750, -7600]], other: [[11900, -6850], [12250, -7150]] } },
     // from the north, out of the hills: howitzers on the low hills, tanks on down toward the canal
-    { v: 16, path: [[6100, -14300], [7000, -13300], [8000, -12900], [8500, -12600], [9300, -12250]],
+    { v: 16, cols: [1, 2], path: [[6100, -14300], [7000, -13300], [8000, -12900], [8500, -12600], [9300, -12250]],
       via: { tank: [[9400, -11500]] }, stop: { tank: [[9000, -10950], [9600, -10850]], artillery: [[9550, -12100], [10050, -11850]], other: [[9050, -12350], [9450, -12200]] } },
   ],
   columns: [
@@ -77,6 +77,8 @@ export const SIEGE = {
   ],
   spacing: 28,        // (m between the vehicles of a column)
 };
+// a road's columns (c.cols: which of M.columns drive it; all by default)
+export const siegeCols = (M, c) => c.cols ? c.cols.map(i => M.columns[i]) : M.columns;
 // where it all is (also the lobby's briefing): the base, our start, the area, the raids' ways in, the convoys' vehicles
 // as open routes (base.js patrols, q.open), each starting behind the one before
 export function siegeLayout(M) {
@@ -84,9 +86,10 @@ export function siegeLayout(M) {
   for (const c of M.convoys) {
     // (each type's places: spread evenly along its stretch, a little off at random)
     const want = {}, slots = {};
-    for (const col of M.columns) for (const t of col.kinds) { const g = t === 'tank' || t === 'artillery' ? t : 'other'; want[g] = (want[g] || 0) + 1; }
+    const cols = siegeCols(M, c);
+    for (const col of cols) for (const t of col.kinds) { const g = t === 'tank' || t === 'artillery' ? t : 'other'; want[g] = (want[g] || 0) + 1; }
     for (const [g, n] of Object.entries(want)) { const [a, b] = c.stop[g]; slots[g] = Array.from({ length: n }, (_, i) => { const t = n > 1 ? i / (n - 1) : 0.5; return [a[0] + (b[0] - a[0]) * t + J() * 8, a[1] + (b[1] - a[1]) * t + J() * 8]; }); }
-    for (const col of M.columns) {
+    for (const col of cols) {
       // (the column's own line: the road's moved to one side, each point a little off)
       const P = c.path, line = P.map((p, i) => {
         const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L], o = col.side + J() * 10;
@@ -135,7 +138,8 @@ export function defendLayout(M) {
   const mid = W(L / 2, 0), vh = M.valley * Math.PI / 180, vf = [Math.sin(vh), -Math.cos(vh)], vr = [Math.cos(vh), Math.sin(vh)];
   const area = bandArea(mid, M.valley, M.area.from, M.area.to, M.area.half, M.area.lim);
   const entries = {}; for (const [k, [a, c]] of Object.entries(M.entries)) entries[k] = [mid[0] + vf[0] * a + vr[0] * c, mid[1] + vf[1] * a + vr[1] * c];
-  return { f, r, W, heading, start: W(M.startAt, 0), runway: [M.runway.a, M.runway.b], layout, area, entries, centre, mid };
+  // (we start at the NE end, facing down the runway toward the SW, where the first wave comes from)
+  return { f, r, W, heading: (heading + 180) % 360, start: W(L - M.startAt, 0), runway: [M.runway.a, M.runway.b], layout, area, entries, centre, mid };
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -388,7 +392,8 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       state.t += dt;
       if (M.siege) {
         // raids: one or two attackers now and then from a random way in, one pass each (those gone come round again)
-        if ((state.raidT -= dt) <= 0) {
+        const groundDown = !this.convoy || this.convoy.items.every(it => !it.alive || (it.type !== 'tank' && it.type !== 'artillery'));
+        if (!groundDown && (state.raidT -= dt) <= 0) {
           const R = M.raids; state.raidT = R.every[0] + Math.random() * (R.every[1] - R.every[0]);
           for (const d of drones) if (d.gone && d.alive && !d.falling && d.obj.userData.role === 'attacker' && !pool.attacker.includes(d)) { d.wait = true; pool.attacker.push(d); }
           const ks = Object.keys(Lay.entries), from = ks[Math.floor(Math.random() * ks.length)];
@@ -396,8 +401,10 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
         }
         bombsStep(dt);
         if (this.base && this.base.frac() <= M.lost) state.escaped = true;
-        // won once every tank and howitzer of the convoys is down (their trucks, APCs and AA guns needn't be)
-        if (!state.done && this.convoy && this.convoy.items.every(it => !it.alive || (it.type !== 'tank' && it.type !== 'artillery'))) { state.done = true; state.doneT = 0; }
+        // won once every tank and howitzer of the convoys is down (their trucks, APCs and AA guns needn't be) and no raiding
+        // attacker is still in the fight (no more raids are sent once the ground is done)
+        const raiding = drones.some(d => d.obj.userData.role === 'attacker' && d.alive && !d.falling && !d.gone && !d.wait && !d.hidden);
+        if (!state.done && groundDown && !raiding) { state.done = true; state.doneT = 0; }
         if (state.done) state.doneT += dt;
         return state.done && state.doneT > 1.5;
       }

@@ -23,7 +23,7 @@ export const FAB250 = { length: 1.92, radius: 0.1625, lugs: 0.25, mass: 250,
 // cylinder over its cone with four bigger fins) and a band of small strakes round its middle; as a weapon it falls like
 // the big bomb but, given a target on the ground, steers its fall onto it (weapons.js), and its whole load of 2 is back
 // in `reload` s
-export const GBOMB = { ...BOMB, guided: true, reload: 30, interval: 0.6 };
+export const GBOMB = { ...BOMB, guided: true, reload: 18, interval: 0.6 };
 export const BOMB_TYPES = { mk84: BOMB, fab250: FAB250, gbomb: GBOMB };
 Object.assign(BOMB, { reload: 30 });
 
