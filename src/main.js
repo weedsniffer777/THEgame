@@ -189,7 +189,8 @@ const BASIC = WANT === 'basic';   // (the lobby's Basic tutorial: the two lesson
 const SPECIAL = TUT_MODE ? planeOf(KIND).special : specialOf(save, KIND);
 // (the air-to-ground tutorial teaches the jet's own ground weapon: rockets, bombs (the same aiming: their impact point),
 // else the gun)
-const AGK = !AGT ? null : SPECIAL === 'rocket' ? 'rocket' : /^bomb/.test(SPECIAL) ? 'bomb' : 'gun';
+// (guided ground weapons, the F-35's guided bombs 'gbomb' and air to ground missiles 'agm', lock on first)
+const AGK = !AGT ? null : SPECIAL === 'rocket' ? 'rocket' : /^bomb/.test(SPECIAL) ? 'bomb' : SPECIAL === 'gbomb' ? 'gbomb' : SPECIAL === 'agm' ? 'agm' : 'gun';
 // (its weapons' numbers: a gun pod special's gun on top, seen through them so the tuning panel's changes still show)
 const WCFG0 = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : KIND === 'f16' ? { ...WEAPONS, ...F16_WEAPONS } : KIND === 'su30' ? { ...WEAPONS, ...SU30_WEAPONS } : KIND === 'f35' ? { ...WEAPONS, ...F35_WEAPONS } : WEAPONS;
 const WCFG = STORES[SPECIAL]?.gun ? Object.create(WCFG0, { gunPod: { value: STORES[SPECIAL].gun } }) : WCFG0;
@@ -963,9 +964,13 @@ function tutorialStep(dt) {
 // turning on us and the mission's clock waits (agHold). Once they're down: the replay ('basic2') is done (Mission
 // complete a moment later); Mission 2 carries on: the view turns to the enemy base and it's the mission from there.
 const GROUND_WORD = { sam: 'Missile launcher', truck: 'Truck', car: 'APC', spaag: 'AA gun', tank: 'Tank', artillery: 'Artillery' };   // (the ring's word for a ground target)
-const AG_RANGE = AGK === 'rocket' ? 4000 : AGK === 'bomb' ? 2500 : 1800;   // (in reach: the rockets' 4 km (weapons.js ROCKET.range); bombs from a little further than they'll throw; the gun's reach)
-const AG_WORD = { rocket: 'rockets', bomb: 'bombs', gun: 'the gun' }[AGK] || 'rockets', AG_SEL = AGK === 'gun' ? '#aim' : '#rpip';
-const agDry = () => AGK === 'rocket' ? weapons.S.rockets === 0 && !weapons.S.rocketsInFlight.length : AGK === 'bomb' ? !weapons.S.stocks.bomb && !weapons.S.bombs?.length : false;
+// (in reach: the rockets' 4 km (weapons.js ROCKET.range); bombs need no closing in (their lesson has no Get closer: the
+// pipper shows where they'd fall); the gun from its own range (the aim assist's reach); the guided ones from their lock range)
+const AG_RANGE = AGK === 'rocket' ? 4000 : AGK === 'bomb' ? Infinity : AGK === 'agm' ? (WCFG.agm?.lockRange ?? 10000) : AGK === 'gbomb' ? (WCFG.gbomb?.lockRange ?? 8000) : (WCFG.gunRange ?? 2000);
+const AG_GUIDED = AGK === 'agm' || AGK === 'gbomb';   // (these lock first: Get closer, lock on, launch)
+const AG_SLOT = AGK === 'gbomb' ? 'bomb' : AGK || 'rocket';   // (the weapon panel's slot: the guided bomb is the bomb slot)
+const AG_WORD = { rocket: 'rockets', bomb: 'bombs', gbomb: 'guided bombs', agm: 'air to ground missiles', gun: 'the gun' }[AGK] || 'rockets', AG_SEL = AGK === 'gun' ? '#aim' : AG_GUIDED ? '#seeker' : '#rpip';
+const agDry = () => AGK === 'rocket' ? weapons.S.rockets === 0 && !weapons.S.rocketsInFlight.length : AGK === 'bomb' || AGK === 'gbomb' ? !weapons.S.stocks.bomb && !weapons.S.bombs?.length : AGK === 'agm' ? !weapons.S.stocks.agm && !weapons.S.missiles.some(m => m.owner === 'player') : false;
 function agTarget() {   // (the nearest practice target still standing)
   let best = null, bd = Infinity;
   for (const it of practice?.items || []) if (it.alive) { const q = it.pos.distanceToSquared(ac.pos); if (q < bd) { bd = q; best = it; } }
@@ -987,7 +992,7 @@ function agStep(dt) {
   if ((tut.wait -= dt) > 0) return;
   if (tut.showT > 0) { if ((tut.showT -= dt) <= 0) { overlay.clear(); const f = tut.after; tut.after = null; f?.(); } return; }
   const first = !tut.entered; tut.entered = true; tut.t += dt;
-  const W = weapons.S, T = isTouchDev, rs = W.slots.indexOf(AGK || 'rocket') + 1, it = agTarget(), far = it ? it.pos.distanceTo(ac.pos) : 0;
+  const W = weapons.S, T = isTouchDev, rs = W.slots.indexOf(AG_SLOT) + 1, it = agTarget(), far = it ? it.pos.distanceTo(ac.pos) : 0;
   if (tut.step !== 'ag_base' && agDown()) {
     weapons.setFiring(false);
     if (BASIC2) { tutUnlock(); tutArms(null); tutFinished = true; save.agDone = true; writeSave(); overlay.clear(); tut.step = 'off'; return; }   // (Mission complete a moment later)
@@ -1002,13 +1007,47 @@ function agStep(dt) {
         if (T) { overlay.spot([groundSpot(), col], TDIM); overlay.point([{ ...col, from: fromFor(col.sel) }]); }
         else { showKeys(() => overlay.keys([capOf('Digit' + rs)])); overlay.spot([groundSpot(), col], 0.35); }
       }
-      capsStep(dt, (dt) => W.selected === rs ? dt / 0.2 : 0, () => tutGo(far > AG_RANGE ? 'ag_close' : 'ag_aim', 0.1));
+      capsStep(dt, (dt) => W.selected === rs ? dt / 0.2 : 0, () => tutGo(far > AG_RANGE ? 'ag_close' : AG_GUIDED ? 'ag_lock' : 'ag_aim', 0.1));
       break;
     case 'ag_close':
       if (first) { overlay.say('Get closer'); overlay.spot([groundSpot(), { sel: AG_SEL, round: true, pad: 6 }], 0.2); }
       if (W.selected !== rs && !tut.spent) { tutGo('ag_select', 0); break; }
-      if (far <= AG_RANGE) tutGo('ag_aim', 0);
+      if (far <= AG_RANGE) tutGo(AG_GUIDED ? 'ag_lock' : 'ag_aim', 0);
       break;
+    case 'ag_lock': {  // (guided weapons: hold the brackets on the target until the seeker has it)
+      if (first) {
+        W.allow.gun = W.allow.missile = false;   // (not before it's locked)
+        overlay.say(AGK === 'gbomb' ? 'Put the enemy in the box to lock on' : 'Point the seeker at the enemy to lock on');
+        overlay.spot([groundSpot(), { sel: '#seeker', round: true, pad: 4 }], T ? TDIM : 0.25);
+      }
+      if (W.selected !== rs && !tut.spent) { tutGo('ag_select', 0); break; }
+      if (far > AG_RANGE * 1.25) { tutGo('ag_close', 0); break; }
+      if (W.locked && W.seeker?.alive) { W.allow.gun = W.allow.missile = true; tutGo('ag_fire', 0); }
+      break;
+    }
+    case 'ag_fire': {
+      if (first) {
+        tut.stock = AGK === 'agm' ? W.stocks.agm : W.stocks.bomb;
+        const what = AGK === 'agm' ? 'missile' : 'bomb', verb = AGK === 'agm' ? 'launch' : 'drop';
+        if (T) { overlay.say(`When the ${what} is locked, tap to ${verb}`); overlay.spot([groundSpot(), { sel: '#seeker', round: true, pad: 4 }, { sel: '.t-fire', round: true, pad: 6 }], 0.4); overlay.point([{ sel: '.t-fire', round: true, pad: 6, from: fromFor('.t-fire') }]); }
+        else { overlay.say(`When the ${what} is locked, ${verb} with`); showKeys(() => overlay.keys(FIRE_KEYS())); overlay.spot([groundSpot(), { sel: '#seeker', round: true, pad: 4 }], 0.2); }
+      }
+      if (W.selected !== rs && !tut.spent) { tutGo('ag_select', 0); break; }
+      const left = AGK === 'agm' ? W.stocks.agm : W.stocks.bomb;
+      if (left < tut.stock) {   // (away: every weapon is put away until it has landed; whatever is left standing, they pick it again)
+        weapons.setFiring(false); weapons.select(0); W.allow.gun = W.allow.missile = false; tutAllow['w' + rs] = false;
+        tutGo('ag_chase', 0); break;
+      }
+      tut.f = Math.min(1, tut.f + (W.firing ? dt / 0.8 : 0)); for (let k = 0; k < 6; k++) overlay.fill(k, tut.f);
+      if (tut.t > 0.5 && !(W.locked && W.seeker?.alive)) tutGo('ag_lock', 0);   // (lost the lock: find it again)
+      break;
+    }
+    case 'ag_chase': {  // (the missile / bomb on its way: the target and the weapon stay lit)
+      if (first) overlay.spot(AGK === 'agm' ? [groundSpot(), ...missileSpots()] : [groundSpot()], T ? TDIM : 0.2);
+      const flying = AGK === 'agm' ? W.missiles.some(m => m.owner === 'player') : !!W.bombs?.length;
+      if (!flying && tut.t > 0.5) { tutAllow['w' + rs] = true; tutGo('ag_select', 0.6); }   // (down: whatever still stands, again)
+      break;
+    }
     case 'ag_aim':     // aim and shoot, one step (as the guns lesson): its line and spotlight stay until they're down
       if (first) {
         W.allow.gun = true;
@@ -2475,7 +2514,7 @@ if (MODE === 'lobby') {
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
         { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], need: { aa: 0.55 }, done: save.beaten.includes('mission1'), locked: !isUnlocked('missions', 'mission1') },
         { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy base', foes: foesOf(MISSION2), need: { ag: 0.19 }, done: save.beaten.includes('mission2'), locked: !isUnlocked('missions', 'mission2') },
-        { id: 'mission7', num: 3, title: 'MISSION 3', brief: 'Destroy the enemy radar plane', foes: SURV_FOES, need: { aa: 0.45 }, done: save.beaten.includes('mission7'), locked: !isUnlocked('missions', 'mission7') },
+        { id: 'mission7', num: 3, title: 'MISSION 3', brief: 'Destroy the enemy radar plane', foes: SURV_FOES, need: { aa: 0.6 }, done: save.beaten.includes('mission7'), locked: !isUnlocked('missions', 'mission7') },
         { id: 'mission6', num: 4, title: 'MISSION 4', brief: 'Destroy all enemy aircraft', foes: AIR_FOES, need: { aa: 0.65 }, done: save.beaten.includes('mission6'), locked: !isUnlocked('missions', 'mission6') },
         { id: 'mission5', num: 5, title: 'MISSION 5', brief: 'Stop the convoys before they destroy the base', foes: SIEGE_FOES, need: { ag: 0.4 }, done: save.beaten.includes('mission5'), locked: !isUnlocked('missions', 'mission5') },
         { id: 'mission3', num: 6, title: 'MISSION 6', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.75 }, done: save.beaten.includes('mission3'), locked: !isUnlocked('missions', 'mission3') },
