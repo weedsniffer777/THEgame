@@ -18,7 +18,7 @@ export const DEFEND = {
   valley: 41,                                    // deg, the valley's heading (up it, to the NE)
   area: { from: -19500, to: 14500, half: 10000, lim: 19600 },   // a band along the valley round the airfield (~34 x 20 km)
   // where the waves come in from: m along the valley from the runway's middle, m to its right
-  entries: { sw: [-18000, 0], ne: [13500, 0], nw: [1500, -9500], se: [1500, 9500], wnw: [-11000, -9000], wsw: [-11000, 9000], ene: [9000, -9000], ese: [9000, 9000] },
+  entries: { sw: [-18000, 0], ne: [13500, 0], nw: [1500, -9500], se: [1500, 9500], wnw: [-11000, -9000], wsw: [-11000, 9000], ene: [9000, -9000], ese: [7500, 7500] },
   // the waves, in turn: each comes in once the one before is down (shot down), 4 s
   // after (WAVE_GAP); a wave with `after` comes once that share of the one before is down instead, overlapping it (the
   // first bomber wave), or with `left` once only that many of it are still up (the last two: when its third last and its

@@ -3,7 +3,7 @@ import { bandArea } from './area.js';
 import { fighterAI } from './fighters.js';
 
 // Mission 3: the air battle over the GORGE (terrain/ticino): no ground targets, only enemy aircraft. We come in from the
-// west along the big valley; ahead, formations patrol over it at 3.5-4.5 km (above every peak): fighters in threes and
+// west along the big valley; ahead, formations patrol over it at 3.5-4.5 km (above every peak): fighters and
 // light fighters (the escort's F-5 in its camo, flown as a fighter, with flares) in pairs, each formation circling its
 // post with its wingmen in their slots until we come near (tune spot), then breaking to fight. Once enough of them are
 // down (wave2.after) a second wave comes in from the far end: three heavy fighters (the Su-30) that
@@ -11,18 +11,18 @@ import { fighterAI } from './fighters.js';
 export const AIRBATTLE = {
   map: 'ticino',
   heading: 90,                                             // (east, along the valley)
-  start: { x: -16500, z: 2000, alt: 3200, speed: 220 },
-  area: { from: -2500, to: 32000, half: 10500, lim: 19600 },
+  start: { x: -13000, z: 2000, alt: 3200, speed: 220 },
+  area: { from: -6000, to: 28500, half: 10500, lim: 19600 },
   // the first wave's formations: [type, how many, x, z, height (m), circle radius (m)]; the first of each leads
   wave1: [
-    ['fighter', 3, -7000, 1500, 3600, 2200],
+    ['fighter', 2, -7000, 1500, 3600, 2200],
     ['light', 2, -2500, -3500, 4200, 2600],
-    ['fighter', 3, 1500, 5500, 3900, 2400],
+    ['fighter', 2, 1500, 5500, 3900, 2400],
     ['light', 2, 5000, -500, 4500, 2800],
-    ['fighter', 3, 9500, 3000, 4100, 2600],
+    ['fighter', 2, 9500, 3000, 4100, 2600],
   ],
   // the second wave: once `after` of the first is down, from the far end at `alt`, in pairs straight at us
-  wave2: { after: 0.6, gap: 4, from: [17500, 1500], alt: 4800, groups: [['heavy', 3]] },
+  wave2: { after: 0.6, gap: 4, from: [13500, 1500], alt: 4800, groups: [['heavy', 3]] },
   // (wingmen: out to the side and a little back and up from their leader, by their place in it)
   slot: (i) => [(i % 2 ? 1 : -1) * (180 + 120 * Math.floor((i - 1) / 2)), 140 + 90 * Math.floor((i - 1) / 2), 25],
   fighterTune: { react: [0.75, 1.3], g: 6.5, dmg: 0.6, spot: 6000 },
