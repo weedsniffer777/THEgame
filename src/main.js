@@ -2229,8 +2229,10 @@ if (MODE === 'lobby') {
       // (the radar plane: our way in from the west, the plane where it circles with its escorts, drawn over the GLACIER's plain picture)
       const pic = gmPic[id] ??= Object.assign(new Image(), { onload: () => lobbyRedraw?.(), src: `ui/maps/${SURVEIL.map}_plain.jpg` });
       const L = airLayout(SURVEIL), M = SURVEIL, hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)];
-      const foes = M.wave1.map(([, , x, z]) => [x, z, 0, 1]);
-      mapHud.drawBriefing(cv, w, h, { area: L.area, heading: M.heading, start: L.start, pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], routes: [],
+      // (the plane on its circle, pointing its way round (circleAI: the angle grows), the circle drawn as its route, an arrow ending just short of it)
+      const foes = M.wave1.map(([, , x, z, , r]) => [x + r, z, 0, 1]);
+      const routes = M.wave1.map(([, , x, z, , r]) => Array.from({ length: 61 }, (_, i) => { const a = 0.3 + (2 * Math.PI - 0.55) * i / 60; return [x + Math.cos(a) * r, z + Math.sin(a) * r]; }));
+      mapHud.drawBriefing(cv, w, h, { area: L.area, heading: M.heading, start: L.start, pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], routes,
         foes, bases: [], fit: [...L.area], pad: 600, res, bg: pic.complete && pic.naturalWidth ? { img: pic, ox: -20000, oz: -20000, extent: 40000 } : 'blank' });
       return;
     }

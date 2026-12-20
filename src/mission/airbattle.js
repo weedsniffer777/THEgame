@@ -38,11 +38,12 @@ export const AIRBATTLE = {
 export const SURVEIL = {
   map: 'jungfrau',
   heading: 90,
-  start: { x: -14000, z: 1000, alt: 5200, speed: 230 },
+  start: { x: -6000, z: 1000, alt: 4500, speed: 230 },   // (~11 km short of the radar plane's circle, under it; clear of the highest peaks (~4.2 km))
   area: { from: -6000, to: 30000, half: 13000, lim: 19600 },
   // [type, how many, x, z, height (m), circle radius (m), its escorts [type, how many]]
   wave1: [['awacs', 1, 5000, 1000, 9200, 5000, ['light', 2]]],
   wave2: null,
+  startA: 0,                                               // (the radar plane starts on the east of its circle, as the briefing draws it)
   win: 'awacs',                                            // (won once every one of these is down)
   respawn: { type: 'light', spares: 8, delay: 10, dist: 11000 },   // (an escort down: another in from ~11 km beyond the plane, 10 s on, until it falls)
   slot: (i) => [(i % 2 ? 1 : -1) * 320, 260, 120],
@@ -114,7 +115,7 @@ export function createAirBattle({ weapons, ac, rig, terrain, hostile, M }) {
       first = []; second = [];
       const forms = [];
       for (const [type, n, x, z, y, r, E] of M.wave1) {
-        const a = Math.random() * Math.PI * 2, post = { x, y, z, r, a }, G = [];
+        const a = M.startA ?? Math.random() * Math.PI * 2, post = { x, y, z, r, a }, G = [];   // (startA: where on its circle it starts, as the briefing shows it)
         for (let i = 0; i < n; i++) {
           const d = pool[type].shift(); if (!d) break;
           d.post = post; first.push(d); G.push(d);
