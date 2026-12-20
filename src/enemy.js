@@ -42,6 +42,22 @@ export const ENEMIES = {
     // the bomb bay: doors made to fit the belly (model space after the turn: half-width, from z0 to z1)
     bombBay: { w: 0.85, z0: -5.5, z1: 2.5, open: 78 },
   },
+  // the radar plane: a four-engine airliner with a radar dish on struts over its back (the dish turns, ~6 rpm);
+  // the source sits turned in the ground plane: turned so its nose is on +Z, then moved across so it's centred
+  awacs: {
+    url: 'models/jets/e3.gltf.json',
+    scale: 1.06,                         // (the source ~44 m long; the real thing ~46.6 m)
+    turn: 49.568 * Math.PI / 180, offset: [-3.706, 0, 0],
+    cg: new THREE.Vector3(0, 2.9, 3),
+    regions: REGIONS.awacs,
+    allMeshes: true,
+    spin: { mesh: 'Sphere01-FACES', rate: 0.63 },   // (rad/s, about its own up axis)
+    // where each engine's exhaust is (model space after the turn): its contrail starts there
+    engines: [[-15.5, 2.4, 1.0], [-9.8, 1.6, 5.4], [9.8, 1.6, 5.4], [15.5, 2.4, 1.0]],
+    speed: [165, 185], radius: [4500, 5500], hitRadius: 24, toughness: 2.5, crippled: 'bomber', label: 'Radar plane',
+    missileHits: 3,                      // (the first two missiles are spared whatever they'd have done: weapons.js warheadBlast)
+    flareCap: 90, flarePairs: [14, 22], flareCool: 3, flareNotice: 3000,   // (no breaking: it just spams flares, each pair no better than a fighter's)
+  },
 };
 
 // Leftover gear triangles are removed; each propeller disc's blades become their own mesh on a spinning pivot
@@ -160,10 +176,23 @@ export async function loadEnemy(type) {
   for (const n of T.dropMeshes || []) gltf.scene.getObjectByName(n)?.removeFromParent();
   if (T.meta) applyMeta(gltf.scene, await (await fetch(T.meta)).json());
   let model = gltf.scene;
-  if (T.turn) { model.rotation.y = T.turn; model = new THREE.Group().add(model); }   // damage regions want the nose on +Z
+  if (T.turn) { model.rotation.y = T.turn; if (T.offset) model.position.set(...T.offset); model = new THREE.Group().add(model); }   // damage regions want the nose on +Z
   model.updateMatrixWorld(true);
+  // (a part that spins on its own, the radar dish: on a pivot of its own at its middle, never cut)
+  let spinner = null;
+  if (T.spin) {
+    const m = model.getObjectByName(T.spin.mesh);
+    if (m) {
+      const c = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
+      spinner = new THREE.Object3D(); spinner.name = 'spin'; spinner.position.copy(model.worldToLocal(c)); model.add(spinner); spinner.updateMatrixWorld(true);
+      spinner.attach(m); m.traverse(o => { o.userData.noSplit = true; }); spinner.userData.spinY = T.spin.rate;
+    }
+  }
   if (T.noseBay) shutBay(model, T.noseBay);
   splitAirframe(model, {}, T.regions, T.dropGear, T.allMeshes);
+  if (spinner) (model.getObjectByName('part:body') || model).attach(spinner);
+  // (engines without propellers: an empty marker at each exhaust, for its contrail (weapons.js: one trail per prop === 1))
+  for (const e of T.engines || []) { const o = new THREE.Object3D(); o.position.set(...e); o.userData.prop = 1; o.userData.still = true; model.add(o); }
   // propellers ride on the wing section their engine is on (the outer ones go with the outer wing)
   const props = []; model.traverse(o => { if (o.userData.prop) props.push(o); });
   model.updateMatrixWorld(true);

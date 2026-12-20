@@ -12,6 +12,9 @@ export const REGIONS = {
   lightFighter: { bulkheads: true, jag: 0.22, noseZ: 6.0, tail: { z: -3.6 }, fin: { y: 2.5, z: -2.4 }, outer: { x: 2.45, y: 1.8, z0: -3.4, z1: 1.4 }, inner: { x: 1.05, y: 1.62, z0: -3.0, z1: 1.8 } },
   // heavy four-engine bomber (model turned so its nose is +Z); losing its nose (the cockpit) is a kill
   bomber: { fatal: ['nose'], jag: 0.9, noseZ: 15, tail: { z: -12 }, stab: { x: 0.9, y: -2, z: -15.5, yMax: 0.3 }, fin: { y: 0.3, z: -11 }, outer: { x: 11.2, y: 0.5, z0: -10, z1: 12 }, inner: { x: 1.6, y: 0.5, z0: -10, z1: 14 } },
+  // the radar plane (enemy.js awacs: model space after its turn, centred across): the rotodome on its struts
+  // stays with the fuselage (it spins on its own pivot, never cut)
+  awacs: { fatal: ['nose'], jag: 0.9, noseZ: 22, tail: { z: -8 }, stab: { x: 1.2, y: 3.5, z: -9, yMax: 5.6 }, fin: { y: 5.3, z: -5.5 }, outer: { x: 12.5, y: 4.7, z0: -7, z1: 15 }, inner: { x: 2.3, y: 4.7, z0: -7, z1: 15 } },
   earlyJet: { jag: 0.3, noseZ: 3.3, stab: { x: 0.28, y: 4.0, z: -7.9, yMax: 4.65 }, fin: { y: 3.3, z: -6.8 }, outer: { x: 4.2, y: 3.2, z0: -6.5, z1: 1.0 }, inner: { x: 1.0, y: 3.1, z0: -6.5, z1: 1.3 } },
 };
 

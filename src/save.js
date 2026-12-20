@@ -36,7 +36,7 @@ function migrate(r) {
 export const UNLOCKS = [
   { by: null, planes: ['f5'], missions: ['mission1'], maps: ['engadin'] },
   { by: 'mission1', planes: ['su25'], missions: ['mission2'] },
-  { by: 'mission2', planes: ['f16', 'su30', 'f35'], missions: ['mission6', 'mission5', 'mission3', 'mission4'], maps: ['*'] },
+  { by: 'mission2', planes: ['f16', 'su30', 'f35'], missions: ['mission7', 'mission6', 'mission5', 'mission3', 'mission4'], maps: ['*'] },
 ];
 // brings save.unlocked up to date with save.beaten; anything newly opened goes on save.fresh (the lobby marks it until
 // it's been picked) when flag is set; returns what was newly opened, as the lobby's ids (a jet, 'mission2', 'free:<map>')

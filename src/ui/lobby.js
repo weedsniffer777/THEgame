@@ -309,7 +309,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     root.style.zoom = zoom.toFixed(3);
   }
   // (the enemies list shrinks its words and pictures until it fits across its box: long names like
-  // 'Escort fighter ×10' on a phone)
+  // 'Light fighter ×10' on a phone)
   function fitFoes() {
     const f = $('.foes'); if (!f) return;
     let k = 1; f.style.setProperty('--fk', k);

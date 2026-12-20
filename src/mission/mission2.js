@@ -60,7 +60,7 @@ export const MISSION4 = {
   start: { x: -9900, z: 7000, alt: 2000, speed: 220 },
   // the three enemy bases (flat dry spots: two on the valley floor, the left one staggered ~3 km further up on a terrace), nearest first; each with its own few anti-aircraft
   // guns (aa: how many, aaPick: which of the layout's)
-  bases: [{ x: -3350, z: 3400, aa: 2, aaPick: [0, 2] }, { x: 2550, z: -1400, aa: 3, aaPick: [1, 3, 5] }, { x: 1350, z: 2350, aa: 2, aaPick: [4, 2] }],
+  bases: [{ x: -3350, z: 3400, aa: 2, aaPick: [0, 2] }, { x: 2550, z: -1400, aa: 3, aaPick: [1, 3, 5] }, { x: 1350, z: 2350, aa: 1, aaPick: [3], sams: [[-230, 240, -30], [390, -90, 90]] }],
   area: { from: -3500, to: 17500, half: 9500, lim: 19600 },   // a rough square round it all, from our start (~21 x 19 km)
   // the convoys' loop (convoyRoute: base to base on the low ground, ~260 m beside each)
   route: [[-2898, 3288], [-2790, 3050], [-2432, 2674], [-1988, 2292], [-1535, 1923], [-1081, 1554], [-627, 1185], [-173, 815], [281, 446], [746, 91],
@@ -96,7 +96,7 @@ export const MISSION4 = {
 export function mission2Layout(M, terrain = null) {
   const hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
   const sx = M.start.x, sz = M.start.z, H = (x, z) => terrain ? terrain.heightAt(x, z) : 0;
-  const baseSpots = M.bases.map((b, i) => ({ x: b.x, z: b.z, heading: M.heading + 180, aa: b.aa, aaPick: b.aaPick, extra: i === 0 ? (M.hillAA || []).map(([x, z]) => ['spaag', x, z]) : [], keepOut: M.runway ? [M.runway] : [] }));   // (their fronts, the hangars' doors, toward where we come from)
+  const baseSpots = M.bases.map((b, i) => ({ x: b.x, z: b.z, heading: M.heading + 180, aa: b.aa, aaPick: b.aaPick, sams: b.sams || [], extra: i === 0 ? (M.hillAA || []).map(([x, z]) => ['spaag', x, z]) : [], keepOut: M.runway ? [M.runway] : [] }));   // (their fronts, the hangars' doors, toward where we come from)
   const baseSpot = baseSpots[baseSpots.length - 1];
   const area = bandArea([sx, sz], M.heading, M.area.from, M.area.to, M.area.half, M.area.lim);
   // the fighters' posts: { x, y, z, r, a (patrols: where on its circle it starts, flying round it the way the angle

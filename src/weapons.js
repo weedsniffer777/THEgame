@@ -563,7 +563,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       pos: new THREE.Vector3(), vel: new THREE.Vector3(), centre: new THREE.Vector3() };
     scene.add(d.obj);
     d.model = d.obj.children[0];
-    d.props = []; d.obj.traverse(o => { if (o.userData.prop) d.props.push(o); });
+    d.props = []; d.spinners = []; d.obj.traverse(o => { if (o.userData.prop) d.props.push(o); if (o.userData.spinY) d.spinners.push(o); });
     d.dmg = new Damage(d.model, scene, terrain, emit);
     drones.push(d);
     placeDrone(d, k);
@@ -572,6 +572,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     d.dmg.repair(); d.dmg.keep = null; d.cr = null;
     lastAt.delete(d); lastAt.delete(d.obj);   // its old smoke and flame trails ended where it went down
     d.killedBy = null; d.lastHit = null; d.detonated = false; d.detonateAt = null; d.fallT = 0; d.extra = 0;
+    d.spared = false; d.mHits = 0; d.flaresLeft = undefined; d.flareQ = 0; d.flareCool = 0;   // (a fresh airframe: its luck and its flares back)
     if (d.ai) { d.alive = true; d.falling = false; d.obj.visible = true; d.age = 0; d.ai.place(d); return; }
     if (d.track) {                                             // a mission: on its track, from the track's start
       d.alive = true; d.falling = false; d.obj.visible = true; d.age = 0;
@@ -1579,7 +1580,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // (only a whole airframe can be lucky: nothing lost yet and never spared before; a second missile, or one into an
     // airframe already missing a piece, does all it would)
     const P = d.dmg.parts, model = d.dmg.model;
-    const save = by === 'missile' && !sure && !d.spared && !Object.values(P).some(q => q.broken) && Math.random() < (d.def.missileSave || 0);
+    // (a type that takes several missiles (def.missileHits: the radar plane): every missile short of that many is spared, whatever it has lost)
+    const many = by === 'missile' && !sure && d.def.missileHits > 1 && (d.mHits = (d.mHits || 0) + 1) < d.def.missileHits;
+    const save = many || (by === 'missile' && !sure && !d.spared && !Object.values(P).some(q => q.broken) && Math.random() < (d.def.missileSave || 0));
     let spared = false;
     const fatal = save ? new Set([...FATAL, 'wingOuterL', 'wingOuterR', ...(model.userData.regions?.fatal || [])]) : null;   // (an enemy goes down on losing any wing section: flyDrone)
     // (a part it can't fly without: a fatal one, any wing section, the second stabiliser)
@@ -1606,7 +1609,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // none): smoke and a ragged airframe, and it may yet go down later from what's left; never spared again
     if (spared) {
       d.spared = true;
-      if (!hits.some(([n]) => P[n].broken)) { const h = hits.find(([n]) => !P[n].broken && !essential(n)); if (h) d.dmg.breakPart(h[0], d.vel, 4); }
+      if (!many && !hits.some(([n]) => P[n].broken)) { const h = hits.find(([n]) => !P[n].broken && !essential(n)); if (h) d.dmg.breakPart(h[0], d.vel, 4); }
     }
     d.lastHit = by; S.hits++;
     if (d.dmg.dead) killDrone(d); else S.onHit?.(d);
@@ -1931,7 +1934,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // propellers (contra-rotating, 4 blades): each rendered frame they step a fixed share of the gap between blades,
     // 1/8: small enough that the eye sees continuous motion (bigger steps read as stutter or a backwards crawl).
     // Going down, the engines wind down and they turn slower.
-    if (dt > 0) for (const d of drones) if (d.props.length && d.obj.visible) for (const p of d.props) p.rotateX(p.userData.prop * (Math.PI / 2) * (d.falling ? 0.05 : 0.125));   // (about the pivot's own axis: it carries a turn from being re-parented)
+    if (dt > 0) for (const d of drones) if (d.spinners.length && d.obj.visible && !d.falling) for (const p of d.spinners) p.rotateY(p.userData.spinY * dt);
+    if (dt > 0) for (const d of drones) if (d.props.length && d.obj.visible) for (const p of d.props) if (!p.userData.still) p.rotateX(p.userData.prop * (Math.PI / 2) * (d.falling ? 0.05 : 0.125));   // (about the pivot's own axis: it carries a turn from being re-parented)
     const cam = camera.position;
     // tracers
     tracers.begin(renderer);

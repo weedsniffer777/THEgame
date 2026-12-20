@@ -149,9 +149,9 @@ export function createMap(root, terrain) {
       const [bx, by] = P(b.centre.x, b.centre.z); if (!b.convoy && (bx < -20 || by < -20 || bx > px + 20 || by > px + 20)) continue;
       const foe = b.side === 'foe', col = foe ? '#ff4b3e' : '#3d8bff', r = 6.5 * dpr;   // (theirs red, ours blue)
       for (const it of b.items) {
-        if (!it.alive || (it.type !== 'spaag' && (!foe || !VEH.has(it.type)))) continue;   // (ours: only its anti-aircraft guns)
+        if (!it.alive || (it.type !== 'spaag' && it.type !== 'sam' && (!foe || !VEH.has(it.type)))) continue;   // (ours: only its anti-aircraft guns)
         const [ix, iy] = b.convoy ? P(it.x, it.z) : spreadOut(bx, by, ...P(it.x, it.z), r), q = 1.6 * dpr;
-        g.fillStyle = col; if (it.type === 'tank' || it.type === 'artillery') { const Q = q * 1.3; g.fillRect(ix - Q, iy - Q, Q * 2, Q * 2); } else if (it.type === 'spaag') { g.beginPath(); g.arc(ix, iy, q, 0, Math.PI * 2); g.fill(); } else g.fillRect(ix - q, iy - q, q * 2, q * 2);
+        g.fillStyle = col; if (it.type === 'sam') { const Q = q * 1.7; g.beginPath(); g.moveTo(ix, iy - Q); g.lineTo(ix + Q, iy + Q * 0.8); g.lineTo(ix - Q, iy + Q * 0.8); g.closePath(); g.fill(); } else if (it.type === 'tank' || it.type === 'artillery') { const Q = q * 1.3; g.fillRect(ix - Q, iy - Q, Q * 2, Q * 2); } else if (it.type === 'spaag') { g.beginPath(); g.arc(ix, iy, q, 0, Math.PI * 2); g.fill(); } else g.fillRect(ix - q, iy - q, q * 2, q * 2);
       }
       if (b.convoy || b.fallen) continue;   // (a base that has fallen is gone from the maps: only its guns still standing show)
       // (its ring empties clockwise into grey as it's knocked down, as its marker over the base does)

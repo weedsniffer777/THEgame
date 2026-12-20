@@ -31,12 +31,57 @@ export const AIRBATTLE = {
     missileOn: true, anyAspect: true, missiles: 4, mslRange: [2500, 7500], mslCone: 0.3, mslGap: 14 },
 };
 
+// Mission 3 (mode 'mission7'): the radar plane over the GLACIER (terrain/jungfrau). It circles high over the
+// middle of the map (contrails from all four engines) with two light fighters (the F-16, in its grey, with heat
+// seekers it fires at us, and flares) in their slots beside it; they turn on us as we close in. Won once the
+// radar plane is down (its escorts needn't be).
+export const SURVEIL = {
+  map: 'jungfrau',
+  heading: 90,
+  start: { x: -14000, z: 1000, alt: 5200, speed: 230 },
+  area: { from: -6000, to: 30000, half: 13000, lim: 19600 },
+  // [type, how many, x, z, height (m), circle radius (m), its escorts [type, how many]]
+  wave1: [['awacs', 1, 5000, 1000, 9200, 5000, ['light', 2]]],
+  wave2: null,
+  win: 'awacs',                                            // (won once every one of these is down)
+  respawn: { type: 'light', spares: 8, delay: 10, dist: 11000 },   // (an escort down: another in from ~11 km beyond the plane, 10 s on, until it falls)
+  slot: (i) => [(i % 2 ? 1 : -1) * 320, 260, 120],
+  awacsTune: { speed: 175, bank: 0.3 },
+  lightTune: { g: 7.5, g0: 9, rollRate: 4.2, accel: 20, vMax: 330, mach: [0.95, 1.5], speed: [220, 300], react: [0.55, 1.0], spot: 7000, dmg: 0.6, evadeRange: 3000,
+    leash: 9000, guardSpot: 9000, missileOn: true, missiles: 2, mslRange: [2000, 6500], mslCone: 0.3, mslGap: 16 },
+};
+
 // how many of each it needs (main.js: the roster)
 export function airRoster(M) {
-  const n = { fighter: 0, light: 0, heavy: 0 };
-  for (const [t, k] of M.wave1) n[t] += k;
-  for (const [t, k] of M.wave2.groups) n[t] += k;
+  const n = { fighter: 0, light: 0, heavy: 0, awacs: 0 };
+  for (const [t, k, , , , , E] of M.wave1) { n[t] += k; if (E) n[E[0]] += E[1] * k; }
+  for (const [t, k] of M.wave2?.groups || []) n[t] += k;
+  if (M.respawn) n[M.respawn.type] += M.respawn.spares;   // (kept hidden: the reinforcements, not on the briefing)
   return n;
+}
+
+// a big aircraft that only circles its post, level, gently banked (the radar plane): weapons.js drone.ai
+function circleAI(terrain, T) {
+  return {
+    place(d) {
+      const P = d.post, a = P.a ?? Math.random() * Math.PI * 2;
+      d.fs = { a, dir: 1 };
+      d.pos.set(P.x + Math.cos(a) * P.r, Math.max(P.y, terrain.heightAt(P.x, P.z) + 2500), P.z + Math.sin(a) * P.r);
+      d.vel.set(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(T.speed);
+      d.obj.position.copy(d.pos);
+    },
+    step(d, dt) {
+      const P = d.post, s = d.fs; if (!s) return this.place(d);
+      s.a += dt * T.speed / P.r * s.dir;
+      const y = Math.max(P.y, terrain.heightAt(P.x, P.z) + 2500), fwd = new THREE.Vector3(-Math.sin(s.a) * s.dir, 0, Math.cos(s.a) * s.dir);
+      const p = new THREE.Vector3(P.x + Math.cos(s.a) * P.r, y, P.z + Math.sin(s.a) * P.r);
+      d.vel.subVectors(p, d.pos).divideScalar(Math.max(dt, 1e-3)); if (d.vel.lengthSq() > 4 * T.speed * T.speed) d.vel.copy(fwd).multiplyScalar(T.speed);
+      d.pos.copy(p);
+      const fx = d.dmg.effects(), m = new THREE.Matrix4().lookAt(new THREE.Vector3(), fwd.clone().negate(), new THREE.Vector3(0, 1, 0));
+      d.obj.quaternion.setFromRotationMatrix(m).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -T.bank * s.dir + (fx.wobble || 0) * 0.25 * Math.sin(d.age * 1.8)));
+      d.obj.position.copy(d.pos);
+    },
+  };
 }
 
 export function airLayout(M) {
@@ -46,37 +91,43 @@ export function airLayout(M) {
 
 export function createAirBattle({ weapons, ac, rig, terrain, hostile, M }) {
   const { area } = airLayout(M), S = weapons.S, drones = weapons.drones;
-  const ais = { fighter: fighterAI({ ac, terrain, hostile, area, S, tune: M.fighterTune }), light: fighterAI({ ac, terrain, hostile, area, S, tune: M.lightTune }), heavy: fighterAI({ ac, terrain, hostile, area, S, tune: M.heavyTune }) };
+  const ais = { fighter: fighterAI({ ac, terrain, hostile, area, S, tune: M.fighterTune }), light: fighterAI({ ac, terrain, hostile, area, S, tune: M.lightTune }), heavy: fighterAI({ ac, terrain, hostile, area, S, tune: M.heavyTune }),
+    awacs: M.awacsTune ? circleAI(terrain, M.awacsTune) : null };
   const state = { t: 0, sent: false, ready: 0, done: false, doneT: 0, escaped: false };
   const down = (d) => !d.alive || d.falling || d.gone;
   const role = (d) => d.obj.userData.role;
-  let first = [], second = [];
+  let first = [], second = [], reserve = [], guards = [];
   const hide = (d) => { d.wait = true; d.hidden = d.noLock = true; d.obj.visible = false; d.pos.set(M.start.x, 15000 + Math.random() * 500, M.start.z); d.obj.position.copy(d.pos); };
   // (a wingman in its slot behind its leader, facing its way)
   const toSlot = (d, L) => {
-    const f = L.fs?.fwd || new THREE.Vector3(1, 0, 0), fx = f.x, fz = f.z, n = Math.hypot(fx, fz) || 1, ux = fx / n, uz = fz / n, [sd, bk, up] = d.slot;
+    const f = L.fs?.fwd || (L.vel.lengthSq() > 1 ? L.vel.clone().setY(0).normalize() : new THREE.Vector3(1, 0, 0)), fx = f.x, fz = f.z, n = Math.hypot(fx, fz) || 1, ux = fx / n, uz = fz / n, [sd, bk, up] = d.slot;
     d.pos.set(L.pos.x - ux * bk - uz * sd, L.pos.y + up, L.pos.z - uz * bk + ux * sd);
-    if (d.fs) { d.fs.fwd.copy(f); d.fs.speed = L.fs?.speed ?? 220; d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); d.fs.mode = 'escort'; }
+    if (d.fs) { d.fs.fwd.copy(f); d.fs.speed = L.fs?.speed ?? Math.max(180, L.vel.length()); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); d.fs.mode = 'escort'; }
     d.obj.position.copy(d.pos);
   };
 
   return {
     area, state, bases: [], start: { x: M.start.x, z: M.start.z }, heading: M.heading,
     start() {
-      const pool = { fighter: [], light: [], heavy: [] };
+      const pool = { fighter: [], light: [], heavy: [], awacs: [] };
       for (const d of drones) { const r = role(d); d.ai = ais[r] || ais.fighter; d.guard = null; d.slot = null; d.pickGuard = null; d.sent = false; d.gone = false; d.fs = null; d.wait = false; d.calm = false; (pool[r] || pool.fighter).push(d); }
       first = []; second = [];
       const forms = [];
-      for (const [type, n, x, z, y, r] of M.wave1) {
+      for (const [type, n, x, z, y, r, E] of M.wave1) {
         const a = Math.random() * Math.PI * 2, post = { x, y, z, r, a }, G = [];
         for (let i = 0; i < n; i++) {
           const d = pool[type].shift(); if (!d) break;
           d.post = post; first.push(d); G.push(d);
           if (i) { d.guard = G[0]; d.slot = M.slot(i); d.pickGuard = () => null; }   // (on their own once their leader is down)
         }
+        // (its escorts: in their slots beside it, after us once we come near)
+        if (E && G[0]) for (let i = 0; i < E[1]; i++) { const d = pool[E[0]].shift(); if (!d) break; d.post = { ...post }; d.guard = G[0]; d.slot = M.slot(G.length); d.pickGuard = () => null; first.push(d); G.push(d); }
         forms.push(G);
       }
-      for (const [type, n] of M.wave2.groups) for (let i = 0; i < n; i++) { const d = pool[type].shift(); if (d) second.push(d); }
+      for (const [type, n] of M.wave2?.groups || []) for (let i = 0; i < n; i++) { const d = pool[type].shift(); if (d) second.push(d); }
+      // (the reinforcements: what's left of that type, hidden until an escort of the plane they guard goes down)
+      reserve = M.respawn ? pool[M.respawn.type].splice(0) : [];
+      guards = M.respawn ? first.filter(d => d.guard && role(d.guard) === M.win).map(d => ({ d, slot: d.slot, t: 0 })) : [];
       weapons.placeDrones();
       for (const G of forms) for (const d of G.slice(1)) toSlot(d, G[0]);
       for (const d of drones) if (!first.includes(d)) hide(d);
@@ -101,13 +152,30 @@ export function createAirBattle({ weapons, ac, rig, terrain, hostile, M }) {
       }
       state.sent = true;
     },
+    // a reinforcement: from beyond sight on the far side of its charge from us, flying in to its slot
+    reinforce(g) {
+      const C = g.d.guard || first.find(d => role(d) === M.win), R = M.respawn;
+      const d = reserve.shift(); if (!d || !C || down(C)) return false;
+      const ax = C.pos.x - ac.pos.x, az = C.pos.z - ac.pos.z, n = Math.hypot(ax, az) || 1, a = Math.atan2(az / n, ax / n) + (Math.random() - 0.5) * 1.2;
+      const x = C.pos.x + Math.cos(a) * R.dist, z = C.pos.z + Math.sin(a) * R.dist, y = Math.max(C.pos.y, terrain.heightAt(x, z) + 1200);
+      d.wait = false; d.hidden = d.noLock = false; d.obj.visible = true; d.sent = false;
+      d.guard = C; d.slot = g.slot; d.pickGuard = () => null; d.post = { ...C.post };
+      d.ai.place(d);
+      d.pos.set(x, y, z); d.fs.mode = 'escort'; d.fs.fwd.set(C.pos.x - x, 0, C.pos.z - z).normalize(); d.fs.speed = 280; d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); d.obj.position.copy(d.pos);
+      g.d = d; g.t = 0;
+      return true;
+    },
     update(dt) {
       state.t += dt;
+      // an escort of the radar plane down: another flies in after a while, for as long as that plane is up
+      if (M.respawn) for (const g of guards) if (down(g.d) && (g.t += dt) >= M.respawn.delay) this.reinforce(g);
+      if (!M.wave2) state.sent = true;
       if (!state.sent && first.length && first.filter(down).length / first.length >= M.wave2.after - 1e-6) {
         if ((state.ready += dt) >= M.wave2.gap) this.sendSecond();
       }
       // won once the second wave is in and every enemy aircraft of both is down
-      if (!state.done && state.sent && first.every(down) && second.every(down)) { state.done = true; state.doneT = 0; }
+      const needed = M.win ? first.filter(d => role(d) === M.win) : null;
+      if (!state.done && state.sent && (needed ? needed.every(down) : first.every(down) && second.every(down))) { state.done = true; state.doneT = 0; }
       if (state.done) state.doneT += dt;
       return state.done;   // (at once: the last kill's shot starts on the kill itself)
     },

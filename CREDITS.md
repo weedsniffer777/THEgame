@@ -53,6 +53,8 @@ All CC-BY 4.0, converted by `tools/model/ground_pack.py` (textures shrunk to 102
 | "Flakpanzer Gepard — Animated Low Poly" | xFORTUNAx | https://skfb.ly/pPtBG | enemy anti-aircraft gun (its turret, guns and radar turn) |
 | "Leopard 2" | Arthur C. Galuppo | https://skfb.ly/pPL6z | enemy tank (convoys; darkened and grimed) |
 | "G6 Howitzer" | DesertFox | https://skfb.ly/o8YZ6 | enemy self-propelled howitzer (convoys; toned olive by `tools/paint/ground_tone.py`) |
+| "SAM S-75 \"Dvina\"" | manyakasia | https://skfb.ly/oQtuJ | enemy surface-to-air missile launcher (its top turns, its rail rises, its missile flies) |
+| "E3d" | manilov.ap | https://skfb.ly/YRON | enemy radar plane (markings painted out, radome spinning) |
 
 ### Pending
 

@@ -20,6 +20,9 @@ export const HOSTILE = {
   // (easy to beat: a hard turn outruns its fins, flying across its line (the beam) loses it, flares fool it; it only
   // surely hits a jet flying straight; and it hurts, it doesn't kill outright: about two to bring a jet down)
   missile: { reach: 9000, thrust: 210, motor: 3.5, drag: 4.5e-5, maxG: 13, life: 16, ignite: 0.15, seeker: 26 * Math.PI / 180, fuse: 7, warhead: 70, blast: 18, notch: 0.4, notchLoss: 1.6 },
+  // a surface-to-air missile (base.js SAM): a big, slower-turning missile with a long motor, fired from the ground out
+  // to ~20 km; flares decoy it as they do a heat seeker; one never kills a whole jet (playerBlast)
+  sam: { reach: 26000, thrust: 150, motor: 7, drag: 3.2e-5, maxG: 9, life: 40, ignite: 0.05, seeker: 30 * Math.PI / 180, fuse: 14, warhead: 90, blast: 26, notch: 0.45, notchLoss: 1.8, leadV: 800, gate: 2.5 },
   flare: { reload: 20, wait: 1, eject: 24, life: 4.2, every: 0.35, decoy: 0.85, decoyOld: 0.5, view: 32 * Math.PI / 180, reach: 3500 },
   // the enemy's flares (attackers, bombers, escorts): a missile of ours seen coming (within `notice` m) is weighed once by
   // the plane it's after and by each escort guarding that plane: with a chance of its own (25-50 %, fixed per plane) it
@@ -133,6 +136,15 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     S.missiles.push(m);
     return m;
   }
+  // a missile off the ground (base.js: a surface-to-air launcher), at p along dir, its own model (obj, nose +Z) and
+  // numbers (cfg, H.sam by default)
+  function launchFrom(p, dir, obj, cfg = H.sam) {
+    scene.add(obj);
+    const m = { obj, p: p.clone(), prev: p.clone(), v: dir.clone().multiplyScalar(40), dir: dir.clone(), t: 0, target: PLAYER, trail: weapons.trails.start(), owner: 'enemy', kind: 'sam', cfg,
+      motor: cfg.motor, life: cfg.life, seen: new Set(), o: p.clone(), flown: 0 };
+    S.missiles.push(m);
+    return m;
+  }
 
   // flares: a pair (one from each dispenser) now, and another every `every` s while held
   function dispense() {
@@ -153,7 +165,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
   // (the first tutorial (tutorial / basic): half the flares, half the chance to pop them, half their pull; its two
   // lesson bombers (d.noFlare) none at all)
   let tutK = 1;
-  const flarer = (d) => { if (d.noFlare) return false; const r = roleOf(d); return r === 'bomber' || r === 'attacker' || r === 'escort' || r === 'light' || r === 'heavy'; };
+  const flarer = (d) => { if (d.noFlare) return false; const r = roleOf(d); return r === 'bomber' || r === 'attacker' || r === 'escort' || r === 'light' || r === 'heavy' || r === 'awacs'; };
   const up = (d) => d.alive && !d.falling && !d.hidden && !d.gone;
   function foePair(d) {
     const right = _a.set(1, 0, 0).applyQuaternion(d.obj.quaternion);
@@ -186,16 +198,18 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
         if (!flarer(d) || d.pos.distanceTo(m.p) > (d.def?.flareNotice ?? FF.notice)) continue;   // (heavy fighters: from further out)
         m.flareSeen ||= new Set(); if (m.flareSeen.has(d)) continue; m.flareSeen.add(d);
         // (a capacity of its own (FF.cap pairs, half in the tutorial), and once a burst is over a cooldown (FF.cool s)
-        // before it answers another missile)
-        d.flaresLeft ??= Math.round(FF.cap * tutK);
+        // before it answers another missile; a type may carry more and fire more a burst (def.flareCap / flarePairs /
+        // flareCool: the radar plane), each pair no better)
+        d.flaresLeft ??= Math.round((d.def?.flareCap ?? FF.cap) * tutK);
         if (d.flareQ > 0 || (d.flareCool ?? 0) > S.simT || d.flaresLeft <= 0) continue;
         d.flareP ??= (FF.chance[0] + Math.random() * (FF.chance[1] - FF.chance[0])) * tutK;
-        if (Math.random() < d.flareP) { d.flareQ = Math.min(d.flaresLeft, FF.pairs[0] + Math.floor(Math.random() * (FF.pairs[1] - FF.pairs[0] + 1))); d.flareT = 0.1 + Math.random() * 0.3; }
+        const PR = d.def?.flarePairs || FF.pairs;
+        if (Math.random() < d.flareP) { d.flareQ = Math.min(d.flaresLeft, PR[0] + Math.floor(Math.random() * (PR[1] - PR[0] + 1))); d.flareT = 0.1 + Math.random() * 0.3; }
       }
     }
     for (const d of drones) if (d.flareQ > 0) {
       if (!up(d)) { d.flareQ = 0; continue; }
-      if ((d.flareT -= dt) <= 0) { foePair(d); d.flareQ--; d.flaresLeft--; d.flareT = FF.every; if (d.flareQ <= 0) d.flareCool = S.simT + FF.cool; }
+      if ((d.flareT -= dt) <= 0) { foePair(d); d.flareQ--; d.flaresLeft--; d.flareT = FF.every; if (d.flareQ <= 0) d.flareCool = S.simT + (d.def?.flareCool ?? FF.cool); }
     }
   }
 
@@ -240,9 +254,9 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     for (let i = rounds.length - 1; i >= 0; i--) if (rounds[i].t >= H.round.life) rounds.splice(i, 1);
 
     // enemy heat seekers
-    const M = H.missile;
     for (const m of S.missiles) {
       if (m.owner !== 'enemy' || m.t >= 1e9) continue;
+      const M = m.cfg || H.missile;
       m.t += dt; m.prev.copy(m.p);
       const speed = m.v.length();
       if (m.t > M.ignite && m.t < M.ignite + M.motor) m.v.addScaledVector(m.dir, M.thrust * dt);
@@ -257,10 +271,10 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       }
       const tg = m.target;
       if (tg && tg.alive && m.t > 0.3) {
-        _a.copy(tg.pos).addScaledVector(tg.vel, m.p.distanceTo(tg.pos) / Math.max(speed, 300)).sub(m.p).normalize();
+        _a.copy(tg.pos).addScaledVector(tg.vel, m.p.distanceTo(tg.pos) / Math.max(speed, M.leadV ?? 300)).sub(m.p).normalize();
         const off = Math.acos(THREE.MathUtils.clamp(m.dir.dot(_a), -1, 1));
         // flying across its line of sight (the beam), its target slips out of its gate now and then
-        let lost = off > M.seeker;                                 // out of its seeker's view: lost
+        let lost = off > M.seeker && m.t > (M.gate ?? 0);          // out of its seeker's view: lost (a launcher's: not while it's still climbing onto its course)
         if (!lost && tg.player && m.t > 1) {
           const los = _b.subVectors(tg.pos, m.p), r = los.length(), vs = tg.vel.length();
           if (r > 300 && vs > 50) { const asp = Math.abs(los.dot(tg.vel)) / (r * vs); if (asp < M.notch && Math.random() < dt * M.notchLoss * (1 - asp / M.notch)) lost = true; }
@@ -309,7 +323,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     for (const m of S.missiles) if (m.owner === 'enemy') m.t = 1e9;
   }
 
-  return { PLAYER, fire, launch, step, render, reset, flares, rounds, playerHit, playerBlast, set tutK(k) { tutK = k; } };
+  return { PLAYER, fire, launch, launchFrom, step, render, reset, flares, rounds, playerHit, playerBlast, set tutK(k) { tutK = k; } };
 }
 
 function segDist(a, b, p) {

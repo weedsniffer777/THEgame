@@ -52,7 +52,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
         if (msl && s.mode !== 'evade') { s.mode = 'evade'; s.t = 0; s.seen = msl; s.breakDir = right0.dot(_a.subVectors(msl.p, d.pos)) > 0 ? -1 : 1; }
         else if (s.mode === 'evade' && (!s.seen || s.seen.t >= 1e9 || s.t > 6)) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; s.seen = null; }
         const stl = hostile?.PLAYER?.stealth ?? 1;   // (a stealthy jet: seen only from nearer)
-        if (s.mode === 'patrol' && live && !d.calm && (d.sent || dist < F.spot * stl)) { s.mode = 'attack'; s.t = 0; }   // (calm: held back by a tutorial, circling on)
+        if (s.mode === 'patrol' && live && !d.calm && (d.sent || s.aggro || d.lastHit || dist < F.spot * stl)) { s.mode = 'attack'; s.t = 0; }   // (once it has gone for us, or we've hit it, it stays after us: s.aggro)   // (calm: held back by a tutorial, circling on)
         // an escort turns on us once we come near it or its charge, and breaks off back to its charge once it has
         // strayed too far from it (F.leash), not turning on us again for a while unless we're right there
         if (G && s.mode === 'escort' && live && (s.cool <= 0 || dist < 1500) && (dist < F.spot * stl || ac.pos.distanceTo(G.pos) < F.guardSpot * stl)) { s.mode = 'attack'; s.t = 0; }
@@ -102,6 +102,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       // just off a runway: climbing out straight ahead until it's well up (or a while has passed), then after us
       if (s.mode === 'climb' && (s.t > 12 || d.pos.y - terrain.heightAt(d.pos.x, d.pos.z) > 700)) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
       if ((s.mode === 'cover' || s.mode === 'escort') && !G) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }   // (its charge gone between decisions)
+      if (s.mode === 'attack') s.aggro = true;
       // where it wants to go
       const want = _c;
       if (s.mode === 'attack') {
@@ -137,7 +138,9 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       } else if (s.mode === 'extend') {
         want.copy(s.fwd).setY(THREE.MathUtils.clamp(s.fwd.y, -0.1, 0.1)).normalize();
       } else {                                                                  // patrol: a wide circle round its post
-        const P0 = d.post || d.pos;
+        // (no post of its own (one sent in, one whose charge is down): it loiters in a circle where it is, never flying straight on)
+        if (!d.post) { const r0 = _b.crossVectors(s.fwd, UP).normalize(); d.post = { x: d.pos.x + r0.x * 2000, y: Math.max(d.pos.y, terrain.heightAt(d.pos.x, d.pos.z) + 1500), z: d.pos.z + r0.z * 2000, r: 2000 }; }
+        const P0 = d.post;
         const off = _b.set(d.pos.x - P0.x, 0, d.pos.z - P0.z), r = off.length() || 1;
         want.set(-off.z, 0, off.x).divideScalar(r).addScaledVector(off, -(r - (P0.r || 1500)) / (r * 1200)).setY(THREE.MathUtils.clamp((P0.y - d.pos.y) / 800, -0.25, 0.25)).normalize();
       }
