@@ -2262,7 +2262,7 @@ if (MODE === 'lobby') {
   for (const p of HANGAR) for (const [k] of p.specials) {
     const [c, w, tough] = JCFG[p.id], n = countOf(p.id, k), G = STORES[k]?.gun;
     perfOf[`${p.id}:${k}`] = { ...jetPerf(armedCfg(c, p.id, k), { alt: MISSION1.playerAlt, maxG: c.maxG ?? INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
-      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.5 * n : k === 'heavy' ? 2.5 * n : 0), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.3 * n : k === 'bomb250' ? 0.3 * n : k === 'gbomb' ? 1.6 * n : k === 'agm' ? 0.6 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
+      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.25 * n : k === 'heavy' ? 1.6 * n : 0), stealth: 1 - (c.stealth ?? 1), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.3 * n : k === 'bomb250' ? 0.3 * n : k === 'gbomb' ? 1.6 * n : k === 'agm' ? 0.6 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
   }
   const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;   // (against the best jet and special on offer)
   // (each mission's recommended loadout: how much air-to-air and air-to-ground it wants, on the pentagon's own scale;
@@ -2272,10 +2272,15 @@ if (MODE === 'lobby') {
   // (air-to-air and air-to-ground: the gun a small baseline of both (its damage a second, the jet's gun and its gun pods
   // together: 30 %), the rest the missiles / rockets / bombs carried for that job; each scaled so the strongest jet and
   // special on offer reads full: the Su-25's bomb load tops air-to-ground)
-  const GW = 0.3, rawAA = (q) => GW * q.gun / best('gun') + (1 - GW) * q.aam / best('aam'), rawAG = (q) => GW * q.gun / best('gun') + (1 - GW) * (q.agm ? q.agm / best('agm') : 0);
-  const topAA = Math.max(...Object.values(perfOf).map(rawAA)), topAG = Math.max(...Object.values(perfOf).map(rawAG));
+  // (air-to-air also counts the airframe (35 %: turn rate, top speed, and stealth, the F-35's: missiles and guns lock on
+  // from half as far), so a fighter reads above a ground-attack jet with the same missiles; the missiles themselves count
+  // mostly by number (a long-range one 1.25, a heavy one 1.6); the Su-30's long-range load and the F-35's both read full)
+  const frame = (q) => 0.5 * q.turn / best('turn') + 0.3 * q.vmax / best('vmax') + 0.2 * q.stealth / 0.5;
+  const rawAA = (q) => 0.15 * q.gun / best('gun') + 0.5 * q.aam / best('aam') + 0.35 * frame(q);
+  const GW = 0.3, rawAG = (q) => GW * q.gun / best('gun') + (1 - GW) * (q.agm ? q.agm / best('agm') : 0);
+  const topAA = Math.min(...['su30:long', 'f35:long'].map(k => perfOf[k] ? rawAA(perfOf[k]) : Infinity)), topAG = Math.max(...Object.values(perfOf).map(rawAG));
   const stats = (p, sp = specialOf(save, p.id)) => { const q = perfOf[`${p.id}:${sp}`];
-    const aa = rawAA(q) / topAA, ag = rawAG(q) / topAG;
+    const aa = Math.min(1, rawAA(q) / topAA), ag = rawAG(q) / topAG;
     return {
       axes: [
         { label: 'SPEED', k: 0.7 * q.vmax / best('vmax') + 0.3 * q.accel / best('accel') },
@@ -2355,11 +2360,11 @@ if (MODE === 'lobby') {
     // (each mission's recommended loadout, set by hand on the pentagon's scale (window.__roles lists every jet and special's): Missions 1 and 3 want air-to-air, 2 and 4 air-to-ground)
     modes: [
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
-        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], need: { aa: 0.35 }, done: save.beaten.includes('mission1'), locked: !isUnlocked('missions', 'mission1') },
+        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], need: { aa: 0.55 }, done: save.beaten.includes('mission1'), locked: !isUnlocked('missions', 'mission1') },
         { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy base', foes: foesOf(MISSION2), need: { ag: 0.19 }, done: save.beaten.includes('mission2'), locked: !isUnlocked('missions', 'mission2') },
-        { id: 'mission6', num: 3, title: 'MISSION 3', brief: 'Destroy all enemy aircraft', foes: AIR_FOES, need: { aa: 0.45 }, done: save.beaten.includes('mission6'), locked: !isUnlocked('missions', 'mission6') },
+        { id: 'mission6', num: 3, title: 'MISSION 3', brief: 'Destroy all enemy aircraft', foes: AIR_FOES, need: { aa: 0.65 }, done: save.beaten.includes('mission6'), locked: !isUnlocked('missions', 'mission6') },
         { id: 'mission5', num: 4, title: 'MISSION 4', brief: 'Stop the convoys before they destroy the base', foes: SIEGE_FOES, need: { ag: 0.4 }, done: save.beaten.includes('mission5'), locked: !isUnlocked('missions', 'mission5') },
-        { id: 'mission3', num: 5, title: 'MISSION 5', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.6 }, done: save.beaten.includes('mission3'), locked: !isUnlocked('missions', 'mission3') },
+        { id: 'mission3', num: 5, title: 'MISSION 5', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.75 }, done: save.beaten.includes('mission3'), locked: !isUnlocked('missions', 'mission3') },
         { id: 'mission4', num: 6, title: 'MISSION 6', brief: 'Destroy the enemy bases', foes: foesOf(MISSION4), need: { ag: 0.6 }, done: save.beaten.includes('mission4'), locked: !isUnlocked('missions', 'mission4') },
         { num: 7, locked: true }] },
       // (free flight: its maps as a list, as the tutorials are; it opens on the one last flown)
