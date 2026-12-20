@@ -901,10 +901,8 @@ body.lobby #pause .page.settings.on { width: 100%; height: 100%; max-height: non
 /* a missile coming at us: the screen's edges red, deeper the closer it is */
 #mslvig { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(255,0,0,0) 55%, rgba(200,0,0,0.38) 85%, rgba(170,0,0,0.6) 100%); }
 /* the flares prompt: as a 'ready' notice, in the warning colour */
-body #warns div.rdy.flr { color: #fff; animation: none; }   /* (on at once, no fade; flashing red / white with the missile pointer: main.js mslWarn) */
+body #warns div.rdy.flr { color: #fff; animation: none; }   /* (on at once, no fade, steady white) */
 body #warns .rdy.flr b { border-color: #fff; color: #fff; }
-body #warns div.rdy.flr.hot { color: #ff6a5c; text-shadow: 0 0 6px rgba(255,90,70,0.7), 0 1px 2px rgba(0,0,0,0.8); }
-body #warns .rdy.flr.hot b { border-color: #ff6a5c; color: #ff6a5c; background: rgba(70,10,8,0.72); }
 body.flare-cue .t-flare { animation: flarecue 0.6s ease-in-out infinite alternate; }
 @keyframes flarecue { from { box-shadow: 0 0 0 0 rgba(255,80,60,0); } to { box-shadow: 0 0 0 5px rgba(255,80,60,0.75); } }
 body.halted.flare-cue .t-flare { animation-play-state: paused; }

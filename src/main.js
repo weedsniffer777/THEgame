@@ -1478,9 +1478,6 @@ function mslWarn(near) {
     if (!mslSeen.has(m)) { mslSeen.add(m); flarePromptId++; }
     flarePromptT = 1;
   }
-  // (the flares prompt flashes hard between red and white with the nearest missile's pointer: faster the closer)
-  const fl = warnsEl.querySelector('.flr');
-  if (fl) { const per = THREE.MathUtils.clamp((near < Infinity ? near : 5000) / 5000, 0.07, 0.45); fl.classList.toggle('hot', Math.floor(performance.now() / 1000 / per) % 2 === 0); }
 }
 // notices: warnings (gear blown back by speed, out of missiles) high in the centre in light red; status (airbrake out,
 // gear down) a little below the centre in white; one per row
