@@ -203,7 +203,7 @@ export function createAirBattle({ weapons, ac, rig, terrain, hostile, M }) {
       }
       // won once the second wave is in and every enemy aircraft of both is down
       const needed = M.win ? first.filter(d => role(d) === M.win) : null;
-      if (!state.done && state.sent && (needed ? needed.every(down) : first.every(down) && second.every(down))) { state.done = true; state.doneT = 0; }
+      if (!state.done && state.sent && !this.holdWin?.() && (needed ? needed.every(down) : first.every(down) && second.every(down))) { state.done = true; state.doneT = 0; }   // (holdWin: the flare lesson's replay waits for its missile to be beaten)
       if (state.done) state.doneT += dt;
       return state.done;   // (at once: the last kill's shot starts on the kill itself)
     },

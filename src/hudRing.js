@@ -10,7 +10,7 @@ const _v = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quatern
 export function createRing(root) {
   const el = document.createElement('div');
   el.id = 'ring';
-  el.innerHTML = `<svg class="circ" width="${2 * R + 4}" height="${2 * R + 4}"><circle cx="${R + 2}" cy="${R + 2}" r="${R}"/></svg>`;
+  el.innerHTML = `<svg class="circ" width="${2 * R + 4}" height="${2 * R + 4}" style="left:${-R - 2}px;top:${-R - 2}px"><circle cx="${R + 2}" cy="${R + 2}" r="${R}"/></svg>`;
   root.appendChild(el);
   const ptrs = [];
   const ptr = (k) => {
@@ -37,6 +37,8 @@ export function createRing(root) {
         const sx = (s.x * 0.5) * innerWidth, sy = -(s.y * 0.5) * innerHeight;
         const behind = _v.z > 0, scr = [innerWidth / 2 + sx - center[0], innerHeight / 2 + sy - center[1]];
         const ang = behind ? Math.atan2(_v.x, _v.y) : Math.atan2(scr[0], -scr[1]);   // 0 = up, clockwise
+        // (a missile already inside the small ring needs no pointer to it: it's right there)
+        if (String(it.kind).startsWith('msl') && !behind && Math.hypot(scr[0], scr[1]) < RM + 6) continue;
         const p = ptr(n++);
         p.style.display = '';
         p.className = 'ptr ' + (it.kind || 'foe');

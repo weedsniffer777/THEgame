@@ -119,7 +119,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     $('.arms .gun').innerHTML = p.gun ? `<i class="ico">${GUN}</i><span>${p.gun.mm} mm</span><span>${p.gun.rpm ? `${p.gun.rpm} RPM` : ''}</span>` : '';
     // (one still to buy: dim, a lock and its price in XP (red when we can't afford it); a click asks to buy it)
     $('.arms .specials').innerHTML = p.locked ? p.specials.filter(([k]) => k !== 'none').map(([k, n]) => `<span class="sp show">${pic(k, p)}<b>×${many(k, n)}</b></span>`).join('') : p.specials.map(([k, n]) => { const c = price?.(plane, k) || 0;
-      return `<button class="sp${k === cur && !pv ? ' on' : ''}${k === pv ? ' pv' : ''}${c ? ' buy' : ''}${c > xpNow ? ' poor' : ''}" data-sp="${k}" aria-label="Weapon">${pic(k, p)}${c ? `<span class="cost"><i class="ico">${LOCK}</i><b>${c}</b><em>XP</em></span>` : n ? `<b>×${many(k, n)}</b>` : ''}</button>`; }).join('');
+      return `<button class="sp${k === cur ? ' on' : ''}${k === pv ? ' pv' : ''}${c ? ' buy' : ''}${c > xpNow ? ' poor' : ''}" data-sp="${k}" aria-label="Weapon">${pic(k, p)}${c ? `<span class="cost"><i class="ico">${LOCK}</i><b>${c}</b><em>XP</em></span>` : n ? `<b>×${many(k, n)}</b>` : ''}</button>`; }).join('');
     const B = bars?.(plane, pv || cur);
     $('.arms .sel h3').textContent = B ? B.name : 'No special weapon equipped';
     const c = pv ? price?.(plane, pv) || 0 : 0, bb = $('.arms .sel .buyb');
