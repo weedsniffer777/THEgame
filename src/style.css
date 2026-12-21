@@ -162,7 +162,11 @@ body.touch #thrScale { display: none; }
 .t-gear { right: max(29px, calc(env(safe-area-inset-right) + 5px)); bottom: 116px; width: 52px; height: 52px; }   /* (above zoom, bottom right: off the left thumb's cluster and the tapes) */
 .t-flare { left: max(470px, calc(env(safe-area-inset-left) + 452px)); bottom: 22px; width: 52px; height: 52px; font-size: 10px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }   /* (on the bottom row, right of the weapon panel: touch.js setFlares lines it up with the panel's edge) */
 .t-flare b { font: 600 10px/1 system-ui, sans-serif; opacity: 0.75; }
-.t-flare.empty { opacity: 0.45; }
+.t-flare { position: absolute; overflow: hidden; align-items: center; }
+.t-flare .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(255,255,255,0.5); pointer-events: none; }   /* (reloading: fills with white from the bottom, as the PC's flare box) */
+.t-flare span, .t-flare b { position: relative; }
+.t-flare.empty { background: rgba(0,0,0,0.75); }
+.t-flare.empty span { opacity: 0.55; } .t-flare.empty b { color: #ff6a5c; opacity: 1; }   /* (out: dark, the count red, as on PC) */
 .t-gear.down { border-color: #fff; color: #fff; line-height: 1.15; box-shadow: 0 0 10px 2px rgba(255,255,255,0.75), inset 0 0 6px rgba(255,255,255,0.35); }
 .t-pause { width: 44px; height: 44px; top: max(16px, env(safe-area-inset-top)); left: calc(max(16px, env(safe-area-inset-left)) + min(210px, 27vh) + 26px); }   /* (just right of the minimap) */
 .t-zoom { right: max(24px, env(safe-area-inset-right)); bottom: 40px; width: 62px; height: 62px; }
@@ -691,7 +695,39 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .mpic { grid-area: 5 / 2 / 6 / 4; position: relative; min-height: 0; display: none; }
 #lobby .detail.haspic .mpic { display: block; }
 /* (laid over its cell, never sizing it: as big as the room the list leaves) */
-#lobby .mpic img { position: absolute; inset: 0; margin: 0 auto; display: block; max-width: 100%; max-height: 100%; aspect-ratio: 1; object-fit: contain; border: 1.5px solid rgba(236,246,238,0.3); box-sizing: border-box; }
+#lobby .mpic { container-type: size; }
+#lobby .mbox { position: absolute; left: 0; right: 0; top: 0; margin: 0 auto; width: min(100cqw, 100cqh); aspect-ratio: 1; }
+#lobby .mpic .mbox > img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; border: 1.5px solid rgba(236,246,238,0.3); box-sizing: border-box; }
+/* (what free flight's settings make, laid over its map: aircraft round our start, bases ahead with their units) */
+#lobby .mpic .ov { position: absolute; inset: 0; pointer-events: none; }
+#lobby .mpic .ov .oa { position: absolute; width: 6%; height: 6%; object-fit: contain; filter: drop-shadow(0 0 2px rgba(0,0,0,0.8)); }
+#lobby .mpic .ov .ob { position: absolute; width: 0; height: 0; }
+#lobby .mpic .ov .ob i { position: absolute; left: 0; top: 0; width: 7.5cqmin; height: 7.5cqmin; transform: translate(-50%, -50%); color: #ff3b30; filter: drop-shadow(0 0 2px rgba(0,0,0,0.85)); }
+#lobby .mpic .ov .ob svg { width: 100%; height: 100%; display: block; }
+#lobby .mpic .ov .ob em { position: absolute; right: -45%; top: -35%; width: 55%; height: 55%; color: #fff; }
+#lobby .mpic .ov .ob span { position: absolute; left: 0; top: 4.2cqmin; transform: translateX(-50%); display: grid; grid-template-columns: repeat(2, auto); justify-items: center; align-items: center; gap: 0.5cqmin 0.8cqmin; padding: 0.5cqmin 0.7cqmin; background: rgba(8,12,18,0.6); }
+#lobby .mpic .ov .ob span img { height: 2.6cqmin; width: auto; max-width: none; display: block; flex: none; }
+/* free flight: three columns: the maps on the left, the settings in the middle, the picked map's picture with what the
+   settings make on it, the jet we have and START on the right */
+#lobby .detail[data-mode="free"] { bottom: 20px; grid-template-columns: minmax(0, 0.24fr) minmax(0, 0.36fr) minmax(0, 0.4fr); grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "map info head" "map info mpic" "map info ours" "map info start"; }
+#lobby .detail[data-mode="free"] > * { min-height: 0; }
+#lobby .detail[data-mode="free"] .info { align-self: stretch; overflow-y: auto; scrollbar-width: none; padding-right: 2px; }
+#lobby .detail[data-mode="free"] .mpic { grid-area: mpic; min-height: 120px; }
+#lobby .detail[data-mode="free"] .ours { --ppm: 17px; gap: 8px; height: 80px; }
+#lobby .detail[data-mode="free"] .ours .pic { min-width: 0; flex: 0 1 auto; }
+#lobby .detail[data-mode="free"] .ours .small { flex: none; padding: 8px 10px; font-size: 12px; }
+#lobby .fset .lbl { margin-bottom: 0 !important; }
+#lobby .fset .lbl.sec { margin-top: 8px; padding-top: 12px; border-top: 1px solid rgba(236,246,238,0.15); }
+@media (max-height: 559px) {
+  #lobby .detail[data-mode="free"] { bottom: 10px; grid-template-columns: minmax(0, 0.25fr) minmax(0, 0.4fr) minmax(0, 0.35fr); }
+  #lobby .detail[data-mode="free"] .ours { --ppm: 8px; height: 30px; gap: 4px; }
+  #lobby .detail[data-mode="free"] .ours .small { padding: 3px 6px; font-size: 8px; }
+  #lobby .detail[data-mode="free"] .ours .carry { display: none; }   /* (no room beside the picture: what it carries is in the hangar) */
+  #lobby .detail[data-mode="free"] .mpic { min-height: 50px; }
+  #lobby .fset .lbl { width: auto !important; white-space: nowrap; }
+  #lobby .fset .lbl.sec { margin-top: 2px; padding-top: 4px; }
+}
 /* the missions as small numbered squares in a carousel, as many in view as fit (the one picked filled in; the ones to come dim, with a
    lock), white arrows either side; the strip drags */
 #lobby .carousel { display: flex; align-items: center; gap: 8px; flex: none; }

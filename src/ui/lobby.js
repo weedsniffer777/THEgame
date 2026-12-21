@@ -83,7 +83,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
       <div class="map"><canvas></canvas></div>
       <div class="list"></div>
       <div class="info"><div class="foes"></div><div class="suits"></div><div class="fset"></div></div>
-      <div class="mpic"><img alt="" draggable="false"></div>
+      <div class="mpic"><div class="mbox"><img alt="" draggable="false"><div class="ov"></div></div></div>
       <div class="ours"><img class="pic" alt="" draggable="false"><div class="carry"></div><button class="small" data-tab="hangar">HANGAR</button></div>
       <button class="start"><i class="ico"></i>START</button>
     </div>`;
@@ -208,14 +208,39 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
   // free flight's settings (the box under its name: the hour; how many enemy aircraft and of which kinds; how many enemy
   // bases, what each has, and whether a base that falls comes back): sliders, a number and picture chips, no sentences
   const clock = (h) => { const m = Math.round(h * 60) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  // free flight's map picture shows what the settings make, as they change: the enemy aircraft round where we start
+  // (each its type's red silhouette, nose toward us), the bases ahead of us where freeflight.js freeFill looks for
+  // them (its spread without the luck), each with the units picked under it and the respawn arrows when on
+  function paintOv() {
+    const ov = $('.mpic .ov'), m = misOf(mis);
+    if (!ov) return;
+    if (!free || mode !== 'free' || !m?.start) { ov.innerHTML = ''; return; }
+    const S = free.settings, [fx, fz, hdg] = m.start, hd = hdg * Math.PI / 180, K = 1 / 40000;   // (each map 40 km across)
+    const cl = (v) => Math.min(0.93, Math.max(0.07, v)), at = (x, y) => `left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%`;
+    let h = '';
+    const kinds = free.types.filter(t => S.types.includes(t[0]));
+    for (let i = 0; i < S.air && kinds.length; i++) {
+      const a = hd + 0.35 + i * 2 * Math.PI / S.air, r = 7000 * K, t = kinds[i % kinds.length];
+      h += `<img class="oa" src="ui/enemies/${t[2]}.png" alt="" draggable="false" style="${at(cl(fx + Math.sin(a) * r), cl(fz - Math.cos(a) * r))};transform:translate(-50%,-50%) rotate(${(a * 180 / Math.PI + 180).toFixed(1)}deg)">`;
+    }
+    const units = free.units.filter(u => S.units.includes(u[0]));
+    for (let i = 0; i < S.bases; i++) {
+      const a = hd + (i - (S.bases - 1) / 2) * 0.95, d = (6500 + i * 1500 + 1250) * K;
+      h += `<div class="ob" style="${at(cl(fx + Math.sin(a) * d), Math.min(0.85, cl(fz - Math.cos(a) * d)))}"><i>${FICONS.base}${S.respawn ? `<em>${FICONS.again}</em>` : ''}</i>${units.length ? `<span>${units.map(u => `<img src="ui/enemies/${u[2]}.png" alt="" draggable="false">`).join('')}</span>` : ''}</div>`;
+    }
+    ov.innerHTML = h;
+  }
   function paintFree(on) {
     const el = $('.fset');
     if (!on || !free) { el.innerHTML = ''; return; }
     const S = free.settings, chip = (k, name, img, onK) => `<button class="chip${onK ? ' on' : ''}" data-k="${k}" aria-pressed="${!!onK}"><img src="ui/enemies/${img}.png" alt="" draggable="false"><span>${name}</span></button>`;
     el.innerHTML = `
+      <span class="lbl">TIME OF DAY</span>
       <div class="frow"><i class="ico">${FICONS.time}</i><input type="range" class="f-tod" min="0" max="24" step="0.25" aria-label="Time"><b class="v f-todv"></b></div>
+      <span class="lbl sec">ENEMY AIRCRAFT</span>
       <div class="frow"><i class="ico">${FICONS.jet}</i><input type="range" class="f-air" min="0" max="8" step="1" aria-label="Aircraft"><b class="v f-airv"></b></div>
       <div class="chips f-types">${free.types.map(([k, name, img]) => chip(k, name, img, S.types.includes(k))).join('')}</div>
+      <span class="lbl sec">ENEMY BASES</span>
       <div class="frow"><i class="ico">${FICONS.base}</i><input type="range" class="f-bases" min="0" max="3" step="1" aria-label="Bases"><b class="v f-basev"></b></div>
       <div class="chips f-units">${free.units.map(([k, name, img]) => chip(k, name, img, S.units.includes(k))).join('')}<button class="chip again${S.respawn ? ' on' : ''}" data-respawn="1" aria-label="Respawn" aria-pressed="${S.respawn}"><i class="ico">${FICONS.again}</i></button></div>`;
     const sync = () => {
@@ -228,6 +253,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
       for (const b of el.querySelectorAll('.f-units .chip[data-k]')) { const o = S.units.includes(b.dataset.k); b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); }
       el.querySelector('.again').classList.toggle('on', S.respawn);
       for (const r of el.querySelectorAll('input[type=range]')) r.style.setProperty('--p', `${(r.value - r.min) / (r.max - r.min) * 100}%`);
+      paintOv();
     };
     const put = () => { free.onChange?.(S); sync(); };
     el.querySelector('.f-tod').oninput = (e) => { S.tod = +e.target.value; put(); };
@@ -254,6 +280,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     $('.tiles').scrollLeft = 0;
     // (a mode whose entries are a list: one bar each, in place of the map; the ones to come dim with a lock)
     $('.detail').dataset.kind = M.list ? 'list' : 'map';
+    $('.detail').dataset.mode = id;
     $('.list').innerHTML = M.list ? M.missions.map(q => q.locked
       ? `<div class="bar locked${q.named ? ' named' : ''}">${q.named ? `<span>${q.title}</span>` : ''}<i class="ico">${LOCK}</i></div>`
       : `<button class="bar${isNew(q.id) ? ' new' : ''}" data-mis="${q.id}">${q.title}</button>`).join('') : '';
@@ -309,6 +336,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     // (a list entry with a picture of its own: free flight's maps, the whole map with where we start)
     $('.detail').classList.toggle('haspic', !!m.pic);
     if (m.pic) $('.mpic img').src = m.pic;
+    paintOv();
     $$('.arr').forEach(a => { a.disabled = !stepTo(+a.dataset.step); });
     reveal();
     onChoose?.(id);

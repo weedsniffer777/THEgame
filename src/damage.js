@@ -276,6 +276,7 @@ export class Damage {
 
   // a round hit at a world point: returns what happened
   hit(worldPoint, vel, dmg = 1) {
+    if (this.immune) return { part: 'none' };   // (immune: the flare lesson's fighters until they've fired)
     const local = this.model.worldToLocal(worldPoint.clone());
     const name = classify(local, this.model.userData.regions);
     const part = this.parts[name];
@@ -288,6 +289,7 @@ export class Damage {
   }
 
   hitPart(name, vel, dmg = 1) {   // (a named part takes the hit; 'body', or one already gone, the airframe)
+    if (this.immune) return { part: 'none' };   // (immune: the flare lesson's fighters until they've fired)
     const part = this.parts[name];
     if (part && !part.broken) {
       if ((part.hp -= dmg) <= 0) { this.breakPart(name, vel); if (part.broken) return { part: name, broke: true }; }
@@ -298,6 +300,7 @@ export class Damage {
   }
 
   breakPart(name, vel = new THREE.Vector3(), fling = 0, force = false) {   // fling: extra outward speed (m/s), e.g. blown apart
+    if (this.immune) return;
     const part = this.parts[name];
     if (!part || part.broken) return;
     if (!force && this.keep?.has(name) && !this.fatal(name)) { part.hp = Math.max(part.hp, 1); return; }   // (a part that must stay on: the last enemy's nose)

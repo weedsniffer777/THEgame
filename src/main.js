@@ -677,17 +677,21 @@ function tutForced() {
 let slowK = 1;
 const flt = { st: FLT ? 'wait' : 'off', m: null, t: 0 };
 window.__flt = flt;   // (dev hook)
-// (the lesson's own prompt stands in for the normal missile warning: its ring pointers, red edges and the triangle on the missile itself stay off while it runs)
-const fltOn = () => flt.st !== 'off' && flt.st !== 'wait';
+// (the lesson shows the normal missile warning as any missile does: ring pointers, red edges, the triangle on the missile)
+const fltOn = () => false;
+// (until the lesson's missile is in the air its fighters can't be brought down: they always get their shot off first)
+function fltImmune(on) { for (const d of weapons.drones) if (d.obj.userData.role === 'light' && d.dmg) d.dmg.immune = on; }
 function fltReset() { flt.win = 0; flt.st = FLT && (BASIC3 || !save.flareDone) ? 'wait' : 'off'; flt.m = null; flt.t = 0; flt.said = false; flt.boom = null; flt.seen = null; slowK = 1; }
 const mslSpot = () => { const m = flt.m; if (!m) return null; const q = screenOf(m.p); return q && [q[0], q[1], 34]; };
 function flareLesson(rdt) {
   window.__ac = ac;
-  if (flt.st === 'off' || !mission) { slowK = 1; return; }
+  if (flt.st === 'off' || !mission) { slowK = 1; if (flt.imm !== false) { flt.imm = false; if (mission) fltImmune(false); } return; }
+  flt.imm = true;
   const ease = (to, rate) => { slowK += (to - slowK) * Math.min(1, rdt * rate); if (Math.abs(slowK - to) < 0.002) slowK = to; };
   if (!running || dead || ending.on) { ease(1, 4); return; }
   flt.t += rdt;
   if (flt.st === 'wait') {
+    fltImmune(true);
     // a missile already after us, else the nearest light fighter fires one at us (put onto us and aggressive if it wasn't yet: the lesson never waits on a fighter's mood)
     flt.m = weapons.S.missiles.find(m => m.owner === 'enemy' && m.target?.player && m.t < 1e9) || null;
     if (!flt.m) {
@@ -710,6 +714,7 @@ function flareLesson(rdt) {
       }
     }
     if (flt.m) {
+      fltImmune(false);
       flt.st = 'msl'; flt.t = 0; flt.said = false; flt.boom = null;
       flt.seen = new Set(hostile.flares.filter(f => !f.foe));                       // (flares already out don't count)
       weapons.S.flaresLeft = weapons.S.flaresMax; weapons.S.flareFill = 0;          // (a full load: the lesson can't be spent)
@@ -2071,7 +2076,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
     touchUi.setGear(running && !dead && tutAllow.gear && (ac.t.ias * 1.944 < 250 || agl < 300 || ac.gearCmd > 0), ac.gearCmd > 0);
     touchUi.setLocked(msl && W.locked);
     touchUi.setWeapon(W.selected ? W.sel : 0, jet.bombType);
-    touchUi.setFlares(W.flaresLeft ?? 0);
+    touchUi.setFlares(W.flaresLeft ?? 0, W.flareFill || 0);
   }
   baseMarks();
   guideHud(); flareHud(); if (!flareBox._placed) { flareBox._placed = true; requestAnimationFrame(flarePlace); }
@@ -2649,7 +2654,7 @@ if (MODE === 'lobby') {
         { id: 'mission3', num: 9, title: 'MISSION 9', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.75 }, done: save.beaten.includes('mission3'), locked: !isUnlocked('missions', 'mission3') },
         { id: 'mission4', num: 10, title: 'MISSION 10', brief: 'Destroy the enemy bases', foes: foesOf(MISSION4), need: { ag: 0.6 }, done: save.beaten.includes('mission4'), locked: !isUnlocked('missions', 'mission4') }] },
       // (free flight: its maps as a list, as the tutorials are; it opens on the one last flown)
-      { id: 'free', name: 'FREE FLIGHT', list: true, current: `free:${MAPS.includes(save.map) && isUnlocked('maps', save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m], pic: `ui/maps/${m}.jpg`, locked: !isUnlocked('maps', m), named: true })) },
+      { id: 'free', name: 'FREE FLIGHT', list: true, current: `free:${MAPS.includes(save.map) && isUnlocked('maps', save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m], pic: `ui/maps/${m}.jpg`, start: m === 'engadin' ? [(WORLD.spawn.x + 20000) / 40000, (WORLD.spawn.z + 20000) / 40000, WORLD.spawn.heading] : [0.5, 0.5, 0], locked: !isUnlocked('maps', m), named: true })) },
       // (the tutorials as a list: the Basic tutorial (the lessons on their two bombers), then room for more to come)
       { id: 'tutorial', name: 'TUTORIAL', list: true, missions: [{ id: 'basic', title: 'BASIC TUTORIAL', foes: [{ ...BOMBERS, n: 2 }] },
         // (the air-to-ground lessons alone, on the Su-25: open with it, after Mission 1)

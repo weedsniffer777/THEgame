@@ -1579,6 +1579,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // that bursts close kills by the damage it does; one further off may only tear something away.
   const _wb = new THREE.Box3(), _wc = new THREE.Vector3();
   function warheadBlast(d, p, D, R, by, sure = false) {   // (sure: no survival chance: the heavy missile's)
+    if (d.dmg?.immune) return;
     if (!d.alive) return;
     // (a tough type may come through a missile's burst: with chance def.missileSave, the damage that would bring it
     // down isn't done (no fatal part torn off; those parts and the airframe left with a quarter of their strength), everything else is: the attackers)

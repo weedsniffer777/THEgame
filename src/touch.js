@@ -30,7 +30,7 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
     <div class="t-throttle"><b class="pct"></b><div class="bar"></div>${ticks}<div class="grip"></div></div>
     <button class="t-btn t-brake" aria-label="Airbrake">BRAKE</button>
     <button class="t-btn t-gear" aria-label="Landing gear" hidden>GEAR</button>
-    <button class="t-btn t-flare" aria-label="Flares">FLARE<b></b></button>
+    <button class="t-btn t-flare" aria-label="Flares"><i class="fill"></i><span>FLARE</span><b></b></button>
     <button class="t-btn t-zoom" aria-label="Zoom">${ZOOM}</button>
     <button class="t-fire" aria-label="Fire">${BULLET}</button>
     <button class="t-btn t-pause" aria-label="Pause">${PAUSE}</button>`;
@@ -85,7 +85,7 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
   const fire = root.querySelector('.t-fire'), gear = root.querySelector('.t-gear');
   hold(fire, (on) => onFire(on));
   hold(root.querySelector('.t-brake'), (on) => onAirbrake?.(on));
-  const flare = root.querySelector('.t-flare'), flareN = flare.querySelector('b');
+  const flare = root.querySelector('.t-flare'), flareN = flare.querySelector('b'), flareFill = flare.querySelector('.fill');
   hold(flare, (on) => onFlare?.(on));
   hold(root.querySelector('.t-zoom'), (on) => onZoom?.(on));
   gear.addEventListener('pointerdown', e => { e.preventDefault(); onGear?.(); });
@@ -96,8 +96,10 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
     setPct(p, ab) { const t = p == null ? '' : p + '%'; if (pctEl.textContent !== t) pctEl.textContent = t; pctEl.classList.toggle('ab', !!ab); },
     setLocked(on) { fire.classList.toggle('locked', on); },
     // the flares left, under FLARE (dim when there are none)
-    setFlares(n) {
+    // (fill: the reload's progress while they're all gone, filling the button with white from the bottom, as the PC's flare box does)
+    setFlares(n, fill = 0) {
       const t = String(n); if (flareN.textContent !== t) { flareN.textContent = t; flare.classList.toggle('empty', !n); }
+      const h = n ? '0%' : `${(Math.min(1, fill) * 100).toFixed(1)}%`; if (flareFill.style.height !== h) flareFill.style.height = h;
       // (on the bottom row beside the weapon panel, whose width depends on the jet's weapons: lined up with its right edge now
       // and then, unless the player has placed the flares or the panel in the layout)
       flare._n = (flare._n || 0) + 1;
