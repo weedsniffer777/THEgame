@@ -160,7 +160,7 @@ export function createSky() {
         // (the Earth's shadow); the sides are in between. Everything eases with the angle from the sun's bearing.
         if (uTwilight > 0.001) {
           vec2 h2 = normalize(rd.xz + vec2(1e-4)), s2 = normalize(uSkySun.xz + vec2(1e-4));
-          float sa = dot(h2, s2) * 0.5 + 0.5;                          // 1 toward the sun .. 0 away from it
+          float sa = clamp(dot(h2, s2) * 0.5 + 0.5, 0.0, 1.0);         // 1 toward the sun .. 0 away from it (clamped: a hair below 0 straight away from it makes pow() NaN on real GPUs)
           float lowK = exp(-up * 4.5), band = exp(-up * 14.0);
           vec3 side = mix(uAnti, mix(uHorizon, uSunGlow, 0.55), smoothstep(0.0, 1.0, sa));
           col = mix(col, side, uTwilight * lowK * 0.92);
@@ -179,7 +179,7 @@ export function createSky() {
           float wisp = smoothstep(0.5, 0.66, n1 * 0.65 + n2 * 0.35) * smoothstep(0.42, 0.6, n3);
           float fade = smoothstep(0.0, 0.12, up) * (1.0 - 0.5 * smoothstep(0.4, 1.0, up));
           vec2 h2c = normalize(rd.xz + vec2(1e-4)), s2c = normalize(uSkySun.xz + vec2(1e-4));
-          float sac = dot(h2c, s2c) * 0.5 + 0.5;
+          float sac = clamp(dot(h2c, s2c) * 0.5 + 0.5, 0.0, 1.0);
           vec3 cc = mix(vec3(1.0, 0.99, 0.97), mix(uAnti * 1.4, uSunGlow * 1.5, pow(sac, 1.5)), uTwilight);
           float amt = wisp * fade * mix(mix(0.2, 0.3, uTwilight), 0.04, uNight);
           col = mix(col, cc * mix(1.0, 0.25, uNight), amt);
@@ -223,7 +223,7 @@ export function createSky() {
           float vis = smoothstep(0.02, 0.2, rd.y - dip) * (1.0 - smoothstep(0.0, 1.2, exp(-ang * 2.2)));
           // the Milky Way: the real sky's panorama (galactic coordinates), turned so its band arcs across ours
           vec3 g = mat3(-0.382, 0.032, 0.924, -0.882, 0.287, -0.375, -0.277, -0.958, -0.081) * rd;   // (its bright core low in the west, the band arcing high over the south)
-          vec2 guv = vec2(atan(g.x, -g.z) / 6.2831853 + 0.5, asin(clamp(g.y, -1.0, 1.0)) / 3.1415927 + 0.5);
+          vec2 guv = vec2(atan(g.x, abs(g.z) < 1e-5 ? -1e-5 : -g.z) / 6.2831853 + 0.5, asin(clamp(g.y, -1.0, 1.0)) / 3.1415927 + 0.5);
           vec3 mw = texture2D(uMilky, guv).rgb * uHasNight;
           col += (vec3(0.8, 0.88, 1.0) * (star * 0.55 + big * 1.1) + mw * 1.1) * vis * uNight;
           // the moon: a real moon's face (full: it stands where the light comes from) on a sphere, darkening a little
@@ -232,14 +232,17 @@ export function createSky() {
           vec3 ax = normalize(cross(uSunDir, vec3(0.0, 1.0, 0.0))), ay = cross(ax, uSunDir);
           vec2 mp = vec2(dot(rd, ax), dot(rd, ay)) / sin(radians(MR));
           float mr2 = dot(mp, mp), mz = sqrt(max(1.0 - mr2, 0.0));
-          vec2 muv = vec2(atan(mp.x, mz) / 6.2831853 + 0.5, asin(clamp(mp.y, -1.0, 1.0)) / 3.1415927 + 0.5);
+          vec2 muv = vec2(atan(mp.x, max(mz, 1e-4)) / 6.2831853 + 0.5, asin(clamp(mp.y, -1.0, 1.0)) / 3.1415927 + 0.5);
           vec3 face = mix(vec3(0.75), texture2D(uMoon, muv).rgb, uHasNight) * (0.7 + 0.3 * mz);
           moon = (1.0 - smoothstep(MR - 0.06, MR + 0.04, md)) * smoothstep(0.6, 0.95, uNight);
           float ang0 = acos(clamp(dot(rd, uSunDir), -1.0, 1.0));
           col += vec3(0.45, 0.55, 0.85) * (exp(-ang0 * 9.0) * 0.55 + exp(-ang0 * 2.5) * 0.07) * smoothstep(0.6, 0.95, uNight);
           col = mix(col, face * vec3(1.0, 1.0, 1.04) * 1.9, moon);
         }
-        gl_FragColor = vec4(col, 1.0);
+        // (never a NaN: one bad pixel captured into the shelter's reflection map spreads through all of it and turns
+        // every shiny surface black)
+        if (any(isnan(col)) || any(isinf(col))) col = uHorizon;
+        gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         // the disc itself: pure white, written after tone mapping so nothing can grey it
