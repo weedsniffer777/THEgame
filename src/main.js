@@ -1673,8 +1673,9 @@ const PROG = MODE === 'mission4' ? 'bases' : GM?.airfield ? 'air' : SIEGE_M ? 'c
 const prog = PROG ? document.createElement('div') : null;
 if (prog) {
   const ICON = {
-    air: '<svg viewBox="0 0 24 24"><path d="M12 1 14 8 23 14.2V16.4L14 14.6 13.6 20 16.2 22V23.2L12 22.3 7.8 23.2V22L10.4 20 10 14.6 1 16.4V14.2L10 8Z"/></svg>',
-    convoys: '<svg viewBox="0 0 36 12">' + [0, 12, 24].map(x => `<rect x="${x}" y="3" width="8" height="5" rx="1"/><rect x="${x + 6}" y="1.2" width="4.4" height="3.8" rx="1"/><circle cx="${x + 2.4}" cy="9.4" r="1.5"/><circle cx="${x + 8}" cy="9.4" r="1.5"/>`).join('') + '</svg>',
+    // (the lobby's own red silhouettes, public/ui/enemies/: never icons drawn for this)
+    air: '<img class="sil" src="ui/enemies/fighter.png" alt="">',
+    convoys: '<span class="col">' + ['tank', 'artillery', 'truck'].map(n => `<img class="sil ${n}" src="ui/enemies/${n}.png" alt="">`).join('') + '</span>',
     bases: `<svg viewBox="-20 -20 40 40"><circle r="15" fill="none" stroke-width="3.6"/><path d="${starPath(8.5, 3.6)}"/></svg>`,
   };
   prog.id = 'prog'; prog.classList.toggle('beside', !!HOME);
