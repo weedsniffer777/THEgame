@@ -94,7 +94,9 @@ export const LOD = { big: 16000, small: 6500 };
 // a surface-to-air missile launcher: sees us out to reach (times our stealth) while we're more than low m over the
 // ground under us and in its line of sight, swings onto us (yaw / pitch rad/s), fires once it has held us for lock s,
 // one missile of a base's in the air at a time, its rail reloaded every reload s
-export const SAM = { reach: 18000, low: 120, yaw: 0.6, pitch: 0.4, lock: 2.5, reload: 12, first: [4, 10] };
+// (minEl: it can't fire at anything more than this far below its own level, rad: a launcher on a ridge can't shoot
+// down into the valley under it)
+export const SAM = { reach: 18000, low: 120, minEl: -12 * Math.PI / 180, yaw: 0.6, pitch: 0.4, lock: 2.5, reload: 12, first: [4, 10] };
 // how far the enemy layout's core reaches from its middle (for findFlat)
 export const BASE_SIZE = { x0: -120, x1: 175, z0: -120, z1: 80 };   // (its core: the guns and dump outside may stand on slopes)
 const SIZE = { 0: 26, sam: 12, hangar: 26, tower: 9, tent: 10, truck: 11, car: 10, spaag: 11, tank: 11, artillery: 12 };   // (a target's reach: its sphere's radius; generous, so hits count)
@@ -440,7 +442,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       const up = _up.crossVectors(shoot, lat).normalize();
       shoot.addScaledVector(lat, (g.bias.x * g.walk * AA.walk) + (Math.random() - 0.5) * 2 * AA.spread).addScaledVector(up, (g.bias.y * g.walk * AA.walk) + (Math.random() - 0.5) * 2 * AA.spread).normalize();
       g.acc += dt * AA.rate;
-      while (g.acc >= 1) { g.acc -= 1; hostile.fire(_m.clone().addScaledVector(shoot, 3), shoot, new THREE.Vector3(), side === 'foe' ? AA.dmg : AA.friendDmg, AA.speed, side !== 'foe'); }
+      while (g.acc >= 1) { g.acc -= 1; hostile.fire(_m.clone().addScaledVector(shoot, 3), shoot, new THREE.Vector3(), side === 'foe' ? AA.dmg : AA.friendDmg, AA.speed, side !== 'foe', 'AA gun'); }
     }
   }
   // the surface-to-air missile launchers (SAM): swing onto us, hold us, fire; one of this base's missiles up at a time
@@ -458,9 +460,10 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       const o = l.it.object; _l.copy(o.position).setY(o.position.y + 5);
       const dist = _l.distanceTo(P0.pos), agl = P0.pos.y - (terrain ? terrain.heightAt(P0.pos.x, P0.pos.z) : 0);
       // (sees us: in reach, not hugging the ground, in its line of sight; checked again every ~0.5 s)
-      if ((l.look = (l.look ?? 0) - dt) <= 0) { l.look = 0.4 + Math.random() * 0.2; l.sees = dist < SAMX.reach * (P0.stealth ?? 1) && agl > SAMX.low && (!weapons || weapons.clearLine(_l, P0.pos)); }
+      if ((l.look = (l.look ?? 0) - dt) <= 0) { l.look = 0.4 + Math.random() * 0.2; l.sees = dist < SAMX.reach * (P0.stealth ?? 1) && agl > SAMX.low && Math.asin(THREE.MathUtils.clamp((P0.pos.y - _l.y) / Math.max(dist, 1), -1, 1)) > SAMX.minEl && (!weapons || weapons.clearLine(_l, P0.pos)); }
       if (!l.sees) { l.held = Math.max(0, l.held - dt); continue; }
       _ld.subVectors(P0.pos, _l).normalize();
+      if (Math.asin(THREE.MathUtils.clamp(_ld.y, -1, 1)) < SAMX.minEl) { l.held = Math.max(0, l.held - dt); continue; }   // (dropped below its level since the last look)
       const want = Math.atan2(_ld.x, _ld.z) - o.rotation.y, wp = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(_ld.y, -1, 1)) + 0.12, 0.15, 1.2);
       const dy = Math.atan2(Math.sin(want - l.yaw), Math.cos(want - l.yaw));
       l.yaw += THREE.MathUtils.clamp(dy, -SAMX.yaw * dt, SAMX.yaw * dt); l.pitch += THREE.MathUtils.clamp(wp - l.pitch, -SAMX.pitch * dt, SAMX.pitch * dt);

@@ -227,18 +227,36 @@ export function createOverlay() {
       }
       drawSpots();
     },
-    // the end-of-mission card: the time, then REPLAY and the prominent LOBBY (a left-pointing triangle, then LOBBY) on the right
-    showEnd(stats, onReplay, onLobby) {
-      const mm = Math.floor(stats.time / 60), ss = String(Math.floor(stats.time % 60)).padStart(2, '0');
-      end.innerHTML = `<div class="box"><div class="time">${mm}:${ss}</div>
-        <div class="btns"><button class="replay">REPLAY</button><button class="lobby big"><svg class="bk" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5 L11.5 7 L3 12.5 Z" fill="currentColor"/></svg>LOBBY</button></div></div>`;
-      wireEnd(onReplay, onLobby);
+    // the results (mission complete or failed, or our jet lost in free flight): R = { win, time, cause, by, byPic, rows:
+    // [{ name, pic, n, xp }], xp, unlocks: [{ pic, num }], snap }. A band across the top (Mission complete / Mission
+    // failed), under it how we went down (failed) and the time; on the left a box DESTROYED with everything we destroyed
+    // (its picture, the plain word, ×count and its XP); on the right the XP counting up and what was just unlocked (a
+    // picture each with a NEW! flag), or, lost, a snapshot of the damage view as it was when the jet was lost (and who
+    // shot it down); then the buttons: won, REPLAY and the prominent LOBBY; failed, LOBBY and the prominent REPLAY
+    showEnd(R, onReplay, onLobby) {
+      R = R || {};
+      const win = !!R.win, t = R.time || 0, mm = Math.floor(t / 60), ss = String(Math.floor(t % 60)).padStart(2, '0');
+      const esc = (v) => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      const pic = (src) => src ? `<img src="${src}" alt="" draggable="false">` : '<i></i>';
+      const rows = (R.rows || []).map(r => `<div class="dr">${pic(r.pic)}<span>${esc(r.name)}</span><b>×${r.n}</b><em>+${r.xp}</em></div>`).join('');
+      const cause = !win && R.cause ? `<div class="cause">${esc(R.cause)}${R.by ? ` ${R.byPic ? `<img src="${R.byPic}" alt="" draggable="false">` : ''}<span>${esc(R.by)}</span>` : ''}</div>` : '';
+      const news = (R.unlocks || []).map(u => `<div class="nu">${u.pic ? `<img src="${u.pic}" alt="" draggable="false">` : `<b>${u.num}</b>`}<i>NEW!</i></div>`).join('');
+      const right = win
+        ? (news ? `<div class="news">${news}</div>` : '')
+        : (R.snap ? `<div class="snap"><img src="${R.snap}" alt="" draggable="false">${R.by && R.cause?.startsWith('Shot down') ? `<div class="by">Shot down by ${R.byPic ? `<img src="${R.byPic}" alt="" draggable="false">` : ''}</div>` : ''}</div>` : '');
+      const tri = win ? 'M3 1.5 L11.5 7 L3 12.5 Z' : 'M11 1.5 L2.5 7 L11 12.5 Z';
+      const lobbyB = `<button class="lobby${win ? ' big' : ''}"><svg class="bk" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="${tri}" fill="currentColor"/></svg>LOBBY</button>`, replayB = `<button class="replay${win ? '' : ' big'}">REPLAY</button>`;
+      end.innerHTML = `<div class="res ${win ? 'win' : 'fail'}"><div class="band">${win ? 'Mission complete' : 'Mission failed'}</div>
+        <div class="box">${cause}<div class="time">${mm}:${ss}</div>
+        <div class="cols"><div class="dest"><span class="lbl">DESTROYED</span><div class="list">${rows || '<div class="none">–</div>'}</div></div>
+        <div class="side"><div class="xp"><b>+0</b><span>XP</span></div>${right}</div></div>
+        <div class="btns">${win ? replayB + lobbyB : lobbyB + replayB}</div></div></div>`;
+      // (the XP counts up from nothing)
+      const xb = end.querySelector('.xp b'), X = Math.max(0, Math.round(R.xp || 0)), t0 = performance.now();
+      const run = () => { const k = Math.min(1, (performance.now() - t0) / 1200), e = 1 - Math.pow(1 - k, 3); xb.textContent = '+' + Math.round(X * e); if (k < 1 && end.classList.contains('on')) requestAnimationFrame(run); };
+      wireEnd(onReplay, onLobby); requestAnimationFrame(run);
     },
-    // the death / mission failed screen: the LOBBY button (triangle, LOBBY) on the left, the prominent REPLAY on the right
-    showDeath(onRetry, onLobby) {
-      end.innerHTML = `<div class="box"><div class="btns"><button class="lobby"><svg class="bk" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M11 1.5 L2.5 7 L11 12.5 Z" fill="currentColor"/></svg>LOBBY</button><button class="replay big">REPLAY</button></div></div>`;
-      wireEnd(onRetry, onLobby);
-    },
+    showDeath(R, onRetry, onLobby) { this.showEnd({ ...(R || {}), win: false }, onRetry, onLobby); },
     hideEnd() { end.classList.remove('on'); },
   };
 }

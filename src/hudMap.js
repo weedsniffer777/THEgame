@@ -128,9 +128,9 @@ export function createMap(root, terrain) {
     }
     for (const m of missiles) {
       const [x, y] = P(m.p.x, m.p.z); if (x < -8 || y < -8 || x > px + 8 || y > px + 8) continue;
-      const h = Math.hypot(m.v.x, m.v.z) || 1, L = (m.bomb ? 2.6 : 4.5) * dpr, dx = m.v.x / h * L, dy = m.v.z / h * L, ours = m.owner === 'player';
-      G.beginPath(); G.moveTo(x - dx, y - dy); G.lineTo(x, y); G.strokeStyle = ours ? '#ffffff' : '#ff5a48'; G.lineWidth = (m.bomb ? 3.4 : 2.4) * dpr; G.stroke();
-      flying.push([x, y, dx, dy, ours, m.bomb]);
+      const h = Math.hypot(m.v.x, m.v.z) || 1, L = (m.bomb ? 2.6 : m.rocket ? 2.4 : 4.5) * dpr, dx = m.v.x / h * L, dy = m.v.z / h * L, ours = m.owner === 'player';
+      if (!m.rocket) { G.beginPath(); G.moveTo(x - dx, y - dy); G.lineTo(x, y); G.strokeStyle = ours ? '#ffffff' : '#ff5a48'; G.lineWidth = (m.bomb ? 3.4 : 2.4) * dpr; G.stroke(); }   // (rockets: no glow, too many of them)
+      flying.push([x, y, dx, dy, ours, m.bomb ? 'bomb' : m.rocket ? 'rocket' : '']);
     }
     if (cores.length || flying.length) {
       g.save();
@@ -164,8 +164,10 @@ export function createMap(root, terrain) {
     }
     // missiles in flight: a short glowing line along each one's path (a falling bomb shorter and fatter), its glow on the layer above
     g.lineCap = 'round';
-    for (const [x, y, dx, dy, ours, bomb] of flying) {
+    for (const [x, y, dx, dy, ours, kind] of flying) {
+      const bomb = kind === 'bomb';
       g.beginPath(); g.moveTo(x - dx, y - dy); g.lineTo(x, y);
+      if (kind === 'rocket') { g.strokeStyle = ours ? 'rgba(255,255,255,0.9)' : '#ff6a58'; g.lineWidth = 0.9 * dpr; g.stroke(); continue; }   // (a rocket: a small thin line, no core)
       g.strokeStyle = ours ? 'rgba(255,255,255,0.85)' : '#ff5a48'; g.lineWidth = (bomb ? 2.8 : 1.7) * dpr; g.stroke();
       g.strokeStyle = ours ? '#ffffff' : '#ff8676'; g.lineWidth = (bomb ? 1.4 : 0.7) * dpr; g.stroke();   // a hot core: white for ours, red for the enemy's
     }

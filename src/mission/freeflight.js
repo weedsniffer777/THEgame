@@ -5,20 +5,46 @@ import { findFlat } from './base.js';
 // Free flight's settings (save.free, set in the lobby's FREE FLIGHT screen) turned into a config for the ground-attack
 // module (mission2.js createMission2, M.free: it never ends, nothing counts as won or failed, no mission area):
 //   tod      the hour of day (world/sky.js setTimeOfDay), 0-24
-//   air      how many enemy aircraft are up at once (0-8): they come in from beyond sight, one after another, and a
-//            new one for each that falls; 0 = none
+//   air      how many enemy aircraft are up at once (0-20), spread over the map at the start; 0 = none
+//   airRespawn  a new one comes in (from beyond sight round us) for each that falls
 //   types    which kinds fly: 'fighter' (the early swept-wing jet), 'light' (the camo F-5 flown as a fighter, with
-//            heat seekers and flares), 'heavy' (the Su-30 with long-range missiles)
+//            heat seekers and flares), 'heavy' (the Su-30 with long-range missiles), 'attacker' (the Su-25, flown as a
+//            fighter), 'bomber' and 'awacs' (the radar plane): those two circle where they are
+//   seed     where the bases and the first aircraft go (freeSpots): the lobby's reroll picks a new one
 //   bases    how many enemy bases (0-3), spread out over the map 6-12 km from where we start, each flattest dry ground
 //   units    what a base has besides its hangars, trucks, tents and towers: 'aa' (anti-aircraft guns), 'sam' (missile
 //            launchers), 'tank', 'artillery', and 'convoy' (vehicles driving between the bases (or out and back from
 //            the one))
 //   respawn  a base that has fallen is back whole 90 s later
 
-export const FREE_TYPES = [['fighter', 'Fighter', 'fighter'], ['light', 'Light fighter', 'escort'], ['heavy', 'Heavy fighter', 'heavy']];   // [id, the plain words, picture]
+export const FREE_TYPES = [['fighter', 'Fighter', 'fighter'], ['light', 'Light fighter', 'escort'], ['heavy', 'Heavy fighter', 'heavy'], ['attacker', 'Attacker', 'attacker'], ['bomber', 'Bomber', 'bomber'], ['awacs', 'Radar plane', 'awacs']];   // [id, the plain words, picture]
 export const FREE_UNITS = [['aa', 'AA gun', 'aagun'], ['sam', 'Missile launcher', 'sam'], ['tank', 'Tank', 'tank'], ['artillery', 'Artillery', 'artillery'], ['convoy', 'Truck', 'truck']];
-export const FREE_DEFAULT = () => ({ tod: 12, air: 2, types: ['fighter'], bases: 0, units: ['aa'], respawn: false });
-export const FREE_LIMITS = { air: [0, 8], bases: [0, 3] };
+export const FREE_DEFAULT = () => ({ tod: 12, air: 4, airRespawn: true, types: ['fighter'], bases: 0, units: ['aa'], respawn: true, seed: 1 });
+export const FREE_LIMITS = { air: [0, 20], bases: [0, 3] };
+// (the kinds that circle where they are instead of fighting: weapons.js flies them by mission/airbattle.js circleAI)
+export const FREE_CIRCLE = ['bomber', 'awacs'];
+
+// where things go, as fractions of the map (each map 40 km across, start = [x, y] of where we start): the bases (flat
+// ground is looked for round each once the map is in) and the aircraft up at the start, spread over the whole map at
+// random by the seed (the same seed, the same spread: the lobby's picture shows what the run will have), the bases at
+// least ~5.5 km apart and ~6 km from us, the aircraft ~4.5 km from us
+export function freeSpots(s, start) {
+  let t = (s.seed >>> 0) || 1;
+  const rnd = () => { t = (t + 0x6D2B79F5) >>> 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
+  const pick = (n, lo, hi, fromUs, apart, list = []) => {
+    const out = [];
+    for (let k = 0; out.length < n && k < n * 300; k++) {
+      const p = [lo + rnd() * (hi - lo), lo + rnd() * (hi - lo)], far = k > n * 200 ? 0.5 : 1;   // (crowded: the gaps relax)
+      if (Math.hypot(p[0] - start[0], p[1] - start[1]) < fromUs * far) continue;
+      if ([...out, ...list].some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < apart * far)) continue;
+      out.push(p);
+    }
+    return out;
+  };
+  const bases = pick(s.bases, 0.12, 0.88, 0.15, 0.14);
+  const air = pick(s.air, 0.08, 0.92, 0.11, 0.045);
+  return { bases, air };
+}
 
 // the settings as the save holds them (anything missing or out of range put right)
 export function freeSettings(f) {
@@ -28,7 +54,9 @@ export function freeSettings(f) {
   s.air = num(s.air, ...FREE_LIMITS.air, D.air); s.bases = num(s.bases, ...FREE_LIMITS.bases, D.bases);
   s.types = (Array.isArray(s.types) ? s.types : D.types).filter(t => FREE_TYPES.some(x => x[0] === t));
   s.units = (Array.isArray(s.units) ? s.units : D.units).filter(u => FREE_UNITS.some(x => x[0] === u));
-  s.respawn = !!s.respawn;
+  s.respawn = s.respawn !== false; s.airRespawn = s.airRespawn !== false;
+  s.seed = Number.isFinite(+s.seed) ? (+s.seed >>> 0) || 1 : 1;
+  if (!s.types.length) s.types = ['fighter'];
   return s;
 }
 
@@ -36,13 +64,16 @@ export function freeSettings(f) {
 // roster is built in), the layout, the tunes. freeFill puts the bases and the start in once the map is loaded.
 export function freeInit(f, map) {
   const s = freeSettings(f), kinds = s.air > 0 ? FREE_TYPES.map(t => t[0]).filter(t => s.types.includes(t)) : [];
-  const pool = kinds.length ? Math.min(30, Math.max(12, s.air * 4)) : 0, each = kinds.length ? Math.ceil(pool / kinds.length) : 0;
-  const fighters = [];
-  for (const k of kinds) for (let i = 0; i < each; i++) fighters.push({ late: true, from: 'spawn', up: 1500, light: k === 'light', heavy: k === 'heavy' });
+  // (respawning: a pool of each kind to draw from, the one that fell back in the pool; not: just the ones up at the start,
+  // shared out between the kinds)
+  const fighters = [], add = (k) => fighters.push({ late: true, from: 'spawn', up: 1500, kind: k, light: k === 'light', heavy: k === 'heavy' });
+  if (kinds.length && s.airRespawn) { const each = Math.ceil(Math.min(36, Math.max(12, s.air * 2)) / kinds.length); for (const k of kinds) for (let i = 0; i < each; i++) add(k); }
+  else if (kinds.length) { const n = kinds.map((k, i) => Math.floor(s.air / kinds.length) + (i < s.air % kinds.length ? 1 : 0)); kinds.forEach((k, i) => { for (let j = 0; j < n[i]; j++) add(k); }); }
   return {
     free: true, s, map, layout: 'plains', heading: 0, start: { x: 0, z: 0, alt: 3000, speed: 230 },
     bases: [], area: { from: 0, to: 0, half: 0, lim: 0 }, route: null, convoys: [], fighters,
     aaTune: MISSION2.aaTune, fighterTune: { ...AIRBATTLE.fighterTune, spot: 6500 }, lightTune: AIRBATTLE.lightTune, heavyTune: AIRBATTLE.heavyTune,
+    attackTune: { ...AIRBATTLE.fighterTune, spot: 6500, vMax: 262, speed: [190, 240], g: 6, g0: 7 }, circleTune: { speed: 170, bank: 0.3 },
     spawn: { cap: s.air, field: -1, first: 4, every: [5, 11], dist: [5500, 9000] }, lost: 0.2, respawnAfter: s.respawn ? 90 : 0,
   };
 }
@@ -53,15 +84,15 @@ export function freeFill(M, T, sp) {
   const s = M.s, x0 = T.ox + 800, x1 = T.ox + T.w * T.s - 800, z0 = T.oz + 800, z1 = T.oz + T.h * T.s - 800;
   M.heading = sp.heading; M.start = { x: sp.x, z: sp.z, alt: sp.y, speed: sp.speed };
   M.areaPoly = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-  const hd = sp.heading * Math.PI / 180, spots = [];
-  for (let i = 0; i < s.bases; i++) {
-    for (let tries = 0; tries < 12 && spots.length === i; tries++) {
-      const a = hd + (i - (s.bases - 1) / 2) * 0.95 + (Math.random() - 0.5) * 0.5 + (tries ? (Math.random() - 0.5) * 2 : 0), d = 6500 + i * 1500 + Math.random() * 2500 + tries * 400;
-      const cx = Math.min(x1 - 2000, Math.max(x0 + 2000, sp.x + Math.sin(a) * d)), cz = Math.min(z1 - 2000, Math.max(z0 + 2000, sp.z - Math.cos(a) * d));
-      const f = findFlat(T, cx, cz, { radius: 2500, step: 250 });
-      if (f && spots.every(p => Math.hypot(p.x - f.x, p.z - f.z) > 3500) && Math.hypot(f.x - sp.x, f.z - sp.z) > 4000) spots.push({ x: f.x, z: f.z });
-    }
+  // (the spread the seed gives, the same the lobby's picture shows: map fractions to world metres, each base on the
+  // flattest dry ground near its spot)
+  const MX0 = T.ox, MZ0 = T.oz, MW = T.w * T.s, MH = T.h * T.s, toW = (f) => [MX0 + f[0] * MW, MZ0 + f[1] * MH];
+  const SP = freeSpots(s, [(sp.x - MX0) / MW, (sp.z - MZ0) / MH]), spots = [];
+  for (const f of SP.bases) {
+    const [cx, cz] = toW(f), g = findFlat(T, cx, cz, { radius: 2000, step: 250 }) || { x: cx, z: cz };
+    if (spots.every(p => Math.hypot(p.x - g.x, p.z - g.z) > 3000)) spots.push({ x: g.x, z: g.z });
   }
+  M.spots0 = SP.air.map(toW); M.spots = M.spots0.slice();   // (the aircraft up at the start: mission2.js send puts each of the first ones on one)
   const aa = s.units.includes('aa'), sam = s.units.includes('sam');
   M.bases = spots.map((p, i) => {
     const ex = [];

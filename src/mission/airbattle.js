@@ -87,7 +87,7 @@ export function airRoster(M) {
 }
 
 // a big aircraft that only circles its post, level, gently banked (the radar plane): weapons.js drone.ai
-function circleAI(terrain, T) {
+export function circleAI(terrain, T) {
   return {
     place(d) {
       const P = d.post, a = P.a ?? Math.random() * Math.PI * 2;

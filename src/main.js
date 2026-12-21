@@ -27,7 +27,7 @@ import { held, press, release, releaseAll, actionsOf, isBound, codeOfMouse, capO
 import { paintEnemy } from './enemy.js';
 import { createMission1, MISSION1, FULL_SLOTS, BOMBING } from './mission/mission1.js';
 import { createMission2, MISSION2, MISSION4, MISSION9, MISSION10, mission2Layout } from './mission/mission2.js';
-import { freeInit, freeFill, freeSettings, FREE_TYPES, FREE_UNITS } from './mission/freeflight.js';
+import { freeInit, freeFill, freeSettings, freeSpots, FREE_TYPES, FREE_UNITS } from './mission/freeflight.js';
 import { createAirBattle, AIRBATTLE, SWEEP, SURVEIL, SURVEIL_BASIC, airRoster, airLayout } from './mission/airbattle.js';
 import { createDefence, DEFEND, SIEGE, defendLayout, siegeLayout, siegeCols, defendRoster } from './mission/defend.js';
 import { createBase, baseMarkers, LAYOUTS } from './mission/base.js';
@@ -286,12 +286,23 @@ if (SURV) {
   if (su) heavyProto = await foeJet(su, 'long', { speed: [220, 300], radius: [1200, 2400], hitRadius: 10, toughness: 1.5, missileSave: 0.5, flareNotice: 3500, crippled: 'fighter', label: 'Heavy fighter' }, 1.5);   // (half of a missile's would-be fatal hits miss it; flares from 3.5 km)
   enemyProto.userData.role = 'fighter'; if (heavyProto) heavyProto.userData.role = 'heavy';
 }
+// (free flight's other kinds when picked: the attacker (the Su-25 with its rocket pods) and the radar plane; the bomber
+// is always in)
+if (GM?.free) {
+  const want = (k) => GM.fighters.some(f => f.kind === k);
+  const [su, aw] = await Promise.all([want('attacker') ? loadSu25('models/jets/su25.gltf.json', SU25) : null, want('awacs') ? loadEnemy('awacs') : null]);
+  if (gone()) return;
+  if (su) { attackerProto = await foeJet(su, 'rocket', { speed: [180, 240], radius: [1000, 2000], hitRadius: 8, toughness: 1.25, missileSave: 0.35, crippled: 'fighter', label: 'Attacker' }, 1.25); attackerProto.userData.role = 'attacker'; }
+  if (aw) { bakeRigid(aw); awacsProto = aw; awacsProto.userData.role = 'awacs'; }
+  bomberProto.userData.role = 'bomber';
+}
 const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES, jet.hazeBig || 1);
 // another mode: this run ends and that one starts, in this page (lock: a click asked for it, the mouse is captured now)
 function relaunch(mode, lock = false) { boot(mode, lock); }
 const DN = DEF && defendRoster(DM);
 const AN = AIRB && airRoster(AIRM);
 const roster = SURV ? [...(awacsProto ? [{ proto: awacsProto, count: AN.awacs }] : []), { proto: lightProto, count: AN.light }] : AIRB ? [{ proto: enemyProto, count: AN.fighter }, { proto: lightProto, count: AN.light }, { proto: heavyProto, count: AN.heavy }] : DEF ? [{ proto: attackerProto, count: DN.attacker }, { proto: escortProto, count: DN.escort }, { proto: bomberProto, count: DN.bomber }, { proto: enemyProto, count: DN.fighter }] :
+  GM?.free ? [['fighter', enemyProto], ['light', lightProto], ['heavy', heavyProto], ['attacker', attackerProto], ['bomber', bomberProto], ['awacs', awacsProto]].map(([k, proto]) => ({ proto, count: GM.fighters.filter(f => f.kind === k).length })).filter(r => r.count && r.proto) :   // (free flight: in FREE_TYPES order, as its posts are)
   GM ? [{ proto: enemyProto, count: BASIC2 ? 0 : GM.fighters.filter(f => !f.heavy && !f.light).length }, ...(GM.free ? [{ proto: lightProto, count: GM.fighters.filter(f => f.light).length }] : []), { proto: heavyProto, count: BASIC2 ? 0 : GM.fighters.filter(f => f.heavy).length }] :   // (Mission 2: fighters over the enemy bases, more sent in later)
   MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, count: BASIC ? 2 : 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
   [{ proto: enemyProto, count: WEAPONS.drones - 1 }, { proto: bomberProto, count: 1 }];
@@ -437,6 +448,60 @@ function endingFly(dt) {
   ac.throttle = Math.max(ac.throttle, PCFG.afterburner === 'none' ? 1 : 0.95);
   rig.recenter(_n.set(fx * Math.cos(p), Math.sin(p), fz * Math.cos(p)), Math.min(1, dt * (p > 0.3 ? 10 : 4)));
 }
+// ---- the results: what we destroyed, the XP it's worth, how we were lost ----
+// XP for each thing we destroyed (aircraft by their plain word, ground things by type); won, a mission adds a bonus by
+// its number (half once it has been beaten before); failed, everything's worth half; free flight a quarter
+const XP_AIR = { Fighter: 100, 'Light fighter': 120, 'Heavy fighter': 180, Attacker: 120, Bomber: 150, 'Radar plane': 400 };
+const XP_GROUND = { hangar: 40, tent: 10, tower: 15, truck: 20, car: 25, spaag: 40, sam: 60, tank: 50, artillery: 50 };
+const GROUND_NAME = { hangar: 'Hangar', tent: 'Tent', tower: 'Tower', truck: 'Truck', car: 'APC', spaag: 'AA gun', sam: 'Missile launcher', tank: 'Tank', artillery: 'Artillery' };
+const PIC_OF = { Fighter: 'fighter', 'Light fighter': 'escort', 'Heavy fighter': 'heavy', Attacker: 'attacker', Bomber: 'bomber', 'Radar plane': 'awacs',
+  truck: 'truck', car: 'apc', spaag: 'aagun', sam: 'sam', tank: 'tank', artillery: 'artillery' };
+const picOf = (k) => PIC_OF[k] ? `ui/enemies/${PIC_OF[k]}.png` : null;
+const MISSION_NUM = { mission1: 1, mission2: 2, mission9: 3, mission8: 4, mission7: 5, mission10: 6, mission6: 7, mission5: 8, mission3: 9, mission4: 10 };
+// (how we were lost: set once, when the jet is critically damaged or comes down; the damage view's picture at that moment)
+const fate = { cause: null, by: null, snap: null };
+function fateReset() { fate.cause = fate.by = fate.snap = null; }
+function hurtBy() { const h = weapons.S.hurt; return h && (weapons.S.simT || 0) - h.t < 8 ? h : null; }
+function snapXray() { try { xray(); const c = document.querySelector('#xray canvas'); if (c) fate.snap = c.toDataURL(); } catch { /* */ } }
+function setFate(kind) {
+  if (fate.cause || ending.on) return;
+  const h = hurtBy();
+  if (kind === 'water') fate.cause = 'Forced landing';
+  else if (h?.ram) fate.cause = 'Mid-air collision';
+  else if (h?.by && kind !== 'ground') { fate.cause = 'Shot down by'; fate.by = h.by; }
+  else fate.cause = 'Crashed';
+}
+// everything we destroyed this run, counted up: aircraft we brought down (not our own anti-aircraft guns' kills),
+// the enemy's things on the ground (not what fell to the enemy's own fire on our base)
+function tally() {
+  const rows = new Map(), add = (key, name, pic, xp) => { const r = rows.get(key) || rows.set(key, { name, pic, n: 0, xp: 0 }).get(key); r.n++; r.xp += xp; };
+  for (const k of weapons.S.kills) {
+    if (k.by === 'aa') continue;
+    const w = k.d?.def?.label || 'Fighter';
+    add('a:' + w, w, picOf(w), XP_AIR[w] ?? 100);
+  }
+  for (const b of bases) {
+    if (b.side === 'friend') continue;
+    for (const it of b.items) if (!it.alive && it.lastBy !== 'strike' && GROUND_NAME[it.type]) add('g:' + it.type, GROUND_NAME[it.type], picOf(it.type), XP_GROUND[it.type] ?? 20);
+  }
+  return [...rows.values()].sort((a, b) => b.xp - a.xp);
+}
+function results(win, firstWin, opened) {
+  const rows = tally(), base = rows.reduce((a, r) => a + r.xp, 0);
+  const k = MODE === 'free' ? 0.25 : win ? 1 : 0.5, num = MISSION_NUM[MODE] || 1;
+  const bonus = win && mission && !BASIC && !BASIC2 && !BASIC3 ? Math.round((200 + 50 * num) * (firstWin ? 1 : 0.5)) : 0;
+  for (const r of rows) r.xp = Math.round(r.xp * k);
+  const xp = rows.reduce((a, r) => a + r.xp, 0) + bonus;
+  if (xp > 0) { save.xp = (save.xp || 0) + xp; writeSave(); }
+  const unlocks = (opened || []).map(id => {
+    if (MISSION_NUM[id]) return { num: MISSION_NUM[id] };
+    if (id.startsWith('free:')) { const m = id.slice(5); return { pic: `ui/maps/${m === '*' ? 'jungfrau' : m}.jpg` }; }
+    const h = HANGAR.find(p => p.id === id); return h ? { pic: h.img } : null;
+  }).filter(Boolean);
+  const t = mission?.stats?.().time ?? ((weapons.S.simT || 0) - runT0);
+  return { win, time: t, cause: win ? null : fate.cause, by: win ? null : fate.by, byPic: fate.by ? picOf(fate.by) : null, rows, xp, unlocks, snap: win ? null : fate.snap, base };
+}
+let runT0 = 0;
 // (once the banner is gone, Space, a click or a tap skips the rest of the ending's shots straight to the results)
 const SKIP_AFTER = 2.9;
 function skipEnding(e) {
@@ -454,9 +519,12 @@ function endingStep(dt) {
     document.body.classList.add('ending-blur');
     // (won for good by now: kept, so the lobby opens on the next mission not yet beaten)
     const won = BASIC ? 'basic' : BASIC2 ? 'basic2' : BASIC3 ? 'basic3' : MODE;
-    if (ending.win && !save.beaten.includes(won)) { save.beaten.push(won); writeSave(); unlock(); }   // (and what beating it opens: save.js UNLOCKS)
-    if (ending.win) overlay.showEnd(mission.stats(), () => { spawn(); resume(); }, () => relaunch('lobby'));
-    else overlay.showDeath(() => { spawn(); resume(); }, () => relaunch('lobby'));
+    let opened = [], firstWin = false;
+    if (ending.win && !save.beaten.includes(won)) { firstWin = true; save.beaten.push(won); writeSave(); opened = unlock(); }   // (and what beating it opens: save.js UNLOCKS)
+    hideBanner();   // (the results carry their own band)
+    const R = results(ending.win, firstWin, opened);
+    if (ending.win) overlay.showEnd(R, () => { spawn(); resume(); }, () => relaunch('lobby'));
+    else overlay.showDeath(R, () => { spawn(); resume(); }, () => relaunch('lobby'));
     if (document.pointerLockElement) document.exitPointerLock();
   }
   // the last kill always burns, whatever took it down, laid down as it falls (until it hits the ground): the whole
@@ -615,6 +683,7 @@ function revive() {
   ending.on = false; deathShown = false; deathBanner = false; areaT = AREA_GRACE; hideBanner(); overlay.hideEnd(); document.body.classList.remove('ending', 'ending-blur', 'dead-blur', 'tut-fade');
   prevPos.copy(ac.pos); prevQuat.copy(ac.quat);
   reloaded = []; hadStock = {};   // (rearmed: not a reload)
+  fateReset(); weapons.S.hurt = null; runT0 = weapons.S.simT || 0;
   dead = 0; crit = null; areaD = 1e9; jet.object.visible = true; document.body.classList.remove('lost', 'dead'); tut.revive = false;
 }
 // killed during the tutorial's lessons (before 'Destroy the remaining enemies'): no mission failed; after a moment of the
@@ -1273,6 +1342,7 @@ const wreck = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new TH
 const deathCam = { yaw: 0, pitch: 0, dist: 0, far: 85 };
 function crash(ditched = false, airborne = false) {   // ditched: worn out after a water landing (sinks whole); airborne: broke up in the air
   if (dead) return;
+  if (!fate.cause && !ending.on) { snapXray(); setFate(ditched || (terrain.isWater(ac.pos.x, ac.pos.z) && ac.pos.y < terrain.heightAt(ac.pos.x, ac.pos.z) + 9 && !airborne) ? 'water' : airborne ? 'air' : 'ground'); }
   // (the mission already over, won or lost: the result stands; the jet may still come down, but nothing more follows
   // from it: no banner, no death screen, no tutorial revival: the ending runs on)
   weapons.setFiring(false); document.body.classList.add('dead');   // dead: no shooting, no HUD
@@ -1440,6 +1510,7 @@ function physics(dt) {
     // Mach 0.75.
     const P = jet.damage.parts, gone = (n) => !!P[n]?.broken, alive = () => Object.keys(P).filter(n => !P[n].broken);
     if (!crit) {
+      setFate('air'); snapXray();   // (how we were lost; the damage view as it is now, what was lost shown)
       const T = 4 + Math.random() * 1.5, left = alive().length;
       const n = left ? 1 + Math.floor(Math.random() * left) : 0;
       crit = { t: 0, T, hp0: Math.max(jet.damage.bodyHp, 1), ph: Math.random() * 6,
@@ -1789,7 +1860,7 @@ function hud(dt = 1 / 60) {
   if (bannerT > 0 && (bannerT -= dt) <= 0) hideBanner();
   if (mission) mapHud.setArea(mission.area);
   mapHud.setBases(bases, (b) => baseShown(b));
-  if (running && !dead) { flightHud(ac, camera, rig); mapHud(ac, weapons.drones, weapons.S.bombs.length || weapons.S.foeBombs?.length ? weapons.S.missiles.concat(weapons.S.bombs.map(b => ({ p: b.obj.position, v: b.v, owner: 'player', bomb: true })), (weapons.S.foeBombs || []).map(b => ({ p: b.p, v: b.v, owner: 'enemy', bomb: true }))) : weapons.S.missiles); /* (falling bombs, ours white and the enemy's red, as shorter, fatter lines) */ touchUi?.setPct(flightHud.pct, flightHud.ab); }
+  if (running && !dead) { flightHud(ac, camera, rig); mapHud(ac, weapons.drones, weapons.S.bombs.length || weapons.S.foeBombs?.length || weapons.S.rocketsInFlight?.length ? weapons.S.missiles.concat(weapons.S.bombs.map(b => ({ p: b.obj.position, v: b.v, owner: 'player', bomb: true })), (weapons.S.foeBombs || []).map(b => ({ p: b.p, v: b.v, owner: 'enemy', bomb: true })), (weapons.S.rocketsInFlight || []).map(r => ({ p: r.p, v: r.v, owner: r.foe ? 'enemy' : 'player', rocket: true }))) : weapons.S.missiles); /* (falling bombs, ours white and the enemy's red, as shorter, fatter lines; rockets as small thin ones) */ touchUi?.setPct(flightHud.pct, flightHud.ab); }
   const D = CAMERA.aimDistance;
   place(aimEl, _p.copy(camera.position).addScaledVector(rig.fwd, D));
   aimEl.style.opacity = manual ? 0.25 : weapons.S.sel === 'gun' ? 0.45 : 1;   // (guns: the gun cross is what aims, the steering circle steps back)
@@ -2163,7 +2234,7 @@ function frameBody(now) {
     basicT = allDown && (BASIC || BASIC2) ? basicT + dt : 0;
     if (allDown && (!(BASIC || BASIC2) || basicT > BASIC_WAIT)) startEnding(true);
     // failed: the base was destroyed (Mission 1's bombers), or the player stayed out of the area too long
-    else if (mission && !ending.on && !missionEnded && (mission.state.escaped || areaT <= 0)) startEnding(false);
+    else if (mission && !ending.on && !missionEnded && (mission.state.escaped || areaT <= 0)) { if (!fate.cause) fate.cause = areaT <= 0 ? 'Left the mission area' : 'Base destroyed'; startEnding(false); }
     if (mission?.area && !ending.on) areaCheck(dt);
   }
   if (ending.on && running) endingStep(dt);
@@ -2195,7 +2266,8 @@ function frameBody(now) {
       } else if (dead > 0.1 && !deathBanner && !ending.on) { deathBanner = true; showBanner('Mission failed', 'fail', 4); }
       if (dead > 2.2 && !deathShown && !tut.revive && !window.__holdWreck && !ending.on) {   // (__holdWreck: dev tests watch the wreck to rest)
         deathShown = true; document.body.classList.add('dead-blur');
-        overlay.showDeath(() => { spawn(); resume(); }, () => relaunch('lobby'));
+        hideBanner();
+        overlay.showDeath(results(false, false, []), () => { spawn(); resume(); }, () => relaunch('lobby'));
         if (document.pointerLockElement) document.exitPointerLock();
       }
     } else while (acc >= STEP && !dead) { prevPos.copy(ac.pos); prevQuat.copy(ac.quat); physics(STEP); acc -= STEP; }   // (stop stepping the moment it crashes)
@@ -2636,7 +2708,7 @@ if (MODE === 'lobby') {
     .concat([{ img: 'ui/enemies/attacker.png', name: 'Attacker', n: SIEGE.raids.pool }]);
   lobbyRedraw = () => ui.redrawMap();
   const ui = createLobby({
-    free: { settings: save.free = freeSettings(save.free), types: FREE_TYPES, units: FREE_UNITS, onChange: (s) => { save.free = s; writeSave(); } },
+    free: { settings: save.free = freeSettings(save.free), types: FREE_TYPES, units: FREE_UNITS, spots: freeSpots, onChange: (s) => { save.free = s; writeSave(); } },
     stats,
     // (each jet's gun with its rate of fire, every barrel together)
     planes: HANGAR.map(p => ({ ...p, gun: p.gun && { ...p.gun, rpm: Math.round(JCFG[p.id][1].gunRate * 60) }, locked: !isUnlocked('planes', p.id) })), fresh: save.fresh, onSeen: seen, plane: HANGAR.some(p => p.id === PLANE) ? PLANE : HANGAR[0].id, drawMap, xp: save.xp || 0,

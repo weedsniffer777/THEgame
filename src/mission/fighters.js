@@ -221,7 +221,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
           // (the gun laid near the lead, not dead on it: within its cone it points most of the way there, plus scatter)
           const lead = _a.copy(ac.pos).addScaledVector(ac.vel, dist / F.mv).sub(d.pos).normalize();
           const dir = _b.copy(s.fwd).lerp(lead, s.fwd.dot(lead) > Math.cos(F.gunCone * 1.5) ? F.lay : 0).add(_c.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(F.scatter)).normalize();
-          hostile.fire(_c.copy(d.pos).addScaledVector(s.fwd, 6), dir, d.vel, F.dmg, F.mv);
+          hostile.fire(_c.copy(d.pos).addScaledVector(s.fwd, 6), dir, d.vel, F.dmg, F.mv, false, d.def?.label || 'Fighter');
         }
         if (s.burst <= 0) s.gap = F.burstGap[0] + Math.random() * (F.burstGap[1] - F.burstGap[0]);
       } else if (aimOk && s.gap <= 0 && s.mode === 'attack') { s.burst = F.burst[0] + Math.random() * (F.burst[1] - F.burst[0]); s.acc = 1; }

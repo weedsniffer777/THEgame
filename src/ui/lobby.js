@@ -33,6 +33,9 @@ const FICONS = {
   base: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 6.4 L13.4 10.1 L17.3 10.3 L14.2 12.7 L15.3 16.5 L12 14.3 L8.7 16.5 L9.8 12.7 L6.7 10.3 L10.6 10.1 Z" fill="currentColor"/></svg>`,
   // the base comes back after it falls: two arrows round
   again: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8.5 A8 8 0 0 0 4.6 9.5 M5 15.5 A8 8 0 0 0 19.4 14.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20.5 3.8 V9.6 H14.7 Z M3.5 20.2 V14.4 H9.3 Z" fill="currentColor"/></svg>`,
+  // (reroll: a die, three pips)
+  dice: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.2" cy="8.2" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="15.8" cy="15.8" r="1.7" fill="currentColor"/></svg>`,
+  tick: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 L10 17.5 L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 };
 const ICONS = {
   ...ICON,
@@ -215,43 +218,56 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     const ov = $('.mpic .ov'), m = misOf(mis);
     if (!ov) return;
     if (!free || mode !== 'free' || !m?.start) { ov.innerHTML = ''; return; }
-    const S = free.settings, [fx, fz, hdg] = m.start, hd = hdg * Math.PI / 180, K = 1 / 40000;   // (each map 40 km across)
-    const cl = (v) => Math.min(0.93, Math.max(0.07, v)), at = (x, y) => `left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%`;
+    const S = free.settings, [fx, fz] = m.start;
+    const cl = (v) => Math.min(0.95, Math.max(0.05, v)), at = (x, y) => `left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%`;
+    // (where freeflight.js freeSpots puts them: the same seed, the same spread as the run will have)
+    const sp = free.spots(S, [fx, fz]);
     let h = '';
     const kinds = free.types.filter(t => S.types.includes(t[0]));
-    for (let i = 0; i < S.air && kinds.length; i++) {
-      const a = hd + 0.35 + i * 2 * Math.PI / S.air, r = 7000 * K, t = kinds[i % kinds.length];
-      h += `<img class="oa" src="ui/enemies/${t[2]}.png" alt="" draggable="false" style="${at(cl(fx + Math.sin(a) * r), cl(fz - Math.cos(a) * r))};transform:translate(-50%,-50%) rotate(${(a * 180 / Math.PI + 180).toFixed(1)}deg)">`;
-    }
+    sp.air.forEach((p, i) => {
+      if (!kinds.length) return;
+      const t = kinds[i % kinds.length], a = Math.atan2(fx - p[0], -(fz - p[1]));   // (nose toward us)
+      h += `<img class="oa" src="ui/enemies/${t[2]}.png" alt="" draggable="false" style="${at(cl(p[0]), cl(p[1]))};transform:translate(-50%,-50%) rotate(${(a * 180 / Math.PI).toFixed(1)}deg)">`;
+    });
     const units = free.units.filter(u => S.units.includes(u[0]));
-    for (let i = 0; i < S.bases; i++) {
-      const a = hd + (i - (S.bases - 1) / 2) * 0.95, d = (6500 + i * 1500 + 1250) * K;
-      h += `<div class="ob" style="${at(cl(fx + Math.sin(a) * d), Math.min(0.85, cl(fz - Math.cos(a) * d)))}"><i>${FICONS.base}${S.respawn ? `<em>${FICONS.again}</em>` : ''}</i>${units.length ? `<span>${units.map(u => `<img src="ui/enemies/${u[2]}.png" alt="" draggable="false">`).join('')}</span>` : ''}</div>`;
+    for (const p of sp.bases) {
+      h += `<div class="ob" style="${at(cl(p[0]), Math.min(0.85, cl(p[1])))}"><i>${FICONS.base}${S.respawn ? `<em>${FICONS.again}</em>` : ''}</i>${units.length ? `<span>${units.map(u => `<img src="ui/enemies/${u[2]}.png" alt="" draggable="false">`).join('')}</span>` : ''}</div>`;
     }
     ov.innerHTML = h;
   }
   function paintFree(on) {
     const el = $('.fset');
-    if (!on || !free) { el.innerHTML = ''; return; }
-    const S = free.settings, chip = (k, name, img, onK) => `<button class="chip${onK ? ' on' : ''}" data-k="${k}" aria-pressed="${!!onK}"><img src="ui/enemies/${img}.png" alt="" draggable="false"><span>${name}</span></button>`;
+    if (!on || !free) { el.innerHTML = ''; $('.mpic .mbox .roll')?.remove(); return; }
+    // (each kind: its picture with a tick box beside it, its plain word under them; RESPAWNS a tick box with its word)
+    const S = free.settings, box = (on) => `<i class="cb${on ? ' on' : ''}">${FICONS.tick}</i>`;
+    const pick = (k, name, img, onK) => `<button class="pk${onK ? ' on' : ''}" data-k="${k}" aria-pressed="${!!onK}"><span class="pi"><img src="ui/enemies/${img}.png" alt="" draggable="false">${box(onK)}</span><span class="pn">${name}</span></button>`;
+    const again = (k, on) => `<button class="rsp${on ? ' on' : ''}" data-r="${k}" aria-pressed="${!!on}">${box(on)}<span>RESPAWNS</span></button>`;
     el.innerHTML = `
       <span class="lbl">TIME OF DAY</span>
       <div class="frow"><i class="ico">${FICONS.time}</i><input type="range" class="f-tod" min="0" max="24" step="0.25" aria-label="Time"><b class="v f-todv"></b></div>
       <span class="lbl sec">ENEMY AIRCRAFT</span>
-      <div class="frow"><i class="ico">${FICONS.jet}</i><input type="range" class="f-air" min="0" max="8" step="1" aria-label="Aircraft"><b class="v f-airv"></b></div>
-      <div class="chips f-types">${free.types.map(([k, name, img]) => chip(k, name, img, S.types.includes(k))).join('')}</div>
+      <div class="frow"><i class="ico">${FICONS.jet}</i><input type="range" class="f-air" min="0" max="20" step="1" aria-label="Aircraft"><b class="v f-airv"></b></div>
+      <div class="picks f-types">${free.types.map(([k, name, img]) => pick(k, name, img, S.types.includes(k))).join('')}</div>
+      ${again('air', S.airRespawn)}
       <span class="lbl sec">ENEMY BASES</span>
       <div class="frow"><i class="ico">${FICONS.base}</i><input type="range" class="f-bases" min="0" max="3" step="1" aria-label="Bases"><b class="v f-basev"></b></div>
-      <div class="chips f-units">${free.units.map(([k, name, img]) => chip(k, name, img, S.units.includes(k))).join('')}<button class="chip again${S.respawn ? ' on' : ''}" data-respawn="1" aria-label="Respawn" aria-pressed="${S.respawn}"><i class="ico">${FICONS.again}</i></button></div>`;
+      <div class="picks f-units">${free.units.map(([k, name, img]) => pick(k, name, img, S.units.includes(k))).join('')}</div>
+      ${again('base', S.respawn)}`;
+    const ov = $('.mpic .mbox');
+    let roll = ov.querySelector('.roll');
+    if (!roll) { roll = Object.assign(document.createElement('button'), { className: 'roll', innerHTML: FICONS.dice }); roll.setAttribute('aria-label', 'Reroll'); ov.append(roll); }
+    roll.onclick = () => { S.seed = 1 + Math.floor(Math.random() * 2147483646); put(); };
     const sync = () => {
       el.querySelector('.f-tod').value = S.tod; el.querySelector('.f-todv').textContent = clock(S.tod);
       el.querySelector('.f-air').value = S.air; el.querySelector('.f-airv').textContent = '×' + S.air;
       el.querySelector('.f-bases').value = S.bases; el.querySelector('.f-basev').textContent = '×' + S.bases;
-      el.querySelector('.f-types').classList.toggle('off', S.air === 0);
-      el.querySelector('.f-units').classList.toggle('off', S.bases === 0);
-      for (const b of el.querySelectorAll('.f-types .chip')) { const o = S.types.includes(b.dataset.k); b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); }
-      for (const b of el.querySelectorAll('.f-units .chip[data-k]')) { const o = S.units.includes(b.dataset.k); b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); }
-      el.querySelector('.again').classList.toggle('on', S.respawn);
+      el.querySelector('.f-types').classList.toggle('off', S.air === 0); el.querySelector('[data-r="air"]').classList.toggle('off', S.air === 0);
+      el.querySelector('.f-units').classList.toggle('off', S.bases === 0); el.querySelector('[data-r="base"]').classList.toggle('off', S.bases === 0);
+      const set = (b, o) => { b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); b.querySelector('.cb').classList.toggle('on', o); };
+      for (const b of el.querySelectorAll('.f-types .pk')) set(b, S.types.includes(b.dataset.k));
+      for (const b of el.querySelectorAll('.f-units .pk')) set(b, S.units.includes(b.dataset.k));
+      set(el.querySelector('[data-r="air"]'), S.airRespawn); set(el.querySelector('[data-r="base"]'), S.respawn);
+      roll.hidden = !(S.air || S.bases);
       for (const r of el.querySelectorAll('input[type=range]')) r.style.setProperty('--p', `${(r.value - r.min) / (r.max - r.min) * 100}%`);
       paintOv();
     };
@@ -261,9 +277,10 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     el.querySelector('.f-bases').oninput = (e) => { S.bases = +e.target.value; put(); };
     const flip = (arr, k) => { const i = arr.indexOf(k); if (i >= 0) arr.splice(i, 1); else arr.push(k); };
     el.onclick = (e) => {
-      const b = e.target.closest('.chip'); if (!b) return;
-      if (b.dataset.respawn) S.respawn = !S.respawn;
-      else if (b.parentElement.classList.contains('f-types')) { if (!(S.types.length === 1 && S.types.includes(b.dataset.k))) flip(S.types, b.dataset.k); }   // (at least one kind stays on)
+      const r = e.target.closest('.rsp');
+      if (r) { if (r.dataset.r === 'air') S.airRespawn = !S.airRespawn; else S.respawn = !S.respawn; put(); return; }
+      const b = e.target.closest('.pk'); if (!b) return;
+      if (b.parentElement.classList.contains('f-types')) { if (!(S.types.length === 1 && S.types.includes(b.dataset.k))) flip(S.types, b.dataset.k); }   // (at least one kind stays on)
       else flip(S.units, b.dataset.k);
       put();
     };

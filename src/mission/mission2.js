@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bandArea, edgeDistance } from './area.js';
 import { fighterAI } from './fighters.js';
+import { circleAI } from './airbattle.js';
 
 // The ground-attack missions (one module, a config each): Mission 2 (MISSION2: one small base on the LAKE's shore,
 // easy) and Mission 4 (MISSION4, below: the PLAINS' three bases, the hardest so far).
@@ -131,13 +132,13 @@ export const MISSION10 = {
   map: 'zermatt',
   layout: 'plains',
   heading: 194,
-  start: { x: 3600, z: -5000, alt: 2300, speed: 220 },
+  start: { x: 3600, z: -5000, alt: 1450, speed: 220 },   // (low in the valley, ~380 m over its floor: under the launchers on the ridges)
   bases: [{ x: -1000, z: 13250, aa: 2, aaPick: [0, 2] }],
   area: { from: -3000, to: 25000, half: 8500, lim: 19600 },
   route: null, convoys: [],
   // the launchers: one cluster each on the ridge tops either side of the valley (world metres), a launcher each
   ridgeSams: [[-600, -1500], [5200, -300], [-1300, 1600], [5100, 4200], [-1700, 4800], [4400, 7500], [-1800, 9000], [3200, 11100]],
-  samTune: { reach: 9000, lock: 3.4, reload: 22, first: [8, 18] },
+  samTune: { reach: 12000, lock: 3.4, reload: 22, first: [8, 18] },   // (they can't shoot down more than 12 deg below them (SAM.minEl): from a ridge 2 km up, only at us far off)
   fighters: [],
   aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.014 },
   lost: 0.2,
@@ -168,7 +169,7 @@ export function mission2Layout(M, terrain = null) {
       return { x: a[0], z: a[1], y: 12000, late: true, after: F.after, from: 'runway', at: a, dir: [(b[0] - a[0]) / L, (b[1] - a[1]) / L] };
     }
     if (F.late && F.from === 'edge') return { x: sx, z: sz, y: 12000, up: F.up, late: true, after: F.after, from: 'edge', at: null };
-    if (F.late && F.from === 'spawn') return { x: sx, z: sz, y: 12000, up: F.up, late: true, spawn: true, at: null, heavy: F.heavy, light: F.light };
+    if (F.late && F.from === 'spawn') return { x: sx, z: sz, y: 12000, up: F.up, late: true, spawn: true, at: null, heavy: F.heavy, light: F.light, kind: F.kind, r: 3000, a: 0 };
     if (F.late) {
       const x = sx + f[0] * F.along + r[0] * F.side, z = sz + f[1] * F.along + r[1] * F.side, L = Math.hypot(sx - x, sz - z) || 1;
       return { x, z, y: H(x, z) + F.up, late: true, after: F.after, by: F.by, at: [x, z], dir: [(sx - x) / L, (sz - z) / L] };
@@ -213,6 +214,10 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
   const ai = fighterAI({ ac, terrain, hostile, area, S: weapons.S, tune: M.fighterTune });
   const aiHeavy = M.heavyTune ? fighterAI({ ac, terrain, hostile, area, S: weapons.S, tune: M.heavyTune }) : ai;
   const aiLight = M.lightTune ? fighterAI({ ac, terrain, hostile, area, S: weapons.S, tune: M.lightTune }) : ai;
+  // (free flight's other kinds: attackers flown as fighters; bombers and radar planes circling where they are)
+  const aiAttack = M.attackTune ? fighterAI({ ac, terrain, hostile, area, S: weapons.S, tune: M.attackTune }) : ai;
+  const aiCircle = M.circleTune ? circleAI(terrain, M.circleTune) : null;
+  const aiOf = (P) => P.kind === 'attacker' ? aiAttack : (P.kind === 'bomber' || P.kind === 'awacs') && aiCircle ? aiCircle : P.heavy ? aiHeavy : P.light ? aiLight : ai;
   const state = { t: 0, done: false, doneT: 0, escaped: false };
 
   return {
@@ -221,9 +226,10 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
     hold: false,
     setHold(on) { this.hold = on; for (const d of fighters) d.calm = on; },
     start() {
+      if (M.spots0) M.spots = M.spots0.slice();   // (free flight: the first ones on their spots again)
       fighters.forEach((d, i) => {
         const P = posts[i % posts.length];
-        d.ai = P.heavy ? aiHeavy : P.light ? aiLight : ai; d.post = P; d.sent = false; d.wait = !!P.late || tut; d.calm = this.hold;   // (the tutorial: no fighters at all, every one kept parked out of sight)
+        d.ai = aiOf(P); d.post = P; d.sent = false; d.wait = !!P.late || tut; d.calm = this.hold;   // (the tutorial: no fighters at all, every one kept parked out of sight)
         d.hidden = d.noLock = d.wait; d.parked = false;
       });
       weapons.placeDrones();
@@ -248,6 +254,7 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
     send(d, from) {
       d.wait = false; d.sent = true; d.hidden = d.noLock = false; d.obj.visible = true;
       const P = d.post; from ||= P.from;
+      if (aiCircle && d.ai === aiCircle) d.fs = null;   // (a circling one has no fighter's state to set up)
       if (from === 'field') {   // (beside a base with no runway: lifting off from just outside it, any way)
         const B = baseSpots[M.spawn.field], th = Math.random() * Math.PI * 2, fx = Math.cos(th), fz = Math.sin(th), x = B.x + fx * 350, z = B.z + fz * 350;
         d.pos.set(x, terrain.heightAt(x, z) + 15, z);
@@ -257,6 +264,11 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
         const fx = (b[0] - a[0]) / L, fz = (b[1] - a[1]) / L, x = a[0] + fx * 150, z = a[1] + fz * 150;
         d.pos.set(x, terrain.heightAt(x, z) + 12, z);
         if (d.fs) { d.fs.mode = 'climb'; d.fs.t = 0; d.fs.speed = 95; d.fs.fwd.set(fx, 0.18, fz).normalize(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); }
+      } else if (from === 'edge' && M.free && M.spots?.length) {   // (free flight's aircraft up at the start: each on its spot over the map)
+        const [x, z] = M.spots.shift(), y = Math.max(terrain.heightAt(x, z) + 900, ac.pos.y + (Math.random() - 0.5) * 1200);
+        d.pos.set(x, y, z);
+        if (d.fs) { d.fs.mode = 'patrol'; d.fs.t = 0; const a = Math.random() * Math.PI * 2; d.fs.fwd.set(Math.cos(a), 0, Math.sin(a)); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); }
+        d.sent = false;   // (on patrol there until it sees us)
       } else if (from === 'edge') {
         const C = M.free ? ac.pos : baseSpots[0], th = Math.random() * Math.PI * 2, ux = Math.cos(th), uz = Math.sin(th);
         // (free flight: from a ring round wherever we are, kept on the map)
@@ -270,6 +282,10 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
       } else {
         d.pos.set(P.x, P.y, P.z);
         if (d.fs) { d.fs.mode = 'attack'; d.fs.t = 0; d.fs.fwd.set(ac.pos.x - d.pos.x, 0, ac.pos.z - d.pos.z).normalize(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); }
+      }
+      if (aiCircle && d.ai === aiCircle) {   // (a bomber or radar plane: round a circle where it came in, high)
+        P.x = d.pos.x; P.z = d.pos.z; P.y = d.pos.y + (P.kind === 'bomber' ? 2500 : 1500); P.r = 2500 + Math.random() * 1500; P.a = Math.random() * Math.PI * 2;
+        d.fs = null; d.ai.place(d);
       }
       d.obj.position.copy(d.pos);
     },
@@ -311,7 +327,7 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
           const up = fighters.filter(d => !d.wait && d.alive && !d.falling && !d.gone).length, hv = !!(state.spH = !state.spH);
           const d = fighters.find(d => d.wait && d.post.spawn && !!d.post.heavy === hv) || fighters.find(d => d.wait && d.post.spawn);
           if (d && up < SP.cap) this.send(d, fieldUp && state.spN++ % 2 === 0 ? (M.runway ? 'runway' : 'field') : 'edge');
-          state.spT = (SP.every[0] + Math.random() * (SP.every[1] - SP.every[0])) * (fieldUp ? 1 : 2);
+          state.spT = M.spots?.length ? 0.25 : (SP.every[0] + Math.random() * (SP.every[1] - SP.every[0])) * (fieldUp ? 1 : 2);   // (free flight's first ones up at once)
         }
       }
       // (free flight never ends; its fallen bases come back after a while if asked: M.respawnAfter s)

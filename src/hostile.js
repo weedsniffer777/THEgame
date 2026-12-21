@@ -88,8 +88,9 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     }
     return { at: ac.pos.clone(), part: 'body' };
   }
-  function playerHit(at, dmg, a = null, b = null) {
+  function playerHit(at, dmg, a = null, b = null, by = null) {
     if (!PLAYER.alive) return;
+    S.hurt = { by, t: S.simT || 0 };   // (the last thing to hurt us: the results' Shot down by)
     let part = null;
     if (a && b) ({ at, part } = strikePoint(a, b));
     dmg *= 2.3 * Math.pow(jet.model.userData.toughness || 1, 0.4);   // (every enemy round on us: fighters and anti-aircraft guns)
@@ -103,10 +104,11 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
   // bring us down (the wing roots, the tail, both stabilisers, the airframe: left at a quarter, the airframe at 30 %), so
   // one missile never kills a whole jet; the more damaged, the less of both: no sparing once h is below 0.7 (a second
   // hit usually is), full damage at h 0
-  function playerBlast(p, D, R) {
+  function playerBlast(p, D, R, by = null) {
     if (!PLAYER.alive) return;
     const dmgr = jet.damage, P = dmgr.parts, d0 = ac.pos.distanceTo(p), tough = jet.model.userData.toughness || 1;
     if (d0 > R + 8) return;
+    S.hurt = { by, t: S.simT || 0 };
     const max = (n) => (PART_HP[n] || 5) * tough, bodyMax = BODY_HP * tough, names = Object.keys(P);
     const h = 0.5 * THREE.MathUtils.clamp(dmgr.bodyHp / bodyMax, 0, 1) + 0.5 * (names.length ? names.reduce((a, n) => a + (P[n].broken ? 0 : THREE.MathUtils.clamp(P[n].hp / max(n), 0, 1)), 0) / names.length : 1);
     const k = 1 - 0.3 * h, spare = THREE.MathUtils.clamp((h - 0.7) / 0.25, 0, 1);
@@ -126,8 +128,8 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
 
   // a round fired from p along dir (unit), carried by the shooter's velocity; dmg in our rounds' units
   // (friend: our own side's (the friendly anti-aircraft guns): it hits enemy aircraft, never us)
-  function fire(p, dir, carry, dmg = 1.0, speed = H.round.speed, friend = false) {
-    rounds.push({ p: p.clone(), prev: p.clone(), start: p.clone(), v: dir.clone().multiplyScalar(speed).add(carry), t: 0, dmg, dark: Math.random() < 0.35, friend });
+  function fire(p, dir, carry, dmg = 1.0, speed = H.round.speed, friend = false, by = null) {   // (by: the shooter's plain word, for the results' Shot down by)
+    rounds.push({ p: p.clone(), prev: p.clone(), start: p.clone(), v: dir.clone().multiplyScalar(speed).add(carry), t: 0, dmg, dark: Math.random() < 0.35, friend, by });
   }
   // an enemy heat seeker off `from` (a drone: launched from under its nose, along its heading) at our jet
   function launch(from, kind) {
@@ -136,16 +138,16 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     const fwd = _a.set(0, 0, 1).applyQuaternion(from.obj.quaternion).normalize();
     const p = from.pos.clone().addScaledVector(fwd, 3).add(_b.set(0, -1.2, 0));
     const m = { obj, p, prev: p.clone(), v: from.vel.clone(), dir: fwd.clone(), t: 0, target: PLAYER, trail: weapons.trails.start(), owner: 'enemy', kind: 'ir', cfg,
-      motor: cfg.motor, life: cfg.life, seen: new Set(), o: p.clone(), flown: 0 };
+      motor: cfg.motor, life: cfg.life, seen: new Set(), o: p.clone(), flown: 0, by: from.def?.label || 'Fighter' };
     S.missiles.push(m);
     return m;
   }
   // a missile off the ground (base.js: a surface-to-air launcher), at p along dir, its own model (obj, nose +Z) and
   // numbers (cfg, H.sam by default)
-  function launchFrom(p, dir, obj, cfg = H.sam) {
+  function launchFrom(p, dir, obj, cfg = H.sam, by = 'Missile launcher') {
     scene.add(obj);
     const m = { obj, p: p.clone(), prev: p.clone(), v: dir.clone().multiplyScalar(40), dir: dir.clone(), t: 0, target: PLAYER, trail: weapons.trails.start(), owner: 'enemy', kind: 'sam', cfg,
-      motor: cfg.motor, life: cfg.life, seen: new Set(), o: p.clone(), flown: 0 };
+      motor: cfg.motor, life: cfg.life, seen: new Set(), o: p.clone(), flown: 0, by };
     S.missiles.push(m);
     return m;
   }
@@ -249,7 +251,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       if (r.friend) {
         let hitD = null; for (const d of weapons.drones) if (d.alive && !d.hidden && segDist(r.prev, r.p, d.pos) < (d.def.hitRadius || 7) * 0.8) { hitD = d; break; }
         if (hitD) { r.t = 1e9; weapons.hitDrone(hitD, closest(r.prev, r.p, hitD.pos), r.dmg); continue; }
-      } else if (PLAYER.alive && segDist(r.prev, r.p, ac.pos) < H.round.hitR) { r.t = 1e9; playerHit(closest(r.prev, r.p, ac.pos), r.dmg, r.prev, r.p); continue; }
+      } else if (PLAYER.alive && segDist(r.prev, r.p, ac.pos) < H.round.hitR) { r.t = 1e9; playerHit(closest(r.prev, r.p, ac.pos), r.dmg, r.prev, r.p, r.by); continue; }
       if (r.p.y < terrain.heightAt(r.p.x, r.p.z)) {
         r.t = 1e9;
         if (Math.random() < 0.3) S.fx.push({ kind: 'smoke', dust: 1, p: r.p.clone().setY(terrain.heightAt(r.p.x, r.p.z) + 0.5), v: new THREE.Vector3(0, 3, 0), t: 0, life: 1.4, s: 0.5, seed: Math.random(), spread: 1, fade: 0.5 });
@@ -287,7 +289,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
         else { const turn = M.maxG * G / Math.max(speed, 1) * dt; if (off > 1e-4) m.dir.lerp(_a, Math.min(1, turn / off)).normalize(); }
         if (m.target && m.t > 0.6 && m.p.distanceTo(tg.pos) < (tg.player ? M.fuse : 5)) {
           m.t = 1e9; weapons.explode(m.p, tg.vel, tg.player ? 0.8 : 0.5);
-          if (tg.player) playerBlast(m.p, M.warhead, M.blast);
+          if (tg.player) playerBlast(m.p, M.warhead, M.blast, m.by);
         }
       } else if (m.v.dot(m.dir) > 30) m.dir.lerp(_b.copy(m.v).normalize(), Math.min(1, dt * 2)).normalize();
       // its path follows where it points by its fins' lift (as ours: weapons.js)
