@@ -80,7 +80,8 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
       <svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg>
       <div class="flares"></div>
     </div>
-    <div class="box arms"><div class="gun"></div><div class="fixed"></div><div class="specials"></div><div class="sel"><h3></h3><p></p><svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg></div><div class="unlk"></div></div>
+    <div class="box arms"><div class="gun"></div><div class="fixed"></div><div class="specials"></div><div class="sel"><h3></h3><p></p><svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg></div></div>
+    <div class="unlk"><i class="ico">${LOCK}</i><span></span></div>
     <div class="cards">${planes.map(p => `<button class="card${p.locked ? ' locked' : ''}${isNew(p.id) ? ' new' : ''}" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false">${p.locked ? `<i class="ico">${LOCK}</i>${p.by ? tag(`MISSION ${p.by}`) : ''}` : ''}</button>`).join('')}</div>
     <div class="modes">${modes.map(m => `<button class="mode" data-mode="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="box detail">
@@ -142,7 +143,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     const p = planes.find(q => q.id === id) || planes[0]; plane = p.id;
     if (!p.locked) flyable = p.id;
     root.classList.toggle('viewlock', !!p.locked);
-    $('.arms .unlk').textContent = p.locked && p.by ? `Unlocks after beating Mission ${p.by}` : '';
+    $('.unlk span').textContent = p.locked && p.by ? `Unlocks after beating Mission ${p.by}` : '';
     $$('.card').forEach(c => c.classList.toggle('on', c.dataset.jet === p.id));
     paintArms();
     paintStats();
