@@ -965,8 +965,9 @@ function tutorialStep(dt) {
 // complete a moment later); Mission 2 carries on: the view turns to the enemy base and it's the mission from there.
 const GROUND_WORD = { sam: 'Missile launcher', truck: 'Truck', car: 'APC', spaag: 'AA gun', tank: 'Tank', artillery: 'Artillery' };   // (the ring's word for a ground target)
 // (in reach: the rockets' 4 nm (7.4 km: weapons.js ROCKET.range, where they burst); bombs need no closing in (their lesson has no Get closer: the
-// pipper shows where they'd fall); the gun from its own range (the aim assist's reach); the guided ones from their lock range)
-const AG_RANGE = AGK === 'rocket' ? weapons.rocketRange : AGK === 'bomb' ? Infinity : AGK === 'agm' ? (WCFG.agm?.lockRange ?? 10000) : AGK === 'gbomb' ? (WCFG.gbomb?.lockRange ?? 8000) : (WCFG.gunRange ?? 2000);
+// pipper shows where they'd fall); the gun from its longest reach (2 nm); the guided ones from their lock range)
+const GUN_MAX = 3704;   // (the gun's longest reach, 2 nm: where its rounds die (config roundLife); the lesson's Get closer ends here, not at the aim assist's 2 km)
+const AG_RANGE = AGK === 'rocket' ? weapons.rocketRange : AGK === 'bomb' ? Infinity : AGK === 'agm' ? (WCFG.agm?.lockRange ?? 10000) : AGK === 'gbomb' ? (WCFG.gbomb?.lockRange ?? 8000) : GUN_MAX;
 const AG_GUIDED = AGK === 'agm' || AGK === 'gbomb';   // (these lock first: Get closer, lock on, launch)
 const AG_SLOT = AGK === 'gbomb' ? 'bomb' : AGK || 'rocket';   // (the weapon panel's slot: the guided bomb is the bomb slot)
 const AG_WORD = { rocket: 'rockets', bomb: 'bombs', gbomb: 'guided bombs', agm: 'air to ground missiles', gun: 'the gun' }[AGK] || 'rockets', AG_SEL = AGK === 'gun' ? '#aim' : AG_GUIDED ? '#seeker' : '#rpip';

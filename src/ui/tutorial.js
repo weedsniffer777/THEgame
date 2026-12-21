@@ -227,16 +227,16 @@ export function createOverlay() {
       }
       drawSpots();
     },
-    // the end-of-mission card: the time, then REPLAY and the prominent BACK TO LOBBY on the right
+    // the end-of-mission card: the time, then REPLAY and the prominent LOBBY (a left-pointing triangle, then LOBBY) on the right
     showEnd(stats, onReplay, onLobby) {
       const mm = Math.floor(stats.time / 60), ss = String(Math.floor(stats.time % 60)).padStart(2, '0');
       end.innerHTML = `<div class="box"><div class="time">${mm}:${ss}</div>
-        <div class="btns"><button class="replay">REPLAY</button><button class="lobby big">BACK TO LOBBY</button></div></div>`;
+        <div class="btns"><button class="replay">REPLAY</button><button class="lobby big"><svg class="bk" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M11 1.5 L2.5 7 L11 12.5 Z" fill="currentColor"/></svg>LOBBY</button></div></div>`;
       wireEnd(onReplay, onLobby);
     },
-    // the death / mission failed screen: BACK TO LOBBY on the left, the prominent REPLAY on the right
+    // the death / mission failed screen: the LOBBY button (triangle, LOBBY) on the left, the prominent REPLAY on the right
     showDeath(onRetry, onLobby) {
-      end.innerHTML = `<div class="box"><div class="btns"><button class="lobby">BACK TO LOBBY</button><button class="replay big">REPLAY</button></div></div>`;
+      end.innerHTML = `<div class="box"><div class="btns"><button class="lobby"><svg class="bk" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M11 1.5 L2.5 7 L11 12.5 Z" fill="currentColor"/></svg>LOBBY</button><button class="replay big">REPLAY</button></div></div>`;
       wireEnd(onRetry, onLobby);
     },
     hideEnd() { end.classList.remove('on'); },
