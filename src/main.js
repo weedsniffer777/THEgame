@@ -1890,12 +1890,12 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
       const m = ms[k];
       if (!m || !running || m.t >= 1e9 || (m.owner !== 'player' && fltOn())) { el.style.display = 'none'; continue; }
       // (the enemy's: while it's still after us a warning triangle with the ! cut out, flashing red / white as the ring's
-      // pointer does; once it has passed or lost us (or been decoyed) it stays in the air as a plain red MSL with its
-      // distance, never flashing)
+      // pointer does; once it has passed or lost us (or been decoyed), or if it was never after us, it stays in the air as
+      // its distance alone, never flashing)
       const warn = m.owner !== 'player' && mslThreat(m), kind = m.owner + (warn ? '!' : '');
       if (el._kind !== kind) {
         el._kind = kind; el.classList.toggle('foe', m.owner !== 'player');
-        el.lastChild.innerHTML = warn ? '<svg class="wt" width="16" height="15" viewBox="0 0 26 24"><path fill-rule="evenodd" d="M13 1.5 L25 22.5 H1 Z M11.6 8 H14.4 V15.5 H11.6 Z M11.6 17.2 H14.4 V20 H11.6 Z"/></svg>' : 'MSL';
+        el.lastChild.innerHTML = warn ? '<svg class="wt" width="16" height="15" viewBox="0 0 26 24"><path fill-rule="evenodd" d="M13 1.5 L25 22.5 H1 Z M11.6 8 H14.4 V15.5 H11.6 Z M11.6 17.2 H14.4 V20 H11.6 Z"/></svg>' : m.owner === 'player' ? 'MSL' : '';   // (an enemy missile that isn't after us, or has been decoyed: just its distance)
         if (!warn) { el._hot = false; el.classList.remove('hot'); }
       }
       if (warn) { const per = THREE.MathUtils.clamp(m.p.distanceTo(ac.pos) / 5000, 0.07, 0.45), hot = Math.floor(performance.now() / 1000 / per) % 2 === 0; if (el._hot !== hot) { el._hot = hot; el.classList.toggle('hot', hot); } }
