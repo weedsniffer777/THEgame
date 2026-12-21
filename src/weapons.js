@@ -1180,9 +1180,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         for (const g of S.ground) {
           if (!g.alive || g.side !== 'foe') continue;
           const dx = g.pos.x - imp.x, dz = g.pos.z - imp.z, q = Math.hypot(dx, dz);
-          const cur = g === S.seeker && S.lock > 0, lim = cur ? R * 1.15 : R;
+          const cur = g === S.seeker && S.lock > 0, lim = cur ? R * (S.locked ? 1.5 : 1.25) : R;
           if (q >= lim || !groundClear(ac.pos, g.pos)) continue;
-          const sc = cur && !S.locked ? q - R * 0.35 : q;   // (while it locks, another must be clearly nearer the middle to take over)
+          const sc = cur ? -1e9 : q;   // (the one held keeps it until it's well out of the box: sliding onto another doesn't take over)
           if (sc >= bd) continue;
           best = g; bd = sc;
         }
@@ -1200,9 +1200,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         const to = _w.subVectors(g.pos, ac.pos), dist = to.length();
         if (dist >= range) continue;
         const ang = Math.acos(THREE.MathUtils.clamp(to.dot(sdir) / dist, -1, 1)) * 180 / Math.PI;
-        const cur = g === S.seeker && S.lock > 0, lim = cur ? half * (S.locked ? 1.4 : 1.2) : half;
+        const cur = g === S.seeker && S.lock > 0, lim = cur ? half * (S.locked ? 1.7 : 1.4) : half;
         if (ang >= lim || !groundClear(ac.pos, g.pos)) continue;
-        const sc = cur && !S.locked ? ang - Math.min(half * 0.5, 6) : ang;   // (while it locks, another must be clearly nearer the middle to take over)
+        const sc = cur ? -1e9 : ang;   // (the one held keeps it until it's well out of the circle: sliding onto another doesn't take over)
         if (sc >= bestAng) continue;
         best = g; bestAng = sc;
       }
@@ -1223,9 +1223,11 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         // (the one being locked holds on while its lock builds: it counts as by the reticle, and another must be clearly
         // nearer the middle (half the circle, at most 6 deg) to take over; once locked, swapping is as easy as ever)
         const cur = d === S.seeker && S.lock > 0, locking = cur && !S.locked;
-        const lim = cur ? half * (S.locked ? 1.4 : 1.2) : half;
+        const lim = cur ? half * (S.locked ? 1.7 : 1.4) : half;
         if (dist >= range || ang >= lim) continue;
-        const score = locking ? ang - Math.min(half * 0.5, 6) : ang + (ang < cfg.lockCentre ? 0 : chased(d) ? 2000 : 1000);
+        // (the one held keeps its lock until it is well out of the circle (a big turn away from it); another enemy under the
+        // reticle doesn't take it over, however near the middle it slides)
+        const score = cur ? -1e9 : ang + (ang < cfg.lockCentre ? 0 : chased(d) ? 2000 : 1000);
         if (score < bestAng) { best = d; bestAng = score; }
       }
       if (best && best !== S.seeker) S.lock = 0;

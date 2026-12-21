@@ -648,9 +648,10 @@ const flt = { st: FLT ? 'wait' : 'off', m: null, t: 0 };
 window.__flt = flt;   // (dev hook)
 // (the lesson's own prompt stands in for the normal missile warning: its ring pointers, red edges and the triangle on the missile itself stay off while it runs)
 const fltOn = () => flt.st !== 'off' && flt.st !== 'wait';
-function fltReset() { flt.st = FLT && (BASIC3 || !save.flareDone) ? 'wait' : 'off'; flt.m = null; flt.t = 0; flt.said = false; flt.boom = null; flt.seen = null; slowK = 1; }
+function fltReset() { flt.win = 0; flt.st = FLT && (BASIC3 || !save.flareDone) ? 'wait' : 'off'; flt.m = null; flt.t = 0; flt.said = false; flt.boom = null; flt.seen = null; slowK = 1; }
 const mslSpot = () => { const m = flt.m; if (!m) return null; const q = screenOf(m.p); return q && [q[0], q[1], 34]; };
 function flareLesson(rdt) {
+  window.__ac = ac;
   if (flt.st === 'off' || !mission) { slowK = 1; return; }
   const ease = (to, rate) => { slowK += (to - slowK) * Math.min(1, rdt * rate); if (Math.abs(slowK - to) < 0.002) slowK = to; };
   if (!running || dead || ending.on) { ease(1, 4); return; }
@@ -667,7 +668,10 @@ function flareLesson(rdt) {
       if (best) {
         if (['patrol', 'escort', 'cover', 'defend'].includes(best.fs.mode)) { best.fs.mode = 'attack'; best.fs.t = 0; }
         if (best.fs.mode === 'attack') best.fs.aggro = true;
-        if (bd < 6500 && (best.fs.mode === 'attack' || flt.t > 4)) {
+        // (it fires from 3-9 km with its nose on us, so the launch is seen; if it can't line up in 12 s it fires anyway)
+        const aim = _fv.copy(ac.pos).sub(best.pos).normalize(), nose = _fp.set(0, 0, 1).applyQuaternion(best.obj.quaternion);
+        if (bd < 9000 && bd > 2500) flt.win = (flt.win || 0) + rdt;
+        if (bd > 2500 && bd < 9000 && (nose.dot(aim) > 0.9 || flt.win > 5)) {
           flt.m = hostile.launch(best, 'long'); best.fs.msl = Math.max(0, (best.fs.msl ?? 1) - 1); best.fs.mslT = 20;
           const dir = ac.pos.clone().sub(best.pos).normalize();                    // (straight at us, whatever way the fighter was pointing)
           flt.m.dir.copy(dir); flt.m.v.copy(dir).multiplyScalar(Math.max(best.vel.length(), 200));
@@ -685,12 +689,12 @@ function flareLesson(rdt) {
     const m = flt.m, dd = m.p.distanceTo(ac.pos);
     tut.camT = 0.25; tut.camD = { pos: m.p };                                  // (the view turned onto it)
     // slower and slower: a slow look at it first, then nearly still as it closes, standing still at the last
-    ease(dd < 350 ? 0 : flt.t < 1.2 ? 0.3 : 0.07, 3);
+    ease(dd < 350 ? 0 : dd < 1200 ? 0.12 : dd < 3000 ? 0.4 : 1, 3);
     if (flt.t > 0.5 && !flt.said) {
       flt.said = true;
-      overlay.say('Flares');
+      // (the prompt itself is the game's own flares prompt, shown by notes(); the lesson adds the spotlight on the missile and the flares)
       if (isTouchDev) { overlay.spot([{ at: mslSpot }, { sel: '.t-flare', round: true, pad: 6 }], 0.35); overlay.point([{ sel: '.t-flare', round: true, pad: 6, from: fromFor('.t-flare') }]); }
-      else { showKeys(() => overlay.keys([cap('flare')])); overlay.spot([{ at: mslSpot }, { sel: '#flarebox', pad: 6 }], 0.35); }
+      else overlay.spot([{ at: mslSpot }, { sel: '#flarebox', pad: 6 }], 0.35);
     }
     // flares out (a new one of ours, or one just dropped): the first of ours takes the missile for sure
     const mine = hostile.flares.filter(f => !f.foe), fresh = mine.filter(f => !flt.seen?.has(f) || f.t < 0.5);
@@ -701,19 +705,19 @@ function flareLesson(rdt) {
     return;
   }
   if (flt.st === 'follow') {
+    // (flares out: the clock is back to normal at once, the view stays on the missile for a moment, then lets go: no waiting for it to burst)
     const m = flt.m, tg = m.target;
     tut.camT = 0.25; tut.camD = { pos: flt.boom || m.p };
-    ease(flt.boom ? 0.6 : 0.35, 3);
+    ease(1, 6);
     if (!flt.boom) {
-      // (on our flare, or the flare burnt out from under it: it goes off there and then)
       if (m.t < 1e9 && tg?.flare && (!tg.alive || m.p.distanceTo(tg.pos) < 60)) { weapons.explode(m.p, tg.vel || m.v, 0.6); m.t = 1e9; }
-      if (m.t >= 1e9 || !weapons.S.missiles.includes(m) || flt.t > 8) { flt.boom = m.p.clone(); flt.t = 0; }
-    } else if (flt.t > 1.2) { flt.st = 'done'; flt.t = 0; }
+      if (m.t >= 1e9 || !weapons.S.missiles.includes(m) || flt.t > 2.2) { flt.boom = m.p.clone(); flt.t = 0; }
+    } else if (flt.t > 0.4 || flt.boom == null) { flt.st = 'done'; flt.t = 0; }
     return;
   }
   // done: back up to speed, the view let go, the line (green) gone after a moment
-  ease(1, 2.5);
-  if (flt.t > 2) { overlay.clear(); flt.st = 'off'; slowK = 1; save.flareDone = true; writeSave(); }
+  ease(1, 6);
+  if (flt.t > 1) { overlay.clear(); flt.st = 'off'; slowK = 1; save.flareDone = true; writeSave(); }
 }
 function tutUnlock() { for (const k in tutAllow) tutAllow[k] = true; }
 // touch: only this weapon's column of the panel shows (null: all of them)
@@ -1540,7 +1544,7 @@ function notes(dt) {
   const fp = show && fpUp;
   const rdy = show && !fp ? reloaded : [];
   document.body.classList.toggle('flare-cue', fp);
-  const fpT = fp && flt.st !== 'msl';   // (the flare lesson's own keycap stands in for the prompt)
+  const fpT = fp;   // (the flares prompt is the one shared by the flare lesson and the game: the same keycap and line)
   const w = show ? warn.join('|') + '#' + rdy.map(r => r.id).join(',') + (fpT ? 'F' + flarePromptId : '') : '';
   if (w !== lastWarns) {   // (rebuilt only when something comes or goes; a notice already up carries on where its fade was)
     warnsEl.innerHTML = show ? (fpT ? `<div class="rdy flr">${isTouchDev ? '' : `<b>${flareKey.textContent || 'F'}</b>`}Flares</div>` : '') + warn.map(t => t === 'Retract landing gear!' ? `<div class="flash">${t}</div>` : row(t)).join('') + rdy.map(r => `<div class="rdy" data-k="${r.k}" style="animation-delay:-${r.t.toFixed(2)}s"><b>${r.k}</b>${READY[r.kind]}</div>`).join('')
@@ -1830,7 +1834,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
       const q = screenOf(agIt.pos);
       if (!(q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight)) items.push({ pos: agIt.pos, kind: 'foe', type: GROUND_WORD[agIt.type] || '', dist: distText(agIt.pos.distanceTo(ac.pos)) });
     }
-    // enemy fighters engaging us (on the attack within 6 km) and off screen: a pointer each (the two nearest) with a
+    // the enemy fighter engaging us (on the attack within 6 km), off screen and nearest us: a pointer with a
     // steady warning triangle; the plain pointer to the nearest enemy then isn't needed for one of them
     const eng = [];
     if (running && !dead && !ending.on) for (const d of weapons.drones) {
@@ -1839,7 +1843,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
       const q = screenOf(d.obj.position);
       if (!(q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight)) eng.push([d, dd]);
     }
-    eng.sort((a, b) => a[1] - b[1]).splice(2);
+    eng.sort((a, b) => a[1] - b[1]).splice(1);   // (only the one nearest us)
     for (const [d, dd] of eng) items.push({ pos: d.obj.position, kind: 'atk', warn: true, type: d.def.label || 'Fighter', dist: distText(dd) });
     if (!agIt && near && !seen && !eng.some(([d]) => d === near)) {
       items.push({ pos: near.obj.position, kind: 'foe', type: near.def.label || 'Fighter', dist: distText(Math.sqrt(nd)) });
@@ -1877,7 +1881,8 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
         }
         for (const b of bases) if (b.convoy) for (const it of b.items) if (it.alive && it.shelling) atk.push([it.pos, Math.hypot(C.x - it.pos.x, C.z - it.pos.z), GROUND_WORD[it.type] || '']);
         // (only those off screen: one in view needs no pointer)
-        for (const [pos, , type] of atk.sort((a, b) => a[1] - b[1]).slice(0, 2)) if (!onScreen(pos)) items.push({ pos, kind: 'atk', warn: true, type, dist: distText(pos.distanceTo(ac.pos)) });
+        // (only the one nearest the base; one that's also the aggroed fighter nearest us is already pointed at: no second pointer)
+        for (const [pos, , type] of atk.sort((a, b) => a[1] - b[1]).slice(0, 1)) if (!onScreen(pos) && !items.some(i => i.pos === pos)) items.push({ pos, kind: 'atk', warn: true, type, dist: distText(pos.distanceTo(ac.pos)) });
       }
     }
     // missiles coming at us: a triangle each on the ring toward it, over everything else on it, flashing between red and

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 // outside it or off screen: a red triangle with the aircraft type and distance just outside. Items are generic
 // ({ pos, kind, label }) so friendlies and missile warnings can live on the same ring later.
 const R = 104;                         // ring radius (px)
-const RM = 58;                         // the missile warnings' own ring (px): just round the reticle, never drawn
+const RM = 40;                         // the missile warnings' own ring (px): just round the reticle, never drawn
 const _v = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 export function createRing(root) {

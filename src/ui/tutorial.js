@@ -231,7 +231,7 @@ export function createOverlay() {
     showEnd(stats, onReplay, onLobby) {
       const mm = Math.floor(stats.time / 60), ss = String(Math.floor(stats.time % 60)).padStart(2, '0');
       end.innerHTML = `<div class="box"><div class="time">${mm}:${ss}</div>
-        <div class="btns"><button class="replay">REPLAY</button><button class="lobby big"><svg class="bk" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M11 1.5 L2.5 7 L11 12.5 Z" fill="currentColor"/></svg>LOBBY</button></div></div>`;
+        <div class="btns"><button class="replay">REPLAY</button><button class="lobby big"><svg class="bk" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5 L11.5 7 L3 12.5 Z" fill="currentColor"/></svg>LOBBY</button></div></div>`;
       wireEnd(onReplay, onLobby);
     },
     // the death / mission failed screen: the LOBBY button (triangle, LOBBY) on the left, the prominent REPLAY on the right

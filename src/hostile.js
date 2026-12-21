@@ -19,12 +19,12 @@ export const HOSTILE = {
   round: { speed: 720, life: 2.6, hitR: 5.5, tracerLen: 26, tracerPx: 3.0 },
   // (easy to beat: a hard turn outruns its fins, flying across its line (the beam) loses it, flares fool it; it only
   // surely hits a jet flying straight; and it hurts, it doesn't kill outright: about two to bring a jet down)
-  missile: { reach: 9000, thrust: 210, motor: 3.5, drag: 4.5e-5, maxG: 18, life: 16, ignite: 0.15, seeker: 30 * Math.PI / 180, fuse: 8, warhead: 70, blast: 18, notch: 0.35, notchLoss: 1.0 },
+  missile: { reach: 9000, thrust: 210, motor: 3.5, drag: 4.5e-5, maxG: 12, lead: 0.45, life: 16, ignite: 0.15, seeker: 30 * Math.PI / 180, fuse: 8, warhead: 70, blast: 18, notch: 0.35, notchLoss: 1.0 },
   // a surface-to-air missile (base.js SAM): a big, slower-turning missile with a long motor, fired from the ground out
   // to ~20 km; flares decoy it as they do a heat seeker; one never kills a whole jet (playerBlast)
   // (a long-range missile, the light and heavy fighters' (tune mslKind 'long'): fired from ~13 km out, a longer, harder motor,
   // giving up after 22 km of flight; as easy to notch and decoy as the heat seeker)
-  long: { reach: 22000, thrust: 150, motor: 6, drag: 4e-5, maxG: 16, life: 40, ignite: 0.3, seeker: 30 * Math.PI / 180, fuse: 9, warhead: 70, blast: 18, notch: 0.35, notchLoss: 1.0 },
+  long: { reach: 22000, thrust: 150, motor: 6, drag: 4e-5, maxG: 11, lead: 0.45, life: 40, ignite: 0.3, seeker: 30 * Math.PI / 180, fuse: 9, warhead: 70, blast: 18, notch: 0.35, notchLoss: 1.0 },
   sam: { reach: 26000, thrust: 150, motor: 7, drag: 3.2e-5, maxG: 9, life: 40, ignite: 0.05, seeker: 30 * Math.PI / 180, fuse: 14, warhead: 90, blast: 26, notch: 0.45, notchLoss: 1.8, leadV: 800, gate: 2.5 },
   flare: { reload: 20, wait: 1, eject: 24, life: 4.2, every: 0.35, decoy: 0.85, decoyOld: 0.5, view: 32 * Math.PI / 180, reach: 3500 },
   // the enemy's flares (attackers, bombers, escorts): a missile of ours seen coming (within `notice` m) is weighed once by
@@ -275,7 +275,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       }
       const tg = m.target;
       if (tg && tg.alive && m.t > 0.3) {
-        _a.copy(tg.pos).addScaledVector(tg.vel, m.p.distanceTo(tg.pos) / Math.max(speed, M.leadV ?? 300)).sub(m.p).normalize();
+        _a.copy(tg.pos).addScaledVector(tg.vel, (M.lead ?? 1) * m.p.distanceTo(tg.pos) / Math.max(speed, M.leadV ?? 300)).sub(m.p).normalize();   // (a part-lead chase: a target crossing its line is harder to hit than one flying straight at or away from it)
         const off = Math.acos(THREE.MathUtils.clamp(m.dir.dot(_a), -1, 1));
         // flying across its line of sight (the beam), its target slips out of its gate now and then
         let lost = off > M.seeker && m.t > (M.gate ?? 0);          // out of its seeker's view: lost (a launcher's: not while it's still climbing onto its course)
