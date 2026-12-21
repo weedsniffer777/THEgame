@@ -89,6 +89,55 @@ export const MISSION4 = {
   lost: 0.2,                                      // a base counts as destroyed at this share of its strength
 };
 
+// Mission 3 (mode 'mission9'): destroy every aircraft on the enemy airfield. On the PLAINS (terrain/rhone), on the valley
+// floor where Mission 7's nearest base stands: three hangars, trucks, a tent row, a tower at two corners, the guns out
+// round it (base.js LAYOUTS.airfield), and ten jets parked on the apron in two rows before the hangars (`parked`:
+// local metres from the base's middle; weapons.js d.parked: they stand where they are until hit or sent up). Two fighters
+// circle over it from the start; once we come within `range` of it one of the parked jets takes off every `every` s,
+// never more than `cap` of them up at once. Won once every aircraft of the airfield is down, on the ground or in
+// the air (the base itself needn't fall). Cannon only; the guns and fighters easy, as Mission 2's.
+const PARK = [[-90, 60], [-54, 60], [-18, 60], [18, 60], [54, 60], [90, 60], [-54, 105], [-18, 105], [18, 105], [54, 105]];
+export const MISSION9 = {
+  map: 'rhone',
+  layout: 'airfield',
+  heading: 61,
+  start: { x: -9900, z: 7000, alt: 1800, speed: 220 },
+  bases: [{ x: -3350, z: 3400, aa: 3, aaPick: [0, 2, 4] }],
+  area: { from: -3500, to: 11000, half: 8500, lim: 19600 },
+  route: null, convoys: [],
+  airfield: true,
+  scramble: { range: 7500, first: 4, every: [7, 12], cap: 3 },
+  fighters: [
+    { base: 0, out: 900, a: 0.6, r: 1300, up: 1500 },
+    { base: 0, out: 900, a: 0.6 + Math.PI, r: 1300, up: 1800 },
+    ...PARK.map(([lx, lz]) => ({ parked: true, base: 0, lx, lz })),
+  ],
+  aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.014 },
+  fighterTune: { react: [0.8, 1.4], g: 6, dmg: 0.6, spot: 5000 },
+  lost: 0.2,
+};
+
+// Mission 6 (mode 'mission10'): destroy the enemy base, and keep clear of the missile launchers. On the SUMMIT
+// (terrain/zermatt): we come in over the head of its long valley, the base on the flat at its far end ~19 km on, and
+// launchers (a few of them each, base.js SAM, `samTune`: they see us from 9 km, slower to lock and fire) sit on the
+// ridges either side. A launcher sees us only above 120 m over the ground and with a clear line, so the way through
+// is low in the valley (ridges between) or flares. No fighters. Won once the base is down to `lost`.
+export const MISSION10 = {
+  map: 'zermatt',
+  layout: 'plains',
+  heading: 194,
+  start: { x: 3600, z: -5000, alt: 2300, speed: 220 },
+  bases: [{ x: -1000, z: 13250, aa: 2, aaPick: [0, 2] }],
+  area: { from: -3000, to: 25000, half: 8500, lim: 19600 },
+  route: null, convoys: [],
+  // the launchers: one cluster each on the ridge tops either side of the valley (world metres), a launcher each
+  ridgeSams: [[-600, -1500], [5200, -300], [-1300, 1600], [5100, 4200], [-1700, 4800], [4400, 7500], [-1800, 9000], [3200, 11100]],
+  samTune: { reach: 9000, lock: 3.4, reload: 22, first: [8, 18] },
+  fighters: [],
+  aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.014 },
+  lost: 0.2,
+};
+
 // where it all is (also the lobby's briefing map, without a terrain: the fighters' heights are then left out): our
 // start, the bases' spots, the area, the fighters' posts, the convoys' route
 export function mission2Layout(M, terrain = null) {
@@ -96,19 +145,24 @@ export function mission2Layout(M, terrain = null) {
   const sx = M.start.x, sz = M.start.z, H = (x, z) => terrain ? terrain.heightAt(x, z) : 0;
   const baseSpots = M.bases.map((b, i) => ({ x: b.x, z: b.z, heading: M.heading + 180, aa: b.aa, aaPick: b.aaPick, sams: b.sams || [], extra: i === 0 ? (M.hillAA || []).map(([x, z]) => ['spaag', x, z]) : [], keepOut: M.runway ? [M.runway] : [] }));   // (their fronts, the hangars' doors, toward where we come from)
   const baseSpot = baseSpots[baseSpots.length - 1];
-  const area = bandArea([sx, sz], M.heading, M.area.from, M.area.to, M.area.half, M.area.lim);
+  const area = M.areaPoly || bandArea([sx, sz], M.heading, M.area.from, M.area.to, M.area.half, M.area.lim);
   // the fighters' posts: { x, y, z, r, a (patrols: where on its circle it starts, flying round it the way the angle
   // grows), late, after, by } and where each faces at the start (dir: [x, z]; the late ones toward where we start)
-  const mid = [baseSpots.reduce((n, b) => n + b.x, 0) / baseSpots.length, baseSpots.reduce((n, b) => n + b.z, 0) / baseSpots.length];
+  const mid = baseSpots.length ? [baseSpots.reduce((n, b) => n + b.x, 0) / baseSpots.length, baseSpots.reduce((n, b) => n + b.z, 0) / baseSpots.length] : [sx, sz];
   const RW = M.runway;
   const posts = M.fighters.map(F => {
+    // (parked on an airfield's apron: local metres from its base's middle, nose toward the base's front)
+    if (F.parked) {
+      const B = baseSpots[F.base], hb = B.heading * Math.PI / 180, c = Math.cos(hb), sn = Math.sin(hb), x = B.x + F.lx * c + F.lz * sn, z = B.z - F.lx * sn + F.lz * c;
+      return { x, y: H(x, z) + 1.15, z, parked: true, at: [x, z], dir: [sn, c], fwd: [sn, c] };
+    }
     // (these two wait parked high out of sight, never near the ground: placed for real when sent)
     if (F.late && F.from === 'runway') {          // (the runway's ends: which one is picked when it's sent)
       const [a, b] = [RW.a, RW.b], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       return { x: a[0], z: a[1], y: 12000, late: true, after: F.after, from: 'runway', at: a, dir: [(b[0] - a[0]) / L, (b[1] - a[1]) / L] };
     }
     if (F.late && F.from === 'edge') return { x: sx, z: sz, y: 12000, up: F.up, late: true, after: F.after, from: 'edge', at: null };
-    if (F.late && F.from === 'spawn') return { x: sx, z: sz, y: 12000, up: F.up, late: true, spawn: true, at: null };
+    if (F.late && F.from === 'spawn') return { x: sx, z: sz, y: 12000, up: F.up, late: true, spawn: true, at: null, heavy: F.heavy, light: F.light };
     if (F.late) {
       const x = sx + f[0] * F.along + r[0] * F.side, z = sz + f[1] * F.along + r[1] * F.side, L = Math.hypot(sx - x, sz - z) || 1;
       return { x, z, y: H(x, z) + F.up, late: true, after: F.after, by: F.by, at: [x, z], dir: [(sx - x) / L, (sz - z) / L] };
@@ -152,26 +206,36 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
   const fighters = weapons.drones;
   const ai = fighterAI({ ac, terrain, hostile, area, S: weapons.S, tune: M.fighterTune });
   const aiHeavy = M.heavyTune ? fighterAI({ ac, terrain, hostile, area, S: weapons.S, tune: M.heavyTune }) : ai;
+  const aiLight = M.lightTune ? fighterAI({ ac, terrain, hostile, area, S: weapons.S, tune: M.lightTune }) : ai;
   const state = { t: 0, done: false, doneT: 0, escaped: false };
 
   return {
-    area, state, baseSpots, route, bases: [], fighters, start: { x: sx, z: sz }, heading: M.heading, practice,
+    area: M.free ? null : area, state, baseSpots, route, bases: [], fighters, start: { x: sx, z: sz }, heading: M.heading, practice,
     // held (the tutorial's lessons): the clock stands, nothing is sent in, the patrols circle without turning on us
     hold: false,
     setHold(on) { this.hold = on; for (const d of fighters) d.calm = on; },
     start() {
       fighters.forEach((d, i) => {
         const P = posts[i % posts.length];
-        d.ai = P.heavy ? aiHeavy : ai; d.post = P; d.sent = false; d.wait = !!P.late || tut; d.calm = this.hold;   // (the tutorial: no fighters at all, every one kept parked out of sight)
-        d.hidden = d.noLock = d.wait;
+        d.ai = P.heavy ? aiHeavy : P.light ? aiLight : ai; d.post = P; d.sent = false; d.wait = !!P.late || tut; d.calm = this.hold;   // (the tutorial: no fighters at all, every one kept parked out of sight)
+        d.hidden = d.noLock = d.wait; d.parked = false;
       });
       weapons.placeDrones();
+      // (an airfield's jets stand on its apron, nose out, until hit or sent up)
+      fighters.forEach((d, i) => {
+        const P = posts[i % posts.length]; if (!P.parked) return;
+        d.parked = true; d.wait = false; d.hidden = d.noLock = false; d.obj.visible = true;
+        d.pos.set(P.x, P.y, P.z); d.vel.set(0, 0, 0);
+        const fwd = new THREE.Vector3(P.fwd[0], 0, P.fwd[1]);
+        d.obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), fwd.clone().negate(), new THREE.Vector3(0, 1, 0)));
+        d.obj.position.copy(d.pos);
+      });
       for (const d of fighters) if (d.wait) { d.obj.visible = false; if (tut) { d.pos.y = 12000 + Math.random() * 500; d.obj.position.copy(d.pos); } }   // (the tutorial's parked high out of the way)
       weapons.resetStats();
       ac.reset(new THREE.Vector3(px, M.start.alt, pz), M.heading, M.start.speed);
       rig.reset(ac.quat);
       for (const b of this.bases) b.reset();
-      Object.assign(state, { t: 0, done: false, doneT: 0, escaped: false, spT: M.spawn?.first ?? 0, spN: 0 });
+      Object.assign(state, { t: 0, done: false, doneT: 0, escaped: false, spT: M.spawn?.first ?? 0, spN: 0, scT: M.scramble?.first ?? 0 });
     },
     // a late one sent in: from its spot, straight at us; off the runway (lifting off over one end or the other, climbing
     // out along it before it turns on us); or from beyond the area on a random side
@@ -188,10 +252,14 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
         d.pos.set(x, terrain.heightAt(x, z) + 12, z);
         if (d.fs) { d.fs.mode = 'climb'; d.fs.t = 0; d.fs.speed = 95; d.fs.fwd.set(fx, 0.18, fz).normalize(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); }
       } else if (from === 'edge') {
-        const C = baseSpots[0], th = Math.random() * Math.PI * 2, ux = Math.cos(th), uz = Math.sin(th);
-        let R = 3000; while (R < 16000 && edgeDistance(area, C.x + ux * R, C.z + uz * R) > -600) R += 250;
-        const x = THREE.MathUtils.clamp(C.x + ux * R, -M.area.lim, M.area.lim), z = THREE.MathUtils.clamp(C.z + uz * R, -M.area.lim, M.area.lim);
-        d.pos.set(x, Math.max(terrain.heightAt(x, z), terrain.heightAt(C.x, C.z)) + P.up, z);
+        const C = M.free ? ac.pos : baseSpots[0], th = Math.random() * Math.PI * 2, ux = Math.cos(th), uz = Math.sin(th);
+        // (free flight: from a ring round wherever we are, kept on the map)
+        let R = M.spawn?.dist ? M.spawn.dist[0] + Math.random() * (M.spawn.dist[1] - M.spawn.dist[0]) : 3000;
+        if (!M.spawn?.dist) while (R < 16000 && edgeDistance(area, C.x + ux * R, C.z + uz * R) > -600) R += 250;
+        const lim = M.free ? 1e9 : M.area.lim;
+        let x = THREE.MathUtils.clamp(C.x + ux * R, -lim, lim), z = THREE.MathUtils.clamp(C.z + uz * R, -lim, lim);
+        if (M.free) { const [[x0, z0], , [x1, z1]] = M.areaPoly; x = THREE.MathUtils.clamp(x, x0, x1); z = THREE.MathUtils.clamp(z, z0, z1); }
+        d.pos.set(x, M.free ? Math.max(terrain.heightAt(x, z) + 700, ac.pos.y + (Math.random() - 0.5) * 900) : Math.max(terrain.heightAt(x, z), terrain.heightAt(C.x, C.z)) + P.up, z);
         if (d.fs) { d.fs.mode = 'attack'; d.fs.t = 0; d.fs.fwd.set(ac.pos.x - x, 0, ac.pos.z - z).normalize(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); }
       } else {
         d.pos.set(P.x, P.y, P.z);
@@ -199,9 +267,28 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
       }
       d.obj.position.copy(d.pos);
     },
+    // a parked jet takes off: up off the apron, nose out, climbing (the runway take-off's 'climb' mode)
+    lift(d) {
+      const P = d.post; d.parked = false; d.wait = false; d.sent = true; d.hidden = d.noLock = false;
+      d.pos.set(P.x, P.y + 11, P.z);
+      if (d.fs) { d.fs.mode = 'climb'; d.fs.t = 0; d.fs.speed = 95; d.fs.fwd.set(P.fwd[0], 0.18, P.fwd[1]).normalize(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); }
+      d.obj.position.copy(d.pos);
+    },
     update(dt) {
       if (this.hold) return false;
       state.t += dt;
+      // (the airfield: once we're near, its jets take off one after another, a few at a time)
+      if (M.scramble) {
+        const SC = M.scramble, B0 = baseSpots[0];
+        if ((state.scT -= dt) <= 0) {
+          state.scT = SC.every[0] + Math.random() * (SC.every[1] - SC.every[0]);
+          if (Math.hypot(ac.pos.x - B0.x, ac.pos.z - B0.z) < SC.range) {
+            const up = fighters.filter(d => d.post?.parked && !d.parked && d.alive && !d.falling && !d.gone).length;
+            const cand = fighters.filter(d => d.parked && d.alive && !d.falling && !d.gone).sort((a, b) => a.pos.distanceToSquared(ac.pos) - b.pos.distanceToSquared(ac.pos))[0];
+            if (cand && up < SC.cap) this.lift(cand);
+          }
+        }
+      }
       const hit = this.bases.some(b => b.items.some(it => !it.alive)), baseDown = this.bases.some(b => b.frac() <= M.lost);
       if (!tut) for (const d of fighters) if (d.wait && !d.post.spawn && (state.t > d.post.after || (d.post.by === 'hit' ? hit : d.post.by === 'base' ? baseDown : false))) this.send(d);
       // (the pool: one more whenever there's room under the cap and its time has come)
@@ -215,7 +302,16 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
           state.spT = (SP.every[0] + Math.random() * (SP.every[1] - SP.every[0])) * (fieldUp ? 1 : 2);
         }
       }
-      if (this.bases.length && !state.done && this.bases.every(b => b.frac() <= M.lost)) { state.done = true; state.doneT = 0; }
+      // (free flight never ends; its fallen bases come back after a while if asked: M.respawnAfter s)
+      if (M.free) {
+        if (M.respawnAfter) for (const b of this.bases) {
+          if (b.frac() <= M.lost) { b._downT = (b._downT || 0) + dt; if (b._downT > M.respawnAfter) { b.reset(); b._downT = 0; } } else b._downT = 0;
+        }
+        return false;
+      }
+      // (an airfield: won once every one of its aircraft is down, parked or flown; the base needn't fall)
+      if (M.airfield) { const jets = fighters.filter(d => d.post?.parked); if (!state.done && state.t > 1 && jets.length && jets.every(d => !d.alive || d.falling || d.gone)) { state.done = true; state.doneT = 0; } }
+      else if (this.bases.length && !state.done && this.bases.every(b => b.frac() <= M.lost)) { state.done = true; state.doneT = 0; }
       if (state.done) state.doneT += dt;
       return state.done && state.doneT > 2;
     },

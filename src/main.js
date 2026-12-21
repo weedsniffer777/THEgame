@@ -1,6 +1,6 @@
 import { realm, begin, end, onEnd, rawTimeout } from './realm.js';
 import * as THREE from 'three';
-import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, F35, F35_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, FEATURES, loadTuning } from './config.js';
+import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, F35, F35_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, FEATURES, loadTuning, MISSION_TOD } from './config.js';
 import { arm, armedCfg, specialOf, planeOf, countOf, storesOf, showTanks } from './loadout.js';
 import { BOMB_TYPES } from './bomb.js';
 import { loadSu25 } from './su25.js';
@@ -13,7 +13,7 @@ import { bakeRigid } from './bake.js';
 import { Aircraft } from './flight/aircraft.js';
 import { instruct } from './flight/instructor.js';
 import { CameraRig } from './camera.js';
-import { createSky, setSun } from './world/sky.js';
+import { createSky, setSun, setTimeOfDay } from './world/sky.js';
 import { loadTerrain, prefetchTerrain } from './world/terrain.js';
 import { loadJet, viewerAnim , NOZZLES } from './jet.js';
 import { createHeatHaze } from './heatHaze.js';
@@ -26,8 +26,9 @@ import { applyLayout } from './ui/touchLayout.js';
 import { held, press, release, releaseAll, actionsOf, isBound, codeOfMouse, capOf, primary, bindings, onBindings, keyLabel } from './controls.js';
 import { paintEnemy } from './enemy.js';
 import { createMission1, MISSION1, FULL_SLOTS, BOMBING } from './mission/mission1.js';
-import { createMission2, MISSION2, MISSION4, mission2Layout } from './mission/mission2.js';
-import { createAirBattle, AIRBATTLE, SURVEIL, SURVEIL_BASIC, airRoster, airLayout } from './mission/airbattle.js';
+import { createMission2, MISSION2, MISSION4, MISSION9, MISSION10, mission2Layout } from './mission/mission2.js';
+import { freeInit, freeFill, freeSettings, FREE_TYPES, FREE_UNITS } from './mission/freeflight.js';
+import { createAirBattle, AIRBATTLE, SWEEP, SURVEIL, SURVEIL_BASIC, airRoster, airLayout } from './mission/airbattle.js';
 import { createDefence, DEFEND, SIEGE, defendLayout, siegeLayout, siegeCols, defendRoster } from './mission/defend.js';
 import { createBase, baseMarkers, LAYOUTS } from './mission/base.js';
 import { createHostile } from './hostile.js';
@@ -94,8 +95,10 @@ const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, renderer.capabilities.
 const sky = createSky();
 scene.add(sky);
 const sunDir = setSun();
+window.__sunDir = sunDir;   // (dev hook: the sun's direction, to look at the moon)
 const sun = new THREE.DirectionalLight(0xfff1dc, WORLD.sunIntensity);
-scene.add(sun, sun.target, new THREE.HemisphereLight(0x9cc8f0, 0x5a5444, 0.9));
+const hemi = new THREE.HemisphereLight(0x9cc8f0, 0x5a5444, 0.9);
+scene.add(sun, sun.target, hemi);
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envScene = new THREE.Scene(); envScene.add(createSky());
 scene.environment = pmrem.fromScene(envScene, 0, 1, 2000).texture;
@@ -122,7 +125,7 @@ const pauseMenu = createPauseMenu({ onResume: resume, onRestart: () => { spawn()
   onMenu: () => askMenu(() => relaunch('lobby')) });
 // BACK TO MENU in a mission asks first (free flight has nothing to lose, nor has a mission that's over)
 function askMenu(go) {
-  if (!mission || missionEnded) { go(); return; }
+  if (!mission || missionEnded || GM?.free) { go(); return; }
   const t = !!tutActive();
   confirmBox({ title: t ? 'Quit tutorial?' : 'Exit early?', text: t ? 'You can replay it from the menu.' : 'Mission progress will be lost!',
     buttons: [{ label: t ? 'QUIT' : 'EXIT', main: true, act: go }, { label: 'CANCEL' }] });
@@ -162,16 +165,18 @@ if (save.plane === 'f16n') save.plane = 'f16';   // (the new F-16's dev kit name
 const AGT = WANT === 'tutorial2' || WANT === 'basic2', BASIC2 = WANT === 'basic2';
 // (the flare lesson: 'tutorial3' Mission 3's first run, with it, until save.flareDone; 'basic3' the lobby's FLARES TUTORIAL, the lesson alone)
 const FLT = WANT === 'tutorial3' || WANT === 'basic3', BASIC3 = WANT === 'basic3';
-const MODE = AGT ? 'mission2' : FLT ? 'mission7' : ['free', 'lobby', 'mission2', 'mission3', 'mission4', 'mission5', 'mission6', 'mission7'].includes(WANT) ? WANT : 'mission1';
+const MODE = AGT ? 'mission2' : FLT ? 'mission7' : ['free', 'lobby', 'mission2', 'mission3', 'mission4', 'mission5', 'mission6', 'mission7', 'mission8', 'mission9', 'mission10'].includes(WANT) ? WANT : 'mission1';
 // the ground-attack missions' config (mission2.js): Mission 2 on the LAKE, Mission 4 on the PLAINS; Mission 3 defends
 // our airfield (defend.js), on the VALLEY
-const GM = MODE === 'mission2' ? MISSION2 : MODE === 'mission4' ? MISSION4 : null;
+// (free flight is one too, built from its settings: mission/freeflight.js, M.free: it never ends)
+const GM = MODE === 'mission2' ? MISSION2 : MODE === 'mission4' ? MISSION4 : MODE === 'mission9' ? MISSION9 : MODE === 'mission10' ? MISSION10 : MODE === 'free' ? freeInit(save.free, save.map) : null;
 // (Mission 3 in the lobby is mode 'mission5': the convoys shelling our base on the RIDGE, defend.js SIEGE; the airfield's
 // waves, mode 'mission3', is Mission 4 there)
 const SIEGE_M = MODE === 'mission5', DEF = MODE === 'mission3' || SIEGE_M, DM = SIEGE_M ? SIEGE : DEFEND;
 // (Mission 3 in the lobby is now mode 'mission6': the air battle over the GORGE, airbattle.js)
 // (and mode 'mission7': the radar plane over the GLACIER, the same module with its own config, SURVEIL)
-const SURV = MODE === 'mission7', AIRB = MODE === 'mission6' || SURV, AIRM = SURV ? (BASIC3 ? SURVEIL_BASIC : SURVEIL) : AIRBATTLE;
+// (and mode 'mission8': the fighter sweep over the SUMMIT, the same module again, SWEEP: plain fighters only)
+const SURV = MODE === 'mission7', SWEEP_M = MODE === 'mission8', AIRB = MODE === 'mission6' || SWEEP_M || SURV, AIRM = SURV ? (BASIC3 ? SURVEIL_BASIC : SURVEIL) : SWEEP_M ? SWEEP : AIRBATTLE;
 const PLANE0 = ['su25', 'f16', 'f16old', 'su30', 'f35'].includes(save.plane) && !(MODE === 'lobby' && save.plane === 'f16old') ? save.plane : save.plane === 'f16old' ? 'f16' : 'f5';
 // (the lobby never parks a jet not yet unlocked: the F-5, always open, in its place; the dev kit flies anything)
 const PLANE = MODE === 'lobby' && !isUnlocked('planes', PLANE0 === 'f16old' ? 'f16' : PLANE0) ? 'f5' : PLANE0;
@@ -184,6 +189,19 @@ const MAPS = ['engadin', 'jungfrau', 'zermatt', 'rhone', 'lucerne', 'ticino', 'j
 // (the lobby's names: never the real places')
 const MAP_NAME = { engadin: 'VALLEY', jungfrau: 'GLACIER', zermatt: 'SUMMIT', rhone: 'PLAINS', lucerne: 'LAKE', ticino: 'GORGE', jura: 'RIDGE' };
 const MAP = MODE === 'free' && MAPS.includes(save.map) ? save.map : GM ? GM.map : SIEGE_M ? SIEGE.map : AIRB ? AIRM.map : 'engadin';   // (Missions 2 and 3: their own maps)
+// the time of day (world/sky.js setTimeOfDay: the sun keeps its place, the colours and lights change, at night the moon
+// stands where the sun does): free flight's slider (save.free.tod), a mission's hour from config.js MISSION_TOD, noon
+// otherwise; ?tod=<hour> for a look
+const TOD = (() => { const q = params.get('tod'); if (q != null && q !== '' && !isNaN(+q)) return +q; if (MODE === 'lobby') return 12; if (MODE === 'free') return save.free?.tod ?? 12; return MISSION_TOD[WANT] ?? MISSION_TOD[MODE] ?? 12; })();
+if (TOD !== 12) {
+  const L = setTimeOfDay(TOD);
+  sun.color.copy(L.sunColor); sun.intensity = WORLD.sunIntensity * L.sunK;
+  hemi.color.copy(L.hemiSky); hemi.groundColor.copy(L.hemiGround); hemi.intensity = 0.9 * L.hemiK;
+  renderer.toneMappingExposure = L.exposure;
+  scene.environment?.dispose?.();
+  scene.environment = pmrem.fromScene(envScene, 0, 1, 2000).texture;   // (the jets' reflections: this sky)
+  scene.environmentIntensity = 0.25 + 0.75 * (1 - L.night);
+}
 const BASIC = WANT === 'basic';   // (the lobby's Basic tutorial: the two lesson bombers only, done once both are down)
 // its special (loadout.js): the one picked for it in the lobby; the tutorial flies the default (its lessons need it)
 const SPECIAL = TUT_MODE ? planeOf(KIND).special : specialOf(save, KIND);
@@ -258,13 +276,15 @@ if (SURV) {
   if (aw) { bakeRigid(aw); awacsProto = aw; awacsProto.userData.role = 'awacs'; }
   lightProto = await foeJet(f16, 'long', { speed: [220, 300], radius: [1000, 2000], hitRadius: 8, toughness: 1.2, missileSave: 0.45, flareNotice: 2500, crippled: 'fighter', label: 'Light fighter' }, 1.2);
   lightProto.userData.role = 'light';
-} else if (AIRB || GM?.fighters.some(f => f.heavy)) {
-  const [f5, su] = await Promise.all([AIRB ? loadJet('models/jets/f5.gltf.json', F5) : null, loadSu30('models/jets/su30.gltf.json', SU30)]);
+} else if (SWEEP_M) {
+  enemyProto.userData.role = 'fighter';   // (plain fighters only: no light or heavy ones to load)
+} else if (AIRB || GM?.fighters.some(f => f.heavy || f.light)) {
+  const [f5, su] = await Promise.all([AIRB || GM?.fighters.some(f => f.light) ? loadJet('models/jets/f5.gltf.json', F5) : null, AIRB || GM?.fighters.some(f => f.heavy) ? loadSu30('models/jets/su30.gltf.json', SU30) : null]);
   if (gone()) return;
   if (f5) { await f5.setPaint('camo');
   lightProto = await foeJet(f5, 'none', { speed: [210, 285], radius: [1000, 2000], hitRadius: 7, toughness: 1, crippled: 'fighter', label: 'Light fighter' }, 1); lightProto.userData.role = 'light'; }
-  heavyProto = await foeJet(su, 'long', { speed: [220, 300], radius: [1200, 2400], hitRadius: 10, toughness: 1.5, missileSave: 0.5, flareNotice: 3500, crippled: 'fighter', label: 'Heavy fighter' }, 1.5);   // (half of a missile's would-be fatal hits miss it; flares from 3.5 km)
-  enemyProto.userData.role = 'fighter'; heavyProto.userData.role = 'heavy';
+  if (su) heavyProto = await foeJet(su, 'long', { speed: [220, 300], radius: [1200, 2400], hitRadius: 10, toughness: 1.5, missileSave: 0.5, flareNotice: 3500, crippled: 'fighter', label: 'Heavy fighter' }, 1.5);   // (half of a missile's would-be fatal hits miss it; flares from 3.5 km)
+  enemyProto.userData.role = 'fighter'; if (heavyProto) heavyProto.userData.role = 'heavy';
 }
 const haze = createHeatHaze(renderer, jet.model, jet.nozzles || NOZZLES, jet.hazeBig || 1);
 // another mode: this run ends and that one starts, in this page (lock: a click asked for it, the mouse is captured now)
@@ -272,7 +292,7 @@ function relaunch(mode, lock = false) { boot(mode, lock); }
 const DN = DEF && defendRoster(DM);
 const AN = AIRB && airRoster(AIRM);
 const roster = SURV ? [...(awacsProto ? [{ proto: awacsProto, count: AN.awacs }] : []), { proto: lightProto, count: AN.light }] : AIRB ? [{ proto: enemyProto, count: AN.fighter }, { proto: lightProto, count: AN.light }, { proto: heavyProto, count: AN.heavy }] : DEF ? [{ proto: attackerProto, count: DN.attacker }, { proto: escortProto, count: DN.escort }, { proto: bomberProto, count: DN.bomber }, { proto: enemyProto, count: DN.fighter }] :
-  GM ? [{ proto: enemyProto, count: BASIC2 ? 0 : GM.fighters.filter(f => !f.heavy).length }, { proto: heavyProto, count: BASIC2 ? 0 : GM.fighters.filter(f => f.heavy).length }] :   // (Mission 2: fighters over the enemy bases, more sent in later)
+  GM ? [{ proto: enemyProto, count: BASIC2 ? 0 : GM.fighters.filter(f => !f.heavy && !f.light).length }, ...(GM.free ? [{ proto: lightProto, count: GM.fighters.filter(f => f.light).length }] : []), { proto: heavyProto, count: BASIC2 ? 0 : GM.fighters.filter(f => f.heavy).length }] :   // (Mission 2: fighters over the enemy bases, more sent in later)
   MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, count: BASIC ? 2 : 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
   [{ proto: enemyProto, count: WEAPONS.drones - 1 }, { proto: bomberProto, count: 1 }];
 window.__loadStage = 'weapons';
@@ -311,9 +331,11 @@ const rig = new CameraRig(camera, CAMERA);
 { const b = new THREE.Box3(); jet.object.updateMatrixWorld(true); jet.object.traverse(o => { if (o.isMesh && o.visible && !o.material.transparent && o.material.type !== 'ShaderMaterial') b.expandByObject(o); });
   const L = b.isEmpty() ? 14.5 : b.getSize(new THREE.Vector3()).z; rig.sizeK = 1 + 0.6 * (THREE.MathUtils.clamp(Math.sqrt(L / 14.5), 1, 1.35) - 1); jet.length = L; }
 const overlay = createOverlay();
+if (GM?.free) freeFill(GM, terrain, mapSpawn());   // (the bases on flat ground ahead of us, the convoys' route)
 const mission = MODE === 'mission1' ? createMission1({ weapons, ac, rig, terrain, scene }) : GM ? createMission2({ weapons, ac, rig, terrain, hostile, M: GM, tut: AGT })
   : AIRB ? createAirBattle({ weapons, ac, rig, terrain, hostile, M: AIRM })
   : DEF ? createDefence({ weapons, ac, rig, terrain, hostile, scene, M: { ...DM, cgY: jet.cg?.y ?? 1.9 } }) : null;
+window.__ac = ac; window.__mission = mission; window.__drones = weapons.drones; window.__terrain = terrain; window.__weapons = weapons;   // (dev hooks: a headless check moves the jet and reads the roster)
 if (TUT_MODE) { hostile.tutK = 0.5; for (const d of mission?.stragglers || []) d.noFlare = true; }   // (the first tutorial: enemy flares at half, its two lesson bombers none)
 // the mission's base (mission/base.js): ours at the valley's far end in Mission 1 (the bombers' target; not in the Basic
 // tutorial), the enemy's in Mission 2; its strength shown by a marker (baseMarks)
@@ -323,7 +345,15 @@ if (mission && !BASIC && !BASIC2) for (const spot of mission.baseSpots || (missi
     layout: foe ? GM.layout : 'friendly', side: foe ? 'foe' : 'friend', weapons, hostile, aa: spot.aa, aaPick: spot.aaPick, aaTune: GM?.aaTune, sams: spot.sams || [], patrols: foe ? [] : null, extra: spot.extra || [], keepOut: spot.keepOut || [] });
   if (gone()) return;
   scene.add(b.group); bases.push(b);
+  if (foe && GM.airfield) b.convoy = true;   // (an airfield: boxed and on the maps, no ring: the win is its aircraft, not the base)
   if (foe) mission.bases.push(b); else mission.base = b;
+}
+// Mission 6's missile launchers on the ridges (mission2.js MISSION10 ridgeSams): each a small base of its own (boxed and on
+// the maps, no ring, not part of the base to destroy; each fires one missile at a time)
+if (GM?.ridgeSams && mission) for (const [rx, rz] of GM.ridgeSams) {
+  const c = await createBase({ terrain, x: rx, z: rz, layout: [], side: 'foe', weapons, hostile, patrols: [], extra: [['sam', rx, rz]], samTune: GM.samTune });
+  if (gone()) return;
+  c.convoy = true; scene.add(c.group); bases.push(c);
 }
 // the air-to-ground tutorial's targets: a few vehicles of their own on the ridge ahead (boxed and on the maps like a
 // convoy: no ring, not part of the base to destroy)
@@ -360,6 +390,7 @@ if (GM && mission.route) {
   b.convoy = true; scene.add(b.group); bases.push(b);
 }
 let missionEnded = false;
+window.__free = () => ({ drones: weapons.drones.map(d => `${d.def?.label}:${d.wait ? 'w' : d.alive ? Math.round(d.pos.distanceTo(ac.pos)) : 'x'}`).join(' '), bases: bases.map(b => `${b.convoy ? 'convoy' : 'base'}:${b.items.length}:${b.frac().toFixed(2)}`).join(' ') });   // (dev hook)
 const prevPos = new THREE.Vector3(), prevQuat = new THREE.Quaternion();
 const drawPos = new THREE.Vector3(), drawQuat = new THREE.Quaternion();
 
@@ -1781,6 +1812,7 @@ function hud(dt = 1 / 60) {
     if (!(now < el._losT)) { el._losT = now + 250 + Math.random() * 150; el._los = weapons.clearLine(d.pos, camera.position); }
     const txt = el._los && (d === nearD || d === midD || sel) ? distText(d.pos.distanceTo(ac.pos)) : '';
     if (txt !== el._txt) { el._b.innerHTML = txt; el._txt = txt; }
+    el.classList.toggle('quiet', !!d.parked && !(d === nearD || d === midD || sel));   // (an airfield's parked jets: the type word only on the nearest, the one by the middle and the target, not ten in a heap)
     el.classList.toggle('sel', d === W.target);
   });
   // ground targets (an enemy base's buildings, vehicles and guns, the convoys): a red box on each still standing, at
@@ -2351,7 +2383,7 @@ if (MODE === 'lobby') {
   // area, our way in (dashed, on from the bottom edge) to where we start, a quarter of the way up; free flight: the whole
   // valley, where we start
   let prefetchT = 0, lobbyRedraw = null;
-  const GMS = { mission2: MISSION2, mission4: MISSION4 }, gmBrief = {}, gmPic = {};   // (the ground-attack missions: briefing layouts and map pictures, made once)
+  const GMS = { mission2: MISSION2, mission4: MISSION4, mission9: MISSION9, mission10: MISSION10 }, gmBrief = {}, gmPic = {};   // (the ground-attack missions: briefing layouts and map pictures, made once)
   const drawMap = (cv, id, w, h, res = 1) => {
     if (id === 'mission1' || id === 'tutorial' || id === 'basic') {
       const M = MISSION1, hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
@@ -2389,15 +2421,15 @@ if (MODE === 'lobby') {
         foes, bases: [], fit: [...L.area], pad: 600, res, bg: pic.complete && pic.naturalWidth ? { img: pic, ox: -20000, oz: -20000, extent: 40000 } : 'blank' });
       return;
     }
-    if (id === 'mission6') {
-      // (the air battle: our way in from the west along the valley, each formation where it circles, pointing its way
+    if (id === 'mission6' || id === 'mission8') {
+      // (the air battle (and the fighter sweep, the same): our way in from the west along the valley, each formation where it circles, pointing its way
       // round, the second wave's way in from the far end; drawn over the GORGE's plain picture)
-      const pic = gmPic[id] ??= Object.assign(new Image(), { onload: () => lobbyRedraw?.(), src: `ui/maps/${AIRBATTLE.map}_plain.jpg` });
-      const L = airLayout(AIRBATTLE), M = AIRBATTLE, hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)];
+      const pic = gmPic[id] ??= Object.assign(new Image(), { onload: () => lobbyRedraw?.(), src: `ui/maps/${(id === 'mission8' ? SWEEP : AIRBATTLE).map}_plain.jpg` });
+      const M = id === 'mission8' ? SWEEP : AIRBATTLE, L = airLayout(M), hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)];
       const foes = M.wave1.map(([, , x, z]) => [x, z, -f[0], -f[1]]);
-      const W = M.wave2.from, routes = [[[W[0], W[1]], [W[0] - 5000, W[1]]]];
+      const W = M.wave2.from, tw = id === 'mission8' ? (() => { const dx = L.start[0] - W[0], dz = L.start[1] - W[1], n = Math.hypot(dx, dz); return [dx / n, dz / n]; })() : [-1, 0], routes = [[[W[0], W[1]], [W[0] + tw[0] * 5000, W[1] + tw[1] * 5000]]];
       mapHud.drawBriefing(cv, w, h, { area: L.area, heading: M.heading, start: L.start, pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], routes,
-        foes: [...foes, [W[0], W[1], -1, 0]], bases: [],
+        foes: [...foes, [W[0], W[1], tw[0], tw[1]]], bases: [],
         fit: [...L.area], pad: 600, res, bg: pic.complete && pic.naturalWidth ? { img: pic, ox: -20000, oz: -20000, extent: 40000 } : 'blank' });
       return;
     }
@@ -2432,7 +2464,8 @@ if (MODE === 'lobby') {
         return;
       }   // (each where it starts, facing its way: circling its post, the late ones toward us or off the runway; those from a random side not shown)
       mapHud.drawBriefing(cv, w, h, { area: L.area, heading: GC.heading, start: L.start,
-        pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], bases: L.baseSpots.map(b => ({ p: [b.x, b.z], foe: true, guns: baseMarkers(b.x, b.z, b.heading, GC.layout, { aa: b.aa, aaPick: b.aaPick, sams: b.sams, patrols: [], extra: b.extra }) })), foes,
+        pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], bases: [...L.baseSpots.map(b => ({ p: [b.x, b.z], foe: true, noRing: !!GC.airfield, guns: baseMarkers(b.x, b.z, b.heading, GC.layout, { aa: b.aa, aaPick: b.aaPick, sams: b.sams, patrols: [], extra: b.extra }) })),
+          ...(GC.ridgeSams || []).map(([x, z]) => ({ p: [x, z], foe: true, noRing: true, guns: [[x, z, false]] }))], foes,
         fit: [...L.area, L.start, ...BS, ...foes.map(f => f.slice(0, 2))], pad: 1300, res, bg: m2Pic.complete && m2Pic.naturalWidth ? { img: m2Pic, ox: -20000, oz: -20000, extent: 40000 } : 'blank' });   // (the whole area in view, a margin round it)
       return;
     }
@@ -2541,6 +2574,10 @@ if (MODE === 'lobby') {
   const DN3 = defendRoster(DEFEND), DEF_FOES = [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: DN3.fighter }, { img: 'ui/enemies/escort.png', name: 'Light fighter', n: DN3.escort }, { img: 'ui/enemies/bomber.png', name: 'Bomber', n: DN3.bomber }, { img: 'ui/enemies/attacker.png', name: 'Attacker', n: DN3.attacker }];
   // (the air battle: its fighters by type)
   const ANL = airRoster(AIRBATTLE), AIR_FOES = [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: ANL.fighter }, { img: 'ui/enemies/escort.png', name: 'Light fighter', n: ANL.light }, { img: 'ui/enemies/heavy.png', name: 'Heavy fighter', n: ANL.heavy }];
+  // (the fighter sweep: its plain fighters; the airfield: every jet on it, and its guns; the launchers' mission: the base's guns and the ridges' launchers)
+  const SWEEP_FOES = [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: airRoster(SWEEP).fighter }];
+  const AIRFIELD_FOES = [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: MISSION9.fighters.length }, { img: 'ui/enemies/aagun.png', name: 'AA gun', n: MISSION9.bases[0].aa }];
+  const RIDGE_FOES = [{ img: 'ui/enemies/aagun.png', name: 'AA gun', n: MISSION10.bases[0].aa }, { img: 'ui/enemies/sam.png', name: 'Missile launcher', n: MISSION10.ridgeSams.length }];
   // (the radar plane and its two escorts (the reinforcements not counted))
   const SURV_FOES = [{ img: 'ui/enemies/awacs.png', name: 'Radar plane', n: 1 }, { img: 'ui/enemies/escort.png', name: 'Light fighter', n: SURVEIL.wave1[0][6][1] }];
   // (the siege: the convoys' vehicles by type, the raiding attackers)
@@ -2549,6 +2586,7 @@ if (MODE === 'lobby') {
     .concat([{ img: 'ui/enemies/attacker.png', name: 'Attacker', n: SIEGE.raids.pool }]);
   lobbyRedraw = () => ui.redrawMap();
   const ui = createLobby({
+    free: { settings: save.free = freeSettings(save.free), types: FREE_TYPES, units: FREE_UNITS, onChange: (s) => { save.free = s; writeSave(); } },
     stats,
     // (each jet's gun with its rate of fire, every barrel together)
     planes: HANGAR.map(p => ({ ...p, gun: p.gun && { ...p.gun, rpm: Math.round(JCFG[p.id][1].gunRate * 60) }, locked: !isUnlocked('planes', p.id) })), fresh: save.fresh, onSeen: seen, plane: HANGAR.some(p => p.id === PLANE) ? PLANE : HANGAR[0].id, drawMap, xp: save.xp || 0,
@@ -2557,12 +2595,14 @@ if (MODE === 'lobby') {
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
         { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], need: { aa: 0.55 }, done: save.beaten.includes('mission1'), locked: !isUnlocked('missions', 'mission1') },
         { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy base', foes: foesOf(MISSION2), need: { ag: 0.19 }, done: save.beaten.includes('mission2'), locked: !isUnlocked('missions', 'mission2') },
-        { id: 'mission7', num: 3, title: 'MISSION 3', brief: 'Destroy the enemy radar plane', foes: SURV_FOES, need: { aa: 0.56 }, done: save.beaten.includes('mission7'), locked: !isUnlocked('missions', 'mission7') },
-        { id: 'mission6', num: 4, title: 'MISSION 4', brief: 'Destroy all enemy aircraft', foes: AIR_FOES, need: { aa: 0.65 }, done: save.beaten.includes('mission6'), locked: !isUnlocked('missions', 'mission6') },
-        { id: 'mission5', num: 5, title: 'MISSION 5', brief: 'Stop the convoys before they destroy the base', foes: SIEGE_FOES, need: { ag: 0.4 }, done: save.beaten.includes('mission5'), locked: !isUnlocked('missions', 'mission5') },
-        { id: 'mission3', num: 6, title: 'MISSION 6', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.75 }, done: save.beaten.includes('mission3'), locked: !isUnlocked('missions', 'mission3') },
-        { id: 'mission4', num: 7, title: 'MISSION 7', brief: 'Destroy the enemy bases', foes: foesOf(MISSION4), need: { ag: 0.6 }, done: save.beaten.includes('mission4'), locked: !isUnlocked('missions', 'mission4') },
-        { num: 8, locked: true }] },
+        { id: 'mission9', num: 3, title: 'MISSION 3', brief: 'Destroy all aircraft on the enemy airfield', foes: AIRFIELD_FOES, need: { ag: 0.22 }, done: save.beaten.includes('mission9'), locked: !isUnlocked('missions', 'mission9') },
+        { id: 'mission8', num: 4, title: 'MISSION 4', brief: 'Shoot down all enemy aircraft', foes: SWEEP_FOES, need: { aa: 0.55 }, done: save.beaten.includes('mission8'), locked: !isUnlocked('missions', 'mission8') },
+        { id: 'mission7', num: 5, title: 'MISSION 5', brief: 'Destroy the enemy radar plane', foes: SURV_FOES, need: { aa: 0.56 }, done: save.beaten.includes('mission7'), locked: !isUnlocked('missions', 'mission7') },
+        { id: 'mission10', num: 6, title: 'MISSION 6', brief: 'Destroy the enemy base and avoid missile launchers', foes: RIDGE_FOES, need: { ag: 0.3 }, done: save.beaten.includes('mission10'), locked: !isUnlocked('missions', 'mission10') },
+        { id: 'mission6', num: 7, title: 'MISSION 7', brief: 'Destroy all enemy aircraft', foes: AIR_FOES, need: { aa: 0.65 }, done: save.beaten.includes('mission6'), locked: !isUnlocked('missions', 'mission6') },
+        { id: 'mission5', num: 8, title: 'MISSION 8', brief: 'Stop the convoys before they destroy the base', foes: SIEGE_FOES, need: { ag: 0.4 }, done: save.beaten.includes('mission5'), locked: !isUnlocked('missions', 'mission5') },
+        { id: 'mission3', num: 9, title: 'MISSION 9', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.75 }, done: save.beaten.includes('mission3'), locked: !isUnlocked('missions', 'mission3') },
+        { id: 'mission4', num: 10, title: 'MISSION 10', brief: 'Destroy the enemy bases', foes: foesOf(MISSION4), need: { ag: 0.6 }, done: save.beaten.includes('mission4'), locked: !isUnlocked('missions', 'mission4') }] },
       // (free flight: its maps as a list, as the tutorials are; it opens on the one last flown)
       { id: 'free', name: 'FREE FLIGHT', list: true, current: `free:${MAPS.includes(save.map) && isUnlocked('maps', save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m], pic: `ui/maps/${m}.jpg`, locked: !isUnlocked('maps', m), named: true })) },
       // (the tutorials as a list: the Basic tutorial (the lessons on their two bombers), then room for more to come)
@@ -2576,7 +2616,7 @@ if (MODE === 'lobby') {
     special: (id) => specialOf(save, id), onSpecial: setSpecial, bars,
     // (free flight's map picked and left picked for a moment: its files start downloading, so START finds them in, as
     // it does the Engadin's; not every map clicked past while browsing)
-    onChoose: (id) => { clearTimeout(prefetchT); const m = id.startsWith('free:') ? id.slice(5) : GMS[id] ? GMS[id].map : id === 'basic2' ? MISSION2.map : id === 'mission5' ? SIEGE.map : id === 'mission6' ? AIRBATTLE.map : id === 'mission7' || id === 'basic3' ? SURVEIL.map : null; if (m) prefetchT = setTimeout(() => prefetchTerrain(`terrain/${m}/`), 1500); },
+    onChoose: (id) => { clearTimeout(prefetchT); const m = id.startsWith('free:') ? id.slice(5) : GMS[id] ? GMS[id].map : id === 'basic2' ? MISSION2.map : id === 'mission5' ? SIEGE.map : id === 'mission6' ? AIRBATTLE.map : id === 'mission8' ? SWEEP.map : id === 'mission7' || id === 'basic3' ? SURVEIL.map : null; if (m) prefetchT = setTimeout(() => prefetchTerrain(`terrain/${m}/`), 1500); },
     onScreen: (sc) => {
       document.body.classList.toggle('lobby-mis', sc === 'missions');
       if (sc === 'missions') { hangarPose = { p: camera.position.clone(), t: controls.target.clone() }; glide(MIS_POSE); }

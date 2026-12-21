@@ -7,7 +7,7 @@
 // logged in, else to the browser): once its SDK is initialised, before the game's modules start reading the save,
 // call useStore(portalStore()) and the save moves there (the cloud's copy wins; with none yet, this browser's goes up).
 const KEY = 'thegame.save', VERSION = 3;
-const DEFAULTS = () => ({ v: VERSION, tutorialDone: false, agDone: false, flareDone: false, xp: 0, beaten: [], unlocked: { planes: [], missions: [], maps: [] }, fresh: [], plane: 'f5', specials: {}, map: 'engadin', settings: {} });   // (specials: the special picked per jet, loadout.js; map: free flight's)
+const DEFAULTS = () => ({ v: VERSION, tutorialDone: false, agDone: false, flareDone: false, xp: 0, beaten: [], unlocked: { planes: [], missions: [], maps: [] }, fresh: [], plane: 'f5', specials: {}, map: 'engadin', free: { tod: 12 }, settings: {} });   // (specials: the special picked per jet, loadout.js; map: free flight's)
 
 const browser = (() => { try { return localStorage; } catch { return null; } })();   // (blocked storage: nothing is kept)
 let store = browser;
@@ -36,7 +36,11 @@ function migrate(r) {
 export const UNLOCKS = [
   { by: null, planes: ['f5'], missions: ['mission1'], maps: ['engadin'] },
   { by: 'mission1', planes: ['su25'], missions: ['mission2'] },
-  { by: 'mission2', planes: ['f16', 'su30', 'f35'], missions: ['mission7', 'mission6', 'mission5', 'mission3', 'mission4'], maps: ['*'] },
+  { by: 'mission2', missions: ['mission9'], maps: ['*'] },                       // (the airfield strike)
+  { by: 'mission9', planes: ['f16'], missions: ['mission8'] },                   // (the F-16, for the fighter sweep and the radar plane after it)
+  { by: 'mission8', missions: ['mission7'] },                                    // (the radar plane, with the flares lesson)
+  { by: 'mission7', planes: ['su30'], missions: ['mission10'] },                 // (the base among the missile launchers)
+  { by: 'mission10', planes: ['f35'], missions: ['mission6', 'mission5', 'mission3', 'mission4'] },
 ];
 // brings save.unlocked up to date with save.beaten; anything newly opened goes on save.fresh (the lobby marks it until
 // it's been picked) when flag is set; returns what was newly opened, as the lobby's ids (a jet, 'mission2', 'free:<map>')

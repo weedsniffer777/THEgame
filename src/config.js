@@ -381,3 +381,8 @@ export const STORES = {
   bomb250: { mass: 190, drag: 0.012, name: 'Bombs', desc: '' },   // (a 250 kg class bomb with its share of the triple racks: the Su-25's 24)   // (a 2,000 lb class bomb; the F-16's inner pylons, only there with bombs, are in its config weight)
   'gunpod-twin': { mass: 218, drag: 0.034, gun: { rate: 28, damage: 1.4, tracerEvery: 1, tracerWidthPx: 3.0 }, mm: 23, name: 'Gun Pods', desc: '' },   // (23 mm: 20 mm-sized tracers)
 };
+
+// The hour of day each mission is flown at (world/sky.js setTimeOfDay; 12 = noon, the look the game was tuned at; 0-24):
+// keyed by mode ('mission1', 'mission2', ...); a mode left out is flown at noon. Free flight has a slider of its own
+// (save.free.tod).
+export const MISSION_TOD = {};

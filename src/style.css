@@ -190,6 +190,7 @@ body.clean #devkit, body.clean #devmenu, body.clean .lil-gui, body.clean #hud, b
 #hud .mtag { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; pointer-events: none; }   /* (a marker's distance, on a layer over every marker: main.js tagFor) */
 #hud .mtag.m b { position: absolute; left: -30px; top: -24px; opacity: 0.9; width: 60px; text-align: center; font: 700 10px/1 ui-monospace, monospace; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
 #hud .mark.sel i { color: #ff7a6c; }
+#hud .mark.quiet i { visibility: hidden; }
 #hud .gbox { position: absolute; left: 0; top: 0; border: 1.2px solid #ff5541; opacity: 0.85; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); pointer-events: none; }
 #hud .gbox[hidden] { display: none; }
 #hud .gbox.friend { border-color: #3d8bff; }   /* (our own anti-aircraft guns) */
@@ -726,7 +727,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .info > :empty { display: none; }
 #lobby .suits { padding-top: 10px; border-top: 1px solid rgba(236,246,238,0.15); }
 #lobby .suits .row { display: flex; align-items: center; gap: 10px; }
-#lobby .info:has(.foes:empty):has(.suits:empty) { display: none; }
+#lobby .info:has(.foes:empty):has(.suits:empty):has(.fset:empty) { display: none; }
 #lobby .info .lbl { display: block; font-size: 10px; letter-spacing: 0.14em; opacity: 0.6; margin-bottom: 7px; }
 #lobby .foe { display: flex; align-items: center; gap: 8px; }
 #lobby .foe img { width: calc(38px * var(--fk, 1)); height: calc(38px * var(--fk, 1)); object-fit: contain; display: block; }
@@ -929,3 +930,37 @@ body.halted.flare-cue .t-flare { animation-play-state: paused; }
 #basehp.hit .hp, #basehp.hit .star { stroke: #fff; transition: none; }
 #basehp.hit .star { fill: #fff; }
 body.bigmap #basehp { visibility: hidden; }
+
+/* free flight's settings (lobby.js paintFree): the hour, how many enemy aircraft and which kinds, how many bases, what each has */
+#lobby .fset { display: flex; flex-direction: column; gap: 9px; }
+#lobby .frow { display: flex; align-items: center; gap: 10px; }
+#lobby .frow .ico { flex: none; width: 22px; height: 22px; color: #fff; opacity: 0.85; display: block; }
+#lobby .frow .ico svg { width: 100%; height: 100%; display: block; }
+#lobby .frow .v { flex: none; min-width: 46px; text-align: right; font-size: 15px; color: #fff; font-variant-numeric: tabular-nums; }
+#lobby .fset input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 22px; margin: 0; background: transparent; cursor: pointer; --p: 50%; }
+#lobby .fset input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #fff var(--p), rgba(236,246,238,0.25) var(--p)); }
+#lobby .fset input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #fff var(--p), rgba(236,246,238,0.25) var(--p)); }
+#lobby .fset input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 0 0 3px rgba(8,12,18,0.7); }
+#lobby .fset input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 0 0 3px rgba(8,12,18,0.7); }
+#lobby .chips { display: flex; flex-wrap: wrap; gap: 6px; transition: opacity 0.15s; }
+#lobby .chips.off { opacity: 0.35; }
+#lobby .chip { display: flex; align-items: center; gap: 6px; padding: 4px 9px 4px 5px !important; background: rgba(8,12,18,0.72) !important; border: 1.5px solid rgba(236,246,238,0.25) !important; color: rgba(255,255,255,0.55); font-size: 12px; opacity: 0.55; transition: opacity 0.12s, border-color 0.12s; }
+#lobby .chip img { width: 26px; height: 26px; object-fit: contain; display: block; filter: grayscale(1); }
+#lobby .chip.on { opacity: 1; color: #fff; border-color: rgba(236,246,238,0.85) !important; }
+#lobby .chip.on img { filter: none; }
+#lobby .chip.again { padding: 4px 7px !important; }
+#lobby .chip.again .ico { width: 24px; height: 24px; display: block; }
+#lobby .chip.again .ico svg { width: 100%; height: 100%; display: block; }
+@media (max-height: 559px) {
+  #lobby .fset { gap: 4px; }
+  #lobby .frow { gap: 6px; }
+  #lobby .frow .ico { width: 14px; height: 14px; }
+  #lobby .frow .v { font-size: 10px; min-width: 30px; }
+  #lobby .fset input[type=range] { height: 14px; }
+  #lobby .chips { gap: 3px; }
+  #lobby .chip { padding: 1px 5px 1px 2px !important; font-size: 8px; gap: 3px; }
+  #lobby .chip img { width: 15px; height: 15px; }
+  #lobby .chip { padding: 2px 3px !important; }
+  #lobby .chip span { display: none; }   /* (on a short screen just the pictures: every row stays on one line) */
+  #lobby .chip.again .ico { width: 14px; height: 14px; }
+}

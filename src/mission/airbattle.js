@@ -32,6 +32,27 @@ export const AIRBATTLE = {
     missileOn: true, anyAspect: true, missiles: 4, mslRange: [2500, 14000], mslKind: 'long', mslCone: 0.3, mslGap: 10 },
 };
 
+// The fighter sweep (mode 'mission8', Mission 4 in the lobby): plain fighters, cannon only, in pairs over the SUMMIT's
+// long valley (terrain/zermatt), the first of them over the valley's head, the last over its mouth, then a last pair in
+// from the far end. We come in from the north-east, high over the valley floor. Won once every one is down. A config of
+// the air battle's module (the F-16's debut: its first real use of long-range missiles)
+export const SWEEP = {
+  map: 'zermatt',
+  heading: 207,                                            // (down the valley, to the SSW)
+  start: { x: 9500, z: -12500, alt: 3600, speed: 230 },
+  area: { from: -2000, to: 33000, half: 9000, lim: 19600 },
+  wave1: [
+    ['fighter', 2, 3800, -4800, 4300, 2200],
+    ['fighter', 2, 2200, 1500, 4900, 2400],
+    ['fighter', 2, 1400, 7500, 5000, 2400],
+    ['fighter', 2, -500, 12500, 4600, 2200],
+  ],
+  wave2: { after: 0.7, gap: 4, from: [-1500, 16500], alt: 4800, groups: [['fighter', 2]] },
+  slot: AIRBATTLE.slot,
+  fighterTune: { react: [0.75, 1.3], g: 6.5, dmg: 0.6, spot: 6500 },
+  lightTune: AIRBATTLE.lightTune, heavyTune: AIRBATTLE.heavyTune,
+};
+
 // Mission 3 (mode 'mission7'): the radar plane over the GLACIER (terrain/jungfrau). It circles high over the
 // middle of the map (contrails from all four engines) with two light fighters (the F-16, in its grey, with heat
 // seekers it fires at us, and flares) in their slots beside it; they turn on us as we close in. Won once the

@@ -641,6 +641,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       }
       return;
     }
+    if (d.parked) {                                           // standing on the ground (an enemy airfield's apron): it stays where it is, until it is hit or sent up
+      d.vel.set(0, 0, 0); d.obj.position.copy(d.pos); return;
+    }
     if (d.ai) {                                               // flown by its own AI (the missions' fighters: mission/fighters.js)
       d.ai.step(d, dt);
       if (d.pos.y < terrain.heightAt(d.pos.x, d.pos.z) + 3) { killDrone(d); d.pos.y = terrain.heightAt(d.pos.x, d.pos.z) + 1; }   // (flew into the ground)

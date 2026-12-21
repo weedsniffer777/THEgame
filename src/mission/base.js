@@ -46,6 +46,18 @@ export const LAYOUTS = {
     ['tent', -10, -220, 0], ['tent', 10, -220, 0], ['truck', 32, -205, 90],
     ['car', 5, 175, 90], ['truck', -25, 190, 90],
   ],
+  // Mission 3's enemy airfield on the PLAINS: three hangars in a row, doors to the front, trucks and an APC before them, a
+  // tent row, a tower at two corners, the usual guns out round it; the jets stand on the apron before the hangars (the
+  // mission's own: mission2.js AIRFIELD parked)
+  airfield: [
+    ['hangar', -70, -50, 0], ['hangar', 0, -50, 0], ['hangar', 70, -50, 0],
+    ['truck', -50, 16, 0], ['truck', 52, 20, 15], ['car', 100, 26, -20],
+    ['tent', 135, -40, 90], ['tent', 150, -40, 90], ['tent', 165, -40, 90],
+    ['tower', -125, -95, 45], ['tower', 160, 85, -135],
+    ['spaag', -300, -40, -90, 1], ['spaag', 110, 290, 0, 1], ['spaag', 390, -90, 90, 1], ['spaag', 30, -340, 180, 1],
+    ['spaag', -230, 240, -30, 1], ['spaag', 340, 240, 30, 1],
+    ['truck', -250, -190, 30, 1], ['tent', -270, -215, 120, 1],
+  ],
   // Mission 2's base on the LAKE: spread out over ~350 x 270 m, two hangars, trucks and APCs parked about, tents in
   // pairs, a tower at two corners; its three anti-aircraft guns right next to it (out: not counted in its strength)
   lake: [
@@ -188,8 +200,9 @@ function dryRoute0(T, pts) {
   return R;
 }
 
-export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null, aa = null, aaPick = null, aaTune = null, sams = [], extra = [], keepOut = [], shellAt = null } = {}) {
-  const AA = { ...AA0, ...aaTune };   // (a mission may make its guns easier: shorter bursts, a worse lead)
+export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null, aa = null, aaPick = null, aaTune = null, sams = [], extra = [], keepOut = [], samTune = null, shellAt = null } = {}) {
+  const AA = { ...AA0, ...aaTune };
+  const SAMX = { ...SAM, ...samTune };   // (a mission may make its launchers easier: shorter reach, slower to fire)   // (a mission may make its guns easier: shorter bursts, a worse lead)
   let L0 = typeof layout === 'string' ? LAYOUTS[layout] : layout;
   if (aa != null) { const gi = L0.map((t, i) => t[0] === 'spaag' ? i : -1).filter(i => i >= 0), keep = new Set((aaPick || gi.map((_, k) => k)).slice(0, aa).map(k => gi[k])); L0 = L0.filter((t, i) => t[0] !== 'spaag' || keep.has(i)); }
   if (sams.length) L0 = [...L0, ...sams.map(([lx, lz, turn]) => ['sam', lx, lz, turn ?? 0, 1])];
@@ -238,7 +251,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       o.userData.rig.aim((Math.random() - 0.5) * 2, 0.3 + Math.random() * 0.5); o.userData.rig.spin = Math.random() * 7;
       guns.push({ it, rig: o.userData.rig, t: Math.random() * 2, on: false, yaw: 0, pitch: 0.3, acc: 0, bias: new THREE.Vector2() });
     }
-    if (o.userData.launcher) launchers.push({ it, L: o.userData.launcher, yaw: 0, pitch: 0.4, held: 0, wait: SAM.first[0] + Math.random() * (SAM.first[1] - SAM.first[0]), msl: null });
+    if (o.userData.launcher) launchers.push({ it, L: o.userData.launcher, yaw: 0, pitch: 0.4, held: 0, wait: SAMX.first[0] + Math.random() * (SAMX.first[1] - SAMX.first[0]), msl: null });
     group.add(o); items.push(it);
   });
   // the patrols: each the last items, driving its loop round the middle (a wobbly circle, so it doesn't look drawn
@@ -445,19 +458,19 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       const o = l.it.object; _l.copy(o.position).setY(o.position.y + 5);
       const dist = _l.distanceTo(P0.pos), agl = P0.pos.y - (terrain ? terrain.heightAt(P0.pos.x, P0.pos.z) : 0);
       // (sees us: in reach, not hugging the ground, in its line of sight; checked again every ~0.5 s)
-      if ((l.look = (l.look ?? 0) - dt) <= 0) { l.look = 0.4 + Math.random() * 0.2; l.sees = dist < SAM.reach * (P0.stealth ?? 1) && agl > SAM.low && (!weapons || weapons.clearLine(_l, P0.pos)); }
+      if ((l.look = (l.look ?? 0) - dt) <= 0) { l.look = 0.4 + Math.random() * 0.2; l.sees = dist < SAMX.reach * (P0.stealth ?? 1) && agl > SAMX.low && (!weapons || weapons.clearLine(_l, P0.pos)); }
       if (!l.sees) { l.held = Math.max(0, l.held - dt); continue; }
       _ld.subVectors(P0.pos, _l).normalize();
       const want = Math.atan2(_ld.x, _ld.z) - o.rotation.y, wp = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(_ld.y, -1, 1)) + 0.12, 0.15, 1.2);
       const dy = Math.atan2(Math.sin(want - l.yaw), Math.cos(want - l.yaw));
-      l.yaw += THREE.MathUtils.clamp(dy, -SAM.yaw * dt, SAM.yaw * dt); l.pitch += THREE.MathUtils.clamp(wp - l.pitch, -SAM.pitch * dt, SAM.pitch * dt);
+      l.yaw += THREE.MathUtils.clamp(dy, -SAMX.yaw * dt, SAMX.yaw * dt); l.pitch += THREE.MathUtils.clamp(wp - l.pitch, -SAMX.pitch * dt, SAMX.pitch * dt);
       l.L.aim(l.yaw, l.pitch);
       const on = Math.abs(dy) < 0.06 && Math.abs(wp - l.pitch) < 0.06;
       l.held = on ? l.held + dt : Math.max(0, l.held - dt);
-      if (l.ready && !up && !l.msl && l.held > SAM.lock) {
+      if (l.ready && !up && !l.msl && l.held > SAMX.lock) {
         const ay = o.rotation.y + l.yaw, cp = Math.cos(l.pitch), dir = new THREE.Vector3(Math.sin(ay) * cp, Math.sin(l.pitch), Math.cos(ay) * cp);
         l.msl = hostile.launchFrom(l.L.muzzle(new THREE.Vector3()), dir, l.L.fly());
-        l.L.loaded(false); l.ready = false; l.wait = SAM.reload; l.held = 0; up = true;
+        l.L.loaded(false); l.ready = false; l.wait = SAMX.reload; l.held = 0; up = true;
         weapons?.S.fx?.push({ kind: 'smoke', p: o.position.clone().setY(o.position.y + 2), v: new THREE.Vector3(0, 2, 0), t: 0, life: 3, s: 6, seed: Math.random(), spread: 4, fade: 0.6 });
         break;
       }
@@ -531,7 +544,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       it.object.position.y = it.pos.y - Math.min(it.object.userData.ground.size.y * 0.45, 6);
     }
     for (const g of guns) { g.on = false; g.t = Math.random() * 2; }
-    for (const l of launchers) { l.msl = null; l.ready = false; l.held = 0; l.wait = SAM.first[0] + Math.random() * (SAM.first[1] - SAM.first[0]); l.L.loaded(false); }
+    for (const l of launchers) { l.msl = null; l.ready = false; l.held = 0; l.wait = SAMX.first[0] + Math.random() * (SAMX.first[1] - SAMX.first[0]); l.L.loaded(false); }
     for (const m of movers) { m.a = m.a0; m.d = m.d0; m.done = false; m.tgt = null; m.t = undefined; m.yaw = m.pitch = 0; m.it.object.userData.cannon?.aim(0, 0); drive(m, 0); }
   }
   const hp = () => items.reduce((n, it) => n + Math.max(0, it.hp), 0);

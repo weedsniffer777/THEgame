@@ -25,6 +25,15 @@ import { ICON } from './pauseMenu.js';
 import { confirmBox, WARN } from './confirm.js';
 import { GUN } from '../hudArms.js';
 
+const FICONS = {
+  // the hour: a sun with a crescent moon cut into it
+  time: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.4" fill="currentColor"/><path d="M12 2 V5 M12 19 V22 M2 12 H5 M19 12 H22 M4.9 4.9 L7 7 M17 17 L19.1 19.1 M4.9 19.1 L7 17 M17 7 L19.1 4.9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
+  jet: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5 L13.6 8.5 L22.5 14.2 V16 L13.6 13.6 L13.2 19 L16.2 21.2 V22.6 L12 21.4 L7.8 22.6 V21.2 L10.8 19 L10.4 13.6 L1.5 16 V14.2 L10.4 8.5 Z" fill="currentColor"/></svg>`,
+  // an enemy base: its ring with a star
+  base: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 6.4 L13.4 10.1 L17.3 10.3 L14.2 12.7 L15.3 16.5 L12 14.3 L8.7 16.5 L9.8 12.7 L6.7 10.3 L10.6 10.1 Z" fill="currentColor"/></svg>`,
+  // the base comes back after it falls: two arrows round
+  again: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8.5 A8 8 0 0 0 4.6 9.5 M5 15.5 A8 8 0 0 0 19.4 14.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20.5 3.8 V9.6 H14.7 Z M3.5 20.2 V14.4 H9.3 Z" fill="currentColor"/></svg>`,
+};
 const ICONS = {
   ...ICON,
   play: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.8 L20.2 12 L6.5 20.2 Z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
@@ -49,7 +58,7 @@ const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5 V7.
 //   foes: [{ img (red silhouette), name, n }], need: { aa, ag } (the recommended loadout: 0..1 on the pentagon's scale) }] }]
 // bars(plane, special): { name, desc, axes: [5 x { label, k (0..1), sub: [figures] }] } for the weapons box (null: bare)
 // onChoose(id): a mission or map picked (free flight's map starts downloading then)
-export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap, special, onSpecial, bars, onChoose, fresh = [], onSeen }) {
+export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap, special, onSpecial, bars, onChoose, fresh = [], onSeen }) {
   // (what's just been unlocked, save.fresh: marked until it's picked, then onSeen; free flight's every map at once: 'free:*')
   const isNew = (id) => fresh.includes(id) || (id.startsWith('free:') && fresh.includes('free:*'));
   const markSeen = (id) => { for (const k of [id, ...(id.startsWith('free:') ? ['free:*'] : [])]) if (fresh.includes(k)) { if (onSeen) onSeen(k); else fresh.splice(fresh.indexOf(k), 1); }   /* (onSeen takes it off the save's own list, the same array) */ root.querySelectorAll(`[data-jet="${id}"], [data-mis="${id}"]`).forEach(b => b.classList.remove('new')); if (id.startsWith('free:')) root.querySelectorAll('.bar.new').forEach(b => { if (!isNew(b.dataset.mis)) b.classList.remove('new'); }); };
@@ -73,7 +82,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
       <div class="head"><h2></h2><p></p></div>
       <div class="map"><canvas></canvas></div>
       <div class="list"></div>
-      <div class="info"><div class="foes"></div><div class="suits"></div></div>
+      <div class="info"><div class="foes"></div><div class="suits"></div><div class="fset"></div></div>
       <div class="mpic"><img alt="" draggable="false"></div>
       <div class="ours"><img class="pic" alt="" draggable="false"><div class="carry"></div><button class="small" data-tab="hangar">HANGAR</button></div>
       <button class="start"><i class="ico"></i>START</button>
@@ -193,6 +202,44 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     const f = $('.stats .flares'); f.hidden = !st.flares;
     if (st.flares) { f.innerHTML = `${st.flares.key ? '<kbd></kbd>' : ''}<span>Flares</span><b></b>`; if (st.flares.key) f.querySelector('kbd').textContent = st.flares.key; f.querySelector('b').textContent = st.flares.n; }
   }
+  // free flight's settings (the box under its name: the hour; how many enemy aircraft and of which kinds; how many enemy
+  // bases, what each has, and whether a base that falls comes back): sliders, a number and picture chips, no sentences
+  const clock = (h) => { const m = Math.round(h * 60) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  function paintFree(on) {
+    const el = $('.fset');
+    if (!on || !free) { el.innerHTML = ''; return; }
+    const S = free.settings, chip = (k, name, img, onK) => `<button class="chip${onK ? ' on' : ''}" data-k="${k}" aria-pressed="${!!onK}"><img src="ui/enemies/${img}.png" alt="" draggable="false"><span>${name}</span></button>`;
+    el.innerHTML = `
+      <div class="frow"><i class="ico">${FICONS.time}</i><input type="range" class="f-tod" min="0" max="24" step="0.25" aria-label="Time"><b class="v f-todv"></b></div>
+      <div class="frow"><i class="ico">${FICONS.jet}</i><input type="range" class="f-air" min="0" max="8" step="1" aria-label="Aircraft"><b class="v f-airv"></b></div>
+      <div class="chips f-types">${free.types.map(([k, name, img]) => chip(k, name, img, S.types.includes(k))).join('')}</div>
+      <div class="frow"><i class="ico">${FICONS.base}</i><input type="range" class="f-bases" min="0" max="3" step="1" aria-label="Bases"><b class="v f-basev"></b></div>
+      <div class="chips f-units">${free.units.map(([k, name, img]) => chip(k, name, img, S.units.includes(k))).join('')}<button class="chip again${S.respawn ? ' on' : ''}" data-respawn="1" aria-label="Respawn" aria-pressed="${S.respawn}"><i class="ico">${FICONS.again}</i></button></div>`;
+    const sync = () => {
+      el.querySelector('.f-tod').value = S.tod; el.querySelector('.f-todv').textContent = clock(S.tod);
+      el.querySelector('.f-air').value = S.air; el.querySelector('.f-airv').textContent = '×' + S.air;
+      el.querySelector('.f-bases').value = S.bases; el.querySelector('.f-basev').textContent = '×' + S.bases;
+      el.querySelector('.f-types').classList.toggle('off', S.air === 0);
+      el.querySelector('.f-units').classList.toggle('off', S.bases === 0);
+      for (const b of el.querySelectorAll('.f-types .chip')) { const o = S.types.includes(b.dataset.k); b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); }
+      for (const b of el.querySelectorAll('.f-units .chip[data-k]')) { const o = S.units.includes(b.dataset.k); b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); }
+      el.querySelector('.again').classList.toggle('on', S.respawn);
+      for (const r of el.querySelectorAll('input[type=range]')) r.style.setProperty('--p', `${(r.value - r.min) / (r.max - r.min) * 100}%`);
+    };
+    const put = () => { free.onChange?.(S); sync(); };
+    el.querySelector('.f-tod').oninput = (e) => { S.tod = +e.target.value; put(); };
+    el.querySelector('.f-air').oninput = (e) => { S.air = +e.target.value; put(); };
+    el.querySelector('.f-bases').oninput = (e) => { S.bases = +e.target.value; put(); };
+    const flip = (arr, k) => { const i = arr.indexOf(k); if (i >= 0) arr.splice(i, 1); else arr.push(k); };
+    el.onclick = (e) => {
+      const b = e.target.closest('.chip'); if (!b) return;
+      if (b.dataset.respawn) S.respawn = !S.respawn;
+      else if (b.parentElement.classList.contains('f-types')) { if (!(S.types.length === 1 && S.types.includes(b.dataset.k))) flip(S.types, b.dataset.k); }   // (at least one kind stays on)
+      else flip(S.units, b.dataset.k);
+      put();
+    };
+    sync();
+  }
   // a mode picked: its button filled in, its missions as tiles (if it has them), the details of its first mission (or
   // the one last picked in it)
   function chooseMode(id) {
@@ -210,6 +257,7 @@ export function createLobby({ planes, modes, plane, xp = 0, stats, onPick, onScr
     $('.list').scrollTop = 0;
     // (every entry's picture fetched as the mode opens, so picking one shows it at once)
     for (const q of M.missions) if (q.pic && !pics.has(q.pic)) { const im = new Image(); im.src = q.pic; pics.set(q.pic, im); }
+    paintFree(id === 'free');
     choose(latest(M));   // (opened from another tab or mode: always the highest unlocked)
     requestAnimationFrame(() => { $(`.bar[data-mis="${mis}"]`)?.scrollIntoView({ block: 'nearest' }); listEdges(); });
   }
