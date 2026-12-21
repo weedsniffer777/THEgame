@@ -645,9 +645,10 @@ function tutForced() {
 // up and the view lets go; save.flareDone.
 let slowK = 1;
 const flt = { st: FLT ? 'wait' : 'off', m: null, t: 0 };
+window.__flt = flt;   // (dev hook)
 // (the lesson's own prompt stands in for the normal missile warning: its ring pointers, red edges and the triangle on the missile itself stay off while it runs)
 const fltOn = () => flt.st !== 'off' && flt.st !== 'wait';
-function fltReset() { flt.st = FLT && (BASIC3 || !save.flareDone) ? 'wait' : 'off'; flt.m = null; flt.t = 0; slowK = 1; }
+function fltReset() { flt.st = FLT && (BASIC3 || !save.flareDone) ? 'wait' : 'off'; flt.m = null; flt.t = 0; flt.said = false; flt.boom = null; flt.seen = null; slowK = 1; }
 const mslSpot = () => { const m = flt.m; if (!m) return null; const q = screenOf(m.p); return q && [q[0], q[1], 34]; };
 function flareLesson(rdt) {
   if (flt.st === 'off' || !mission) { slowK = 1; return; }
@@ -655,12 +656,29 @@ function flareLesson(rdt) {
   if (!running || dead || ending.on) { ease(1, 4); return; }
   flt.t += rdt;
   if (flt.st === 'wait') {
+    // a missile already after us, else the nearest light fighter fires one at us (put onto us and aggressive if it wasn't yet: the lesson never waits on a fighter's mood)
     flt.m = weapons.S.missiles.find(m => m.owner === 'enemy' && m.target?.player && m.t < 1e9) || null;
-    if (!flt.m) for (const d of weapons.drones) {
-      if (d.obj.userData.role !== 'light' || !d.alive || d.falling || d.hidden || d.fs?.mode !== 'attack' || d.pos.distanceTo(ac.pos) > 6500) continue;
-      flt.m = hostile.launch(d, 'long'); d.fs.msl = Math.max(0, (d.fs.msl ?? 1) - 1); d.fs.mslT = 20; break;
+    if (!flt.m) {
+      let best = null, bd = 1e9;
+      for (const d of weapons.drones) {
+        if (d.obj.userData.role !== 'light' || !d.alive || d.falling || d.hidden || !d.fs) continue;
+        const dd = d.pos.distanceTo(ac.pos); if (dd < bd) { bd = dd; best = d; }
+      }
+      if (best) {
+        if (['patrol', 'escort', 'cover', 'defend'].includes(best.fs.mode)) { best.fs.mode = 'attack'; best.fs.t = 0; }
+        if (best.fs.mode === 'attack') best.fs.aggro = true;
+        if (bd < 6500 && (best.fs.mode === 'attack' || flt.t > 4)) {
+          flt.m = hostile.launch(best, 'long'); best.fs.msl = Math.max(0, (best.fs.msl ?? 1) - 1); best.fs.mslT = 20;
+          const dir = ac.pos.clone().sub(best.pos).normalize();                    // (straight at us, whatever way the fighter was pointing)
+          flt.m.dir.copy(dir); flt.m.v.copy(dir).multiplyScalar(Math.max(best.vel.length(), 200));
+        }
+      }
     }
-    if (flt.m) { flt.st = 'msl'; flt.t = 0; flt.n0 = hostile.flares.filter(f => !f.foe).length; }
+    if (flt.m) {
+      flt.st = 'msl'; flt.t = 0; flt.said = false; flt.boom = null;
+      flt.seen = new Set(hostile.flares.filter(f => !f.foe));                       // (flares already out don't count)
+      weapons.S.flaresLeft = weapons.S.flaresMax; weapons.S.flareFill = 0;          // (a full load: the lesson can't be spent)
+    }
     return;
   }
   if (flt.st === 'msl') {
@@ -674,10 +692,10 @@ function flareLesson(rdt) {
       if (isTouchDev) { overlay.spot([{ at: mslSpot }, { sel: '.t-flare', round: true, pad: 6 }], 0.35); overlay.point([{ sel: '.t-flare', round: true, pad: 6, from: fromFor('.t-flare') }]); }
       else { showKeys(() => overlay.keys([cap('flare')])); overlay.spot([{ at: mslSpot }, { sel: '#flarebox', pad: 6 }], 0.35); }
     }
-    // flares out: the first of ours takes the missile for sure
-    const mine = hostile.flares.filter(f => !f.foe);
-    if (mine.length > (flt.n0 || 0) || !weapons.S.missiles.includes(m)) {
-      if (mine.length && weapons.S.missiles.includes(m)) m.target = mine[mine.length - 1];
+    // flares out (a new one of ours, or one just dropped): the first of ours takes the missile for sure
+    const mine = hostile.flares.filter(f => !f.foe), fresh = mine.filter(f => !flt.seen?.has(f) || f.t < 0.5);
+    if (fresh.length || !weapons.S.missiles.includes(m)) {
+      if (fresh.length && weapons.S.missiles.includes(m)) m.target = fresh[fresh.length - 1];
       flt.st = 'follow'; flt.t = 0; flt.boom = null; overlay.done(); overlay.point([]); overlay.spot([]);
     }
     return;
