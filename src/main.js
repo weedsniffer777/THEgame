@@ -982,7 +982,12 @@ function agHold(on) { mission?.setHold?.(on); for (const b of bases) if (b.side 
 // (a spotlight on the nearest target, while it's on screen)
 // (spotlights on our bombs in the air (up to three), as the missiles': the bomb lessons follow them down)
 const bombSpots = () => [0, 1, 2].map(k => ({ at: () => { const b = weapons.S.bombs?.[k], c = b && screenOf(b.obj.position); return c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight ? [c[0], c[1], 22] : null; } }));
-const groundSpot = (r = 34) => ({ at: () => { const it = agTarget(), c = it && screenOf(it.pos); return c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight ? [c[0], c[1], r] : null; } });
+// (off screen: the ring's pointer toward it, as the air-to-air lessons do for a bomber)
+const groundSpot = (r = 34) => ({ at: () => {
+  const it = agTarget(), c = it && screenOf(it.pos);
+  if (c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight) return [c[0], c[1], r];
+  const p = it && ringPointer(); return p && [p[0], p[1], 36];
+} });
 function agStep(dt) {
   // (the lessons reload rockets and bombs twice as fast (weapons.S.agFast); out of them, the weapons are simply put
   // away, the lesson stays where it is: once they're back, pick them again)
