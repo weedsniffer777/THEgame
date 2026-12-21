@@ -47,20 +47,24 @@ export const UNLOCKS = [
 ];
 // brings save.unlocked up to date with save.beaten; anything newly opened goes on save.fresh (the lobby marks it until
 // it's been picked) when flag is set; returns what was newly opened, as the lobby's ids (a jet, 'mission2', 'free:<map>')
-function unlockFor(s, flag) {
+// (won: the mode just beaten: only what that win opens is reported and flagged; anything else still owed is opened
+// quietly, and a special a win gives is only ever given by its own win, so one reset in the dev kit isn't handed back
+// on the next results screen)
+function unlockFor(s, flag, won) {
   const U = s.unlocked, added = [];
   for (const u of UNLOCKS) {
     if (u.by && !s.beaten.includes(u.by)) continue;
+    const tell = u.by && (won === undefined || u.by === won);
     for (const k of ['planes', 'missions', 'maps']) for (const id of u[k] || []) if (!(U[k] ||= []).includes(id)) {
-      U[k].push(id); if (u.by) added.push(k === 'maps' ? `free:${id}` : id);   // (the starting set is never 'new')
+      U[k].push(id); if (tell) added.push(k === 'maps' ? `free:${id}` : id);   // (the starting set is never 'new')
     }
     // (specials given by a win: owned from then on, as if bought)
-    for (const id of u.specials || []) if (!(s.owned ||= []).includes(id)) { s.owned.push(id); added.push(`w:${id}`); }
+    if (won === undefined || u.by === won) for (const id of u.specials || []) if (!(s.owned ||= []).includes(id)) { s.owned.push(id); if (tell) added.push(`w:${id}`); }
   }
   if (flag) for (const id of added) if (!s.fresh.includes(id)) s.fresh.push(id);
   return added;
 }
-export const unlock = () => { const a = unlockFor(save, true); if (a.length) writeSave(); return a; };
+export const unlock = (won) => { const a = unlockFor(save, true, won); writeSave(); return a; };
 export const isUnlocked = (kind, id) => { const L = save.unlocked?.[kind] || []; return L.includes(id) || (kind === 'maps' && L.includes('*')); };
 // (seen in the lobby: no longer marked as new)
 export const seen = (id) => { const i = save.fresh.indexOf(id); if (i >= 0) { save.fresh.splice(i, 1); writeSave(); } };

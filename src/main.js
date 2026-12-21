@@ -535,7 +535,7 @@ function endingStep(dt) {
     // (won for good by now: kept, so the lobby opens on the next mission not yet beaten)
     const won = BASIC ? 'basic' : BASIC2 ? 'basic2' : BASIC3 ? 'basic3' : TVT ? 'basic4' : MODE;
     let opened = [], firstWin = false;
-    if (ending.win && !save.beaten.includes(won)) { firstWin = true; save.beaten.push(won); writeSave(); opened = unlock(); }   // (and what beating it opens: save.js UNLOCKS)
+    if (ending.win && !save.beaten.includes(won)) { firstWin = true; save.beaten.push(won); writeSave(); opened = unlock(won); }   // (and what beating it opens: save.js UNLOCKS)
     hideBanner();   // (the results carry their own band)
     const R = results(ending.win, firstWin, opened);
     if (ending.win) overlay.showEnd(R, () => { spawn(); resume(); }, () => relaunch('lobby'));
@@ -876,7 +876,7 @@ function tutReset() {
   if (TVT) {   // (the cobra: everything allowed, the airbrake above all)
     for (const k in tutAllow) tutAllow[k] = true;
     document.body.classList.remove('tut-noarms', 'tut-nomap', 'tut-nobrake', 'tut-nothr', 'tut-noflare', 'tut-nozoom');
-    tut.aoaMax = 0; tutGo('tv_pull', 1.2);
+    tut.aoaMax = 0; tutGo('tv_speed', 1.2);
     return;
   }
   if (AGT) {   // (the air-to-ground lessons: flying is known; only rockets, once picked, until the targets are down)
@@ -1144,23 +1144,52 @@ const groundSpot = (r = 34) => ({ at: () => {
   if (c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight) return [c[0], c[1], r];
   const p = it && ringPointer(); return p && [p[0], p[1], 36];
 } });
-// The thrust-vectoring lesson (TVT): hold the airbrake (it lifts the Su-30's angle-of-attack limit) and pull: the keycaps
-// fill with the highest angle of attack reached while it's held, full at 70 deg (a cobra; a full flip passes too);
-// then Mission complete a moment later
+// The thrust-vectoring lesson (TVT): first the speed to keep under (the speed tape lit, ~2.5 s), then, while too fast,
+// Slow down; while the power is under half, more power; then the flip itself: hold the airbrake (it lifts the Su-30's
+// angle-of-attack limit) and pull (touch: hold BRAKE and drag the nose up); the keycaps fill with the highest angle of
+// attack held while the post-stall is on, full at 70 deg (a cobra; a full flip passes too); Mission complete a moment later
+const TV_MAX = 450 / 1.94384, TV_PWR = 0.5;   // (too fast past 450 kt indicated; at least half power for the nozzles)
+const tvWord = () => `${Math.round(units.speed(TV_MAX) / 10) * 10} ${units.speedLabel()}`;
 function tvStep(dt) {
   if ((tut.wait -= dt) > 0) return;
-  const first = !tut.entered; tut.entered = true; tut.t += dt;
-  if (tut.step !== 'tv_pull') return;
-  if (first) {
-    overlay.say('Hold the airbrake and pull up hard');
-    if (isTouchDev) { overlay.spot([{ sel: '.t-brake', pad: 8 }], TDIM); overlay.point([{ sel: '.t-brake', pad: 8, from: fromFor('.t-brake') }]); }
-    else showKeys(() => overlay.keys([cap('airbrake'), { text: '+' }, cap('pitchUp'), { text: 'or' }, { icon: 'mouse' }]));
-  }
   if (tut.doneT > 0) { if ((tut.doneT -= dt) <= 0) { overlay.clear(); tut.step = 'off'; tutFinished = true; } return; }
-  if ((ac.postStall || 0) > 0.5) tut.aoaMax = Math.max(tut.aoaMax || 0, Math.abs(ac.t.aoa));
-  tut.f = Math.min(1, (tut.aoaMax || 0) / 70);
-  for (let k = 0; k < 10; k++) overlay.fill(k, tut.f);
-  if (tut.f >= 1) { overlay.done(); tut.doneT = 1.6; }
+  const first = !tut.entered; tut.entered = true; tut.t += dt;
+  const T = isTouchDev, fast = ac.t.ias > TV_MAX, weak = ac.throttle < TV_PWR, busy = (ac.postStall || 0) > 0.3 || Math.abs(ac.t.aoa) > 25;
+  const thrSpot = () => T ? { sel: '.t-throttle', pad: 8 } : { sel: '#thrScale', pad: 8 };
+  const next = () => tutGo(fast ? 'tv_slow' : weak ? 'tv_power' : 'tv_pull', 0);
+  switch (tut.step) {
+    case 'tv_speed':   // (the limit, the speed tape lit, for a moment)
+      if (first) { overlay.say(`Keep speed below ${tvWord()}`); overlay.spot([{ sel: '#spdTape', pad: 8 }], T ? TDIM : 0.3); }
+      if (tut.t > 2.5) next();
+      break;
+    case 'tv_slow':
+      if (first) {
+        overlay.say(`Slow down to below ${tvWord()}`);
+        if (T) { overlay.spot([{ sel: '#spdTape', pad: 8 }, thrSpot()], TDIM); overlay.point([{ ...thrSpot(), from: thrFrom }]); overlay.chevrons(thrChevs().filter(c => c.ang === 90)); }
+        else { showKeys(() => overlay.keys([cap('throttleDown')])); overlay.spot([{ sel: '#spdTape', pad: 8 }, thrSpot()], 0.3); }
+      }
+      if (!fast) next();
+      break;
+    case 'tv_power':
+      if (first) {
+        overlay.say('Increase engine power to use thrust vectoring');
+        if (T) { overlay.spot([thrSpot()], TDIM); overlay.point([{ ...thrSpot(), from: thrFrom }]); overlay.chevrons(thrChevs().filter(c => c.ang === 270)); }
+        else { showKeys(() => overlay.keys([cap('throttleUp')])); overlay.spot([thrSpot()], 0.3); }
+      }
+      if (fast) tutGo('tv_slow', 0); else if (!weak) tutGo('tv_pull', 0);
+      break;
+    case 'tv_pull':
+      if (first) {
+        if (T) { overlay.say('Hold brake and point the airplane up'); overlay.spot([{ at: steerBox }, { sel: '.t-brake', pad: 8 }], TDIM); overlay.finger(steerAt); overlay.point([{ sel: '.t-brake', pad: 8, from: fromFor('.t-brake') }]); }
+        else { overlay.say('Hold both to do a flip'); showKeys(() => overlay.keys([cap('airbrake'), { text: '+' }, cap('pitchUp')])); }
+      }
+      if (!busy && (fast || weak)) { next(); break; }   // (not mid-flip: too fast or too little power, back to that)
+      if ((ac.postStall || 0) > 0.5) tut.aoaMax = Math.max(tut.aoaMax || 0, Math.abs(ac.t.aoa));
+      tut.f = Math.min(1, (tut.aoaMax || 0) / 70);
+      for (let k = 0; k < 10; k++) overlay.fill(k, tut.f);
+      if (tut.f >= 1) { overlay.done(); tut.doneT = 1.6; }
+      break;
+  }
 }
 function agStep(dt) {
   // (the lessons reload rockets and bombs twice as fast (weapons.S.agFast); out of them, the weapons are simply put
@@ -1221,10 +1250,7 @@ function agStep(dt) {
       }
       if (W.selected !== rs && !tut.spent) { tutGo('ag_select', 0); break; }
       const left = AGK === 'agm' ? W.stocks.agm : W.stocks.bomb;
-      if (left < tut.stock) {   // (away: every weapon is put away until it has landed; whatever is left standing, they pick it again)
-        weapons.setFiring(false); weapons.select(0); W.allow.gun = W.allow.missile = false; tutAllow['w' + rs] = false;
-        tutGo('ag_chase', 0); break;
-      }
+      if (left < tut.stock) { tutGo('ag_chase', 0); break; }   // (away: the weapon stays picked and can go on firing, the whole bay if they like)
       tut.f = Math.min(1, tut.f + (W.firing ? dt / 0.8 : 0)); for (let k = 0; k < 6; k++) overlay.fill(k, tut.f);
       if (tut.t > 0.5 && !(W.locked && W.seeker?.alive)) tutGo('ag_lock', 0);   // (lost the lock: find it again)
       break;
@@ -1232,7 +1258,7 @@ function agStep(dt) {
     case 'ag_chase': {  // (the missile / bomb on its way: the target and the weapon stay lit)
       if (first) overlay.spot(AGK === 'agm' ? [groundSpot(), ...missileSpots()] : [groundSpot(), ...bombSpots()], T ? TDIM : 0.2);
       const flying = AGK === 'agm' ? W.missiles.some(m => m.owner === 'player') : !!W.bombs?.length;
-      if (!flying && tut.t > 0.5) { tutAllow['w' + rs] = true; tutGo(tut.spent ? 'ag_lock' : 'ag_select', 0.6); }   // (down: whatever still stands, again; out of them: back to where it was)
+      if (!flying && tut.t > 0.5) tutGo(W.selected === rs || tut.spent ? 'ag_lock' : 'ag_select', 0.6);   // (down: whatever still stands, again; out of them: back to where it was)
       break;
     }
     case 'ag_aim':     // aim and shoot, one step (as the guns lesson): its line and spotlight stay until they're down
@@ -3029,9 +3055,8 @@ const kitBtn = document.getElementById('devkit'), kitMenu = document.getElementB
   fk.addEventListener('click', (e) => { e.stopPropagation(); foeK = foeK === 1 ? 5 : 1; fk.textContent = foeK === 1 ? 'ENEMIES x1' : 'ENEMIES x5'; fk.classList.toggle('on', foeK > 1); });
   // (+999999 XP: for trying the hangar's shop; the lobby picks it up on its next run)
   // (RESET WEAPONS: every special bought or given gone, each jet back on its default, the new-weapon popups to show again;
-  // RESET TUTORIALS: none of the tutorials done (the next load starts in the first one), the lessons inside Missions 2 and 5 back on)
-  document.getElementById('kit-noweap').addEventListener('click', (e) => { e.stopPropagation(); save.owned = []; save.specials = {}; delete save.pops; writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
-  document.getElementById('kit-notut').addEventListener('click', (e) => { e.stopPropagation(); save.tutorialDone = false; save.agDone = false; save.flareDone = false; save.beaten = save.beaten.filter(m => !/^basic/.test(m)); writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
+  // RESET TUTORIALS: the basic and flare tutorials and the Su-30's thrust-vectoring popup not done (the next load starts in the first tutorial; Mission 2's air-to-ground lessons stay done))
+  document.getElementById('kit-notut').addEventListener('click', (e) => { e.stopPropagation(); save.tutorialDone = false; save.flareDone = false; save.beaten = save.beaten.filter(m => !/^basic($|[34])/.test(m)); if (save.pops) delete save.pops.tv; writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
   document.getElementById('kit-xp').addEventListener('click', (e) => { e.stopPropagation(); save.xp = (save.xp || 0) + 999999; writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
   const clr = document.getElementById('kit-clear'); let armedClear = 0;
   clr.addEventListener('click', (e) => {

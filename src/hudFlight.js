@@ -28,7 +28,7 @@ export function createFlightHud(root, { ab = true } = {}) {   // ab: false for a
 
   // ---- tapes (built once; positions set on resize; ticks redrawn each frame as one path each)
   const tape = (id, side) => {
-    const g = el('g', { class: 'tape' }, svg);
+    const g = el('g', { class: 'tape', id: id + 'Tape' }, svg);   // (#spdTape / #altTape: the tutorials spotlight them)
     const inner = el('g', { 'clip-path': clip(id + 'Clip') }, g);
     const ticks = el('path', { class: 'tk' }, inner);
     const labels = Array.from({ length: 8 }, () => el('text', { class: 'tl', 'text-anchor': side < 0 ? 'start' : 'end' }, inner));
