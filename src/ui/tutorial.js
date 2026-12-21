@@ -248,10 +248,10 @@ export function createOverlay() {
       const lobbyB = `<button class="lobby${win ? ' big' : ''}"><svg class="bk" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="${tri}" fill="currentColor"/></svg>LOBBY</button>`, replayB = `<button class="replay${win ? '' : ' big'}">REPLAY</button>`;
       end.innerHTML = `<div class="res ${win ? 'win' : 'fail'}${R.free ? ' free' : ''}"><div class="band">${R.free ? 'Free flight' : win ? 'Mission complete' : 'Mission failed'}</div>
         <div class="box">${cause}<div class="time">${mm}:${ss}</div>
-        <div class="cols"><div class="dest"><span class="lbl">DESTROYED</span><div class="list">${rows || '<div class="none">–</div>'}</div></div>
-        <div class="side"><div class="xp"><b>+0</b><span>XP</span></div>${right}</div></div>
+        <div class="cols"><div class="dest"${rows ? '' : ' style="visibility:hidden"'}><span class="lbl">DESTROYED</span><div class="list">${rows}</div></div>
+        <div class="side"><div class="xp"${Math.round(R.xp || 0) > 0 ? '' : ' style="display:none"'}><b>+0</b><span>XP</span></div>${right}</div></div>
         <div class="btns">${win ? replayB + lobbyB : lobbyB + replayB}</div></div></div>`;
-      // (the XP counts up from nothing)
+      // (the XP counts up from nothing; nothing destroyed or no XP earned: that part isn't shown, the layout kept)
       const xb = end.querySelector('.xp b'), X = Math.max(0, Math.round(R.xp || 0)), t0 = performance.now();
       const run = () => { const k = Math.min(1, (performance.now() - t0) / 1200), e = 1 - Math.pow(1 - k, 3); xb.textContent = '+' + Math.round(X * e); if (k < 1 && end.classList.contains('on')) requestAnimationFrame(run); };
       wireEnd(onReplay, onLobby); requestAnimationFrame(run);
