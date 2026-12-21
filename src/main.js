@@ -3028,6 +3028,10 @@ const kitBtn = document.getElementById('devkit'), kitMenu = document.getElementB
   const fk = document.getElementById('kit-foe');
   fk.addEventListener('click', (e) => { e.stopPropagation(); foeK = foeK === 1 ? 5 : 1; fk.textContent = foeK === 1 ? 'ENEMIES x1' : 'ENEMIES x5'; fk.classList.toggle('on', foeK > 1); });
   // (+999999 XP: for trying the hangar's shop; the lobby picks it up on its next run)
+  // (RESET WEAPONS: every special bought or given gone, each jet back on its default, the new-weapon popups to show again;
+  // RESET TUTORIALS: none of the tutorials done (the next load starts in the first one), the lessons inside Missions 2 and 5 back on)
+  document.getElementById('kit-noweap').addEventListener('click', (e) => { e.stopPropagation(); save.owned = []; save.specials = {}; delete save.pops; writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
+  document.getElementById('kit-notut').addEventListener('click', (e) => { e.stopPropagation(); save.tutorialDone = false; save.agDone = false; save.flareDone = false; save.beaten = save.beaten.filter(m => !/^basic/.test(m)); writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
   document.getElementById('kit-xp').addEventListener('click', (e) => { e.stopPropagation(); save.xp = (save.xp || 0) + 999999; writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
   const clr = document.getElementById('kit-clear'); let armedClear = 0;
   clr.addEventListener('click', (e) => {
