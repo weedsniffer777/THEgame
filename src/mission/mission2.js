@@ -96,14 +96,19 @@ export const MISSION4 = {
 // circle over it from the start; once we come within `range` of it one of the parked jets takes off every `every` s,
 // never more than `cap` of them up at once. Won once every aircraft of the airfield is down, on the ground or in
 // the air (the base itself needn't fall). Cannon only; the guns and fighters easy, as Mission 2's.
-const PARK = [[-90, 60], [-54, 60], [-18, 60], [18, 60], [54, 60], [90, 60], [-54, 105], [-18, 105], [18, 105], [54, 105]];
+const PARK = [[-90, 55], [-54, 55], [-18, 55], [18, 55], [54, 55], [90, 55], [-54, 95], [-18, 95], [18, 95], [54, 95]];
 export const MISSION9 = {
   map: 'rhone',
   layout: 'airfield',
-  heading: 61,
-  start: { x: -9900, z: 7000, alt: 1800, speed: 220 },
-  bases: [{ x: -3350, z: 3400, aa: 3, aaPick: [0, 2, 4] }],
-  area: { from: -3500, to: 11000, half: 8500, lim: 19600 },
+  // (the PLAINS' real airfield, in the valley floor by Sion, its runway ~2.1 km at heading ~73 (WSW to ENE) from the aerial
+  // photo: the base stands on the apron by its hangars south of the runway, its front toward the runway; we come in
+  // across the valley from the NNW, heading 163, 90 deg off the three bases' run up the valley (MISSION4 heading 61))
+  heading: 163,
+  start: { x: -989, z: -6150, alt: 3100, speed: 220 },     // (8 km short of the apron, over the ridges: a long dive onto the valley floor)
+  bases: [{ x: 1350, z: 1520, heading: 197, aa: 3, aaPick: [0, 2, 4] }],
+  runway: { a: [350, 1655], b: [2450, 1015], half: 45 },    // (nothing of the base stands on it, base.js keepOut; no fighter flies from it)
+  parkDir: [0.956, -0.292],                                // (the parked jets' noses along the runway, so a take-off climbs up the valley)
+  area: { from: -2500, to: 12500, half: 8000, lim: 19600 },
   route: null, convoys: [],
   airfield: true,
   scramble: { range: 7500, first: 4, every: [7, 12], cap: 3 },
@@ -143,7 +148,7 @@ export const MISSION10 = {
 export function mission2Layout(M, terrain = null) {
   const hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
   const sx = M.start.x, sz = M.start.z, H = (x, z) => terrain ? terrain.heightAt(x, z) : 0;
-  const baseSpots = M.bases.map((b, i) => ({ x: b.x, z: b.z, heading: M.heading + 180, aa: b.aa, aaPick: b.aaPick, sams: b.sams || [], extra: i === 0 ? (M.hillAA || []).map(([x, z]) => ['spaag', x, z]) : [], keepOut: M.runway ? [M.runway] : [] }));   // (their fronts, the hangars' doors, toward where we come from)
+  const baseSpots = M.bases.map((b, i) => ({ x: b.x, z: b.z, heading: b.heading ?? M.heading + 180, aa: b.aa, aaPick: b.aaPick, sams: b.sams || [], extra: i === 0 ? (M.hillAA || []).map(([x, z]) => ['spaag', x, z]) : [], keepOut: M.runway ? [M.runway] : [] }));   // (their fronts, the hangars' doors, toward where we come from)
   const baseSpot = baseSpots[baseSpots.length - 1];
   const area = M.areaPoly || bandArea([sx, sz], M.heading, M.area.from, M.area.to, M.area.half, M.area.lim);
   // the fighters' posts: { x, y, z, r, a (patrols: where on its circle it starts, flying round it the way the angle
@@ -154,7 +159,8 @@ export function mission2Layout(M, terrain = null) {
     // (parked on an airfield's apron: local metres from its base's middle, nose toward the base's front)
     if (F.parked) {
       const B = baseSpots[F.base], hb = B.heading * Math.PI / 180, c = Math.cos(hb), sn = Math.sin(hb), x = B.x + F.lx * c + F.lz * sn, z = B.z - F.lx * sn + F.lz * c;
-      return { x, y: H(x, z) + 1.15, z, parked: true, at: [x, z], dir: [sn, c], fwd: [sn, c] };
+      const pd = M.parkDir || [sn, c];   // (nose along the base's front, or the mission's own direction)
+      return { x, y: H(x, z) + 1.15, z, parked: true, at: [x, z], dir: pd, fwd: pd };
     }
     // (these two wait parked high out of sight, never near the ground: placed for real when sent)
     if (F.late && F.from === 'runway') {          // (the runway's ends: which one is picked when it's sent)

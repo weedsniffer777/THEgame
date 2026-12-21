@@ -2453,7 +2453,7 @@ if (MODE === 'lobby') {
       // (down the valley from our start to the enemy base, the fighters circling over it)
       // (its map isn't the lobby's: drawn over that map's plain picture, redrawn once it's in)
       const m2Pic = gmPic[id] ??= Object.assign(new Image(), { onload: () => lobbyRedraw?.(), src: `ui/maps/${GC.map}_plain.jpg` });
-      const L = gmBrief[GC.map] ??= mission2Layout(GC), B = [L.baseSpot.x, L.baseSpot.z], BS = L.baseSpots.map(b => [b.x, b.z]), hd = GC.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)];
+      const L = gmBrief[GMS[id] ? id : 'mission2'] ??= mission2Layout(GC), B = [L.baseSpot.x, L.baseSpot.z], BS = L.baseSpots.map(b => [b.x, b.z]), hd = GC.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)];
       const foes = tutB ? [] : L.posts.filter(p => p.at).map(p => [...p.at, ...p.dir]);
       // (the air-to-ground tutorial: no base, no fighters; we start further in, the targets' vehicles on the ridge ahead)
       if (tutB) {
