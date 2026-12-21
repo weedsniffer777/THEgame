@@ -130,7 +130,9 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
   // START: a red warning on it while the chosen jet isn't one of those recommended
   // (a mission's need: { aa, ag } on the pentagon's scale; what the jet and special picked have, from its pentagon)
   const roleOf = () => { const a = stats?.(planes.find(q => q.id === plane))?.axes || []; return { aa: a[4]?.k || 0, ag: a[1]?.k || 0 }; };
-  const wrongJet = () => { const m = misOf(mis), h = roleOf(); return !!m?.need && (h.aa < (m.need.aa || 0) - 1e-3 || h.ag < (m.need.ag || 0) - 1e-3); };
+  // (need.any: either one is enough, the player's choice: wrong only when both fall short)
+  const shortOf = (need, h) => [h.aa < (need.aa || 0) - 1e-3, h.ag < (need.ag || 0) - 1e-3];
+  const wrongJet = () => { const m = misOf(mis), h = roleOf(); if (!m?.need) return false; const [a, g] = shortOf(m.need, h); return m.need.any ? a && g : a || g; };
   function paintWarn() {
     const w = wrongJet(); $('.start').classList.toggle('warn', w); $('.start .ico').innerHTML = w ? WARN : ICONS.play;
     const m = misOf(mis);
@@ -141,8 +143,9 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
   // filled green up to theirs, the gap to the line red (a corner the mission doesn't need: grey)
   const KR = 40, kite = (k) => { const r = KR * k; return `0,0 ${(0.476 * r).toFixed(1)},${(-0.655 * r).toFixed(1)} 0,${(-r).toFixed(1)} ${(-0.476 * r).toFixed(1)},${(-0.655 * r).toFixed(1)}`; };
   function slices(need) {
-    const h = roleOf();
+    const h = roleOf(), [sa, sg] = shortOf(need, h), ok = need.any && !(sa && sg);
     const one = (label, have, want) => {
+      if (ok && have < (want || 0) - 1e-3) want = 0;   // (either is enough and the other is met: this one isn't needed)
       have = Math.max(0.06, Math.min(1, have)); want = Math.min(1, want || 0);
       return `<div class="slice${want && have < want - 1e-3 ? ' short' : ''}"><svg viewBox="${-KR / 2 - 2} ${-KR - 3} ${KR + 4} ${KR + 5}" aria-hidden="true">`
         + [1 / 3, 2 / 3].map(f => `<polygon class="g" points="${kite(f)}"/>`).join('')

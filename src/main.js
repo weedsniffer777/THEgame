@@ -345,7 +345,7 @@ if (mission && !BASIC && !BASIC2) for (const spot of mission.baseSpots || (missi
     layout: foe ? GM.layout : 'friendly', side: foe ? 'foe' : 'friend', weapons, hostile, aa: spot.aa, aaPick: spot.aaPick, aaTune: GM?.aaTune, sams: spot.sams || [], patrols: foe ? [] : null, extra: spot.extra || [], keepOut: spot.keepOut || [] });
   if (gone()) return;
   scene.add(b.group); bases.push(b);
-  if (foe && GM.airfield) b.convoy = true;   // (an airfield: boxed and on the maps, no ring: the win is its aircraft, not the base)
+  if (foe && GM.airfield) { b.convoy = true; b.noBox = true; }   // (an airfield: on the maps, no ring and no boxes (its buildings, vehicles and guns are only secondary targets): the win is its aircraft, not the base)
   if (foe) mission.bases.push(b); else mission.base = b;
 }
 // Mission 6's missile launchers on the ridges (mission2.js MISSION10 ridgeSams): each a small base of its own (boxed and on
@@ -1863,7 +1863,7 @@ function hud(dt = 1 / 60) {
       const ours = b.side !== 'foe';   // (ours: only our anti-aircraft guns, boxed in blue)
       for (const it of b.items) {
         it.seen = false;
-        if (!it.alive || n >= 150 || (ours && it.type !== 'spaag')) continue;
+        if (!it.alive || n >= 150 || b.noBox || (ours && it.type !== 'spaag')) continue;
         const q = screenOf(it.pos); if (!q || q[0] < -20 || q[1] < -20 || q[0] > innerWidth + 20 || q[1] > innerHeight + 20) continue;
         if (!(now < it.losT)) { it.losT = now + 250 + Math.random() * 150; _gb.copy(it.pos).y += Math.min(it.r * 0.5, 4); it.los = weapons.clearLine(_gb, camera.position); }
         if (!it.los) continue;
@@ -2634,7 +2634,7 @@ if (MODE === 'lobby') {
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
         { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], need: { aa: 0.55 }, done: save.beaten.includes('mission1'), locked: !isUnlocked('missions', 'mission1') },
         { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy base', foes: foesOf(MISSION2), need: { ag: 0.19 }, done: save.beaten.includes('mission2'), locked: !isUnlocked('missions', 'mission2') },
-        { id: 'mission9', num: 3, title: 'MISSION 3', brief: 'Destroy all aircraft on the enemy airfield', foes: AIRFIELD_FOES, need: { ag: 0.22 }, done: save.beaten.includes('mission9'), locked: !isUnlocked('missions', 'mission9') },
+        { id: 'mission9', num: 3, title: 'MISSION 3', brief: 'Destroy all aircraft on the enemy airfield', foes: AIRFIELD_FOES, need: { aa: 0.5, ag: 0.2, any: true }, done: save.beaten.includes('mission9'), locked: !isUnlocked('missions', 'mission9') },
         { id: 'mission8', num: 4, title: 'MISSION 4', brief: 'Shoot down all enemy aircraft', foes: SWEEP_FOES, need: { aa: 0.55 }, done: save.beaten.includes('mission8'), locked: !isUnlocked('missions', 'mission8') },
         { id: 'mission7', num: 5, title: 'MISSION 5', brief: 'Destroy the enemy radar plane', foes: SURV_FOES, need: { aa: 0.56 }, done: save.beaten.includes('mission7'), locked: !isUnlocked('missions', 'mission7') },
         { id: 'mission10', num: 6, title: 'MISSION 6', brief: 'Destroy the enemy base and avoid missile launchers', foes: RIDGE_FOES, need: { ag: 0.3 }, done: save.beaten.includes('mission10'), locked: !isUnlocked('missions', 'mission10') },
