@@ -276,6 +276,12 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
     // a parked jet takes off: up off the apron, nose out, climbing (the runway take-off's 'climb' mode)
     lift(d) {
       const P = d.post; d.parked = false; d.wait = false; d.sent = true; d.hidden = d.noLock = false;
+      if (d.fs && M.runway) {   // (an airfield with a runway: a take-off run, joining it and rolling down its length)
+        const [a, b] = [M.runway.a, M.runway.b], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        d.pos.set(P.x, P.y, P.z); d.fs.rw = { a, u: [(b[0] - a[0]) / L, (b[1] - a[1]) / L] };
+        d.fs.mode = 'roll'; d.fs.t = 0; d.fs.speed = 2; d.fs.fwd.set(P.fwd[0], 0, P.fwd[1]).normalize(); d.vel.set(0, 0, 0);
+        d.obj.position.copy(d.pos); return;
+      }
       d.pos.set(P.x, P.y + 11, P.z);
       if (d.fs) { d.fs.mode = 'climb'; d.fs.t = 0; d.fs.speed = 95; d.fs.fwd.set(P.fwd[0], 0.18, P.fwd[1]).normalize(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); }
       d.obj.position.copy(d.pos);
@@ -315,8 +321,8 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
         }
         return false;
       }
-      // (an airfield: won once every one of its aircraft is down, parked or flown; the base needn't fall)
-      if (M.airfield) { const jets = fighters.filter(d => d.post?.parked); if (!state.done && state.t > 1 && jets.length && jets.every(d => !d.alive || d.falling || d.gone)) { state.done = true; state.doneT = 0; } }
+      // (an airfield: won once every one of its aircraft is down, parked, flown or on patrol; the base needn't fall)
+      if (M.airfield) { const jets = fighters; if (!state.done && state.t > 1 && jets.length && jets.every(d => !d.alive || d.falling || d.gone)) { state.done = true; state.doneT = 0; } }
       else if (this.bases.length && !state.done && this.bases.every(b => b.frac() <= M.lost)) { state.done = true; state.doneT = 0; }
       if (state.done) state.doneT += dt;
       return state.done && state.doneT > 2;

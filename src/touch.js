@@ -96,7 +96,16 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
     setPct(p, ab) { const t = p == null ? '' : p + '%'; if (pctEl.textContent !== t) pctEl.textContent = t; pctEl.classList.toggle('ab', !!ab); },
     setLocked(on) { fire.classList.toggle('locked', on); },
     // the flares left, under FLARE (dim when there are none)
-    setFlares(n) { const t = String(n); if (flareN.textContent !== t) { flareN.textContent = t; flare.classList.toggle('empty', !n); } },
+    setFlares(n) {
+      const t = String(n); if (flareN.textContent !== t) { flareN.textContent = t; flare.classList.toggle('empty', !n); }
+      // (on the bottom row beside the weapon panel, whose width depends on the jet's weapons: lined up with its right edge now
+      // and then, unless the player has placed the flares or the panel in the layout)
+      flare._n = (flare._n || 0) + 1;
+      if (flare._n === 1 || flare._n % 30 === 0) {
+        const L = save.touchLayout || {}, arms = document.getElementById('arms');
+        if (!L.flare && !L.arms && arms) { const r = arms.getBoundingClientRect(); if (r.width) { flare.style.left = `${Math.round(r.right + 12)}px`; flare.style.bottom = '22px'; flare.style.right = 'auto'; } }
+      }
+    },
     // the fire button's icon: the selected weapon's kind ('gun', 'ir', 'long', 'heavy', 'rocket', 'bomb'; 0: nothing selected, empty)
     setWeapon(k, bombType) {
       if (k === fire._w && bombType === fire._b) return; fire._w = k; fire._b = bombType;
@@ -109,11 +118,6 @@ export function createTouch(root, { ab = true, onLook, onThrottle, onFire, onAir
     // the gear button: shown only when it makes sense (slow or low, or the gear is already down); lit while down
     setGear(show, down) {
       if (gear.hidden === show) { gear.hidden = !show; gear._n = 0; }
-      // (beside the weapon panel, whose width depends on the jet's weapons: lined up with its right edge now and then,
-      // unless the player has placed the gear or the panel in the layout)
-      if (show && !(gear._n++ % 30)) {
-        const L = save.touchLayout || {}, arms = document.getElementById('arms');
-        if (!L.gear && !L.arms && arms) { const r = arms.getBoundingClientRect(); if (r.width) { gear.style.left = `${Math.round(r.right + 12)}px`; gear.style.bottom = '22px'; } }
-      } if (gear.classList.contains('down') !== !!down) { gear.classList.toggle('down', !!down); } },   // (down: glowing white)
+      if (gear.classList.contains('down') !== !!down) { gear.classList.toggle('down', !!down); } },   // (down: glowing white)
   };
 }

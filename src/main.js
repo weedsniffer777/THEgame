@@ -1204,7 +1204,7 @@ function trackTarget() {
   for (const d of weapons.drones) if (ok(d)) { const dd = d.pos.distanceToSquared(ac.pos); if (dd < bd) { bd = dd; best = d; } }
   return best;
 }
-let touchBrake = false, touchFlare = false, touchUi = null, foeK = 1;   // (foeK: the dev kit's enemy speed)   // (touch screens: airbrake button held; the touch controls)
+let touchBrake = false, touchFlare = false, flareLatch = 0, touchUi = null, foeK = 1;   // (foeK: the dev kit's enemy speed)   // (touch screens: airbrake button held; the touch controls)
 let tgtSwitch = 0;   // how long a better gun target has been waiting to take over
 spawn();
 
@@ -1471,7 +1471,7 @@ function physics(dt) {
   ac.step(dt);
   weapons.S.aimDir = _aimD.subVectors(aimPoint, ac.pos).normalize();   // (where the player aims: a helmet sight's seeker looks there)
   weapons.step(dt, performance.now() / 1000);
-  hostile.step(dt, FEATURES.flares && !ending.on && (held('flare') || touchFlare));
+  hostile.step(dt, FEATURES.flares && !ending.on && (held('flare') || touchFlare || flareLatch > 0)); flareLatch = Math.max(0, flareLatch - dt);   // (a latch: a quick tap, up again before the next frame, still drops its pair)
   for (const b of bases) b.tick(dt);
   // (dev kit: ENEMIES x5) the enemies' world runs foeK times as fast: their aircraft, the mission (bomb runs, fighters
   // sent in) and the bases' vehicles and guns get foeK - 1 more steps; our jet, weapons and the camera don't
@@ -1666,6 +1666,44 @@ function baseHpStep() {
   baseHp._lost.style.opacity = L > 0.002 ? '1' : '0';
   if (L > 0.002) { baseHp._lost.style.strokeDasharray = `${(L * C).toFixed(2)} ${C.toFixed(2)}`; baseHp._lost.style.strokeDashoffset = (-(1 - hi) * C).toFixed(2); }
 }
+// progress, for the missions that count something down (style.css #prog: centred under the heading tape, or just right
+// of our base's ring when the mission has one): the airfield strike's aircraft down out of all of them, the siege's convoy
+// columns destroyed (every tank and howitzer of it down) out of all of them, the three bases' bases fallen out of all
+const PROG = MODE === 'mission4' ? 'bases' : GM?.airfield ? 'air' : SIEGE_M ? 'convoys' : null;
+const prog = PROG ? document.createElement('div') : null;
+if (prog) {
+  const ICON = {
+    air: '<svg viewBox="0 0 24 24"><path d="M12 1 14 8 23 14.2V16.4L14 14.6 13.6 20 16.2 22V23.2L12 22.3 7.8 23.2V22L10.4 20 10 14.6 1 16.4V14.2L10 8Z"/></svg>',
+    convoys: '<svg viewBox="0 0 36 12">' + [0, 12, 24].map(x => `<rect x="${x}" y="3" width="8" height="5" rx="1"/><rect x="${x + 6}" y="1.2" width="4.4" height="3.8" rx="1"/><circle cx="${x + 2.4}" cy="9.4" r="1.5"/><circle cx="${x + 8}" cy="9.4" r="1.5"/>`).join('') + '</svg>',
+    bases: `<svg viewBox="-20 -20 40 40"><circle r="15" fill="none" stroke-width="3.6"/><path d="${starPath(8.5, 3.6)}"/></svg>`,
+  };
+  prog.id = 'prog'; prog.classList.toggle('beside', !!HOME);
+  prog.innerHTML = `${ICON[PROG]}<span class="n">0</span><span class="of">/0</span>`;
+  document.getElementById('hud').appendChild(prog);
+  Object.assign(prog, { _n: -1, _t: -1, _pulse: 0, _tm: performance.now(), _num: prog.querySelector('.n'), _of: prog.querySelector('.of') });
+}
+function progCount() {
+  if (PROG === 'air') { const f = mission?.fighters || []; return [f.filter(d => !d.alive || d.falling || d.gone).length, f.length]; }
+  if (PROG === 'bases') { const B = bases.filter(b => b.side === 'foe' && !b.convoy); return [B.filter(b => b.fallen).length, B.length]; }
+  // (a column is destroyed once every tank and howitzer of it is down: the items follow the patrols' order)
+  const it = mission?.convoy?.items, P = mission?.patrols; if (!it || !P) return [0, 0];
+  const off = it.length - P.length, cols = {};
+  P.forEach((q, k) => { const c = cols[q.col] ??= { n: 0, up: 0 }; const x = it[off + k]; if (x && (x.type === 'tank' || x.type === 'artillery')) { c.n++; if (x.alive) c.up++; } });
+  const all = Object.values(cols); return [all.filter(c => c.up === 0).length, all.length];
+}
+function progStep() {
+  if (!prog) return;
+  const now = performance.now(), dt = Math.min(0.1, (now - prog._tm) / 1000); prog._tm = now;
+  const show = running && !dead && !ending.on && MODE !== 'lobby';
+  if (prog.hidden !== !show) prog.hidden = !show;
+  if (!show) return;
+  const [n, t] = progCount();
+  if (n !== prog._n || t !== prog._t) {
+    if (n > prog._n && prog._n >= 0) prog._pulse = 0.5;   // (one more: a white flash)
+    prog._n = n; prog._t = t; prog._num.textContent = n; prog._of.textContent = '/' + t;
+  }
+  prog.classList.toggle('up', (prog._pulse -= dt) > 0);
+}
 // a base's strength as its ring shows it (the mission's own reading: empty at the point it falls); where it falls
 function baseShown(b) { return mission?.shown ? mission.shown(b) : b.frac(); }
 function baseLost(b) { return b.side === 'foe' ? GM?.lost ?? 0 : DEF ? DM.lost : BOMBING.lost; }
@@ -1673,7 +1711,7 @@ function starPath(R, r) { let d = ''; for (let i = 0; i < 10; i++) { const a = -
 const _bm = new THREE.Vector3(), BMARK = { lo: 60, hi: 200, max: 1.15 };   // (base markers: the lowest and highest they float over the base (m), their biggest)
 const gboxEls = [], _gb = new THREE.Vector3();   // (ground targets' boxes: hud below)
 function baseMarks() {
-  baseHpStep();
+  baseHpStep(); progStep();
   bases.forEach((b, i) => {
     const el = baseEls[i]; if (!el) return;
     // (fallen: everything of it left goes up, base.js fall, and its marker goes)
@@ -2847,7 +2885,7 @@ if (isTouch) {
     onThrottle: (v) => { if (tutAllow.throttle) { ac.throttle = v; tut.thrTouch = true; } },
     onFire: (on) => { if (running && !dead && !overlay.open) weapons.setFiring(on, performance.now() / 1000); },
     onAirbrake: (on) => { touchBrake = on; if (on && tutAllow.brake) tut.brakeTouch = true; },
-    onFlare: (on) => { touchFlare = on; },
+    onFlare: (on) => { touchFlare = on; if (on) flareLatch = 0.12; },
     onZoom: (on) => { rig.zooming = on; },
     onGear: () => { if (running && !dead) toggleGear(); },
     onPause: () => { if (running && !over()) { if (document.pointerLockElement) document.exitPointerLock(); else setRunning(false); } },   // (freeing the mouse pauses too)

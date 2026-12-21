@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { bandArea, edgeDistance } from './area.js';
 import { fighterAI } from './fighters.js';
 import { setBombBay } from '../enemy.js';
+import { turnToward } from './steer.js';
 
 export const DEFEND = {
   map: 'engadin',
@@ -84,6 +85,7 @@ export const siegeCols = (M, c) => c.cols ? c.cols.map(i => M.columns[i]) : M.co
 // as open routes (base.js patrols, q.open), each starting behind the one before
 export function siegeLayout(M) {
   const patrols = [], J = () => (Math.random() - 0.5) * 2;
+  let colN = 0;   // (each column of every road numbered: the HUD's convoys-destroyed count)
   for (const c of M.convoys) {
     // (each type's places: spread evenly along its stretch, a little off at random)
     const want = {}, slots = {};
@@ -91,6 +93,7 @@ export function siegeLayout(M) {
     for (const col of cols) for (const t of col.kinds) { const g = t === 'tank' || t === 'artillery' ? t : 'other'; want[g] = (want[g] || 0) + 1; }
     for (const [g, n] of Object.entries(want)) { const [a, b] = c.stop[g]; slots[g] = Array.from({ length: n }, (_, i) => { const t = n > 1 ? i / (n - 1) : 0.5; return [a[0] + (b[0] - a[0]) * t + J() * 8, a[1] + (b[1] - a[1]) * t + J() * 8]; }); }
     for (const col of cols) {
+      const colId = colN++;
       // (the column's own line: the road's moved to one side, each point a little off)
       const P = c.path, line = P.map((p, i) => {
         const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L], o = col.side + J() * 10;
@@ -98,7 +101,7 @@ export function siegeLayout(M) {
       });
       col.kinds.forEach((type, k) => {
         const g = type === 'tank' || type === 'artillery' ? type : 'other';
-        patrols.push({ type, route: [...line, ...(c.via[type] || []), slots[g].shift()], v: c.v, d0: col.at - k * M.spacing, open: true });
+        patrols.push({ type, route: [...line, ...(c.via[type] || []), slots[g].shift()], v: c.v, d0: col.at - k * M.spacing, open: true, col: colId });
       });
     }
   }
@@ -171,7 +174,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
     const ang = Math.acos(THREE.MathUtils.clamp(s.fwd.dot(want), -1, 1)), turn = Math.min(ang, maxW * dt);
     const right = _b.crossVectors(s.fwd, UP); if (right.lengthSq() < 1e-6) right.set(1, 0, 0); right.normalize();
     const lat = want.dot(right), wantBank = ang > 1e-3 ? Math.atan2(Math.min(ang / dt, maxW) * v * Math.sign(lat || 1) * Math.min(1, Math.abs(lat) * 3 + 0.05), 9.81) : 0;
-    if (ang > 1e-4) s.fwd.lerp(want, turn / ang).normalize();
+    if (ang > 1e-4) turnToward(s.fwd, want, turn);
     s.fwd.y = THREE.MathUtils.clamp(s.fwd.y, -0.6, 0.6); s.fwd.normalize();
     s.bank += THREE.MathUtils.clamp(wantBank - s.bank, -s.roll * dt, s.roll * dt);
     s.speed += THREE.MathUtils.clamp(s.target - s.speed, -s.accel * dt, s.accel * dt) - 9.81 * s.fwd.y * dt * 0.4;

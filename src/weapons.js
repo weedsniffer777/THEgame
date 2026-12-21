@@ -646,7 +646,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     }
     if (d.ai) {                                               // flown by its own AI (the missions' fighters: mission/fighters.js)
       d.ai.step(d, dt);
-      if (d.pos.y < terrain.heightAt(d.pos.x, d.pos.z) + 3) { killDrone(d); d.pos.y = terrain.heightAt(d.pos.x, d.pos.z) + 1; }   // (flew into the ground)
+      if (d.fs?.mode !== 'roll' && d.pos.y < terrain.heightAt(d.pos.x, d.pos.z) + 3) { killDrone(d); d.pos.y = terrain.heightAt(d.pos.x, d.pos.z) + 1; }   // (flew into the ground; a take-off run rolls on it)
       return;
     }
     if (d.track) {                                             // a mission: flying its straight track in formation

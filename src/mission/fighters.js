@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { edgeDistance } from './area.js';
 import { FEATURES } from '../config.js';
+import { turnToward } from './steer.js';
 
 export const ENEMY_FIGHTER = { g: 7, rollRate: 3.2, react: [0.45, 0.9], loopChance: 0.05, evadeRange: 2600, g0: 8, vMax: 270, mach: [0.86, 0.92], speed: [190, 250], accel: 12, spot: 9000, gunRange: 900, gunCone: 0.06, rate: 11, mv: 700, dmg: 0.8,
   burst: [0.5, 1.1], burstGap: [0.6, 1.4], missiles: 2, mslRange: [1500, 5500], mslCone: 0.2, mslGap: 12, floor: 220, look: 4, lay: 0.8, scatter: 0.016,
@@ -35,6 +36,27 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       const s = d.fs; if (!s) return this.place(d);
       if (d.wait) return;                                                  // (held back until the mission sends it)
       s.t += dt; s.mslT -= dt; s.cool -= dt; s.loopCool = (s.loopCool || 0) - dt;
+      // a take-off run (mission2.js lift): along the ground, joining the runway's line if it has one (s.rw) and rolling down
+      // its length, quickening until it rotates and climbs away ('climb' from there)
+      if (s.mode === 'roll') {
+        s.speed = Math.min(s.speed + 12 * dt, 76);
+        const rot = s.speed >= 72;                                          // (flying speed: the nose comes up and it leaves the ground)
+        s.fwd.y = 0; if (s.fwd.lengthSq() < 1e-6) s.fwd.set(1, 0, 0); s.fwd.normalize();
+        if (s.rw) {
+          const e = (d.pos.x - s.rw.a[0]) * -s.rw.u[1] + (d.pos.z - s.rw.a[1]) * s.rw.u[0], k = THREE.MathUtils.clamp(-e / 150, -0.7, 0.7);
+          _c.set(s.rw.u[0] - s.rw.u[1] * k, 0, s.rw.u[1] + s.rw.u[0] * k).normalize();
+          s.fwd.lerp(_c, Math.min(1, 1.2 * dt)).setY(0).normalize();
+        }
+        s.pit = rot ? Math.min((s.pit || 0) + 0.45 * dt, 0.2) : 0;
+        const cp = Math.cos(s.pit); s.fwd.set(s.fwd.x * cp, Math.sin(s.pit), s.fwd.z * cp).normalize();
+        const gy = terrain.heightAt(d.pos.x + s.fwd.x * s.speed * dt, d.pos.z + s.fwd.z * s.speed * dt);
+        d.pos.x += s.fwd.x * s.speed * dt; d.pos.z += s.fwd.z * s.speed * dt;
+        if (rot) d.pos.y = Math.max(d.pos.y + s.fwd.y * s.speed * dt, gy + 1.15); else d.pos.y += (gy + 1.15 - d.pos.y) * Math.min(1, 6 * dt);
+        d.vel.copy(s.fwd).multiplyScalar(s.speed);
+        _m.lookAt(_a.set(0, 0, 0), _b.copy(s.fwd).negate(), UP); d.obj.quaternion.setFromRotationMatrix(_m); d.obj.position.copy(d.pos);
+        if (rot && d.pos.y - gy > 14) { s.mode = 'climb'; s.t = 0; s.fwd.y = 0.2; s.fwd.normalize(); d.vel.copy(s.fwd).multiplyScalar(s.speed); }
+        return;
+      }
       const P = hostile.PLAYER, live = P.alive;
       const to = _to.subVectors(ac.pos, d.pos), dist = to.length(); to.divideScalar(Math.max(dist, 1));
       // an escort: the jet it guards (another of its group once that one's down; none left: it fights on its own)
@@ -166,7 +188,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       const turn = Math.min(ang, maxW * dt);
       const right = _b.crossVectors(s.fwd, UP); if (right.lengthSq() < 1e-6) right.set(1, 0, 0); right.normalize();
       const lat = want.dot(right), wantBank = ang > 1e-3 ? Math.atan2(Math.min(ang / dt, maxW) * v * Math.sign(lat || 1) * Math.min(1, Math.abs(lat) * 3 + 0.05), 9.81) : 0;
-      if (ang > 1e-4) s.fwd.lerp(want, turn / ang).normalize();
+      if (ang > 1e-4) turnToward(s.fwd, want, turn);
       if (s.mode !== 'loop') { s.fwd.y = THREE.MathUtils.clamp(s.fwd.y, -0.6, 0.75); s.fwd.normalize(); }
       s.bank += THREE.MathUtils.clamp((s.mode === 'loop' ? 0 : wantBank) - s.bank, -F.rollRate * dt, F.rollRate * dt);
       // its speed: faster in a dive, slower climbing, toward its fighting speed
