@@ -645,6 +645,8 @@ function tutForced() {
 // up and the view lets go; save.flareDone.
 let slowK = 1;
 const flt = { st: FLT ? 'wait' : 'off', m: null, t: 0 };
+// (the lesson's own prompt stands in for the normal missile warning: its ring pointers, red edges and the triangle on the missile itself stay off while it runs)
+const fltOn = () => flt.st !== 'off' && flt.st !== 'wait';
 function fltReset() { flt.st = FLT && (BASIC3 || !save.flareDone) ? 'wait' : 'off'; flt.m = null; flt.t = 0; slowK = 1; }
 const mslSpot = () => { const m = flt.m; if (!m) return null; const q = screenOf(m.p); return q && [q[0], q[1], 34]; };
 function flareLesson(rdt) {
@@ -1863,7 +1865,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
     // missiles coming at us: a triangle each on the ring toward it, over everything else on it, flashing between red and
     // white (faster the closer), MSL and its distance by it (the nearest three)
     let mslNear = Infinity;
-    if (running && !dead) {
+    if (running && !dead && !fltOn()) {
       const inc = weapons.S.missiles.filter(mslThreat).map(m => [m, m.p.distanceTo(ac.pos)]).sort((a, b) => a[1] - b[1]).slice(0, 3);
       const now = performance.now() / 1000;
       for (const [m, dd] of inc) {
@@ -1886,7 +1888,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
       let el = mslEls[k];
       if (!el) { el = mslEls[k] = document.createElement('div'); el.className = 'mmark'; el.innerHTML = '<b></b><u>MSL</u>'; el._b = el.firstChild; el._txt = ''; tgtEl.parentNode.appendChild(el); }
       const m = ms[k];
-      if (!m || !running || m.t >= 1e9) { el.style.display = 'none'; continue; }
+      if (!m || !running || m.t >= 1e9 || (m.owner !== 'player' && fltOn())) { el.style.display = 'none'; continue; }
       // (the enemy's: while it's still after us a warning triangle with the ! cut out, flashing red / white as the ring's
       // pointer does; once it has passed or lost us (or been decoyed) it stays in the air as a plain red MSL with its
       // distance, never flashing)
