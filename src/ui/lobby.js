@@ -80,7 +80,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
       <svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg>
       <div class="flares"></div>
     </div>
-    <div class="box arms"><div class="gun"></div><div class="fixed"></div><div class="specials"></div><div class="sel"><h3></h3><p></p><svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg></div></div>
+    <div class="box arms"><div class="gun"></div><div class="fixed"></div><div class="specials"></div><div class="sel"><h3></h3><p></p><svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg><button class="buyb" hidden></button></div></div>
     <div class="unlk"><i class="ico">${LOCK}</i><span></span></div>
     <div class="cards">${planes.map(p => `<button class="card${p.locked ? ' locked' : ''}${isNew(p.id) ? ' new' : ''}" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false">${p.locked ? `<i class="ico">${LOCK}</i>${p.by ? tag(`MISSION ${p.by}`) : ''}` : ''}</button>`).join('')}</div>
     <div class="modes">${modes.map(m => `<button class="mode" data-mode="${m.id}">${m.name}</button>`).join('')}</div>
@@ -108,16 +108,23 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
   // special's name (bare: No special weapon equipped), its line and its pentagon
   const pic = (k, p) => { if (k === 'none') return PYLON; k = MSL[p?.msl || 'west'][k] || k; return `<img src="ui/weapons/${k}.png" alt="" draggable="false" style="--m:${PIC_M[k]}">`; };
   const many = (k, n) => k === 'rocket' ? Math.round(n / 5) : n;   // (rockets: how many pods)
+  // (a special still to buy can be picked to look at: its pentagon and the jet's show it, the row dashed, BUY under it;
+  // never equipped until bought; any other pick or jet drops it)
+  let pv = null;
   function paintArms() {
     const p = planes.find(q => q.id === plane), cur = special?.(plane) ?? p.special;
+    if (pv && (p.locked || !(price?.(plane, pv)))) pv = null;
     $('.arms .fixed').innerHTML = Object.entries(p.fixed).map(([k, n]) => `<span class="w">${pic(k, p)}<b>×${n}</b></span>`).join('');
     // (the gun: its calibre and its rate of fire, every barrel together)
     $('.arms .gun').innerHTML = p.gun ? `<i class="ico">${GUN}</i><span>${p.gun.mm} mm</span><span>${p.gun.rpm ? `${p.gun.rpm} RPM` : ''}</span>` : '';
     // (one still to buy: dim, a lock and its price in XP (red when we can't afford it); a click asks to buy it)
     $('.arms .specials').innerHTML = p.locked ? p.specials.filter(([k]) => k !== 'none').map(([k, n]) => `<span class="sp show">${pic(k, p)}<b>×${many(k, n)}</b></span>`).join('') : p.specials.map(([k, n]) => { const c = price?.(plane, k) || 0;
-      return `<button class="sp${k === cur ? ' on' : ''}${c ? ' buy' : ''}${c > xpNow ? ' poor' : ''}" data-sp="${k}" aria-label="Weapon">${pic(k, p)}${c ? `<span class="cost"><i class="ico">${LOCK}</i><b>${c}</b><em>XP</em></span>` : n ? `<b>×${many(k, n)}</b>` : ''}</button>`; }).join('');
-    const B = bars?.(plane, cur);
+      return `<button class="sp${k === cur && !pv ? ' on' : ''}${k === pv ? ' pv' : ''}${c ? ' buy' : ''}${c > xpNow ? ' poor' : ''}" data-sp="${k}" aria-label="Weapon">${pic(k, p)}${c ? `<span class="cost"><i class="ico">${LOCK}</i><b>${c}</b><em>XP</em></span>` : n ? `<b>×${many(k, n)}</b>` : ''}</button>`; }).join('');
+    const B = bars?.(plane, pv || cur);
     $('.arms .sel h3').textContent = B ? B.name : 'No special weapon equipped';
+    const c = pv ? price?.(plane, pv) || 0 : 0, bb = $('.arms .sel .buyb');
+    bb.hidden = !pv; bb.classList.toggle('poor', c > xpNow);
+    if (pv) bb.innerHTML = `BUY<span class="cost"><b>${c}</b><em>XP</em></span>`;
     $('.arms .sel p').textContent = B?.desc || '';
     $('.arms .sel .penta').classList.toggle('off', !B);
     if (B) armsPenta(B.axes);
@@ -134,13 +141,13 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     if (c > xpNow) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); return; }
     const B = bars?.(plane, k);
     confirmBox({ title: B?.name || '', warn: false, extra: `<div class="buyx">${pic(k, p)}<span class="cost"><b>${c}</b><em>XP</em></span></div>`, buttons: [
-      { label: 'BUY', main: true, act: () => { if (onBuy?.(plane, k)) { setXp(xpNow - c); onSpecial?.(plane, k); paintArms(); paintStats(); paintWarn(); } } },
+      { label: 'BUY', main: true, act: () => { if (onBuy?.(plane, k)) { pv = null; setXp(xpNow - c); onSpecial?.(plane, k); paintArms(); paintStats(); paintWarn(); } } },
       { label: 'CANCEL' }] });
   }
   // (a locked jet can be picked to look at: parked in a darkened shelter, its weapons all shown, no pentagons, and
   // which mission unlocks it; it is never the jet to fly: PLAY goes back to the last one that can be flown)
   function pick(id, quiet) {
-    const p = planes.find(q => q.id === id) || planes[0]; plane = p.id;
+    const p = planes.find(q => q.id === id) || planes[0]; plane = p.id; pv = null;
     if (!p.locked) flyable = p.id;
     root.classList.toggle('viewlock', !!p.locked);
     $('.unlk span').textContent = p.locked && p.by ? `Unlocks after beating Mission ${p.by}` : '';
@@ -170,13 +177,14 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
   function slices(need) {
     const h = roleOf(), [sa, sg] = shortOf(need, h), ok = need.any && !(sa && sg);
     const one = (label, have, want) => {
-      if (ok && have < (want || 0) - 1e-3) want = 0;   // (either is enough and the other is met: this one isn't needed)
+      const soft = ok && have < (want || 0) - 1e-3;   // (either is enough and the other is met: this one's line still shows, never red)
       have = Math.max(0.06, Math.min(1, have)); want = Math.min(1, want || 0);
-      return `<div class="slice${want && have < want - 1e-3 ? ' short' : ''}"><svg viewBox="${-KR / 2 - 2} ${-KR - 3} ${KR + 4} ${KR + 5}" aria-hidden="true">`
+      return `<div class="slice${want && have < want - 1e-3 && !soft ? ' short' : ''}"><svg viewBox="${-KR / 2 - 2} ${-KR - 3} ${KR + 4} ${KR + 5}" aria-hidden="true">`
         + [1 / 3, 2 / 3].map(f => `<polygon class="g" points="${kite(f)}"/>`).join('')
         // (needed: what the mission needs white; more than that green round it; short of it, the missing part red over the white)
         + (!want ? `<polygon class="have idle" points="${kite(have)}"/>`
           : have >= want ? `<polygon class="have" points="${kite(have)}"/><polygon class="need" points="${kite(want)}"/>`
+          : soft ? `<polygon class="need" points="${kite(have)}"/>`
           : `<polygon class="gap" points="${kite(want)}"/><polygon class="need" points="${kite(have)}"/>`)
         + `<polygon class="edge" points="${kite(1)}"/>`
         + (want ? `<polygon class="want" points="${kite(want)}"/>` : '')
@@ -225,7 +233,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
   const jetPenta = pentagon($('.stats .penta'), 'pentaFill'), armsPenta = pentagon($('.arms .penta'), 'pentaFillW');
   // (under it the flares the jet carries: the key that drops them (on PC), Flares and how many)
   function paintStats() {
-    const st = stats?.(planes.find(q => q.id === plane)) || { axes: [] };
+    const st = stats?.(planes.find(q => q.id === plane), pv || undefined) || { axes: [] };
     jetPenta(st.axes);
     const f = $('.stats .flares'); f.hidden = !st.flares;
     if (st.flares) { f.innerHTML = `${st.flares.key ? '<kbd></kbd>' : ''}<span>Flares</span><b></b>`; if (st.flares.key) f.querySelector('kbd').textContent = st.flares.key; f.querySelector('b').textContent = st.flares.n; }
@@ -239,8 +247,12 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
   function paintOv() {
     const ov = $('.mpic .ov'), m = misOf(mis);
     if (!ov) return;
-    if (!free || mode !== 'free' || !m?.start) { ov.innerHTML = ''; return; }
-    const S = free.settings, [fx, fz] = m.start;
+    const fsp = $('.mpic .fsp');
+    if (!free || mode !== 'free' || !m?.start) { ov.innerHTML = ''; fsp?.remove(); $('.mpic').classList.remove('hasfs'); return; }
+    // (where we start: the airfield picked under the picture, else the map's middle in the air; its arrow drawn on it)
+    const S = free.settings, mapId = String(mis).replace(/^free:/, ''), fields = free.fields?.(mapId) || [];
+    const fi = S.spawn?.[mapId], st = Number.isInteger(fi) && fields[fi] ? fields[fi] : m.start, [fx, fz] = st;
+    spawnRow(mapId, fields, Number.isInteger(fi) && fields[fi] ? fi : -1);
     const cl = (v) => Math.min(0.95, Math.max(0.05, v)), at = (x, y) => `left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%`;
     // (where freeflight.js freeSpots puts them: the same seed, the same spread as the run will have)
     const sp = free.spots(S, [fx, fz]);
@@ -255,11 +267,28 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     for (const p of sp.bases) {
       h += `<div class="ob" style="${at(cl(p[0]), Math.min(0.85, cl(p[1])))}"><i>${FICONS.base}${S.respawn ? `<em>${FICONS.again}</em>` : ''}</i>${units.length ? `<span>${units.map(u => `<img src="ui/enemies/${u[2]}.png" alt="" draggable="false">`).join('')}</span>` : ''}</div>`;
     }
+    h += `<i class="ost" style="${at(fx, fz)};transform:translate(-50%,-50%) rotate(${(st[2] || 0).toFixed(1)}deg)"><svg viewBox="0 0 20 20"><path d="M10 2 L16.5 17 L10 13.2 L3.5 17 Z" fill="#fff"/></svg></i>`;
     ov.innerHTML = h;
+  }
+  // the spawn point, under the picture (only on a map with an airfield): AIR (the map's middle, flying) or AIRPORT n
+  // (standing on its runway)
+  function spawnRow(mapId, fields, cur) {
+    const mp = $('.mpic'); let row = mp.querySelector('.fsp');
+    mp.classList.toggle('hasfs', fields.length > 0);
+    if (!fields.length) { row?.remove(); return; }
+    if (!row) { row = Object.assign(document.createElement('div'), { className: 'fsp' }); mp.append(row); }
+    const btn = (k, t, on) => `<button data-sp="${k}" class="${on ? 'on' : ''}" aria-pressed="${on}">${t}</button>`;
+    row.innerHTML = `<span class="fl">START AT</span><div class="fb">${btn('air', 'AIR', cur < 0) + fields.map((_, i) => btn(i, `AIRPORT ${i + 1}`, cur === i)).join('')}</div>`;
+    row.onclick = (e) => {
+      const b = e.target.closest('button[data-sp]'); if (!b) return;
+      const S = free.settings; S.spawn = { ...(S.spawn || {}) };
+      if (b.dataset.sp === 'air') delete S.spawn[mapId]; else S.spawn[mapId] = +b.dataset.sp;
+      free.onChange?.(S); paintOv();
+    };
   }
   function paintFree(on) {
     const el = $('.fset');
-    if (!on || !free) { el.innerHTML = ''; $('.mpic .mbox .roll')?.remove(); return; }
+    if (!on || !free) { el.innerHTML = ''; $('.mpic .mbox .roll')?.remove(); $('.mpic .fsp')?.remove(); $('.mpic').classList.remove('hasfs'); return; }
     // (each kind: its picture with a tick box beside it, its plain word under them; RESPAWNS a tick box with its word)
     const S = free.settings, box = (on) => `<i class="cb${on ? ' on' : ''}">${FICONS.tick}</i>`;
     const pick = (k, name, img, onK) => `<button class="pk${onK ? ' on' : ''}" data-k="${k}" aria-pressed="${!!onK}"><span class="pi"><img src="ui/enemies/${img}.png" alt="" draggable="false">${box(onK)}</span><span class="pn">${name}</span></button>`;
@@ -277,7 +306,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
       ${again('base', S.respawn)}`;
     const ov = $('.mpic .mbox');
     let roll = ov.querySelector('.roll');
-    if (!roll) { roll = Object.assign(document.createElement('button'), { className: 'roll', innerHTML: FICONS.dice }); roll.setAttribute('aria-label', 'Reroll'); ov.append(roll); }
+    if (!roll) { roll = Object.assign(document.createElement('button'), { className: 'roll', innerHTML: `<span>RANDOMIZE</span>${FICONS.dice}` }); roll.setAttribute('aria-label', 'Randomize'); ov.append(roll); }
     roll.onclick = () => { S.seed = 1 + Math.floor(Math.random() * 2147483646); put(); };
     const sync = () => {
       el.querySelector('.f-tod').value = S.tod; el.querySelector('.f-todv').textContent = clock(S.tod);
@@ -406,8 +435,9 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.jet) { if (b.dataset.jet !== plane) pick(b.dataset.jet); }
-    else if (b.dataset.sp && b.classList.contains('buy')) buy(b.dataset.sp, b);
-    else if (b.dataset.sp) { if (!b.classList.contains('on')) { onSpecial?.(plane, b.dataset.sp); paintArms(); paintStats(); paintWarn(); } }
+    else if (b.classList.contains('buyb')) { if (pv) buy(pv, b); }
+    else if (b.dataset.sp && b.classList.contains('buy')) { if (pv !== b.dataset.sp) { pv = b.dataset.sp; paintArms(); paintStats(); } }
+    else if (b.dataset.sp) { if (!b.classList.contains('on') || pv) { pv = null; onSpecial?.(plane, b.dataset.sp); paintArms(); paintStats(); paintWarn(); } }
     else if (b.dataset.mode) chooseMode(b.dataset.mode);
     else if (b.dataset.mis) { choose(b.dataset.mis); markSeen(b.dataset.mis); }
     else if (b.dataset.step) { const id = stepTo(+b.dataset.step); if (id) choose(id); }

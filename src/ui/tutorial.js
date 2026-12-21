@@ -240,13 +240,13 @@ export function createOverlay() {
       const pic = (src) => src ? `<img src="${src}" alt="" draggable="false">` : '<i></i>';
       const rows = (R.rows || []).map(r => `<div class="dr">${pic(r.pic)}<span>${esc(r.name)}</span><b>×${r.n}</b><em>+${r.xp}</em></div>`).join('');
       const cause = !win && R.cause ? `<div class="cause">${esc(R.cause)}${R.by ? ` ${R.byPic ? `<img src="${R.byPic}" alt="" draggable="false">` : ''}<span>${esc(R.by)}</span>` : ''}</div>` : '';
-      const news = (R.unlocks || []).map(u => `<div class="nu">${u.pic ? `<img src="${u.pic}" alt="" draggable="false">` : `<b>${u.num}</b>`}<i>NEW!</i></div>`).join('');
+      const news = (R.unlocks || []).map(u => `<div class="nu${u.wpn ? ' wpn' : ''}">${u.pic ? `<img src="${u.pic}" alt="" draggable="false">` : `<b>${u.num}</b>`}<i>NEW!</i>${u.label ? `<span class="nl">${esc(u.label)}</span>` : ''}</div>`).join('');
       const right = win
         ? (news ? `<div class="news">${news}</div>` : '')
         : (R.snap ? `<div class="snap"><img src="${R.snap}" alt="" draggable="false">${R.by && R.cause?.startsWith('Shot down') ? `<div class="by">Shot down by ${R.byPic ? `<img src="${R.byPic}" alt="" draggable="false">` : ''}</div>` : ''}</div>` : '');
       const tri = win ? 'M3 1.5 L11.5 7 L3 12.5 Z' : 'M11 1.5 L2.5 7 L11 12.5 Z';
       const lobbyB = `<button class="lobby${win ? ' big' : ''}"><svg class="bk" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="${tri}" fill="currentColor"/></svg>LOBBY</button>`, replayB = `<button class="replay${win ? '' : ' big'}">REPLAY</button>`;
-      end.innerHTML = `<div class="res ${win ? 'win' : 'fail'}"><div class="band">${win ? 'Mission complete' : 'Mission failed'}</div>
+      end.innerHTML = `<div class="res ${win ? 'win' : 'fail'}${R.free ? ' free' : ''}"><div class="band">${R.free ? 'Free flight' : win ? 'Mission complete' : 'Mission failed'}</div>
         <div class="box">${cause}<div class="time">${mm}:${ss}</div>
         <div class="cols"><div class="dest"><span class="lbl">DESTROYED</span><div class="list">${rows || '<div class="none">–</div>'}</div></div>
         <div class="side"><div class="xp"><b>+0</b><span>XP</span></div>${right}</div></div>

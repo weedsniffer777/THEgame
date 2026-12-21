@@ -159,6 +159,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
   const fighters = fighterAI({ ac, terrain, hostile, area, S });
   const escorts = fighterAI({ ac, terrain, hostile, area, S, tune: M.escortTune });
   let mission = null;
+  const raidUp = (d) => d.obj.userData.role === 'attacker' && d.alive && !d.falling && !d.gone && !d.wait && !d.hidden;
   const target = () => mission.base;
 
   // a jet flown as a point with a heading, a speed and a bank: turned toward `want` at most at its G, banked for the
@@ -381,7 +382,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       for (const b of bombs) scene.remove(b.mesh); bombs.length = 0;
       weapons.resetStats();
       this.base?.reset(); this.convoy?.reset();
-      Object.assign(state, { t: 0, wave: 0, sent: [], ready: 0, done: false, doneT: 0, escaped: false, raidT: M.raids?.first ?? 0 });
+      Object.assign(state, { t: 0, wave: 0, sent: [], ready: 0, done: false, doneT: 0, escaped: false, raidT: M.raids?.first ?? 0, raid: null });
       // (the siege: in the air, coming in over the base)
       if (M.siege) { ac.reset(new THREE.Vector3(M.start.x, M.start.alt, M.start.z), M.heading, M.start.speed); rig.reset(ac.quat); return; }
       // on the runway, standing: level on its wheels, gear down, the engine at idle (the player opens the throttle)
@@ -402,7 +403,11 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
           for (const d of drones) if (d.gone && d.alive && !d.falling && d.obj.userData.role === 'attacker' && !pool.attacker.includes(d)) { d.wait = true; pool.attacker.push(d); }
           const ks = Object.keys(Lay.entries), from = ks[Math.floor(Math.random() * ks.length)];
           sendGroup({ from, type: 'attacker', n: R.n[0] + Math.floor(Math.random() * (R.n[1] - R.n[0] + 1)) });
+          // (the raid as the HUD counts it: every attacker sent while one of it is still up, main.js PROG raid)
+          if (!state.raid || !state.raid.some(raidUp)) state.raid = [];
+          for (const d of drones) if (raidUp(d) && !state.raid.includes(d)) state.raid.push(d);
         }
+        if (state.raid && !state.raid.some(raidUp)) state.raid = null;
         bombsStep(dt);
         if (this.base && this.base.frac() <= M.lost) state.escaped = true;
         // won once every tank and howitzer of the convoys is down (their trucks, APCs and AA guns needn't be) and no raiding

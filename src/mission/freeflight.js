@@ -21,6 +21,19 @@ export const FREE_TYPES = [['fighter', 'Fighter', 'fighter'], ['light', 'Light f
 export const FREE_UNITS = [['aa', 'AA gun', 'aagun'], ['sam', 'Missile launcher', 'sam'], ['tank', 'Tank', 'tank'], ['artillery', 'Artillery', 'artillery'], ['convoy', 'Truck', 'truck']];
 export const FREE_DEFAULT = () => ({ tod: 12, air: 4, airRespawn: true, types: ['fighter'], bases: 0, units: ['aa'], respawn: true, seed: 1 });
 export const FREE_LIMITS = { air: [0, 20], bases: [0, 3] };
+// the airfields free flight can start on, per map (world metres: each runway's two ends, from the aerial photos; the
+// same runways the missions use): AIRPORT 1, 2... in the lobby; we stand 60 m in from the first end, facing down it
+export const FREE_FIELDS = {
+  engadin: [{ a: [7980, 600], b: [7160, 2220] }],
+  rhone: [{ a: [350, 1655], b: [2450, 1015] }],
+  lucerne: [{ a: [-2962, 7362], b: [-1025, 6450] }],
+};
+export function fieldStart(F) {
+  const dx = F.b[0] - F.a[0], dz = F.b[1] - F.a[1], L = Math.hypot(dx, dz);
+  return { x: F.a[0] + dx / L * 60, z: F.a[1] + dz / L * 60, heading: ((Math.atan2(dx, -dz) * 180 / Math.PI) + 360) % 360 };
+}
+// (the field picked on a map: the settings' spawn[map], an index into FREE_FIELDS; anything else, in the air)
+export const fieldOf = (s, map) => { const i = s?.spawn?.[map]; return Number.isInteger(i) ? FREE_FIELDS[map]?.[i] || null : null; };
 // (the kinds that circle where they are instead of fighting: weapons.js flies them by mission/airbattle.js circleAI)
 export const FREE_CIRCLE = ['bomber', 'awacs'];
 
@@ -56,6 +69,7 @@ export function freeSettings(f) {
   s.units = (Array.isArray(s.units) ? s.units : D.units).filter(u => FREE_UNITS.some(x => x[0] === u));
   s.respawn = s.respawn !== false; s.airRespawn = s.airRespawn !== false;
   s.seed = Number.isFinite(+s.seed) ? (+s.seed >>> 0) || 1 : 1;
+  s.spawn = s.spawn && typeof s.spawn === 'object' && !Array.isArray(s.spawn) ? { ...s.spawn } : {};
   if (!s.types.length) s.types = ['fighter'];
   return s;
 }
@@ -70,7 +84,7 @@ export function freeInit(f, map) {
   if (kinds.length && s.airRespawn) { const each = Math.ceil(Math.min(36, Math.max(12, s.air * 2)) / kinds.length); for (const k of kinds) for (let i = 0; i < each; i++) add(k); }
   else if (kinds.length) { const n = kinds.map((k, i) => Math.floor(s.air / kinds.length) + (i < s.air % kinds.length ? 1 : 0)); kinds.forEach((k, i) => { for (let j = 0; j < n[i]; j++) add(k); }); }
   return {
-    free: true, s, map, layout: 'plains', heading: 0, start: { x: 0, z: 0, alt: 3000, speed: 230 },
+    free: true, s, map, field: fieldOf(s, map), layout: 'plains', heading: 0, start: { x: 0, z: 0, alt: 3000, speed: 230 },
     bases: [], area: { from: 0, to: 0, half: 0, lim: 0 }, route: null, convoys: [], fighters,
     aaTune: MISSION2.aaTune, fighterTune: { ...AIRBATTLE.fighterTune, spot: 6500 }, lightTune: AIRBATTLE.lightTune, heavyTune: AIRBATTLE.heavyTune,
     attackTune: { ...AIRBATTLE.fighterTune, spot: 6500, vMax: 262, speed: [190, 240], g: 6, g0: 7 }, circleTune: { speed: 170, bank: 0.3 },
@@ -82,7 +96,7 @@ export function freeInit(f, map) {
 // map), the bases on flat dry ground ahead of us and their convoys
 export function freeFill(M, T, sp) {
   const s = M.s, x0 = T.ox + 800, x1 = T.ox + T.w * T.s - 800, z0 = T.oz + 800, z1 = T.oz + T.h * T.s - 800;
-  M.heading = sp.heading; M.start = { x: sp.x, z: sp.z, alt: sp.y, speed: sp.speed };
+  M.heading = sp.heading; M.start = { x: sp.x, z: sp.z, alt: sp.y, speed: sp.speed }; M.ground = sp.ground ? { x: sp.x, z: sp.z, heading: sp.heading } : null;
   M.areaPoly = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
   // (the spread the seed gives, the same the lobby's picture shows: map fractions to world metres, each base on the
   // flattest dry ground near its spot)

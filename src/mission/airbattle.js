@@ -75,7 +75,9 @@ export const SURVEIL = {
 };
 // the lobby's FLARES TUTORIAL ('basic3'): the flare lesson alone, two light fighters ahead of us on the same map, no radar
 // plane; won once it's down
-export const SURVEIL_BASIC = { ...SURVEIL, wave1: [['light', 2, 5000, 1000, 5500, 3000]], win: 'light', respawn: null, startA: Math.PI };
+// (the two fighters start where the radar plane's escorts do on Mission 5, at its height on its circle, so the lesson
+// plays out at the same distance and on the same track as the first time)
+export const SURVEIL_BASIC = { ...SURVEIL, wave1: [['light', 2, 5000, 1000, 9200, 5000]], win: 'light', respawn: null, startA: 0 };
 
 // how many of each it needs (main.js: the roster)
 export function airRoster(M) {

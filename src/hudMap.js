@@ -1,6 +1,8 @@
 // Map: the aerial photo in faint greyscale with sparse contour lines (every 250 m, heavier every 1000 m), lakes darker,
 // made once from the terrain data, then a crop of it drawn in a framed square in the top right each frame, north up, with the
 // player as an arrow and enemies as small red ticks. Hold M for the whole region.
+// (a missile launcher on the maps: the lobby's own red silhouette of it, public/ui/enemies/sam.png)
+const SAM_PIC = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: 'ui/enemies/sam.png' }) : {};
 // a base's guns and vehicles round its mark: pushed out from under its ring (radius r, px) so they show
 function spreadOut(cx, cy, x, y, r) {
   let dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy);
@@ -151,7 +153,7 @@ export function createMap(root, terrain) {
       for (const it of b.items) {
         if (!it.alive || (it.type !== 'spaag' && it.type !== 'sam' && (!foe || !VEH.has(it.type)))) continue;   // (ours: only its anti-aircraft guns)
         const [ix, iy] = b.convoy ? P(it.x, it.z) : spreadOut(bx, by, ...P(it.x, it.z), r), q = 1.6 * dpr;
-        g.fillStyle = col; if (it.type === 'sam') { const Q = q * 1.7; g.beginPath(); g.moveTo(ix, iy - Q); g.lineTo(ix + Q, iy + Q * 0.8); g.lineTo(ix - Q, iy + Q * 0.8); g.closePath(); g.fill(); } else if (it.type === 'tank' || it.type === 'artillery') { const Q = q * 1.3; g.fillRect(ix - Q, iy - Q, Q * 2, Q * 2); } else if (it.type === 'spaag') { g.beginPath(); g.arc(ix, iy, q, 0, Math.PI * 2); g.fill(); } else g.fillRect(ix - q, iy - q, q * 2, q * 2);
+        g.fillStyle = col; if (it.type === 'sam') { const w = 14 * dpr, h = w * 0.51; if (SAM_PIC.complete && SAM_PIC.naturalWidth) g.drawImage(SAM_PIC, ix - w / 2, iy - h / 2, w, h); else { const Q = q * 1.7; g.beginPath(); g.moveTo(ix, iy - Q); g.lineTo(ix + Q, iy + Q * 0.8); g.lineTo(ix - Q, iy + Q * 0.8); g.closePath(); g.fill(); } } else if (it.type === 'tank' || it.type === 'artillery') { const Q = q * 1.3; g.fillRect(ix - Q, iy - Q, Q * 2, Q * 2); } else if (it.type === 'spaag') { g.beginPath(); g.arc(ix, iy, q, 0, Math.PI * 2); g.fill(); } else g.fillRect(ix - q, iy - q, q * 2, q * 2);
       }
       if (b.convoy || b.fallen) continue;   // (a base that has fallen is gone from the maps: only its guns still standing show)
       // (its ring empties clockwise into grey as it's knocked down, as its marker over the base does)

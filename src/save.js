@@ -36,11 +36,14 @@ function migrate(r) {
 export const UNLOCKS = [
   { by: null, planes: ['f5'], missions: ['mission1'], maps: ['engadin'] },
   { by: 'mission1', planes: ['su25'], missions: ['mission2'] },
-  { by: 'mission2', missions: ['mission9'], maps: ['*'] },                       // (the airfield strike)
+  { by: 'mission2', missions: ['mission9'], maps: ['*'], specials: ['f5:gunpod-rotary'] },   // (the airfield strike; the F-5's gun pods given)
   { by: 'mission9', planes: ['f16'], missions: ['mission8'] },                   // (the F-16, for the fighter sweep and the radar plane after it)
   { by: 'mission8', missions: ['mission7'] },                                    // (the radar plane, with the flares lesson)
-  { by: 'mission7', planes: ['su30'], missions: ['mission10'] },                 // (the base among the missile launchers)
-  { by: 'mission10', planes: ['f35'], missions: ['mission6', 'mission5', 'mission3', 'mission4'] },
+  { by: 'mission7', missions: ['mission10'] },                                   // (the base among the missile launchers)
+  { by: 'mission10', planes: ['su30'], missions: ['mission6'] },                 // (the Su-30, for the air battle)
+  { by: 'mission6', planes: ['f35'], missions: ['mission5'] },                   // (the F-35, after the air battle)
+  { by: 'mission5', missions: ['mission3'] },
+  { by: 'mission3', missions: ['mission4'] },
 ];
 // brings save.unlocked up to date with save.beaten; anything newly opened goes on save.fresh (the lobby marks it until
 // it's been picked) when flag is set; returns what was newly opened, as the lobby's ids (a jet, 'mission2', 'free:<map>')
@@ -49,9 +52,10 @@ function unlockFor(s, flag) {
   for (const u of UNLOCKS) {
     if (u.by && !s.beaten.includes(u.by)) continue;
     for (const k of ['planes', 'missions', 'maps']) for (const id of u[k] || []) if (!(U[k] ||= []).includes(id)) {
-      U[k].push(id); if (k !== 'maps' || id !== '*') added.push(k === 'maps' ? `free:${id}` : id);
-      else added.push('free:*');
+      U[k].push(id); if (u.by) added.push(k === 'maps' ? `free:${id}` : id);   // (the starting set is never 'new')
     }
+    // (specials given by a win: owned from then on, as if bought)
+    for (const id of u.specials || []) if (!(s.owned ||= []).includes(id)) { s.owned.push(id); added.push(`w:${id}`); }
   }
   if (flag) for (const id of added) if (!s.fresh.includes(id)) s.fresh.push(id);
   return added;

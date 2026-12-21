@@ -514,6 +514,7 @@ body.bigmap #ring { visibility: hidden; }
 #mend .res { zoom: var(--hk, 1); width: min(760px, 96vw); display: flex; flex-direction: column; align-items: center; color: #fff; font: 700 13px/1 'B612 Mono', ui-monospace, monospace; letter-spacing: 0.12em; text-shadow: 0 1px 6px rgba(0,0,0,0.55), 0 0 2px rgba(0,0,0,0.4); }
 #mend .band { align-self: stretch; margin: 0 -40px 14px; height: 56px; display: flex; align-items: center; justify-content: center; font: 700 30px/1 'Rajdhani', system-ui, sans-serif; letter-spacing: 0.16em; text-transform: uppercase; text-shadow: 0 1px 2px rgba(0,0,0,0.12); }
 #mend .res.win .band { background: rgba(70,225,110,0.58); box-shadow: 0 0 24px 6px rgba(130,250,165,0.4), inset 0 0 18px rgba(225,255,232,0.38); }
+#mend .res.free .band { background: rgba(255,255,255,0.86) !important; color: #1b1f26; box-shadow: 0 0 24px 6px rgba(255,255,255,0.35) !important; text-shadow: none; }
 #mend .res.fail .band { background: rgba(255,72,58,0.62); box-shadow: 0 0 24px 6px rgba(255,120,105,0.4), inset 0 0 18px rgba(255,220,215,0.38); }
 #mend .res .box { min-width: 0; align-self: stretch; align-items: center; }
 #mend .cause { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 16px; margin-bottom: 8px; }
@@ -535,6 +536,9 @@ body.bigmap #ring { visibility: hidden; }
 #mend .nu { position: relative; width: 120px; height: 66px; border: 1.5px solid rgba(236,246,238,0.5); background: rgba(8,12,18,0.4); display: flex; align-items: center; justify-content: center; }
 #mend .nu img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
 #mend .nu b { font-size: 30px; }
+#mend .nu.wpn img { max-width: 86%; max-height: 60%; }
+#mend .news { row-gap: 30px; }
+#mend .nu .nl { position: absolute; left: 0; right: 0; top: calc(100% + 4px); text-align: center; font-size: 12px; white-space: nowrap; color: rgba(236,246,238,0.85); }
 #mend .nu i { position: absolute; top: -9px; right: -10px; padding: 3px 6px; font: 700 11px/1 'B612 Mono', ui-monospace, monospace; font-style: normal; letter-spacing: 0.08em; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.35); background: #2fb45a; transform: rotate(6deg); box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
 #mend .snap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 #mend .snap > img { width: 130px; height: 162px; object-fit: contain; display: block; }
@@ -604,6 +608,7 @@ body.ending-blur #game, body.dead-blur #game { filter: blur(6px) saturate(0.85) 
 #banner.warn, #banner.fail { background: rgba(255,72,58,0.62); box-shadow: 0 0 24px 6px rgba(255,120,105,0.48), 0 0 56px 10px rgba(255,90,75,0.22), inset 0 0 18px rgba(255,220,215,0.38); }
 #banner.win { background: rgba(70,225,110,0.58); box-shadow: 0 0 24px 6px rgba(130,250,165,0.48), 0 0 56px 10px rgba(90,240,130,0.22), inset 0 0 18px rgba(225,255,232,0.38); }
 #banner.warn { top: 30%; height: 48px; font-size: 24px; }
+#banner.free { background: rgba(255,255,255,0.86); color: #1b1f26; box-shadow: 0 0 24px 6px rgba(255,255,255,0.4), 0 0 56px 10px rgba(255,255,255,0.18); text-shadow: none; }   /* (free flight: whatever happens) */
 #banner b { margin-right: 22px; font-size: 1.2em; }
 /* comes on with a single flicker, then stays */
 @keyframes bannerin { 0% { opacity: 0; } 18% { opacity: 1; } 34% { opacity: 0.15; } 52% { opacity: 1; } 100% { opacity: 1; } }
@@ -691,6 +696,16 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .sp .cost em, .confirm .buyx .cost em { font-style: normal; font-size: 0.8em; letter-spacing: 0.12em; color: #8dffb0; }
 #lobby .sp.poor .cost b { color: #ff6a58; }
 #lobby .sp.shake { animation: spShake 0.35s; }
+#lobby .sp.pv { border: 1.5px dashed #fff !important; background: rgba(40,48,58,0.7) !important; }
+#lobby .sp.pv img { opacity: 0.85; filter: none; }
+#lobby .sp > img { min-width: 0; flex: 0 1 auto; max-width: calc(100% - 96px); object-fit: contain; object-position: left center; }
+#lobby .sp .cost, #lobby .sp > b { flex: none; }
+#lobby .arms .sel .buyb { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 6px; height: 34px; font-weight: 700; letter-spacing: 0.1em; color: #111; background: #fff; border: none; cursor: pointer; }
+#lobby .arms .sel .buyb[hidden] { display: none; }
+#lobby .arms .sel .buyb .cost { display: flex; align-items: baseline; gap: 4px; font-size: 13px; }
+#lobby .arms .sel .buyb .cost em { font-style: normal; font-size: 0.8em; color: #1d9a48; }
+#lobby .arms .sel .buyb.poor .cost b { color: #d23a2a; }
+#lobby .arms .sel .buyb.shake { animation: spShake 0.35s; }
 @keyframes spShake { 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
 .confirm .buyx { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 6px 0 4px; }
 .confirm .buyx img { height: 30px; width: auto; display: block; }
@@ -929,6 +944,9 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .arms .fixed { padding: 0 7px 4px; margin-bottom: 2px; gap: 10px; }
   #lobby .arms .specials { gap: 3px; }
   #lobby .sp { height: 23px; padding: 0 6px !important; }
+  #lobby .arms .sel .buyb { height: 20px; font-size: 10px; margin-top: 3px; }
+  #lobby .arms .sel .buyb .cost { font-size: 9px; }
+  #lobby .sp > img { max-width: calc(100% - 60px); }
   #lobby .sp .cost { font-size: 9px; gap: 3px; }
   #lobby .card .tag { height: 11px; }
   #lobby.viewlock[data-screen="hangar"] .unlk { font-size: 10px; padding: 7px 12px; gap: 7px; }
@@ -1027,6 +1045,7 @@ body.halted.flare-cue .t-flare { animation-play-state: paused; }
 #basehp { position: absolute; left: calc(50% - 17px * var(--hk, 1)); top: calc(max(34px * var(--hk, 1), 7%) + 48px * var(--hk, 1)); width: calc(34px * var(--hk, 1)); height: calc(34px * var(--hk, 1)); pointer-events: none; }
 #prog { position: absolute; left: 50%; top: calc(max(34px * var(--hk, 1), 7%) + 48px * var(--hk, 1)); height: calc(34px * var(--hk, 1)); transform: translateX(-50%); display: flex; align-items: center; gap: calc(7px * var(--hk, 1)); pointer-events: none; color: #fff; font: 600 calc(19px * var(--hk, 1))/1 'B612 Mono', ui-monospace, monospace; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.75)); white-space: nowrap; }
 #prog.beside { left: calc(50% + 31px * var(--hk, 1)); transform: none; }   /* (our base's ring is centred: the count sits just right of it) */
+#prog.raid { left: auto; right: calc(50% + 31px * var(--hk, 1)); transform: none; }   /* (the siege's raid: just left of our base's ring) */
 #prog svg { height: calc(22px * var(--hk, 1)); width: auto; fill: #ff4b3e; stroke: #ff4b3e; overflow: visible; }
 #prog svg * { stroke: none; } #prog svg circle[fill="none"] { stroke: #ff4b3e; }
 #prog img.sil { height: calc(22px * var(--hk, 1)); width: auto; display: block; }
@@ -1070,9 +1089,19 @@ body.bigmap #basehp { visibility: hidden; }
 #lobby .cb svg { width: 100%; height: 100%; display: block; }
 #lobby .rsp { flex-direction: row; gap: 8px; font-size: 11px; letter-spacing: 0.12em; color: #fff; align-self: flex-start; }
 /* (reroll where everything goes: a die in the map picture's corner) */
-#lobby .mpic .mbox .roll { all: unset; position: absolute; right: 6px; top: 6px; width: 30px; height: 30px; padding: 4px; box-sizing: border-box; cursor: pointer; color: #fff; background: rgba(8,12,18,0.72); border: 1.5px solid rgba(236,246,238,0.6); z-index: 2; pointer-events: auto; }
+#lobby .mpic .mbox .roll { all: unset; position: absolute; right: 6px; top: 6px; height: 30px; padding: 4px 6px 4px 9px; display: flex; align-items: center; gap: 7px; font: 700 11px/1 system-ui, sans-serif; letter-spacing: 0.12em; box-sizing: border-box; cursor: pointer; color: #fff; background: rgba(8,12,18,0.72); border: 1.5px solid rgba(236,246,238,0.6); z-index: 2; pointer-events: auto; }
 #lobby .mpic .mbox .roll:hover { border-color: #fff; }
-#lobby .mpic .mbox .roll svg { width: 100%; height: 100%; display: block; }
+#lobby .mpic .mbox .roll svg { width: 20px; height: 20px; display: block; flex: none; }
+/* (the start's arrow, and the spawn point under the picture: AIR / AIRPORT n, the picked one filled white) */
+#lobby .mpic .ov .ost { position: absolute; width: 5.6cqmin; height: 5.6cqmin; filter: drop-shadow(0 0 2px rgba(0,0,0,0.9)); }
+#lobby .mpic .ov .ost svg { width: 100%; height: 100%; display: block; }
+#lobby .mpic.hasfs .mbox { width: min(100cqw, calc(100cqh - 52px)); }
+#lobby .mpic .fsp { position: absolute; left: 0; right: 0; top: calc(min(100cqw, 100cqh - 52px) + 6px); display: flex; flex-direction: column; align-items: center; gap: 5px; }
+#lobby .mpic .fsp .fl { font: 700 10px/1 system-ui, sans-serif; letter-spacing: 0.16em; color: rgba(236,246,238,0.5); }   /* (faint, like the settings' section words) */
+#lobby .mpic .fsp .fb { display: flex; justify-content: center; gap: 6px; }
+#lobby .mpic .fsp button { all: unset; cursor: pointer; padding: 6px 10px; font: 700 11px/1 system-ui, sans-serif; letter-spacing: 0.12em; color: #fff; border: 1.5px solid rgba(236,246,238,0.6); background: rgba(8,12,18,0.55); }
+#lobby .mpic .fsp button:hover { border-color: #fff; }
+#lobby .mpic .fsp button.on { background: #fff; color: #0b0f14; border-color: #fff; }
 #lobby .mpic .mbox .roll[hidden] { display: none; }
 @media (max-height: 559px) {
   #lobby .fset { gap: 4px; }
@@ -1086,5 +1115,11 @@ body.bigmap #basehp { visibility: hidden; }
   #lobby .pk .pn { display: none; }   /* (on a short screen just the pictures and their boxes: each row on one line) */
   #lobby .cb { width: 9px; height: 9px; border-width: 1px; }
   #lobby .rsp { font-size: 8px; gap: 4px; }
-  #lobby .mpic .mbox .roll { width: 20px; height: 20px; padding: 2px; right: 3px; top: 3px; }
+  #lobby .mpic .mbox .roll { height: 20px; padding: 2px 3px 2px 5px; gap: 4px; font-size: 7px; right: 3px; top: 3px; }
+  #lobby .mpic .mbox .roll svg { width: 14px; height: 14px; }
+  #lobby .mpic.hasfs .mbox { width: min(100cqw, calc(100cqh - 30px)); }
+  #lobby .mpic .fsp { top: calc(min(100cqw, 100cqh - 30px) + 3px); gap: 2px; }
+  #lobby .mpic .fsp .fl { font-size: 6px; }
+  #lobby .mpic .fsp .fb { gap: 3px; }
+  #lobby .mpic .fsp button { padding: 3px 5px; font-size: 7px; border-width: 1px; }
 }

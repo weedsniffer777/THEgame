@@ -131,13 +131,16 @@ export const MISSION9 = {
 export const MISSION10 = {
   map: 'zermatt',
   layout: 'plains',
-  heading: 194,
-  start: { x: 3600, z: -5000, alt: 1450, speed: 220 },   // (low in the valley, ~380 m over its floor: under the launchers on the ridges)
+  heading: 193,
+  start: { x: 1900, z: 3000, alt: 1465, speed: 220 },   // (low in the valley ~10 km short of the base, just under the height (120 m over the ground) the launchers see from)
   bases: [{ x: -1000, z: 13250, aa: 2, aaPick: [0, 2] }],
-  area: { from: -3000, to: 25000, half: 8500, lim: 19600 },
+  area: { from: -11000, to: 17000, half: 8500, lim: 19600 },
   route: null, convoys: [],
   // the launchers: one cluster each on the ridge tops either side of the valley (world metres), a launcher each
-  ridgeSams: [[-600, -1500], [5200, -300], [-1300, 1600], [5100, 4200], [-1700, 4800], [4400, 7500], [-1800, 9000], [3200, 11100]],
+  // (and seven low on the valley's sides, ~300-500 m over its floor: in reach of our weapons, and seeing us whenever we
+  // climb out of the valley's bottom)
+  ridgeSams: [[-600, -1500], [5200, -300], [-1300, 1600], [5100, 4200], [-1700, 4800], [4400, 7500], [-1800, 9000], [3200, 11100],
+    [500, 4000], [2000, 6000], [500, 7000], [2000, 8000], [-500, 10000], [1500, 10000], [1000, 11000]],
   samTune: { reach: 12000, lock: 3.4, reload: 22, first: [8, 18] },   // (they can't shoot down more than 12 deg below them (SAM.minEl): from a ridge 2 km up, only at us far off)
   fighters: [],
   aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.014 },
@@ -245,6 +248,13 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
       for (const d of fighters) if (d.wait) { d.obj.visible = false; if (tut) { d.pos.y = 12000 + Math.random() * 500; d.obj.position.copy(d.pos); } }   // (the tutorial's parked high out of the way)
       weapons.resetStats();
       ac.reset(new THREE.Vector3(px, M.start.alt, pz), M.heading, M.start.speed);
+      // (free flight from an airfield: on its runway, standing, level on the wheels, gear down, the engine at idle)
+      if (M.ground) {
+        const G = M.ground, gy = terrain.heightAt(G.x, G.z), hd = G.heading * Math.PI / 180;
+        ac.reset(new THREE.Vector3(G.x, gy + (M.cgY ?? 1.9) + 0.05, G.z), G.heading, 0);
+        ac.quat.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(Math.sin(hd), 0, -Math.cos(hd)));
+        ac.input.pitch = 0; ac.gear = ac.gearCmd = 1; ac.throttle = 0; ac.engine = 0; ac.vel.set(0, 0, 0);
+      }
       rig.reset(ac.quat);
       for (const b of this.bases) b.reset();
       Object.assign(state, { t: 0, done: false, doneT: 0, escaped: false, spT: M.spawn?.first ?? 0, spN: 0, scT: M.scramble?.first ?? 0 });

@@ -1183,9 +1183,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         for (const g of S.ground) {
           if (!g.alive || g.side !== 'foe') continue;
           const dx = g.pos.x - imp.x, dz = g.pos.z - imp.z, q = Math.hypot(dx, dz);
-          const cur = g === S.seeker && S.lock > 0, lim = cur ? R * (S.locked ? 1.5 : 1.25) : R;
-          if (q >= lim || !groundClear(ac.pos, g.pos)) continue;
-          const sc = cur ? -1e9 : q;   // (the one held keeps it until it's well out of the box: sliding onto another doesn't take over)
+          const cur = g === S.seeker && S.lock > 0;
+          if (q >= R || (!cur && !groundClear(ac.pos, g.pos))) continue;   // (held: kept while it stays in the box, sight or not)
+          const sc = cur ? -1e9 : q;   // (the one held keeps it for as long as it stays inside the box; otherwise the nearest the box's middle)
           if (sc >= bd) continue;
           best = g; bd = sc;
         }
@@ -1223,14 +1223,11 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         if (!d.alive || d.falling || d.hidden || d.noLock || !clearLine(ac.pos, d.pos)) continue;   // no locks through terrain, on aircraft going down (missiles in flight keep after them) or on ones the mission hides
         const to = _w.subVectors(d.pos, ac.pos), dist = to.length();
         const ang = Math.acos(THREE.MathUtils.clamp(to.dot(sdir) / dist, -1, 1)) * 180 / Math.PI;
-        // (the one being locked holds on while its lock builds: it counts as by the reticle, and another must be clearly
-        // nearer the middle (half the circle, at most 6 deg) to take over; once locked, swapping is as easy as ever)
-        const cur = d === S.seeker && S.lock > 0, locking = cur && !S.locked;
-        const lim = cur ? half * (S.locked ? 1.7 : 1.4) : half;
-        if (dist >= range || ang >= lim) continue;
-        // (the one held keeps its lock until it is well out of the circle (a big turn away from it); another enemy under the
-        // reticle doesn't take it over, however near the middle it slides)
-        const score = cur ? -1e9 : ang + (ang < cfg.lockCentre ? 0 : chased(d) ? 2000 : 1000);
+        // (air: the reticle simply points the lock: whichever is nearest the middle takes it; the one held only a hair
+        // ahead (1 deg), so it doesn't flicker between two side by side)
+        const cur = d === S.seeker && S.lock > 0;
+        if (dist >= range || ang >= half * (cur ? 1.1 : 1)) continue;
+        const score = (cur ? ang - 1 : ang) + (ang < cfg.lockCentre ? 0 : chased(d) ? 2000 : 1000);
         if (score < bestAng) { best = d; bestAng = score; }
       }
       if (best && best !== S.seeker) S.lock = 0;
@@ -1353,7 +1350,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     S.stocks.agm = S.loaded.filter((l, k) => l && !S.lost[k] && KIND[k] === 'agm').length;
     S.stocks.bomb = bombLoaded.filter((l, k) => l && onJet(bombMeshes[k])).length;
     // (a bomb in a weapon bay shows only while its door is open)
-    bombMeshes.forEach((m, k) => { if (BOMBS[k].bay !== undefined) m.visible = bombLoaded[k] && !!jet.bayOpen?.(BOMBS[k].bay); });
+    bombMeshes.forEach((m, k) => { if (BOMBS[k].bay !== undefined) m.visible = (bombLoaded[k] || S.bombOut === k) && !!jet.bayOpen?.(BOMBS[k].bay); });
 
     // missiles in flight
     for (const m of S.missiles) {
@@ -1382,6 +1379,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         const maxTurn = (m.maxG ?? cfg.missileMaxG) * G / Math.max(speed, 1) * dt;
         const ang = Math.acos(THREE.MathUtils.clamp(m.dir.dot(want), -1, 1));
         if (ang > 1e-4) m.dir.lerp(want, Math.min(1, maxTurn / ang)).normalize();
+        if (ang > 1.6 && m.t > 1.5) m.missAt ??= m.flown || 0;   // (gone past it: a miss)
         // fuse only arms once well clear of the launching jet; missiles never damage the player
         const armed = m.t > 0.5 && m.p.distanceTo(ac.pos) > 150;
         if (armed && m.p.distanceTo(m.target.pos) < Math.max(m.prox ?? cfg.proximity, (m.target.def.hitRadius || 0) * 0.6)) {   // (a target already going down still gets hit)
@@ -1395,7 +1393,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
           if (m.blast) for (const d of drones) if (d !== m.target && d.alive && !d.hidden && d.pos.distanceTo(m.p) < m.blast) warheadBlast(d, m.p, m.warhead, m.blast, 'missile', m.kind === 'heavy');
           if (m.blast) explode(m.p, m.target.vel, 2.6);
         }
-      } else if (m.v.dot(m.dir) > 30) m.dir.lerp(_w.copy(m.v).normalize(), Math.min(1, dt * 2)).normalize();   // (unguided: weathercocks into its path, once the air flows from its nose)
+      } else { if (m.t > 1) m.missAt ??= m.flown || 0; if (m.v.dot(m.dir) > 30) m.dir.lerp(_w.copy(m.v).normalize(), Math.min(1, dt * 2)).normalize(); }   // (unguided: weathercocks into its path, once the air flows from its nose)
       // its path follows where it points by its fins' lift (up to its G), only with the air coming from ahead; carried
       // backwards (launched from a jet sliding tail first), its motor along its body slows that and drives it on the way
       // it points, never turned round to its path
@@ -1404,7 +1402,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         const pl = _mp.length();
         if (along > 0 && pl > 1e-6) m.v.addScaledVector(_mp, -Math.min(pl, 1.5 * (m.maxG ?? cfg.missileMaxG) * G * dt * Math.min(1, along / 120)) / pl);
       }
-      m.p.addScaledVector(m.v, dt);
+      m.p.addScaledVector(m.v, dt); m.flown = (m.flown || 0) + speed * dt;
+      // (a miss bursts in the air once it has flown on 3 km)
+      if (m.missAt != null && m.t < 1e9 && !m.ground && m.flown - m.missAt > 3000) { explode(m.p, m.v, 0.6); m.t = 1e9; }
       if (m.p.y < terrain.heightAt(m.p.x, m.p.z)) { if (terrain.isWater(m.p.x, m.p.z)) splash(m.p, m.v, 2.4); else { explode(m.p, new THREE.Vector3(), 0.6); groundBlast(m.p, m.warhead ?? (cfg.missileWarhead || 220), m.blast ?? (cfg.missileBlast || 30), 'foe', 'missile'); } m.t = 1e9; }   // (on water: a white column, no fireball)
       if (m.t > (m.ign ?? IGNITE) && m.t < (m.ign ?? IGNITE) + (m.motor ?? cfg.motorTime)) {                  // a trail point every 6 m of flight
         const last = m.trail.pts[m.trail.pts.length - 1], tp = exhaustOf(m, _mp);
@@ -1457,7 +1457,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const bombFall = (v, dt) => { v.y -= G * dt; v.multiplyScalar(1 - BT.drag * v.length() * dt); };
   function bombStep(dt) {
     if (BOMBS.length) {
-      if (S.firing && S.sel === 'bomb' && S.allow.gun && !ac.onGround && S.stocks.bomb > 0) {
+      if (S.firing && S.sel === 'bomb' && S.allow.gun && !ac.onGround && S.stocks.bomb > 0 && !S.bayHold) {
         if ((S.bombAcc -= dt) <= 0) { S.bombAcc = BT.interval; dropBomb(); }
       } else S.bombAcc = 0;                                            // (the first one goes the moment fire is pressed)
     }
@@ -1494,15 +1494,20 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       const k = (bombNext + n) % bombMeshes.length, m = bombMeshes[k];
       if (!bombLoaded[k] || !onJet(m)) continue;
       bombNext = (k + 1) % bombMeshes.length;
-      if (bayWait(BOMBS[k], k, dropBomb)) return;
-      bombLoaded[k] = false; m.visible = false;
-      jet.onLaunch?.(BOMBS[k], k);   // (one out of a weapon bay: its door snaps open)
-      // (a copy falls from where it hung, pushed off down and away from the jet)
-      S.bombLast = S.simT;
-      const o = makeBomb(jet.bombType); m.updateMatrixWorld(); m.matrixWorld.decompose(o.position, o.quaternion, o.scale); scene.add(o);
-      bombsFalling.push({ obj: o, v: ac.vel.clone().add(_v.set(0, -2.5, 0).applyQuaternion(ac.quat)), t: 0, tgt: BT.guided && S.locked && S.seeker?.alive ? S.seeker : null });
+      // (out of a weapon bay whose doors are shut: it counts as dropped now (gone from the stock, its target taken), the
+      // doors open and it falls BAY_DELAY s later: the wait is only the doors' animation)
+      const tgt = BT.guided && S.locked && S.seeker?.alive ? S.seeker : null;
+      bombLoaded[k] = false; S.bombLast = S.simT; S.shots++;
       if (BT.guided) S.lock = 0;
-      S.shots++;
+      const go = () => {
+        m.visible = false;
+        jet.onLaunch?.(BOMBS[k], k);   // (one out of a weapon bay: its door snaps open)
+        // (a copy falls from where it hung, pushed off down and away from the jet)
+        const o = makeBomb(jet.bombType); m.updateMatrixWorld(); m.matrixWorld.decompose(o.position, o.quaternion, o.scale); scene.add(o);
+        bombsFalling.push({ obj: o, v: ac.vel.clone().add(_v.set(0, -2.5, 0).applyQuaternion(ac.quat)), t: 0, tgt: tgt?.alive ? tgt : null });
+      };
+      if (BOMBS[k].bay !== undefined && jet.bayReady && !jet.bayReady(BOMBS[k].bay)) { S.bombOut = k; jet.onLaunch?.(BOMBS[k], k); S.bayHold = { at: S.simT + BAY_DELAY, go: () => { S.bombOut = -1; go(); } }; return; }
+      go();
       return;
     }
   }
@@ -2149,7 +2154,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   }
 
   return {
-    S, drones, warheadBlast, storesLeft,
+    S, drones, warheadBlast, storesLeft, bombsFalling,
     // (dev: the enemies run ahead of us, ENEMIES x5) one more step of the enemy aircraft alone: their clock (tracks,
     // turns, breaks) and their flight, nothing of ours
     // an enemy's rocket (an attacker's pods): from p along dir, carried by its velocity; it bursts on the ground and
@@ -2179,7 +2184,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     resetStats() { S.kills.length = 0; S.shots = 0; S.hits = 0; },
     rocketBurst: (p, v, air = false) => rocketBurst(p, v, air),   // (dev: test a rocket burst)
     rearm() {
-      S.loaded.fill(true); S.firing = false; S.bayHold = null; S.bayOut = -1; podFalling.forEach(f => scene.remove(f.m)); podFalling.length = 0;
+      S.loaded.fill(true); S.firing = false; S.bayHold = null; S.bayOut = -1; S.bombOut = -1; podFalling.forEach(f => scene.remove(f.m)); podFalling.length = 0;
       S.reloadK.ir = S.reloadK.long = S.reloadK.rocket = S.reloadK.bomb = 0;
       bombLoaded.fill(true); bombMeshes.forEach(m => { m.visible = true; }); bombsFalling.forEach(b => scene.remove(b.obj)); bombsFalling.length = 0;
       racks.forEach(r => { r.visible = true; }); rackFalling.forEach(f => scene.remove(f.m)); rackFalling.length = 0;

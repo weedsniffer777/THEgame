@@ -23,13 +23,14 @@ export const fogUniforms = {
   uFogFalloff: { value: WORLD.fogFalloff },
   uTint: { value: new THREE.Vector3(1, 1, 1) },   // (time of day: what the light does to every hazed surface, 1 at noon)
   uNight: { value: 0 },                           // (time of day: 0 day .. 1 night; the stars and the moon)
+  uSkyH: { value: SKY.horizon }, uSkyZ: { value: SKY.zenith },   // (the sky's own colours: what water reflects)
 };
 
 // Aerial perspective: air scatters blue far more than red (Rayleigh), so the haze thickens per colour channel.
 // Near ridges darken toward blue, far ones fade into the pale horizon.
 export const FOG_GLSL = /* glsl */`
 uniform vec3 uSunDir; uniform vec3 uSkySun; uniform float uTwilight; uniform vec3 uFogColor; uniform vec3 uSunGlow;
-uniform float uFogDensity; uniform float uFogFalloff; uniform vec3 uTint; uniform float uNight;
+uniform float uFogDensity; uniform float uFogFalloff; uniform vec3 uTint; uniform float uNight; uniform vec3 uSkyH; uniform vec3 uSkyZ;
 const vec3 RAYLEIGH = vec3(0.38, 0.62, 1.0);
 vec3 fogTint(vec3 rd) { return mix(uFogColor, uSunGlow, pow(max(dot(rd, uSkySun), 0.0), 6.0) * (0.5 + 0.4 * uTwilight)); }
 float fogDepth(vec3 ro, vec3 rd, float dist) {
@@ -84,6 +85,7 @@ export function setTimeOfDay(hour) {
   sRGB(SKY.zenith, k.zenith); sRGB(SKY.horizon, k.horizon); sRGB(SKY.haze, k.haze); sRGB(SKY.sun, k.glow);
   fogUniforms.uTint.value.set(k.tint[0], k.tint[1], k.tint[2]);
   fogUniforms.uNight.value = k.night;
+  if (k.night > 0.01) loadNight();
   // (the drawn sun: the light's azimuth, its height pulled down toward the horizon by `low`)
   const L = fogUniforms.uSunDir.value, el = THREE.MathUtils.lerp(Math.asin(THREE.MathUtils.clamp(L.y, -1, 1)), k.lowEl * Math.PI / 180, k.low), hz = Math.hypot(L.x, L.z) || 1;
   fogUniforms.uSkySun.value.set(L.x / hz * Math.cos(el), Math.sin(el), L.z / hz * Math.cos(el));
@@ -94,9 +96,43 @@ export function setTimeOfDay(hour) {
 // 'HH:MM' for a slider's readout
 export const clockText = (h) => { const m = Math.round(((h % 24) + 24) % 24 * 60) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 
+// the night sky's pictures (public/textures/sky: CREDITS.md): the Milky Way panorama (ESO/S. Brunier, CC BY 4.0, in
+// galactic coordinates, equirectangular) and the moon's colour map (Solar System Scope, CC BY 4.0); only fetched once a
+// run is set at an hour with any night in it
+const NIGHT_TEX = { milky: { value: null }, moon: { value: null }, has: { value: 0 } };
+let nightLoading = false;
+function loadNight() {
+  if (nightLoading) return; nightLoading = true;
+  const L = new THREE.TextureLoader(); let n = 0;
+  const done = () => { if (++n === 2) NIGHT_TEX.has.value = 1; };
+  L.load('textures/sky/milkyway.jpg', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; NIGHT_TEX.milky.value = t; done(); });
+  L.load('textures/sky/moon.jpg', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; NIGHT_TEX.moon.value = t; done(); });
+}
+// faint high cloud (wispy cirrus, day and dusk): a tileable value-noise texture made once in code, sampled stretched
+let cirrusTex = null;
+function cirrus() {
+  if (cirrusTex) return cirrusTex;
+  const N = 256, d = new Uint8Array(N * N * 4);
+  const rnd = (i, j, o) => { const x = Math.sin(i * 127.1 + j * 311.7 + o * 74.7) * 43758.5453; return x - Math.floor(x); };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let v = 0, a = 0.5, tot = 0;
+    for (let o = 0; o < 5; o++) {
+      const P = 4 << o, fx = x / N * P, fy = y / N * P, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, w = fy - j;
+      const su = u * u * (3 - 2 * u), sw = w * w * (3 - 2 * w);
+      const c00 = rnd(i % P, j % P, o), c10 = rnd((i + 1) % P, j % P, o), c01 = rnd(i % P, (j + 1) % P, o), c11 = rnd((i + 1) % P, (j + 1) % P, o);
+      v += a * (c00 + (c10 - c00) * su + (c01 - c00) * sw + (c00 - c10 - c01 + c11) * su * sw); tot += a; a *= 0.55;
+    }
+    const k = (y * N + x) * 4; d[k] = d[k + 1] = d[k + 2] = Math.round(v / tot * 255); d[k + 3] = 255;
+  }
+  cirrusTex = new THREE.DataTexture(d, N, N); cirrusTex.wrapS = cirrusTex.wrapT = THREE.RepeatWrapping;
+  cirrusTex.magFilter = THREE.LinearFilter; cirrusTex.minFilter = THREE.LinearMipmapLinearFilter; cirrusTex.generateMipmaps = true; cirrusTex.needsUpdate = true;
+  return cirrusTex;
+}
+
 export function createSky() {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { ...fogUniforms, uZenith: { value: SKY.zenith }, uHorizon: { value: SKY.horizon }, uGround: { value: new THREE.Vector3(0.166, 0.17, 0.131) }, uAnti: { value: SKY.anti } },   // (uGround: the aerial photo's average, linear)
+    uniforms: { ...fogUniforms, uZenith: { value: SKY.zenith }, uHorizon: { value: SKY.horizon }, uGround: { value: new THREE.Vector3(0.166, 0.17, 0.131) }, uAnti: { value: SKY.anti },   // (uGround: the aerial photo's average, linear)
+      uMilky: NIGHT_TEX.milky, uMoon: NIGHT_TEX.moon, uHasNight: NIGHT_TEX.has, uCirrus: { value: cirrus() } },
     vertexShader: /* glsl */`
       varying vec3 vDir;
       void main() {
@@ -106,6 +142,7 @@ export function createSky() {
       }`,
     fragmentShader: /* glsl */`
       uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGround; uniform vec3 uAnti;
+      uniform sampler2D uMilky; uniform sampler2D uMoon; uniform float uHasNight; uniform sampler2D uCirrus;
       varying vec3 vDir;
       ${FOG_GLSL}
       void main() {
@@ -130,6 +167,23 @@ export function createSky() {
           col += uSunGlow * pow(sa, 3.0) * band * 0.45 * uTwilight;     // the burning rim along the sun's side
           col = mix(col, uAnti * 0.9, uTwilight * pow(1.0 - sa, 2.0) * exp(-up * 7.0) * 0.18);
         }
+        // faint high cloud: thin streaky wisps on a high layer (seen flattened toward the horizon), white by day, lit
+        // by the glow on the sun's side at dawn and dusk, barely there under the moon
+        if (up > 0.0) {
+          vec2 pc = rd.xz / max(rd.y - dip, 0.04) * 0.055 + vec2(0.31, 0.17);
+          mat2 rot = mat2(0.86, 0.5, -0.5, 0.86);
+          vec2 q = rot * pc;
+          float n1 = texture2D(uCirrus, vec2(q.x * 0.35, q.y * 2.2)).r;
+          float n2 = texture2D(uCirrus, vec2(q.x * 0.9 + 0.37, q.y * 4.5 - 0.21)).r;
+          float n3 = texture2D(uCirrus, pc * 0.6 + 0.5).r;
+          float wisp = smoothstep(0.5, 0.66, n1 * 0.65 + n2 * 0.35) * smoothstep(0.42, 0.6, n3);
+          float fade = smoothstep(0.0, 0.12, up) * (1.0 - 0.5 * smoothstep(0.4, 1.0, up));
+          vec2 h2c = normalize(rd.xz + vec2(1e-4)), s2c = normalize(uSkySun.xz + vec2(1e-4));
+          float sac = dot(h2c, s2c) * 0.5 + 0.5;
+          vec3 cc = mix(vec3(1.0, 0.99, 0.97), mix(uAnti * 1.4, uSunGlow * 1.5, pow(sac, 1.5)), uTwilight);
+          float amt = wisp * fade * mix(mix(0.2, 0.3, uTwilight), 0.04, uNight);
+          col = mix(col, cc * mix(1.0, 0.25, uNight), amt);
+        }
         // below it (past where the terrain is drawn): distant land on a sphere, seen through the haze along the real
         // path to it, so the drawn terrain's edge fades into land of its own colour, and the horizon into haze
         float bq = (R + H) * rd.y, dq = bq * bq - (2.0 * R * H + H * H);
@@ -150,37 +204,47 @@ export function createSky() {
         float ang = acos(clamp(c, -1.0, 1.0));
         float day = 1.0 - uNight;
         float seen = smoothstep(dip - 0.004, dip + 0.006, rd.y);   // (a sun below the horizon isn't drawn over the land)
-        float disc = (1.0 - smoothstep(1.75, 1.9, degrees(ang))) * day * seen;
-        // warm light added around the sun (yellow-white, low in blue, so it never turns the blue sky violet)
+        float discR = mix(2.0, 2.9, uTwilight);                       // (bigger low down, as the eye sees it)
+        float disc = (1.0 - smoothstep(discR - 0.12, discR + 0.06, degrees(ang))) * day * seen;
+        // warm light added around the sun (yellow-white, low in blue, so it never turns the blue sky violet): a bright
+        // corona close in, a wide soft glow, and the forward-scattering haze over a big part of that side of the sky
         vec3 warm = mix(vec3(1.0, 0.82, 0.55), vec3(1.0, 0.5, 0.22), uTwilight);
-        col += warm * (exp(-ang * 14.0) * 1.5 + exp(-ang * 4.0) * 0.3 + pow(max(c, 0.0), 3.0) * 0.12) * day * mix(1.0, seen, 0.85);
+        col += warm * mix(exp(-ang * 14.0) * 1.5 + exp(-ang * 4.0) * 0.3 + pow(max(c, 0.0), 3.0) * 0.12, exp(-ang * 11.0) * 2.2 + exp(-ang * 3.2) * 0.45 + pow(max(c, 0.0), 3.0) * 0.14, uTwilight) * day * mix(1.0, seen, 0.85);   // (high up at noon as it was; low down the bigger glow)
+        float glare = exp(-max(degrees(ang) - discR, 0.0) * 0.55) * day * mix(0.35, 1.0, seen);   // (after tone mapping: the disc's edge blooms)
         // night: stars (sparse points that twinkle, none near or below the horizon) and the moon where the sun stands
         float moon = 0.0;
         if (uNight > 0.01) {
           vec3 sp = rd * 140.0, ic = floor(sp), fc = fract(sp) - 0.5;
           vec3 hs = fract(sin(vec3(dot(ic, vec3(12.9898, 78.233, 37.719)), dot(ic, vec3(63.7264, 10.873, 98.133)), dot(ic, vec3(94.673, 45.164, 7.331)))) * 43758.5453);
-          float star = step(0.965, hs.x) * smoothstep(0.22, 0.0, length(fc.xy + (hs.yz - 0.5) * 0.6)) * (0.3 + 0.7 * hs.y);
+          float star = step(0.982, hs.x) * smoothstep(0.22, 0.0, length(fc + (hs - 0.5) * 0.6)) * (0.3 + 0.7 * hs.y);   // (a round point in 3D: never streaked)
           vec3 sp2 = rd * 52.0, ic2 = floor(sp2), fc2 = fract(sp2) - 0.5;
           vec3 h2 = fract(sin(vec3(dot(ic2, vec3(12.9898, 78.233, 37.719)), dot(ic2, vec3(63.7264, 10.873, 98.133)), dot(ic2, vec3(94.673, 45.164, 7.331)))) * 43758.5453);
-          float big = step(0.985, h2.x) * smoothstep(0.2, 0.0, length(fc2.xy + (h2.yz - 0.5) * 0.5));
-          float band = exp(-pow(dot(rd, normalize(vec3(0.3, 0.8, -0.5))) * 4.0, 2.0)) * 0.05;   // a faint band of the Milky Way
+          float big = step(0.99, h2.x) * smoothstep(0.2, 0.0, length(fc2 + (h2 - 0.5) * 0.5));
           float vis = smoothstep(0.02, 0.2, rd.y - dip) * (1.0 - smoothstep(0.0, 1.2, exp(-ang * 2.2)));
-          col += (vec3(0.8, 0.88, 1.0) * (star * 0.8 + big * 1.4) + vec3(0.5, 0.58, 0.8) * band) * vis * uNight;
-          // the moon: a pale disc with soft grey seas, a cool glow round it
-          float md = degrees(ang);
+          // the Milky Way: the real sky's panorama (galactic coordinates), turned so its band arcs across ours
+          vec3 g = mat3(-0.382, 0.032, 0.924, -0.882, 0.287, -0.375, -0.277, -0.958, -0.081) * rd;   // (its bright core low in the west, the band arcing high over the south)
+          vec2 guv = vec2(atan(g.x, -g.z) / 6.2831853 + 0.5, asin(clamp(g.y, -1.0, 1.0)) / 3.1415927 + 0.5);
+          vec3 mw = texture2D(uMilky, guv).rgb * uHasNight;
+          col += (vec3(0.8, 0.88, 1.0) * (star * 0.55 + big * 1.1) + mw * 1.1) * vis * uNight;
+          // the moon: a real moon's face (full: it stands where the light comes from) on a sphere, darkening a little
+          // to its edge, with a cool halo round it
+          float md = degrees(ang), MR = 1.7;
           vec3 ax = normalize(cross(uSunDir, vec3(0.0, 1.0, 0.0))), ay = cross(ax, uSunDir);
-          vec2 mp = vec2(dot(rd, ax), dot(rd, ay)) * 28.0;
-          float seas = 0.78 + 0.22 * sin(mp.x * 2.1 + 1.3) * sin(mp.y * 2.7 - 0.4) + 0.1 * sin(mp.x * 5.0 + mp.y * 3.0);
-          moon = (1.0 - smoothstep(1.55, 1.7, md)) * smoothstep(0.6, 0.95, uNight);
+          vec2 mp = vec2(dot(rd, ax), dot(rd, ay)) / sin(radians(MR));
+          float mr2 = dot(mp, mp), mz = sqrt(max(1.0 - mr2, 0.0));
+          vec2 muv = vec2(atan(mp.x, mz) / 6.2831853 + 0.5, asin(clamp(mp.y, -1.0, 1.0)) / 3.1415927 + 0.5);
+          vec3 face = mix(vec3(0.75), texture2D(uMoon, muv).rgb, uHasNight) * (0.7 + 0.3 * mz);
+          moon = (1.0 - smoothstep(MR - 0.06, MR + 0.04, md)) * smoothstep(0.6, 0.95, uNight);
           float ang0 = acos(clamp(dot(rd, uSunDir), -1.0, 1.0));
-          col += vec3(0.45, 0.55, 0.85) * (exp(-ang0 * 9.0) * 0.5 + exp(-ang0 * 2.5) * 0.06) * smoothstep(0.6, 0.95, uNight);
-          col = mix(col, vec3(0.92, 0.94, 1.0) * seas * 1.3, moon);
+          col += vec3(0.45, 0.55, 0.85) * (exp(-ang0 * 9.0) * 0.55 + exp(-ang0 * 2.5) * 0.07) * smoothstep(0.6, 0.95, uNight);
+          col = mix(col, face * vec3(1.0, 1.0, 1.04) * 1.9, moon);
         }
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         // the disc itself: pure white, written after tone mapping so nothing can grey it
         gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0), disc);   // (the moon is tone-mapped like the rest: its own seas show)
+        gl_FragColor.rgb += mix(vec3(1.0, 0.92, 0.78), vec3(1.0, 0.7, 0.42), uTwilight) * glare * mix(0.12, 0.32, uTwilight) * (1.0 - disc);
       }`,
     side: THREE.BackSide, depthWrite: false,
   });

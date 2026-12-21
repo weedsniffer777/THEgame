@@ -56,6 +56,13 @@ All CC-BY 4.0, converted by `tools/model/ground_pack.py` (textures shrunk to 102
 | "SAM S-75 \"Dvina\"" | manyakasia | https://skfb.ly/oQtuJ | enemy surface-to-air missile launcher (its top turns, its rail rises, its missile flies) |
 | "E3d" | manilov.ap | https://skfb.ly/YRON | enemy radar plane (markings painted out, radome spinning) |
 
+## Sky
+
+| Asset | Author | Source | License | Used for |
+| --- | --- | --- | --- | --- |
+| "The Milky Way panorama" (eso0932a) | ESO/S. Brunier | https://www.eso.org/public/images/eso0932a/ | CC BY 4.0 | the night sky (`public/textures/sky/milkyway.jpg`: scaled to 4096 x 2048, black level lifted off) |
+| "2K Moon" texture | Solar System Scope (after NASA data) | https://www.solarsystemscope.com/textures/ | CC BY 4.0 | the moon's face (`public/textures/sky/moon.jpg`, 1024 x 512) |
+
 ### Pending
 
 - "Free Fighter Jet Collection (low poly)", https://sketchfab.com/3d-models/free-fighter-jet-collection-low-poly-cb5966c988d9403895be89b364c2252f (six player jets). Author and license still to be confirmed from its `license.txt`.

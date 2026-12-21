@@ -19,14 +19,14 @@ export const HOSTILE = {
   round: { speed: 720, life: 2.6, hitR: 5.5, tracerLen: 26, tracerPx: 3.0 },
   // (easy to beat: a hard turn outruns its fins, flying across its line (the beam) loses it, flares fool it; it only
   // surely hits a jet flying straight; and it hurts, it doesn't kill outright: about two to bring a jet down)
-  missile: { reach: 9000, thrust: 210, motor: 3.5, drag: 4.5e-5, maxG: 12, lead: 0.45, life: 16, ignite: 0.15, seeker: 30 * Math.PI / 180, fuse: 8, warhead: 70, blast: 18, notch: 0.35, notchLoss: 1.0 },
+  missile: { reach: 9000, thrust: 80, motor: 10, drag: 4.5e-5, maxG: 16, lead: 0.6, life: 20, ignite: 0.15, seeker: 30 * Math.PI / 180, fuse: 8, warhead: 70, blast: 18, miss: 3000 },
   // a surface-to-air missile (base.js SAM): a big, slower-turning missile with a long motor, fired from the ground out
   // to ~20 km; flares decoy it as they do a heat seeker; one never kills a whole jet (playerBlast)
   // (a long-range missile, the light and heavy fighters' (tune mslKind 'long'): fired from ~13 km out, a longer, harder motor,
   // giving up after 22 km of flight; as easy to notch and decoy as the heat seeker)
-  long: { reach: 22000, thrust: 150, motor: 6, drag: 4e-5, maxG: 11, lead: 0.45, life: 40, ignite: 0.3, seeker: 30 * Math.PI / 180, fuse: 9, warhead: 70, blast: 18, notch: 0.35, notchLoss: 1.0 },
-  sam: { reach: 26000, thrust: 150, motor: 7, drag: 3.2e-5, maxG: 9, life: 40, ignite: 0.05, seeker: 30 * Math.PI / 180, fuse: 14, warhead: 90, blast: 26, notch: 0.45, notchLoss: 1.8, leadV: 800, gate: 2.5 },
-  flare: { reload: 20, wait: 1, eject: 24, life: 4.2, every: 0.35, decoy: 0.85, decoyOld: 0.5, view: 32 * Math.PI / 180, reach: 3500 },
+  long: { reach: 22000, thrust: 55, motor: 18, drag: 4e-5, maxG: 14, lead: 0.6, life: 45, ignite: 0.3, seeker: 30 * Math.PI / 180, fuse: 9, warhead: 70, blast: 18, miss: 3000 },
+  sam: { reach: 26000, thrust: 75, motor: 16, drag: 3.2e-5, maxG: 12, life: 45, ignite: 0.05, seeker: 30 * Math.PI / 180, fuse: 14, warhead: 90, blast: 26, leadV: 800, gate: 2.5, boost: 1.4, boostEl: 0.62, miss: 3000 },
+  flare: { reload: 20, wait: 1, eject: 24, life: 4.2, every: 0.35, decoy: 0.85, decoyOld: 0.5, view: 32 * Math.PI / 180 },   // (at any range: a flare in its seeker's view is judged once)
   // the enemy's flares (attackers, bombers, escorts): a missile of ours seen coming (within `notice` m) is weighed once by
   // the plane it's after and by each escort guarding that plane: with a chance of its own (25-50 %, fixed per plane) it
   // pops 2-5 pairs, `every` s apart; each pair each of our heat seekers near and seeing it judges once on its own, taking
@@ -271,27 +271,38 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       if (m.target === PLAYER) for (const f of flares) {
         if (f.foe || m.seen.has(f) || !f.alive) continue;
         _a.subVectors(f.pos, m.p); const r = _a.length();
-        if (r > H.flare.reach || _a.dot(m.dir) < Math.cos(H.flare.view) * r) continue;
+        if (_a.dot(m.dir) < Math.cos(H.flare.view) * r) continue;
         m.seen.add(f);
         if (Math.random() < (f.t < 1.2 ? H.flare.decoy : H.flare.decoyOld)) { m.target = f; break; }
       }
       const tg = m.target;
-      if (tg && tg.alive && m.t > 0.3) {
-        _a.copy(tg.pos).addScaledVector(tg.vel, (M.lead ?? 1) * m.p.distanceTo(tg.pos) / Math.max(speed, M.leadV ?? 300)).sub(m.p).normalize();   // (a part-lead chase: a target crossing its line is harder to hit than one flying straight at or away from it)
+      // (a launcher's missile first climbs off its rail, up and away from the ground, before it turns onto us)
+      if (M.boost && m.t < M.boost) {
+        _a.copy(m.dir); const h = Math.hypot(_a.x, _a.z) || 1, el = Math.asin(THREE.MathUtils.clamp(_a.y, -1, 1));
+        if (el < M.boostEl) { _a.set(_a.x / h * Math.cos(M.boostEl), Math.sin(M.boostEl), _a.z / h * Math.cos(M.boostEl)); m.dir.lerp(_a, Math.min(1, dt * 4)).normalize(); }
+      } else if (tg && tg.alive && m.t > 0.3) {
+        const r = m.p.distanceTo(tg.pos);
+        _a.copy(tg.pos).addScaledVector(tg.vel, (M.lead ?? 1) * r / Math.max(speed, M.leadV ?? 300)).sub(m.p).normalize();   // (a part-lead chase: a target crossing its line is harder to hit than one flying straight at or away from it)
         const off = Math.acos(THREE.MathUtils.clamp(m.dir.dot(_a), -1, 1));
-        // flying across its line of sight (the beam), its target slips out of its gate now and then
-        let lost = off > M.seeker && m.t > (M.gate ?? 0);          // out of its seeker's view: lost (a launcher's: not while it's still climbing onto its course)
-        if (!lost && tg.player && m.t > 1) {
-          const los = _b.subVectors(tg.pos, m.p), r = los.length(), vs = tg.vel.length();
-          if (r > 300 && vs > 50) { const asp = Math.abs(los.dot(tg.vel)) / (r * vs); if (asp < M.notch && Math.random() < dt * M.notchLoss * (1 - asp / M.notch)) lost = true; }
+        // it keeps its lock unless it truly loses us: we've got past it (well off its nose close in, or behind it), or a
+        // ridge has stood between us for a moment (each missile on its own: one being beaten tells the others nothing)
+        let lost = m.t > (M.gate ?? 0) && ((off > 1.0 && r < 2500) || off > 1.75);
+        if (!lost && tg.player && (m.losT = (m.losT ?? 0) - dt) <= 0) {
+          m.losT = 0.25; let blocked = false;
+          for (let k = 1; k < 16; k++) { const f = k / 16; _b.lerpVectors(m.p, tg.pos, f); if (_b.y < terrain.heightAt(_b.x, _b.z) + 2) { blocked = true; break; } }
+          m.hidden = blocked ? (m.hidden || 0) + 0.25 : 0;
+          if (m.hidden >= 0.75) lost = true;
         }
-        if (lost) m.target = null;
+        if (lost) { m.target = null; m.missAt ??= m.flown || 0; }
         else { const turn = M.maxG * G / Math.max(speed, 1) * dt; if (off > 1e-4) m.dir.lerp(_a, Math.min(1, turn / off)).normalize(); }
-        if (m.target && m.t > 0.6 && m.p.distanceTo(tg.pos) < (tg.player ? M.fuse : 5)) {
+        if (m.target && m.t > 0.6 && r < (tg.player ? M.fuse : 5)) {
           m.t = 1e9; weapons.explode(m.p, tg.vel, tg.player ? 0.8 : 0.5);
           if (tg.player) playerBlast(m.p, M.warhead, M.blast, m.by);
         }
-      } else if (m.v.dot(m.dir) > 30) m.dir.lerp(_b.copy(m.v).normalize(), Math.min(1, dt * 2)).normalize();
+      } else {
+        if (!tg || !tg.alive) m.missAt ??= m.flown || 0;
+        if (m.v.dot(m.dir) > 30) m.dir.lerp(_b.copy(m.v).normalize(), Math.min(1, dt * 2)).normalize();
+      }
       // its path follows where it points by its fins' lift (as ours: weapons.js)
       const along = m.v.dot(m.dir); _c.copy(m.v).addScaledVector(m.dir, -along);
       const pl = _c.length();
@@ -300,7 +311,10 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       if (m.t > M.ignite + M.motor && speed < 250) m.t = Math.max(m.t, M.life);
       // (out of reach: past M.reach of flight it gives up, so a long shot can be outrun)
       if (m.t < 1e9 && m.flown > M.reach) m.t = Math.max(m.t, M.life);
-      if (m.t < 1e9 && m.p.y < terrain.heightAt(m.p.x, m.p.z)) { weapons.explode(m.p, _b.set(0, 0, 0), 0.6); m.t = 1e9; }
+      // (a miss: it bursts in the air once it has flown on M.miss m past losing us)
+      if (m.t < 1e9 && m.missAt != null && m.flown - m.missAt > (M.miss ?? 3000)) { weapons.explode(m.p, m.v, 0.6); m.t = 1e9; }
+      // (the ground: never just off the rail, where it's lifted clear instead)
+      if (m.t < 1e9) { const gy = terrain.heightAt(m.p.x, m.p.z); if (m.p.y < gy) { if (m.t < 1.2) { m.p.y = gy + 1; if (m.v.y < 0) m.v.y = 0; } else { weapons.explode(m.p, _b.set(0, 0, 0), 0.6); m.t = 1e9; } } }
       if (m.t > M.ignite && m.t < M.ignite + M.motor) {
         const last = m.trail.pts[m.trail.pts.length - 1], tp = S.exhaustOf ? S.exhaustOf(m, _tp) : m.p;   // (laid from its exhaust)
         if (!last || last.p.distanceTo(tp) > 6) weapons.trails.add(m.trail, tp, S.simT);

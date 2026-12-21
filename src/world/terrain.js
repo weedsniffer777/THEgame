@@ -260,11 +260,17 @@ export class Terrain {
             vec3 wn = normalize(vec3((r1.x + 0.6 * r2.x) * 0.05, 1.0, (r1.y + 0.6 * r2.y) * 0.05));
             vec3 r = reflect(-v, wn);
             float fres = 0.04 + 0.96 * pow(1.0 - max(dot(v, wn), 0.0), 5.0);
-            vec3 sky = mix(vec3(0.62, 0.72, 0.86), vec3(0.32, 0.5, 0.82), clamp(r.y * 2.0, 0.0, 1.0));
+            // (the sky it mirrors is the sky of the hour: its horizon and zenith, the glow on the sun's side at dawn and dusk;
+            // the haze later tints everything by uTint, so the reflection is divided by it to come out as the sky's own colour)
+            vec3 sky = mix(uSkyH, mix(uSkyH, uSkyZ, 0.5), clamp(r.y * 2.0, 0.0, 1.0)) * (vec3(0.62, 0.72, 0.86) / vec3(0.48, 0.69, 0.87));   // (at noon: as it was tuned)
+            sky += uSunGlow * pow(max(dot(r, uSkySun), 0.0), 6.0) * 0.8 * uTwilight;
+            sky /= max(uTint, vec3(0.08));
             vec3 wcol = mix(col * 0.9, sky, min(fres * 0.5 + 0.04, 0.55));          // slightly reflective, not a mirror
-            // the sun's reflection: a tight patch of glitter (twinkling cells), not a soft white blob
+            // the sun's reflection (the moon's at night): a tight patch of glitter (twinkling cells), not a soft white blob;
+            // warm and on the drawn sun at dawn and dusk, cool and fainter under the moon
             float glit = step(0.8, fract(sin(dot(floor(vWorld.xz * 0.9), vec2(12.9898, 78.233)) + floor(uTime * 6.0) * 7.31) * 43758.5453));
-            wcol += vec3(1.0, 0.95, 0.85) * pow(max(dot(r, uSunDir), 0.0), 2500.0) * (0.25 + 1.6 * glit);
+            vec3 gc = mix(mix(vec3(1.0, 0.95, 0.85), vec3(1.0, 0.62, 0.32), uTwilight), vec3(0.7, 0.78, 1.0) * 0.5, uNight) / max(uTint, vec3(0.08));
+            wcol += gc * pow(max(dot(r, normalize(mix(uSunDir, uSkySun, uTwilight))), 0.0), 2500.0) * (0.25 + 1.6 * glit);
             col = mix(col, wcol, water);
           }
           // the player's shadow: their silhouette seen from the sun, on ground beyond them from the sun
