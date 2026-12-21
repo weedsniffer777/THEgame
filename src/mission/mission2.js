@@ -325,7 +325,7 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
       if (M.airfield) { const jets = fighters; if (!state.done && state.t > 1 && jets.length && jets.every(d => !d.alive || d.falling || d.gone)) { state.done = true; state.doneT = 0; } }
       else if (this.bases.length && !state.done && this.bases.every(b => b.frac() <= M.lost)) { state.done = true; state.doneT = 0; }
       if (state.done) state.doneT += dt;
-      return state.done && state.doneT > 2;
+      return state.done && state.doneT > (M.airfield ? 0 : 2);   // (the airfield strike: the last kill's shot starts on the kill itself)
     },
     // the base's strength as shown (its circle): empty at `lost`
     shown(b) { return THREE.MathUtils.clamp((b.frac() - M.lost) / (1 - M.lost), 0, 1); },

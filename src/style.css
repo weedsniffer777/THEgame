@@ -191,6 +191,8 @@ body.clean #devkit, body.clean #devmenu, body.clean .lil-gui, body.clean #hud, b
 #hud .mtag.m b { position: absolute; left: -30px; top: -24px; opacity: 0.9; width: 60px; text-align: center; font: 700 10px/1 ui-monospace, monospace; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
 #hud .mark.sel i { color: #ff7a6c; }
 #hud .mark.quiet i { visibility: hidden; }
+#hud .mark .gb { position: absolute; border: 1.2px solid #ff5541; opacity: 0.85; box-shadow: 0 0 2px rgba(0,0,0,0.5); pointer-events: none; }   /* (an aircraft on the ground: the ground targets' box, main.js) */
+#hud .mark .gb[hidden] { display: none; }
 #hud .gbox { position: absolute; left: 0; top: 0; border: 1.2px solid #ff5541; opacity: 0.85; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); pointer-events: none; }
 #hud .gbox[hidden] { display: none; }
 #hud .gbox.friend { border-color: #3d8bff; }   /* (our own anti-aircraft guns) */

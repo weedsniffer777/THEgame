@@ -405,12 +405,12 @@ function startEnding(win = true) {
   // (the last kill's shot for a mission and the first run's tutorial; only the replayed one (the lobby's Basic
   // tutorial), like any mission failed, lets go of our own jet)
   const lastK = weapons.S.kills[weapons.S.kills.length - 1]?.d;
-  const kill = win && !BASIC && !BASIC2 && !BASIC3 && (MODE === 'mission1' || AIRB || (DEF && !SIEGE_M)) && !!lastK?.alive;   // (Mission 2's win is the base: the camera lets go of our jet)
+  const kill = win && !BASIC && !BASIC2 && !BASIC3 && (MODE === 'mission1' || AIRB || (DEF && !SIEGE_M) || (GM?.airfield && !lastK?.parked && lastK?.fs?.mode !== 'roll')) && !!lastK?.alive;   // (the airfield strike: its last kill's shot when that was a jet in the air)   // (Mission 2's win is the base: the camera lets go of our jet)
   const d = kill ? (weapons.S.kills[weapons.S.kills.length - 1]?.d || weapons.drones[0]) : { obj: jet.object, vel: ac.vel };
   // (a ground-attack mission won: first a shot of the base that just fell, low over the ground, as it goes up in one big
   // blast; then back behind our jet, and from there as ever)
   let bs = null;
-  if (win && GM && !BASIC2) {
+  if (win && GM && !BASIC2 && !GM.airfield) {
     let nd = Infinity;
     for (const b of bases) { if (b.side !== 'foe' || b.convoy || !b.items.length) continue; const dd = b.centre.distanceToSquared(ac.pos); if (dd < nd) { nd = dd; bs = { b, T: BASE_SHOT, booms: 0, placed: false }; } }
   }
@@ -1838,7 +1838,7 @@ function hud(dt = 1 / 60) {
     let el = tgtEls[k];
     if (!el) {
       el = tgtEls[k] = document.createElement('div');
-      el.className = 'mark'; el.innerHTML = '<i></i>';
+      el.className = 'mark'; el.innerHTML = '<i></i><s class="gb"></s>'; el._gb = el.lastChild;   // (gb: on the ground, a ground target's box)
       el.firstChild.textContent = d.def.label || 'Fighter';
       underAim(el);
       el._tag = tagFor('m'); el._b = el._tag._b; el._txt = '';
@@ -1853,6 +1853,12 @@ function hud(dt = 1 / 60) {
     if (txt !== el._txt) { el._b.innerHTML = txt; el._txt = txt; }
     el.classList.toggle('quiet', !!d.parked && !(d === nearD || d === midD || sel));   // (an airfield's parked jets: the type word only on the nearest, the one by the middle and the target, not ten in a heap)
     el.classList.toggle('sel', d === W.target);
+    // (on the ground (parked, or on its take-off run): the ground targets' red box round it, as big as theirs at that
+    // distance; the gun or missile picking it shows the air target's box instead)
+    const gnd = !!d.parked || d.fs?.mode === 'roll', gbOn = gnd && d !== W.target && !(msl && d === W.seeker);
+    if (el._gbOn !== gbOn) { el._gbOn = gbOn; el._gb.hidden = !gbOn; }
+    if (gbOn) { const s2 = Math.round(THREE.MathUtils.clamp(11 * 1400 / Math.max(1, d.pos.distanceTo(camera.position)), 12, 56));
+      if (el._gs !== s2) { el._gs = s2; Object.assign(el._gb.style, { width: s2 + 'px', height: s2 + 'px', left: -s2 / 2 + 'px', top: -s2 / 2 + 'px' }); } }
   });
   // ground targets (an enemy base's buildings, vehicles and guns, the convoys): a red box on each still standing, at
   // any distance, unless the ground hides it (looked at again every ~0.3 s each, in turn); bigger the closer
