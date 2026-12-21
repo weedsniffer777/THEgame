@@ -683,6 +683,18 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .sp:hover img, #lobby .sp:hover .pylon { opacity: 0.9; }
 #lobby .sp.on { border-color: #fff !important; background: rgba(40,48,58,0.85) !important; box-shadow: 0 0 0 1px #fff inset; }
 #lobby .sp.on img, #lobby .sp.on .pylon { opacity: 1; }
+/* (a special still to buy: dim, its lock and price in XP; red when there isn't enough XP, shaking when clicked then) */
+#lobby .sp.buy img { opacity: 0.4; filter: grayscale(0.6); }
+#lobby .sp .cost { display: flex; align-items: center; gap: 5px; font-size: 13px; color: #fff; white-space: nowrap; }
+#lobby .sp .cost .ico { width: 13px; height: 13px; display: block; opacity: 0.8; }
+#lobby .sp .cost .ico svg { width: 100%; height: 100%; display: block; }
+#lobby .sp .cost em, .confirm .buyx .cost em { font-style: normal; font-size: 0.8em; letter-spacing: 0.12em; color: #8dffb0; }
+#lobby .sp.poor .cost b { color: #ff6a58; }
+#lobby .sp.shake { animation: spShake 0.35s; }
+@keyframes spShake { 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
+.confirm .buyx { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 6px 0 4px; }
+.confirm .buyx img { height: 30px; width: auto; display: block; }
+.confirm .buyx .cost { display: flex; align-items: baseline; gap: 6px; font-size: 22px; font-weight: 700; color: #fff; }
 #lobby .cards { position: absolute; left: var(--pad); right: var(--pad); bottom: 20px; display: flex; justify-content: center; gap: 12px; }
 #lobby .card { position: relative; width: 210px; flex: 0 1 auto; min-width: 0; aspect-ratio: 480 / 220; background: rgba(8,12,18,0.72) !important; border: 1.5px solid rgba(236,246,238,0.3) !important; overflow: hidden; transition: border-color 0.15s, background 0.15s, transform 0.12s; }
 #lobby .card img { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; opacity: 0.6; transition: opacity 0.15s, transform 0.2s; }
@@ -780,9 +792,18 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby button.tile:hover { border-color: #fff !important; }
 #lobby .tile.on { background: rgba(236,246,238,0.94) !important; color: #0a0e14 !important; border-color: transparent !important; }
 /* (not unlocked yet: dim, dashed, a lock in the corner; just unlocked: a slow soft pulse until it's picked) */
-#lobby .card.locked { opacity: 0.4; border-style: dashed !important; cursor: default; pointer-events: none; }
-#lobby .card.locked img { filter: grayscale(1) brightness(0.6); }
-#lobby .card.locked .ico { position: absolute; right: 6px; top: 6px; width: 16px; height: 16px; color: #fff; }
+#lobby .card.locked { border-style: dashed !important; }
+#lobby .card.locked img { filter: grayscale(0.7) brightness(0.45); }
+#lobby .card.locked.on { border-style: solid !important; }
+/* (a locked card's tag: white, the mission that unlocks it cut out of it) */
+#lobby .card .tag { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); height: 16px; width: auto; display: block; filter: drop-shadow(0 1px 3px rgba(0,0,0,0.6)); }
+/* a locked jet looked at: the shelter darkened, no pentagons, all its weapons shown and which mission unlocks it */
+body:has(#lobby.viewlock) #game { filter: brightness(0.55) saturate(0.7); transition: filter 0.25s; }
+#lobby.viewlock .box.stats, #lobby.viewlock .arms .sel { display: none !important; }
+#lobby .arms .unlk { display: none; }
+#lobby.viewlock .arms .unlk { display: block; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(236,246,238,0.18); font-size: 13px; line-height: 1.35; color: #fff; text-align: center; }
+#lobby .sp.show { cursor: default; }
+#lobby .card.locked .ico { position: absolute; right: 6px; top: 6px; width: 16px; height: 16px; color: #fff; opacity: 0.8; }
 #lobby .card.locked .ico svg { width: 100%; height: 100%; }
 #lobby :is(.card, .tile, .bar).new { animation: fresh 1.6s ease-in-out infinite; }
 @keyframes fresh { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } 50% { box-shadow: 0 0 10px 2px rgba(255,255,255,0.55); } }
@@ -903,6 +924,10 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .arms .fixed { padding: 0 7px 4px; margin-bottom: 2px; gap: 10px; }
   #lobby .arms .specials { gap: 3px; }
   #lobby .sp { height: 23px; padding: 0 6px !important; }
+  #lobby .sp .cost { font-size: 9px; gap: 3px; }
+  #lobby .card .tag { height: 9px; bottom: 3px; }
+  #lobby.viewlock .arms .unlk { font-size: 9px; margin-top: 6px; padding-top: 6px; }
+  #lobby .sp .cost .ico { width: 9px; height: 9px; }
   #lobby .penta { margin: 0; }
   #lobby .cards { left: calc(var(--pad) + 186px); bottom: 10px; gap: 6px; right: calc(var(--pad) + 186px); }
   #lobby .cards { flex-wrap: wrap; align-content: flex-end; row-gap: 6px; }   /* (three to a row, two rows: big enough to pick on a phone) */

@@ -363,6 +363,9 @@ export const HANGAR = [
   { id: 'f35', img: 'ui/jets/f35.png', top: 'ui/jets/top/f35.png', fixed: { ir: 2 }, gun: { n: 1, mm: 25 }, special: 'long',
     specials: [['none', 0], ['long', 6], ['gbomb', 2], ['agm', 8]] },
 ];
+// the specials that must be bought with XP in the hangar ('jet:special'); every other one (each jet's default, bare
+// pylons) is the jet's from the start
+export const PRICES = { 'f5:gunpod-rotary': 1500, 'su25:gunpod-twin': 2000, 'su25:bomb250': 3000, 'f16:bomb': 3000, 'su30:heavy': 4500, 'f35:gbomb': 3000, 'f35:agm': 4500 };
 // the same for jets flown only from the dev kit (no card yet)
 export const DEV_LOADOUTS = [];
 // The specials' stores (each jet's config mass and drag are with its fixed weapons and the special stations bare):

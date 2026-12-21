@@ -1,7 +1,7 @@
 import { realm, begin, end, onEnd, rawTimeout } from './realm.js';
 import * as THREE from 'three';
 import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, F35, F35_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, FEATURES, loadTuning, MISSION_TOD } from './config.js';
-import { arm, armedCfg, specialOf, planeOf, countOf, storesOf, showTanks } from './loadout.js';
+import { arm, armedCfg, specialOf, planeOf, countOf, storesOf, showTanks, priceOf, owns } from './loadout.js';
 import { BOMB_TYPES } from './bomb.js';
 import { loadSu25 } from './su25.js';
 import { loadF16 } from './f16.js';
@@ -38,7 +38,7 @@ import { createRing, ringPointer } from './hudRing.js';
 import { edgeDistance, bandArea } from './mission/area.js';
 import { confirmBox } from './ui/confirm.js';
 import { createOverlay } from './ui/tutorial.js';
-import { save, writeSave, clearSave, unlock, isUnlocked, seen } from './save.js';
+import { save, writeSave, clearSave, unlock, isUnlocked, seen, UNLOCKS } from './save.js';
 import { units, settings, onSetting, applyHud, setSetting } from './settings.js';
 import { jetPerf } from './flight/perf.js';
 import { createClouds } from './world/clouds.js';
@@ -2437,9 +2437,9 @@ if (MODE === 'lobby') {
     await warm(j.object); if (gone()) return;
     step(id, 'shaders'); j.object.visible = false; scene.add(j.object); jets[id] = j; shadowDirty = 3;
   })().catch(e => { console.warn('lobby', id, e); delete loads[id]; });
-  const showJet = (id) => {
+  const showJet = (id, locked = false) => {
     want = id;
-    if (save.plane !== id) { save.plane = id; writeSave(); }   // (what START flies, and what the lobby shows next time)
+    if (!locked && save.plane !== id) { save.plane = id; writeSave(); }   // (what START flies, and what the lobby shows next time; a locked jet is only looked at)
     if (jets[id]) { shown.object.visible = false; shown = jets[id]; shown.object.visible = true; shadowDirty = 3; return; }
     if (covering) return;
     // not in yet (or still loading in the background): the scene blurred with the bar over it while it comes in
@@ -2447,7 +2447,7 @@ if (MODE === 'lobby') {
     (async () => {
       await loading.blur(`hangar:${id}`, ['files', 'quiet', 'shaders', 'frames']);
       await prep(id);
-      if (jets[id] && want === id) showJet(id);
+      if (jets[id] && want === id) showJet(id, locked);
       await frames(3); loading.mark('frames');
     })().finally(() => { covering = null; ui.loading(id, false); loading.end(); });
   };
@@ -2711,7 +2711,7 @@ if (MODE === 'lobby') {
     free: { settings: save.free = freeSettings(save.free), types: FREE_TYPES, units: FREE_UNITS, spots: freeSpots, onChange: (s) => { save.free = s; writeSave(); } },
     stats,
     // (each jet's gun with its rate of fire, every barrel together)
-    planes: HANGAR.map(p => ({ ...p, gun: p.gun && { ...p.gun, rpm: Math.round(JCFG[p.id][1].gunRate * 60) }, locked: !isUnlocked('planes', p.id) })), fresh: save.fresh, onSeen: seen, plane: HANGAR.some(p => p.id === PLANE) ? PLANE : HANGAR[0].id, drawMap, xp: save.xp || 0,
+    planes: HANGAR.map(p => ({ ...p, gun: p.gun && { ...p.gun, rpm: Math.round(JCFG[p.id][1].gunRate * 60) }, locked: !isUnlocked('planes', p.id), by: MISSION_NUM[UNLOCKS.find(u => u.planes?.includes(p.id))?.by] || 0 })), fresh: save.fresh, onSeen: seen, plane: HANGAR.some(p => p.id === PLANE) ? PLANE : HANGAR[0].id, drawMap, xp: save.xp || 0,
     // (each mission's recommended loadout, set by hand on the pentagon's scale (window.__roles lists every jet and special's): Missions 1 and 3 want air-to-air, 2 and 4 air-to-ground)
     modes: [
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
@@ -2736,6 +2736,9 @@ if (MODE === 'lobby') {
         { locked: true }] }],
     onPick: showJet,
     special: (id) => specialOf(save, id), onSpecial: setSpecial, bars,
+    // (the specials bought with XP: config.js PRICES, save.owned)
+    price: (id, k) => owns(save, id, k) ? 0 : priceOf(id, k),
+    onBuy: (id, k) => { const c = priceOf(id, k); if (owns(save, id, k) || (save.xp || 0) < c) return false; save.xp -= c; (save.owned ||= []).push(`${id}:${k}`); writeSave(); return true; },
     // (free flight's map picked and left picked for a moment: its files start downloading, so START finds them in, as
     // it does the Engadin's; not every map clicked past while browsing)
     onChoose: (id) => { clearTimeout(prefetchT); const m = id.startsWith('free:') ? id.slice(5) : GMS[id] ? GMS[id].map : id === 'basic2' ? MISSION2.map : id === 'mission5' ? SIEGE.map : id === 'mission6' ? AIRBATTLE.map : id === 'mission8' ? SWEEP.map : id === 'mission7' || id === 'basic3' ? SURVEIL.map : null; if (m) prefetchT = setTimeout(() => prefetchTerrain(`terrain/${m}/`), 1500); },

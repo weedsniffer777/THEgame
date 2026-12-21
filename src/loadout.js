@@ -2,14 +2,17 @@
 // (config.js HANGAR: the specials each jet can take, its default; STORES: each store's weight, drag and gun). The
 // special is picked per jet in the lobby and kept in the save (save.specials); the tutorial flies the default.
 import * as THREE from 'three';
-import { HANGAR, DEV_LOADOUTS, STORES } from './config.js';
+import { HANGAR, DEV_LOADOUTS, STORES, PRICES } from './config.js';
 
 export const planeOf = (id) => HANGAR.find(p => p.id === id) || DEV_LOADOUTS.find(p => p.id === id) || HANGAR[0];
 // the special a jet flies with: the one picked for it, else its default (one it can't take: the default)
 export function specialOf(save, id) {
   const p = planeOf(id), k = save?.specials?.[id];
-  return p.specials.some(([s]) => s === k) ? k : p.special;
+  return p.specials.some(([s]) => s === k) && owns(save, id, k) ? k : p.special;
 }
+// (a special with a price (config.js PRICES) is the jet's once bought: save.owned)
+export const priceOf = (id, k) => PRICES[`${id}:${k}`] || 0;
+export const owns = (save, id, k) => !priceOf(id, k) || (save?.owned || []).includes(`${id}:${k}`);
 // how many of it (rockets: the rockets; missiles and gun pods: each one)
 export const countOf = (id, kind) => planeOf(id).specials.find(([s]) => s === kind)?.[1] || 0;
 // how many stores hang for it (rockets: a pod per five)

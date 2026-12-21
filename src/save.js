@@ -7,7 +7,7 @@
 // logged in, else to the browser): once its SDK is initialised, before the game's modules start reading the save,
 // call useStore(portalStore()) and the save moves there (the cloud's copy wins; with none yet, this browser's goes up).
 const KEY = 'thegame.save', VERSION = 3;
-const DEFAULTS = () => ({ v: VERSION, tutorialDone: false, agDone: false, flareDone: false, xp: 0, beaten: [], unlocked: { planes: [], missions: [], maps: [] }, fresh: [], plane: 'f5', specials: {}, map: 'engadin', free: { tod: 12 }, settings: {} });   // (specials: the special picked per jet, loadout.js; map: free flight's)
+const DEFAULTS = () => ({ v: VERSION, tutorialDone: false, agDone: false, flareDone: false, xp: 0, beaten: [], unlocked: { planes: [], missions: [], maps: [] }, fresh: [], plane: 'f5', specials: {}, owned: [], map: 'engadin', free: { tod: 12 }, settings: {} });   // (specials: the special picked per jet, loadout.js; map: free flight's)
 
 const browser = (() => { try { return localStorage; } catch { return null; } })();   // (blocked storage: nothing is kept)
 let store = browser;
