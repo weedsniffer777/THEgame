@@ -2163,6 +2163,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (on && !S.firing && (isMsl(S.sel) || S.sel === 'agm') && S.allow.missile) fireMissile(now);
       S.firing = on;
     },
+    rocketRange: ROCKET.range,   // (the tutorial's Get closer: the rockets' real reach)
     select(k) { S.selected = k; S.sel = SLOTS[k - 1] || null; S.lock = 0; },
     breakOff, toLoop,
     clearLine: (a, b) => clearLine(a, b),

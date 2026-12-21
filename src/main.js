@@ -964,13 +964,14 @@ function tutorialStep(dt) {
 // turning on us and the mission's clock waits (agHold). Once they're down: the replay ('basic2') is done (Mission
 // complete a moment later); Mission 2 carries on: the view turns to the enemy base and it's the mission from there.
 const GROUND_WORD = { sam: 'Missile launcher', truck: 'Truck', car: 'APC', spaag: 'AA gun', tank: 'Tank', artillery: 'Artillery' };   // (the ring's word for a ground target)
-// (in reach: the rockets' 4 km (weapons.js ROCKET.range); bombs need no closing in (their lesson has no Get closer: the
+// (in reach: the rockets' 4 nm (7.4 km: weapons.js ROCKET.range, where they burst); bombs need no closing in (their lesson has no Get closer: the
 // pipper shows where they'd fall); the gun from its own range (the aim assist's reach); the guided ones from their lock range)
-const AG_RANGE = AGK === 'rocket' ? 4000 : AGK === 'bomb' ? Infinity : AGK === 'agm' ? (WCFG.agm?.lockRange ?? 10000) : AGK === 'gbomb' ? (WCFG.gbomb?.lockRange ?? 8000) : (WCFG.gunRange ?? 2000);
+const AG_RANGE = AGK === 'rocket' ? weapons.rocketRange : AGK === 'bomb' ? Infinity : AGK === 'agm' ? (WCFG.agm?.lockRange ?? 10000) : AGK === 'gbomb' ? (WCFG.gbomb?.lockRange ?? 8000) : (WCFG.gunRange ?? 2000);
 const AG_GUIDED = AGK === 'agm' || AGK === 'gbomb';   // (these lock first: Get closer, lock on, launch)
 const AG_SLOT = AGK === 'gbomb' ? 'bomb' : AGK || 'rocket';   // (the weapon panel's slot: the guided bomb is the bomb slot)
 const AG_WORD = { rocket: 'rockets', bomb: 'bombs', gbomb: 'guided bombs', agm: 'air to ground missiles', gun: 'the gun' }[AGK] || 'rockets', AG_SEL = AGK === 'gun' ? '#aim' : AG_GUIDED ? '#seeker' : '#rpip';
-const agDry = () => AGK === 'rocket' ? weapons.S.rockets === 0 && !weapons.S.rocketsInFlight.length : AGK === 'bomb' || AGK === 'gbomb' ? !weapons.S.stocks.bomb && !weapons.S.bombs?.length : AGK === 'agm' ? !weapons.S.stocks.agm && !weapons.S.missiles.some(m => m.owner === 'player') : false;
+// (out of it: none left to fire; ones still in the air don't count, or the game's own swap to the guns would read as the player picking another weapon)
+const agDry = () => AGK === 'rocket' ? weapons.S.rockets === 0 : AGK === 'bomb' || AGK === 'gbomb' ? !weapons.S.stocks.bomb : AGK === 'agm' ? !weapons.S.stocks.agm : false;
 function agTarget() {   // (the nearest practice target still standing)
   let best = null, bd = Infinity;
   for (const it of practice?.items || []) if (it.alive) { const q = it.pos.distanceToSquared(ac.pos); if (q < bd) { bd = q; best = it; } }
@@ -987,7 +988,12 @@ function agStep(dt) {
   // away, the lesson stays where it is: once they're back, pick them again)
   const lesson = tut.step.startsWith('ag_') && tut.step !== 'ag_base';
   weapons.S.agFast = lesson ? 2 : 1;
-  if (lesson && !agDown() && agDry()) { if (!tut.spent) { tut.spent = true; weapons.setFiring(false); weapons.select(0); } }
+  // (run dry: the weapon is put away and the lesson stays exactly where it is, never back to Select ...; once they have it again
+  // and pick it, the lesson carries on as normal)
+  if (lesson && !agDown()) {
+    if (agDry()) { if (!tut.spent) { tut.spent = true; weapons.setFiring(false); weapons.select(0); } }
+    else if (tut.spent && weapons.S.selected === weapons.S.slots.indexOf(AG_SLOT) + 1) tut.spent = false;
+  }
   // (half the targets down: the rest go up with them)
   if (lesson && practice && !agDown()) { const n = practice.items.length, dead = practice.items.filter(q => !q.alive).length;
     if (dead * 2 >= n) for (const q of practice.items) if (q.alive) q.hit(1e6, q.pos.clone(), 'tut'); }
@@ -1047,7 +1053,7 @@ function agStep(dt) {
     case 'ag_chase': {  // (the missile / bomb on its way: the target and the weapon stay lit)
       if (first) overlay.spot(AGK === 'agm' ? [groundSpot(), ...missileSpots()] : [groundSpot(), ...bombSpots()], T ? TDIM : 0.2);
       const flying = AGK === 'agm' ? W.missiles.some(m => m.owner === 'player') : !!W.bombs?.length;
-      if (!flying && tut.t > 0.5) { tutAllow['w' + rs] = true; tutGo('ag_select', 0.6); }   // (down: whatever still stands, again)
+      if (!flying && tut.t > 0.5) { tutAllow['w' + rs] = true; tutGo(tut.spent ? 'ag_lock' : 'ag_select', 0.6); }   // (down: whatever still stands, again; out of them: back to where it was)
       break;
     }
     case 'ag_aim':     // aim and shoot, one step (as the guns lesson): its line and spotlight stay until they're down
