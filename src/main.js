@@ -1191,6 +1191,21 @@ function tvStep(dt) {
       break;
   }
 }
+// (the dev kit's SKIP TUTORIAL)
+function skipTutorial() {
+  if (!mission || ending.on) return;
+  const lessons = tutActive() || flt.st !== 'off';
+  if (!lessons) return;
+  if (BASIC || BASIC2 || BASIC3 || TVT) {
+    flt.st = 'off'; slowK = 1; overlay.clear(); tut.step = 'off'; tutFinished = true;
+    if (BASIC) save.tutorialDone = true; if (BASIC2) save.agDone = true; if (BASIC3) save.flareDone = true; writeSave();
+    startEnding(true); return;
+  }
+  if (FLT) { flt.st = 'off'; flt.endAt = weapons.S.simT || 0; slowK = 1; overlay.clear(); save.flareDone = true; writeSave(); return; }
+  if (AGT) { tutGo('ag_base', 0); return; }
+  if (TUT_MODE) tutGo('final', 0);
+}
+window.__skipTut = skipTutorial;
 function agStep(dt) {
   // (the lessons reload rockets and bombs twice as fast (weapons.S.agFast); out of them, the weapons are simply put
   // away, the lesson stays where it is: once they're back, pick them again)
@@ -3055,8 +3070,11 @@ const kitBtn = document.getElementById('devkit'), kitMenu = document.getElementB
   fk.addEventListener('click', (e) => { e.stopPropagation(); foeK = foeK === 1 ? 5 : 1; fk.textContent = foeK === 1 ? 'ENEMIES x1' : 'ENEMIES x5'; fk.classList.toggle('on', foeK > 1); });
   // (+999999 XP: for trying the hangar's shop; the lobby picks it up on its next run)
   // (RESET WEAPONS: every special bought or given gone, each jet back on its default, the new-weapon popups to show again;
-  // RESET TUTORIALS: the basic and flare tutorials and the Su-30's thrust-vectoring popup not done (the next load starts in the first tutorial; Mission 2's air-to-ground lessons stay done))
-  document.getElementById('kit-notut').addEventListener('click', (e) => { e.stopPropagation(); save.tutorialDone = false; save.flareDone = false; save.beaten = save.beaten.filter(m => !/^basic($|[34])/.test(m)); if (save.pops) delete save.pops.tv; writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
+  // RESET TUTORIALS: the basic, flare and thrust-vectoring tutorials and the Su-30's popup not done (Mission 1's first-run tutorial and Mission 2's air-to-ground lessons stay done))
+  // (SKIP TUTORIAL: the lessons of the run being flown end here, marked done: a replayed one from the lobby is simply
+  // won (Mission complete, no XP); the ones at the start of a mission (Mission 1, 2, 5) hand over to the mission itself)
+  document.getElementById('kit-skiptut').addEventListener('click', (e) => { e.stopPropagation(); skipTutorial(); });
+  document.getElementById('kit-notut').addEventListener('click', (e) => { e.stopPropagation(); save.flareDone = false; save.beaten = save.beaten.filter(m => !/^basic($|[34])/.test(m)); if (save.pops) delete save.pops.tv; writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
   document.getElementById('kit-xp').addEventListener('click', (e) => { e.stopPropagation(); save.xp = (save.xp || 0) + 999999; writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
   const clr = document.getElementById('kit-clear'); let armedClear = 0;
   clr.addEventListener('click', (e) => {
