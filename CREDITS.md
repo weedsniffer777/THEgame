@@ -81,8 +81,8 @@ All under the [Pixabay Content License](https://pixabay.com/service/license-summ
 | launch.mp3, flare.mp3 | "Launching anti-tank missiles" (33736) | freesound_community | missile and rocket launches; its first pop alone for flares |
 | clank.mp3 | "Clank1" (91862) | freesound_community | bomb releases (first strike only) |
 | fire.mp3 | "Crackling fire" (584730) | dragon-studio | a faint crackle in the afterburner |
-| metal.mp3 | "snd_metal_smash" (36688) | freesound_community | hits on our jet (from the user's bouncing-game, where it is credited) |
-| iron1.mp3, iron2.mp3 | "Iron smash with debris" (351841), its two smashes cut apart | soumages | hits on our jet, parts torn off, wreckage in big explosions (from the user's bouncing-game) |
+| crash1.mp3, crash2.mp3 | "Car crash sound effect" by Dragon Studio, and "Car crash swerving and crash" by RSF Studios (cut to the crash) | Dragon Studio, RSF Studios | hits on our jet (from the user's sidepixelgame, its audio/cars/crash1 / crash2.ogg, credited there in assets/CREDITS.md) |
+| iron1.mp3, iron2.mp3 | "Iron smash with debris" (351841), its two smashes cut apart | soumages | parts torn off, wreckage in big explosions (from the user's bouncing-game) |
 | click.mp3 | "Mouse click" (290204) | matthewvakaliuk73627 | menu and lobby buttons (from the user's bouncing-game, where it is credited) |
 | kaching.mp3 | "Cash register kaching sound effect" (125042) | modestas123123 | buying a special (from the user's bouncing-game) |
 | gun.mp3 | "Heavy M134 minigun" (147370) | u_no0dr9m115 | every gun, pitched down (deeper for slower guns) |

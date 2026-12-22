@@ -11,7 +11,7 @@ import { settings, onSetting } from './settings.js';
 import { onEnd } from './realm.js';
 
 const C = 343;   // the speed of sound (m/s): far explosions come late, passing jets drop in pitch
-const FILES = ['roar', 'whine', 'start', 'spoolup', 'spooldown', 'fire', 'flyby', 'boom1', 'boom2', 'boom3', 'boom4', 'launch', 'flare', 'clank', 'metal', 'iron1', 'iron2', 'gun', 'cannon', 'bleep', 'click', 'kaching'];
+const FILES = ['roar', 'whine', 'start', 'spoolup', 'spooldown', 'fire', 'flyby', 'boom1', 'boom2', 'boom3', 'boom4', 'launch', 'flare', 'clank', 'iron1', 'iron2', 'gun', 'cannon', 'bleep', 'click', 'kaching', 'crash1', 'crash2'];
 const LOOPS = new Set(['roar', 'whine', 'gun', 'fire']);
 const AC = window.AudioContext || window.webkitAudioContext;
 let ctx = null, out = null;
@@ -182,10 +182,9 @@ export const audio = {
     if (s >= 0.8 && d < 2500) once(Math.random() < 0.5 ? 'iron1' : 'iron2', p, { ref: ref * 0.6, gain: 1.3, rate: 0.85 + Math.random() * 0.2, ...far });   // (wreckage: metal breaking)
   },
   shot(p) { once('cannon', p, { ref: 80, gain: 0.7, rate: 0.9 + Math.random() * 0.15 }); },   // (a tank's or howitzer's gun)
-  hit() {                                                                                       // (rounds or a blast on us: metal smashed)
-    if (!R || performance.now() - R.hitT < 220) return; R.hitT = performance.now();
-    const k = Math.random();
-    once(k < 0.4 ? 'metal' : k < 0.7 ? 'iron1' : 'iron2', null, { gain: 1.2, rate: 0.9 + Math.random() * 0.2, dur: 0.9 });
+  hit() {                                                                                       // (rounds or a blast on us: the car crash recordings)
+    if (!R || performance.now() - R.hitT < 300) return; R.hitT = performance.now();
+    once(Math.random() < 0.5 ? 'crash1' : 'crash2', null, { gain: 1.1, rate: 0.9 + Math.random() * 0.15, dur: 1.4 });
   },
   // a part torn off an airframe (ours or theirs): the iron smash, where it happened
   tear(p) { if (!R || performance.now() - (R.tearT || 0) < 150) return; R.tearT = performance.now(); once(Math.random() < 0.5 ? 'iron1' : 'iron2', p, { ref: 60, gain: 1.4, rate: 0.85 + Math.random() * 0.2, roll: 0.7, air: 1400 }); },
