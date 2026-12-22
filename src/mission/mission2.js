@@ -141,7 +141,8 @@ export const MISSION10 = {
   // climb out of the valley's bottom)
   ridgeSams: [[-600, -1500], [5200, -300], [-1300, 1600], [5100, 4200], [-1700, 4800], [4400, 7500], [-1800, 9000], [3200, 11100],
     [500, 4000], [2000, 6000], [500, 7000], [2000, 8000], [-500, 10000], [1500, 10000], [1000, 11000]],
-  samTune: { reach: 12000, lock: 3.4, reload: 22, first: [8, 18] },   // (they can't shoot down more than 12 deg below them (SAM.minEl): from a ridge 2 km up, only at us far off)
+  samTune: { reach: 12000, lock: 3.4, reload: 22, first: [8, 18], msl: { maxG: 8, lead: 0.45, gate: 1.2 } },   // (msl: its missiles easier to beat: 8 G (12 elsewhere), a part-lead chase, its seeker able to lose us after 1.2 s)
+  // (they can't shoot down more than 12 deg below them (SAM.minEl): from a ridge 2 km up, only at us far off)
   fighters: [],
   aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.014 },
   lost: 0.2,

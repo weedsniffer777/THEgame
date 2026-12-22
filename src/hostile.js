@@ -145,6 +145,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
   // a missile off the ground (base.js: a surface-to-air launcher), at p along dir, its own model (obj, nose +Z) and
   // numbers (cfg, H.sam by default)
   function launchFrom(p, dir, obj, cfg = H.sam, by = 'Missile launcher') {
+    if (cfg !== H.sam) cfg = { ...H.sam, ...cfg };   // (a mission's own changes over the launcher's missile: base.js samTune.msl)
     scene.add(obj);
     const m = { obj, p: p.clone(), prev: p.clone(), v: dir.clone().multiplyScalar(40), dir: dir.clone(), t: 0, target: PLAYER, trail: weapons.trails.start(), owner: 'enemy', kind: 'sam', cfg,
       motor: cfg.motor, life: cfg.life, seen: new Set(), o: p.clone(), flown: 0, by };

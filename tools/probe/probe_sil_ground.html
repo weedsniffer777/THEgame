@@ -1,0 +1,25 @@
+<!doctype html><html><body style="margin:0;background:#000">
+<script type="module">
+// (open as /tools/probe/probe_sil_ground.html?type=tower&view=side under npm run dev) renders a ground model's side view as a white-on-transparent mask (tools: the red silhouettes in public/ui/enemies)
+import * as THREE from 'three';
+import { loadGround } from '../../src/ground.js';
+const type = new URLSearchParams(location.search).get('type'), view = new URLSearchParams(location.search).get('view') || 'side';
+const W = 960;
+const r = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true });
+const o = await loadGround(type);
+const scene = new THREE.Scene(); scene.add(o);
+const white = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+o.traverse(m => { if (m.isMesh) m.material = white; });
+o.updateMatrixWorld(true);
+const b = new THREE.Box3().setFromObject(o), s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
+const yaw = view === 'front' ? 0 : view === 'q' ? Math.PI / 5 : Math.PI / 2;
+const dir = new THREE.Vector3(Math.sin(yaw), 0.08, Math.cos(yaw)).normalize();
+const span = Math.max(s.x, s.z) * 1.0, hh = s.y;
+const wide = Math.abs(Math.sin(yaw)) * s.z + Math.abs(Math.cos(yaw)) * s.x;
+const H = Math.ceil(W * (hh * 1.15) / (wide * 1.05));
+r.setSize(W, H); r.setClearColor(0, 0);
+const cam = new THREE.OrthographicCamera(-wide * 0.525, wide * 0.525, hh * 0.575, -hh * 0.575, 0.1, 1000);
+cam.position.copy(c).addScaledVector(dir, 200); cam.lookAt(c);
+r.render(scene, cam);
+window.__png = r.domElement.toDataURL('image/png');
+</script></body></html>

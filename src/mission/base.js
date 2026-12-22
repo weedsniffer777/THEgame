@@ -479,7 +479,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       l.held = on ? l.held + dt : Math.max(0, l.held - dt);
       if (l.ready && !up && !l.msl && l.held > SAMX.lock) {
         const ay = o.rotation.y + l.yaw, cp = Math.cos(l.pitch), dir = new THREE.Vector3(Math.sin(ay) * cp, Math.sin(l.pitch), Math.cos(ay) * cp);
-        l.msl = hostile.launchFrom(l.L.muzzle(new THREE.Vector3()), dir, l.L.fly());
+        l.msl = hostile.launchFrom(l.L.muzzle(new THREE.Vector3()), dir, l.L.fly(), SAMX.msl || undefined);
         l.L.loaded(false); l.ready = false; l.wait = SAMX.reload; l.held = 0; up = true;
         weapons?.S.fx?.push({ kind: 'smoke', p: o.position.clone().setY(o.position.y + 2), v: new THREE.Vector3(0, 2, 0), t: 0, life: 3, s: 6, seed: Math.random(), spread: 4, fade: 0.6 });
         break;

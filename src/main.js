@@ -464,14 +464,23 @@ const XP_AIR = { Fighter: 100, 'Light fighter': 120, 'Heavy fighter': 180, Attac
 const XP_GROUND = { hangar: 40, tent: 10, tower: 15, truck: 20, car: 25, spaag: 40, sam: 60, tank: 50, artillery: 50 };
 const GROUND_NAME = { hangar: 'Hangar', tent: 'Tent', tower: 'Tower', truck: 'Truck', car: 'APC', spaag: 'AA gun', sam: 'Missile launcher', tank: 'Tank', artillery: 'Artillery' };
 const PIC_OF = { Fighter: 'fighter', 'Light fighter': 'escort', 'Heavy fighter': 'heavy', Attacker: 'attacker', Bomber: 'bomber', 'Radar plane': 'awacs',
-  truck: 'truck', car: 'apc', spaag: 'aagun', sam: 'sam', tank: 'tank', artillery: 'artillery' };
+  truck: 'truck', car: 'apc', spaag: 'aagun', sam: 'sam', tank: 'tank', artillery: 'artillery', hangar: 'hangar', tent: 'tent', tower: 'tower' };
 const picOf = (k) => PIC_OF[k] ? `ui/enemies/${PIC_OF[k]}.png` : null;
 const MISSION_NUM = { mission1: 1, mission2: 2, mission9: 3, mission8: 4, mission7: 5, mission10: 6, mission6: 7, mission5: 8, mission3: 9, mission4: 10 };
 // (how we were lost: set once, when the jet is critically damaged or comes down; the damage view's picture at that moment)
 const fate = { cause: null, by: null, snap: null };
-function fateReset() { fate.cause = fate.by = fate.snap = null; }
+function fateReset() { fate.cause = fate.by = fate.snap = fate.snapAt = null; }
 function hurtBy() { const h = weapons.S.hurt; return h && (weapons.S.simT || 0) - h.t < 8 ? h : null; }
 function snapXray() { try { xray(); const c = document.querySelector('#xray canvas'); if (c) fate.snap = c.toDataURL(); } catch { /* */ } }
+// the death screen's damage picture after a crash: taken a moment after the impact, once the crash's own damage is in
+// (parts torn off by the hit, the wreck's tumble), never at the instant of contact; it always shows a fatal loss: if
+// nothing fatal is gone even then, the fuselage reads destroyed (a jet that hit the ground was)
+function snapCrash() {
+  const D = jet.damage, b = D.bodyHp, fake = !D.dead;
+  if (fake) D.bodyHp = 0;
+  snapXray();
+  if (fake) D.bodyHp = b;
+}
 function setFate(kind) {
   if (fate.cause || ending.on) return;
   const h = hurtBy();
@@ -1442,7 +1451,7 @@ const wreck = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new TH
 const deathCam = { yaw: 0, pitch: 0, dist: 0, far: 85 };
 function crash(ditched = false, airborne = false) {   // ditched: worn out after a water landing (sinks whole); airborne: broke up in the air
   if (dead) return;
-  if (!fate.cause && !ending.on) { snapXray(); setFate(ditched || (terrain.isWater(ac.pos.x, ac.pos.z) && ac.pos.y < terrain.heightAt(ac.pos.x, ac.pos.z) + 9 && !airborne) ? 'water' : airborne ? 'air' : 'ground'); }
+  if (!fate.cause && !ending.on) { fate.snapAt = 0.35; setFate(ditched || (terrain.isWater(ac.pos.x, ac.pos.z) && ac.pos.y < terrain.heightAt(ac.pos.x, ac.pos.z) + 9 && !airborne) ? 'water' : airborne ? 'air' : 'ground'); }
   // (the mission already over, won or lost: the result stands; the jet may still come down, but nothing more follows
   // from it: no banner, no death screen, no tutorial revival: the ending runs on)
   weapons.setFiring(false); document.body.classList.add('dead');   // dead: no shooting, no HUD
@@ -2369,6 +2378,7 @@ function frameBody(now) {
     acc += dt;
     if (dead) {                                                           // killed: watch the wreck, then respawn
       dead += dt; acc = 0;
+      if (fate.snapAt != null && dead >= fate.snapAt) { fate.snapAt = null; snapCrash(); }
       for (let k = 0; k < 4; k++) wreckStep(dt / 4);
       ac.pos.copy(wreck.pos); ac.quat.copy(wreck.quat); ac.vel.copy(wreck.vel);
       prevPos.copy(ac.pos); prevQuat.copy(ac.quat);
