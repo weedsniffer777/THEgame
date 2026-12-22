@@ -730,7 +730,7 @@ let dead = 0, deathShown = false, deathBanner = false;
 function over() { return ending.on || dead > 0; }   // (the mission over, or our jet down: the end screens; no pausing)
 // sound (audio.js): this run's voices, heard from the camera
 audio.run({ camera, ac, jet, weapons, hostile, cfg: WCFG, lobby: MODE === 'lobby' });
-weapons.S.onPlayerHit = () => audio.hit();
+weapons.S.onPlayerHit = () => { if (!over() && !missionEnded) audio.hit(); };   // (no hit sounds once the mission is over)
 weapons.S.onShot = (p) => audio.shot(p);
 weapons.S.onTear = (p) => audio.tear(p);
 let sndStart = true;

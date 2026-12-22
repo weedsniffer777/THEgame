@@ -11,7 +11,7 @@ import { settings, onSetting } from './settings.js';
 import { onEnd } from './realm.js';
 
 const C = 343;   // the speed of sound (m/s): far explosions come late, passing jets drop in pitch
-const FILES = ['roar', 'whine', 'start', 'spoolup', 'spooldown', 'fire', 'flyby', 'boom1', 'boom2', 'boom3', 'boom4', 'launch', 'flare', 'clank', 'iron1', 'iron2', 'gun', 'cannon', 'bleep', 'click', 'kaching', 'crash1', 'crash2'];
+const FILES = ['roar', 'whine', 'start', 'spoolup', 'spooldown', 'fire', 'flyby', 'boom1', 'boom2', 'boom3', 'boom4', 'launch', 'flare', 'clank', 'iron1', 'iron2', 'gun', 'cannon', 'bleep', 'click', 'kaching', 'crash1', 'crash2', 'rifle'];
 const LOOPS = new Set(['roar', 'whine', 'gun', 'fire']);
 const AC = window.AudioContext || window.webkitAudioContext;
 let ctx = null, out = null;
@@ -184,7 +184,7 @@ export const audio = {
   shot(p) { once('cannon', p, { ref: 80, gain: 0.7, rate: 0.9 + Math.random() * 0.15 }); },   // (a tank's or howitzer's gun)
   hit() {                                                                                       // (rounds or a blast on us: the car crash recordings)
     if (!R || performance.now() - R.hitT < 300) return; R.hitT = performance.now();
-    once(Math.random() < 0.5 ? 'crash1' : 'crash2', null, { gain: 1.1, rate: 0.9 + Math.random() * 0.15, dur: 1.4 });
+    once(Math.random() < 0.5 ? 'crash1' : 'crash2', null, { gain: 0.75, rate: 0.9 + Math.random() * 0.15 });   // (the files cut to the impact: no tyre squeal)
   },
   // a part torn off an airframe (ours or theirs): the iron smash, where it happened
   tear(p) { if (!R || performance.now() - (R.tearT || 0) < 150) return; R.tearT = performance.now(); once(Math.random() < 0.5 ? 'iron1' : 'iron2', p, { ref: 60, gain: 1.4, rate: 0.85 + Math.random() * 0.2, roll: 0.7, air: 1400 }); },
@@ -252,11 +252,18 @@ export const audio = {
       a.connect(ch.in); lo.connect(lf); lf.connect(lg); lg.connect(ch.in);
       ch.g.gain.value = 0; const at = ctx.currentTime, gg = 0.42 * (R.cfg?.gunPod ? 1.3 : 1);
       ch.g.gain.linearRampToValueAtTime(gg, at + 0.03); a.start(); lo.start(0, 0.2);
-      R.gun = { ch, a, lo, gg };
+      R.gun = { ch, a, lo, gg }; R.rifT = 0;
     }
     if (R.gun) {
       if (R.gunT <= 0) { const at = ctx.currentTime; R.gun.ch.g.gain.setTargetAtTime(0, at, 0.03); R.gun.a.stop(at + 0.15); R.gun.lo.stop(at + 0.15); R.gun = null; }
-      else { const d = rel(ac.pos); R.gun.ch.g.gain.setTargetAtTime(R.gun.gg * distGain(d, 30), ctx.currentTime, 0.02); R.gun.ch.f.frequency.setTargetAtTime(dull(d), ctx.currentTime, 0.05); }
+      else {
+        const d = rel(ac.pos); R.gun.ch.g.gain.setTargetAtTime(R.gun.gg * distGain(d, 30), ctx.currentTime, 0.02); R.gun.ch.f.frequency.setTargetAtTime(dull(d), ctx.currentTime, 0.05);
+        // a 30 mm gun's edge: a faint rapid crack of single shots under the roar (the rifle recording, lower)
+        if ((R.cfg?.gunDamage || 1) >= 2.5 && buf.rifle) {
+          R.rifT -= dt;
+          if (R.rifT <= 0) { once('rifle', ac.pos, { ref: 30, gain: 0.2, rate: 0.7 + Math.random() * 0.08, delay: false }); R.rifT = Math.max(0, R.rifT) + 1 / Math.min(22, R.cfg?.gunRate || 25); }
+        }
+      }
     }
 
     // the enemy jets: the nearest few heard, each where it is, with doppler; a close pass gets the flyby

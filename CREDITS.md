@@ -79,9 +79,10 @@ All under the [Pixabay Content License](https://pixabay.com/service/license-summ
 | flyby.mp3 | "Airplane fly by" (26222) | freesound_community | an enemy jet passing close |
 | boom1-4.mp3 | "Breaking the sound barrier" (77353) | freesound_community | sonic booms; the body of every explosion |
 | launch.mp3, flare.mp3 | "Launching anti-tank missiles" (33736) | freesound_community | missile and rocket launches; its first pop alone for flares |
-| clank.mp3 | "Clank1" (91862) | freesound_community | bomb releases (first strike only) |
+| clank.mp3 | "Clank1" (91862) | freesound_community | bomb releases (its click, with its whoosh laid quietly under it) |
 | fire.mp3 | "Crackling fire" (584730) | dragon-studio | a faint crackle in the afterburner |
 | crash1.mp3, crash2.mp3 | "Car crash sound effect" by Dragon Studio, and "Car crash swerving and crash" by RSF Studios (cut to the crash) | Dragon Studio, RSF Studios | hits on our jet (from the user's sidepixelgame, its audio/cars/crash1 / crash2.ogg, credited there in assets/CREDITS.md) |
+| rifle.mp3 | one shot of sidepixelgame's M16 sound (assets/audio/guns/gun_complex_assault_rifle_0.ogg) | from the user's own Shoot Them Off sound set: its source and licence aren't recorded there (sidepixelgame's CREDITS: "carried over from the previous project"); to be confirmed | a faint crack under the 30 mm guns |
 | iron1.mp3, iron2.mp3 | "Iron smash with debris" (351841), its two smashes cut apart | soumages | parts torn off, wreckage in big explosions (from the user's bouncing-game) |
 | click.mp3 | "Mouse click" (290204) | matthewvakaliuk73627 | menu and lobby buttons (from the user's bouncing-game, where it is credited) |
 | kaching.mp3 | "Cash register kaching sound effect" (125042) | modestas123123 | buying a special (from the user's bouncing-game) |
