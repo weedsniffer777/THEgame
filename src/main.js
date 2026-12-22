@@ -732,6 +732,7 @@ function over() { return ending.on || dead > 0; }   // (the mission over, or our
 audio.run({ camera, ac, jet, weapons, hostile, cfg: WCFG, lobby: MODE === 'lobby' });
 weapons.S.onPlayerHit = () => audio.hit();
 weapons.S.onShot = (p) => audio.shot(p);
+weapons.S.onTear = (p) => audio.tear(p);
 let sndStart = true;
 let shake = 0, shakeT = 0, machSide = null, buffet = 0;   // (screen shake: how much, its clock; which side of Mach 1 the jet was)
 weapons.S.onBoom = (p, size) => {             // an explosion: shakes the view, more the bigger and nearer it is
@@ -2869,7 +2870,7 @@ if (MODE === 'lobby') {
     special: (id) => specialOf(save, id), onSpecial: setSpecial, bars,
     // (the specials bought with XP: config.js PRICES, save.owned)
     price: (id, k) => owns(save, id, k) ? 0 : priceOf(id, k),
-    onBuy: (id, k) => { const c = priceOf(id, k); if (owns(save, id, k) || (save.xp || 0) < c) return false; save.xp -= c; (save.owned ||= []).push(`${id}:${k}`); writeSave(); const pk = popKind(k); if (pk) setTimeout(() => acquired(pk), 250); return true; },
+    onBuy: (id, k) => { const c = priceOf(id, k); if (owns(save, id, k) || (save.xp || 0) < c) return false; save.xp -= c; audio.buy(); (save.owned ||= []).push(`${id}:${k}`); writeSave(); const pk = popKind(k); if (pk) setTimeout(() => acquired(pk), 250); return true; },
     // (free flight's map picked and left picked for a moment: its files start downloading, so START finds them in, as
     // it does the Engadin's; not every map clicked past while browsing)
     onChoose: (id) => { clearTimeout(prefetchT); const m = id.startsWith('free:') ? id.slice(5) : GMS[id] ? GMS[id].map : id === 'basic2' ? MISSION2.map : id === 'mission5' ? SIEGE.map : id === 'mission6' ? AIRBATTLE.map : id === 'mission8' ? SWEEP.map : id === 'mission7' || id === 'basic3' ? SURVEIL.map : null; if (m) prefetchT = setTimeout(() => prefetchTerrain(`terrain/${m}/`), 1500); },

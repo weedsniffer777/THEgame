@@ -74,12 +74,17 @@ All under the [Pixabay Content License](https://pixabay.com/service/license-summ
 | File | Source sound | Author (Pixabay) | Used as |
 | --- | --- | --- | --- |
 | roar.mp3 | "Jet engine" (6753) | freesound_community | our and the enemy jets' engine roar, and the afterburner rumble under it |
-| whine.mp3, start.mp3 | "Starting of jet engine" (286108) | derrickmckinnon | the turbine whine (its steady run), the ground start's spool-up |
-| (not used yet) | "Jet engine starting" (303626) | derrickmckinnon | a second start-up, kept aside |
+| whine.mp3, start.mp3, spooldown.mp3 | "Starting of jet engine" (286108) | derrickmckinnon | the turbine whine (its steady run), the ground start's spool-up, the spool-down on a big throttle cut |
+| spoolup.mp3 | "Jet engine starting" (303626) | derrickmckinnon | the engine spooling up on a big throttle move |
 | flyby.mp3 | "Airplane fly by" (26222) | freesound_community | an enemy jet passing close |
 | boom1-4.mp3 | "Breaking the sound barrier" (77353) | freesound_community | sonic booms; the body of every explosion |
-| launch.mp3 | "Launching anti-tank missiles" (33736) | freesound_community | missile, rocket and flare launches |
-| clank.mp3 | "Clank1" (91862) | freesound_community | bomb releases, hits on our jet (first strike only) |
+| launch.mp3, flare.mp3 | "Launching anti-tank missiles" (33736) | freesound_community | missile and rocket launches; its first pop alone for flares |
+| clank.mp3 | "Clank1" (91862) | freesound_community | bomb releases (first strike only) |
+| fire.mp3 | "Crackling fire" (584730) | dragon-studio | a faint crackle in the afterburner |
+| metal.mp3 | "snd_metal_smash" (36688) | freesound_community | hits on our jet (from the user's bouncing-game, where it is credited) |
+| iron1.mp3, iron2.mp3 | "Iron smash with debris" (351841), its two smashes cut apart | soumages | hits on our jet, parts torn off, wreckage in big explosions (from the user's bouncing-game) |
+| click.mp3 | "Mouse click" (290204) | matthewvakaliuk73627 | menu and lobby buttons (from the user's bouncing-game, where it is credited) |
+| kaching.mp3 | "Cash register kaching sound effect" (125042) | modestas123123 | buying a special (from the user's bouncing-game) |
 | gun.mp3 | "Heavy M134 minigun" (147370) | u_no0dr9m115 | every gun, pitched down (deeper for slower guns) |
 | bleep.mp3 | "Missile lock warning" (652800) | chisper | the missile warning (one bleep, lower sample rate and bit-crushed) |
 | cannon.mp3 | "Cannon shot 1" | magiazzz | tanks' and howitzers' shots; the crack of a close explosion (from the user's other project, where it is credited) |

@@ -501,6 +501,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const puffSmoke = (p, light) => S.fx.push({ kind: 'smoke', p: p.clone(), v: new THREE.Vector3((Math.random() - 0.5) * 2, 2 + Math.random() * 2, (Math.random() - 0.5) * 2), t: 0, life: 4 + Math.random() * 2.5, s: 0.55 + Math.random() * 0.6, seed: Math.random(), dark: light ? 0 : 1, spread: 1 });
   const puffFlame = (p, v) => S.fx.push({ kind: 'ball', burn: 1, p: p.clone(), v: (v ? v.clone().multiplyScalar(0.92) : new THREE.Vector3()).add(new THREE.Vector3((Math.random() - 0.5) * 2, 2 + Math.random() * 2, (Math.random() - 0.5) * 2)), t: 0, life: 0.9 + Math.random() * 0.6, s: 0.6 + Math.random() * 0.6, seed: Math.random(), bloom: 1 });
   const emit = (kind, p, v, key) => {
+    if (kind === 'tear') return S.onTear?.(p);                // (a part torn off: its sound, main.js audio.tear)
     if (kind === 'impact') return explode(p, new THREE.Vector3(), 0.6);
     if (kind === 'splash') return splash(p, v || new THREE.Vector3(), 0.5);
     if (kind === 'flakes') {                                  // paint flakes and dust off a torn surface

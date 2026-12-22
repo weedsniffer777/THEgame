@@ -305,6 +305,7 @@ export class Damage {
     if (!part || part.broken) return;
     if (!force && this.keep?.has(name) && !this.fatal(name)) { part.hp = Math.max(part.hp, 1); return; }   // (a part that must stay on: the last enemy's nose)
     part.broken = true;
+    if (part.breakAt) this.emit?.('tear', this.model.localToWorld(part.breakAt.clone()), vel);
     if (part.obj.userData.capMesh) part.obj.userData.capMesh.visible = true;
     // tail surfaces and the nose come off in a spray of white paint flakes and dust
     if (/^(fin|stab|nose)/.test(name)) this.emit('flakes', this.model.localToWorld(part.breakAt.clone()), vel);
