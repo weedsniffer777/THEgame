@@ -103,7 +103,7 @@ export const LOD = { big: 16000, small: 6500 };
 // one missile of a base's in the air at a time, its rail reloaded every reload s
 // (minEl: it can't fire at anything more than this far below its own level, rad: a launcher on a ridge can't shoot
 // down into the valley under it)
-export const SAM = { reach: 12000, low: 120, minEl: -12 * Math.PI / 180, yaw: 0.6, pitch: 0.4, lock: 3.4, reload: 22, first: [8, 18] };
+export const SAM = { reach: 12000, low: 120, minEl: -10 * Math.PI / 180, yaw: 0.6, pitch: 0.4, lock: 3.4, reload: 22, first: [8, 18] };
 // how far the enemy layout's core reaches from its middle (for findFlat)
 export const BASE_SIZE = { x0: -120, x1: 175, z0: -120, z1: 80 };   // (its core: the guns and dump outside may stand on slopes)
 const SIZE = { 0: 26, sam: 12, hangar: 26, tower: 9, tent: 10, truck: 11, car: 10, spaag: 11, tank: 11, artillery: 12 };   // (a target's reach: its sphere's radius; generous, so hits count)

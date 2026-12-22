@@ -5,7 +5,17 @@ import * as THREE from 'three';
 // ({ pos, kind, label }) so friendlies and missile warnings can live on the same ring later.
 const R = typeof innerHeight !== 'undefined' && innerHeight < 560 ? 104 : 132;   // ring radius (px; short screens keep the smaller one)
 const RM = 40;                         // the missile warnings' own ring (px): just round the reticle, never drawn
-const _v = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _v = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _f = new THREE.Vector3(), _u = new THREE.Vector3();
+// which way a missile is as seen from above, turned to where the view faces: 0 ahead (up on the ring), clockwise, pi
+// behind. Its height plays no part: one overhead but behind us points behind. (Looking nearly straight up or down, the
+// view's own up vector says which way it faces.)
+function bearing(pos, camera) {
+  _f.set(0, 0, -1).applyQuaternion(camera.quaternion);
+  const flat = Math.hypot(_f.x, _f.z);
+  if (flat < 0.3) { _u.set(0, 1, 0).applyQuaternion(camera.quaternion); const k = (1 - flat / 0.3) * -Math.sign(_f.y); _f.x += _u.x * k; _f.z += _u.z * k; }
+  const dx = pos.x - camera.position.x, dz = pos.z - camera.position.z;
+  return Math.atan2(dz * _f.x - dx * _f.z, dx * _f.x + dz * _f.z);
+}
 
 export function createRing(root) {
   const el = document.createElement('div');
@@ -36,7 +46,8 @@ export function createRing(root) {
         const s = _s.copy(_v).applyMatrix4(camera.projectionMatrix);
         const sx = (s.x * 0.5) * innerWidth, sy = -(s.y * 0.5) * innerHeight;
         const behind = _v.z > 0, scr = [innerWidth / 2 + sx - center[0], innerHeight / 2 + sy - center[1]];
-        const ang = behind ? Math.atan2(_v.x, _v.y) : Math.atan2(scr[0], -scr[1]);   // 0 = up, clockwise
+        const ang = String(it.kind).startsWith('msl') ? bearing(it.pos, camera)       // (missiles: the direction seen from above)
+          : behind ? Math.atan2(_v.x, _v.y) : Math.atan2(scr[0], -scr[1]);           // 0 = up, clockwise
         // (a missile already inside the small ring needs no pointer to it: it's right there)
         if (String(it.kind).startsWith('msl') && !behind && Math.hypot(scr[0], scr[1]) < RM + 6) continue;
         const p = ptr(n++);
