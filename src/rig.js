@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clipGeometry } from './jet.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-// Rigging helpers shared by the converted jets (su25.js, f16.js): picking a mesh apart into its connected pieces,
+// Rigging helpers shared by the converted jets (su25.js, f16new.js, su30.js, f35.js): picking a mesh apart into its connected pieces,
 // hinges, and ragged damage lines through the skin.
 
 // the triangles of an indexed geometry grouped into connected pieces (welded by position): { tris, box, center }

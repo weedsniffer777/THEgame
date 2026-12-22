@@ -4,7 +4,6 @@ import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, F35, F35_
 import { arm, armedCfg, specialOf, planeOf, countOf, storesOf, showTanks, priceOf, owns } from './loadout.js';
 import { BOMB_TYPES } from './bomb.js';
 import { loadSu25 } from './su25.js';
-import { loadF16 } from './f16.js';
 import { loadF16New } from './f16new.js';
 import { loadSu30 } from './su30.js';
 import { loadF35 } from './f35.js';
@@ -159,8 +158,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 // the player's aircraft: the one last chosen (the lobby's cards, or the dev kit), kept in the save; the jet-specific numbers come from the jet and its config
-// ('f16old': the old F-16, dev kit only; it flies as an F-16 in every other way: config, loadout, special)
-if (save.plane === 'f16n') save.plane = 'f16';   // (the new F-16's dev kit name while it was being made)
+if (save.plane === 'f16n' || save.plane === 'f16old') save.plane = 'f16';   // (the new F-16's dev kit name while it was being made; the old F-16, gone)
 // the air-to-ground tutorial: 'tutorial2' is Mission 2 with its lessons (the first Mission 2 after Mission 1, until they've
 // been done: save.agDone); 'basic2' the lobby's AIR-TO-GROUND TUTORIAL, the lessons alone (no base, no fighters)
 const AGT = WANT === 'tutorial2' || WANT === 'basic2', BASIC2 = WANT === 'basic2';
@@ -181,10 +179,10 @@ const SIEGE_M = MODE === 'mission5', DEF = MODE === 'mission3' || SIEGE_M, DM = 
 // (and mode 'mission7': the radar plane over the GLACIER, the same module with its own config, SURVEIL)
 // (and mode 'mission8': the fighter sweep over the SUMMIT, the same module again, SWEEP: plain fighters only)
 const SURV = MODE === 'mission7', SWEEP_M = MODE === 'mission8', AIRB = MODE === 'mission6' || SWEEP_M || SURV, AIRM = SURV ? (BASIC3 ? SURVEIL_BASIC : SURVEIL) : SWEEP_M ? SWEEP : AIRBATTLE;
-const PLANE0 = TVT ? 'su30' : ['su25', 'f16', 'f16old', 'su30', 'f35'].includes(save.plane) && !(MODE === 'lobby' && save.plane === 'f16old') ? save.plane : save.plane === 'f16old' ? 'f16' : 'f5';
+const PLANE0 = TVT ? 'su30' : ['su25', 'f16', 'su30', 'f35'].includes(save.plane) ? save.plane : 'f5';
 // (the lobby never parks a jet not yet unlocked: the F-5, always open, in its place; the dev kit flies anything)
-const PLANE = MODE === 'lobby' && !isUnlocked('planes', PLANE0 === 'f16old' ? 'f16' : PLANE0) ? 'f5' : PLANE0;
-const KIND = PLANE === 'f16old' ? 'f16' : PLANE;
+const PLANE = MODE === 'lobby' && !isUnlocked('planes', PLANE0) ? 'f5' : PLANE0;
+const KIND = PLANE;
 const PCFG = KIND === 'su25' ? SU25 : KIND === 'f16' ? F16 : KIND === 'su30' ? SU30 : KIND === 'f35' ? F35 : F5;
 const TUT_MODE = WANT === 'tutorial' || WANT === 'basic';
 // the map (public/terrain/<map>/, tools/terrain): Mission 1 and the lobby are on the Engadin, Mission 2 on the Rhone; free flight flies the
@@ -226,7 +224,7 @@ window.__loadStage = 'terrain and jet';
 // (a test jet that fails to load falls back to the F-5, and the dev kit choice is cleared, so it can't keep failing)
 const loadF5 = () => loadJet('models/jets/f5.gltf.json', F5);
 const TEST_JETS = { su25: ['Su-25', () => loadSu25('models/jets/su25.gltf.json', SU25)], f16: ['F-16', () => loadF16New('models/jets/f16n.gltf.json', F16)],
-  f16old: ['F-16 (old)', () => loadF16('models/jets/f16.gltf.json', F16)], su30: ['Su-30', () => loadSu30('models/jets/su30.gltf.json', SU30)], f35: ['F-35', () => loadF35('models/jets/f35.gltf.json', F35)] };   // (the old F-16: dev kit only)
+  su30: ['Su-30', () => loadSu30('models/jets/su30.gltf.json', SU30)], f35: ['F-35', () => loadF35('models/jets/f35.gltf.json', F35)] };
 const loadPlayer = () => TEST_JETS[PLANE] ? TEST_JETS[PLANE][1]().catch(e => {
   console.error(e); window.__bootErr?.(TEST_JETS[PLANE][0] + ' failed to load, flying the F-5: ' + (e?.message || e)); save.plane = 'f5'; writeSave();
   location.reload(); return new Promise(() => {});
@@ -3038,7 +3036,6 @@ const viewerModels = {
   'F-5': PLANE === 'f5' ? liveJet : lazyJet('F-5', () => loadJet('models/jets/f5.gltf.json', F5)),
   'Su-25': PLANE === 'su25' ? liveJet : lazyJet('Su-25', TEST_JETS.su25[1]),
   'F-16': PLANE === 'f16' ? liveJet : lazyJet('F-16', TEST_JETS.f16[1]),
-  'F-16 (old)': PLANE === 'f16old' ? liveJet : lazyJet('F-16 (old)', TEST_JETS.f16old[1]),
   'Su-30': PLANE === 'su30' ? liveJet : lazyJet('Su-30', TEST_JETS.su30[1]),
   'F-35': PLANE === 'f35' ? liveJet : lazyJet('F-35', TEST_JETS.f35[1]),
   'enemy: fighter': Object.assign((paint) => paint === 'unmarked' ? unmarked.earlyJet || enemyProto : enemyProto, { paints: ['standard', 'unmarked'] }),
