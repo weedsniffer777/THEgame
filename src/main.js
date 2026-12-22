@@ -38,7 +38,7 @@ import { createRing, ringPointer } from './hudRing.js';
 import { edgeDistance, bandArea } from './mission/area.js';
 import { confirmBox } from './ui/confirm.js';
 import { createOverlay } from './ui/tutorial.js';
-import { save, writeSave, clearSave, unlock, isUnlocked, seen, UNLOCKS } from './save.js';
+import { save, writeSave, clearSave, unlock, isUnlocked, seen, visitMap, UNLOCKS } from './save.js';
 import { units, settings, onSetting, applyHud, setSetting } from './settings.js';
 import { jetPerf } from './flight/perf.js';
 import { createClouds } from './world/clouds.js';
@@ -110,7 +110,10 @@ let ready = false, wantStart = params.has('autostart'), running = false, locked 
 // paused after the first start: the pause menu, not the start screen (menu=false: something else takes the screen)
 function setRunning(on, menu = true) {
   wantStart = on; running = on && ready;
-  if (running) { started = true; pauseMenu.close(); }
+  if (running) {
+    if (!started && MODE !== 'free' && MODE !== 'lobby') visitMap(MAP);   // (a map flown for the first time opens in free flight)
+    started = true; pauseMenu.close();
+  }
   else if (started && menu) pauseMenu.open();
   startEl.classList.toggle('show', !running && !started);
 }
@@ -519,7 +522,7 @@ function results(win, firstWin, opened) {
   const unlocks = [];
   for (const id of opened || []) {
     if (MISSION_NUM[id]) continue;
-    if (id.startsWith('free:')) { const m = id.slice(5); unlocks.push({ pic: `ui/maps/${m === '*' ? 'jungfrau' : m}.jpg`, label: 'Free flight map' }); continue; }
+    if (id.startsWith('free:')) { const m = id.slice(5); unlocks.push({ pic: `ui/maps/${m}.jpg`, label: 'Free flight map' }); continue; }
     if (id.startsWith('w:')) { const [jet, k] = id.slice(2).split(':'); const w = wtile(jet, k); if (w) unlocks.push(w); continue; }
     const h = HANGAR.find(p => p.id === id); if (!h) continue;
     unlocks.push({ pic: h.img }); const w = wtile(id, h.special); if (w) unlocks.push(w);
@@ -2629,7 +2632,7 @@ if (MODE === 'lobby') {
   const popKind = (k) => /^bomb/.test(k) ? 'bomb' : k === 'gbomb' ? 'gbomb' : k === 'agm' ? 'agm' : null;
   const showJet = (id, locked = false) => {
     want = id;
-    if (id === 'su30' && !locked) setTimeout(() => acquired('tv'), 600);   // (the Su-30 first looked at, once it's ours)
+    if (id === 'su30' && !locked) setTimeout(() => acquired('tv'), 0);   // (the Su-30 first looked at, once it's ours)
     if (!locked && save.plane !== id) { save.plane = id; writeSave(); }   // (what START flies, and what the lobby shows next time; a locked jet is only looked at)
     if (jets[id]) { shown.object.visible = false; shown = jets[id]; shown.object.visible = true; shadowDirty = 3; return; }
     if (covering) return;
@@ -2898,14 +2901,6 @@ if (MODE === 'lobby') {
     .map(([k, name, img]) => ({ img: `ui/enemies/${img}.png`, name, n: SIEGE.convoys.reduce((n, c) => n + siegeCols(SIEGE, c).reduce((m, col) => m + col.kinds.filter(u => u === k).length, 0), 0) })).filter(f => f.n)
     .concat([{ img: 'ui/enemies/attacker.png', name: 'Attacker', n: SIEGE.raids.pool }]);
   lobbyRedraw = () => ui.redrawMap();
-  // (free flight's maps opened all at once ('free:*'): each map new on its own, and the FREE FLIGHT button new until it's
-  // first opened ('mode:free'); the starting map never new)
-  if (save.fresh.includes('free:*')) {
-    save.fresh = save.fresh.filter(f => f !== 'free:*');
-    for (const m of MAPS) if (m !== 'engadin' && !save.fresh.includes(`free:${m}`)) save.fresh.push(`free:${m}`);
-    if (!save.fresh.includes('mode:free')) save.fresh.push('mode:free');
-    writeSave();
-  }
   const ui = createLobby({
     free: { settings: save.free = freeSettings(save.free), types: FREE_TYPES, units: FREE_UNITS, spots: freeSpots, fields: (m) => (FREE_FIELDS[m] || []).map(F => { const f = fieldStart(F); return [(f.x + 20000) / 40000, (f.z + 20000) / 40000, f.heading]; }), onChange: (s) => { save.free = s; writeSave(); } },
     stats,
@@ -2938,7 +2933,7 @@ if (MODE === 'lobby') {
     special: (id) => specialOf(save, id), onSpecial: setSpecial, bars,
     // (the specials bought with XP: config.js PRICES, save.owned)
     price: (id, k) => owns(save, id, k) ? 0 : priceOf(id, k),
-    onBuy: (id, k) => { const c = priceOf(id, k); if (owns(save, id, k) || (save.xp || 0) < c) return false; save.xp -= c; audio.buy(); (save.owned ||= []).push(`${id}:${k}`); writeSave(); const pk = popKind(k); if (pk) setTimeout(() => acquired(pk), 250); return true; },
+    onBuy: (id, k) => { const c = priceOf(id, k); if (owns(save, id, k) || (save.xp || 0) < c) return false; save.xp -= c; audio.buy(); (save.owned ||= []).push(`${id}:${k}`); writeSave(); const pk = popKind(k); if (pk) setTimeout(() => acquired(pk), 0); return true; },
     // (free flight's map picked and left picked for a moment: its files start downloading, so START finds them in, as
     // it does the Engadin's; not every map clicked past while browsing)
     onChoose: (id) => { clearTimeout(prefetchT); const m = id.startsWith('free:') ? id.slice(5) : GMS[id] ? GMS[id].map : id === 'basic2' ? MISSION2.map : id === 'mission5' ? SIEGE.map : id === 'mission6' ? AIRBATTLE.map : id === 'mission8' ? SWEEP.map : id === 'mission7' || id === 'basic3' ? SURVEIL.map : null; if (m) prefetchT = setTimeout(() => prefetchTerrain(`terrain/${m}/`), 1500); },
@@ -2977,9 +2972,13 @@ if (MODE === 'lobby') {
     const next = () => {
       const f = queue.shift(); if (!f) return;
       const { k, box } = f(); (save.pops ||= {})[k] = true; writeSave();
-      confirmBox({ ...box, onClose: () => setTimeout(next, 250) });
+      confirmBox({ ...box, onClose: next });
     };
-    if (queue.length) { const wait = () => loading.on || document.querySelector('.confirm') ? setTimeout(wait, 300) : setTimeout(next, 500); wait(); }
+    // (up the moment the loading screen starts to fade, its picture already in: no wait before the first or between them)
+    if (queue.length) {
+      for (const f of queue) { const s = /src="([^"]+)"/.exec(f().box.extra)?.[1]; if (s) new Image().src = s; }
+      const wait = () => { if (loading.on || document.querySelector('.confirm')) requestAnimationFrame(wait); else next(); }; wait();
+    }
   }
   // The lobby's part of the air-to-ground tutorial: once Mission 1 is beaten (and until those lessons are done,
   // save.agDone), a short line high in the centre and a spotlight with an arrow on what to press, one thing at a time,

@@ -6,7 +6,7 @@
 // portal's cloud save. CrazyGames' SDK v3 has exactly that (SDK.data, saved to the player's account when they're
 // logged in, else to the browser): once its SDK is initialised, before the game's modules start reading the save,
 // call useStore(portalStore()) and the save moves there (the cloud's copy wins; with none yet, this browser's goes up).
-const KEY = 'thegame.save', VERSION = 3;
+const KEY = 'thegame.save', VERSION = 4;
 const DEFAULTS = () => ({ v: VERSION, tutorialDone: false, agDone: false, flareDone: false, xp: 0, beaten: [], unlocked: { planes: [], missions: [], maps: [] }, fresh: [], plane: 'f5', specials: {}, owned: [], map: 'engadin', free: { tod: 12 }, settings: {} });   // (specials: the special picked per jet, loadout.js; map: free flight's)
 
 const browser = (() => { try { return localStorage; } catch { return null; } })();   // (blocked storage: nothing is kept)
@@ -26,23 +26,29 @@ function migrate(r) {
   } catch { /* */ }
   if (!s.unlocked || typeof s.unlocked !== 'object') s.unlocked = { planes: [], missions: [], maps: [] };
   if (!Array.isArray(s.fresh)) s.fresh = [];
-  unlockFor(s, v >= 3);   // (an older save: what its missions beaten have earned, all at once and not flagged as new)
+  if (v < 4) {   // (free flight's maps used to open all at once ('*'): back to the ones flown, by the missions beaten)
+    if (s.fresh.includes('free:*')) s.fresh.push('mode:free');
+    s.unlocked.maps = ['engadin']; s.fresh = s.fresh.filter(f => !f.startsWith('free:'));
+  }
+  unlockFor(s, v >= VERSION);   // (an older save: what its missions beaten have earned, all at once and not flagged as new)
   s.v = VERSION;
   return s;
 }
 
 // what's unlocked (save.unlocked: the jets, missions and free flight's maps the player can pick), earned by the missions
-// beaten; each step: what beating its mission opens (by: null, what's open from the start; maps '*': every map)
+// beaten; each step: what beating its mission opens (by: null, what's open from the start; free: free flight told as new).
+// maps: each free flight map opens the first time it's flown (visitMap, won or not); it's listed here under the first
+// mission on it, whose win shows it in the results (and brings an older save's maps back)
 export const UNLOCKS = [
   { by: null, planes: ['f5'], missions: ['mission1'], maps: ['engadin'] },
   { by: 'mission1', planes: ['su25'], missions: ['mission2'] },
-  { by: 'mission2', missions: ['mission9'], maps: ['*'], specials: ['f5:gunpod-rotary'] },   // (the airfield strike; the F-5's gun pods given)
-  { by: 'mission9', planes: ['f16'], missions: ['mission8'] },                   // (the F-16, for the fighter sweep and the radar plane after it)
-  { by: 'mission8', missions: ['mission7'] },                                    // (the radar plane, with the flares lesson)
-  { by: 'mission7', missions: ['mission10'] },                                   // (the base among the missile launchers)
+  { by: 'mission2', missions: ['mission9'], maps: ['lucerne'], free: true, specials: ['f5:gunpod-rotary'] },   // (the airfield strike; the F-5's gun pods given)
+  { by: 'mission9', planes: ['f16'], missions: ['mission8'], maps: ['rhone'] },                   // (the F-16, for the fighter sweep and the radar plane after it)
+  { by: 'mission8', missions: ['mission7'], maps: ['zermatt'] },                                    // (the radar plane, with the flares lesson)
+  { by: 'mission7', missions: ['mission10'], maps: ['jungfrau'] },                                   // (the base among the missile launchers)
   { by: 'mission10', planes: ['su30'], missions: ['mission6'] },                 // (the Su-30, for the air battle)
-  { by: 'mission6', planes: ['f35'], missions: ['mission5'] },                   // (the F-35, after the air battle)
-  { by: 'mission5', missions: ['mission3'] },
+  { by: 'mission6', planes: ['f35'], missions: ['mission5'], maps: ['ticino'] },                   // (the F-35, after the air battle)
+  { by: 'mission5', missions: ['mission3'], maps: ['jura'] },
   { by: 'mission3', missions: ['mission4'] },
 ];
 // brings save.unlocked up to date with save.beaten; anything newly opened goes on save.fresh (the lobby marks it until
@@ -51,21 +57,30 @@ export const UNLOCKS = [
 // quietly, and a special a win gives is only ever given by its own win, so one reset in the dev kit isn't handed back
 // on the next results screen)
 function unlockFor(s, flag, won) {
-  const U = s.unlocked, added = [];
+  const U = s.unlocked, added = [], known = [];
   for (const u of UNLOCKS) {
     if (u.by && !s.beaten.includes(u.by)) continue;
     const tell = u.by && (won === undefined || u.by === won);
-    for (const k of ['planes', 'missions', 'maps']) for (const id of u[k] || []) if (!(U[k] ||= []).includes(id)) {
-      U[k].push(id); if (tell) added.push(k === 'maps' ? `free:${id}` : id);   // (the starting set is never 'new')
+    for (const k of ['planes', 'missions', 'maps']) for (const id of u[k] || []) {
+      const had = (U[k] ||= []).includes(id), name = k === 'maps' ? `free:${id}` : id;
+      if (!had) { U[k].push(id); if (tell) added.push(name); }   // (the starting set is never 'new')
+      else if (k === 'maps' && u.by && won === u.by) known.push(name);   // (open since it was first flown: only shown in the results)
     }
+    if (u.free && won === u.by) added.push('mode:free');
     // (specials given by a win: owned from then on, as if bought)
     if (won === undefined || u.by === won) for (const id of u.specials || []) if (!(s.owned ||= []).includes(id)) { s.owned.push(id); if (tell) added.push(`w:${id}`); }
   }
   if (flag) for (const id of added) if (!s.fresh.includes(id)) s.fresh.push(id);
-  return added;
+  return [...added, ...known];
+}
+// a map flown for the first time, won or not: open in free flight from now on, and new there
+export function visitMap(id) {
+  const L = save.unlocked.maps ||= []; if (L.includes(id)) return;
+  L.push(id); if (!save.fresh.includes(`free:${id}`)) save.fresh.push(`free:${id}`);
+  writeSave();
 }
 export const unlock = (won) => { const a = unlockFor(save, true, won); writeSave(); return a; };
-export const isUnlocked = (kind, id) => { const L = save.unlocked?.[kind] || []; return L.includes(id) || (kind === 'maps' && L.includes('*')); };
+export const isUnlocked = (kind, id) => (save.unlocked?.[kind] || []).includes(id);
 // (seen in the lobby: no longer marked as new)
 export const seen = (id) => { const i = save.fresh.indexOf(id); if (i >= 0) { save.fresh.splice(i, 1); writeSave(); } };
 

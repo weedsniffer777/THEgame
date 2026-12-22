@@ -64,13 +64,13 @@ const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5 V7.
 // bars(plane, special): { name, desc, axes: [5 x { label, k (0..1), sub: [figures] }] } for the weapons box (null: bare)
 // onChoose(id): a mission or map picked (free flight's map starts downloading then)
 export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap, special, onSpecial, bars, onChoose, fresh = [], onSeen, price, onBuy }) {
-  // (what's just been unlocked, save.fresh: marked until it's picked, then onSeen; free flight's every map at once: 'free:*')
-  const isNew = (id) => fresh.includes(id) || (id.startsWith('free:') && fresh.includes('free:*'));
+  // (what's just been unlocked, save.fresh: marked until it's picked, then onSeen)
+  const isNew = (id) => fresh.includes(id);
   // (a jet is new while it is, or while a weapon given for it hasn't been looked at: 'w:<jet>:<special>')
   const jetNew = (id) => isNew(id) || fresh.some(f => f.startsWith(`w:${id}:`));
   const NTAG = '<i class="ntag">NEW</i>';
   const markSeen = (id) => {
-    for (const k of [id, ...(id.startsWith('free:') ? ['free:*'] : [])]) if (fresh.includes(k)) { if (onSeen) onSeen(k); else fresh.splice(fresh.indexOf(k), 1); }   /* (onSeen takes it off the save's own list, the same array) */
+    if (fresh.includes(id)) { if (onSeen) onSeen(id); else fresh.splice(fresh.indexOf(id), 1); }   /* (onSeen takes it off the save's own list, the same array) */
     syncNew();
   };
   // the green NEW tags (and the pulse) put right with what's still new
