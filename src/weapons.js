@@ -196,7 +196,7 @@ class Sprites {
   }
 }
 // drop what has run out from a list, in place
-function sweep(list) { let n = 0; for (let i = 0; i < list.length; i++) { const e = list[i]; if (e.t < e.life) list[n++] = e; } list.length = n; }
+function sweep(list) { let n = 0, star = 0; for (let i = 0; i < list.length; i++) { const e = list[i]; if (e.t < e.life) { list[n++] = e; if (e.star) star++; } } list.length = n; return star; }   // (answers how many are puffs of explosions' debris trails)
 
 // ---------------------------------------------------------------- tracers
 // Drawn in screen space: each round is a capsule a fixed number of pixels wide, from its tail to its head.
@@ -548,15 +548,18 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // key.fade (0..1) shrinks the puffs: a fire dying down
     const fade = key && key.fade !== undefined ? key.fade : 1;
     const big = key?.scale || 1;   // (key.scale: bigger puffs, a fire that's a blaze: the ending's last kill)
-    const make = kind === 'smoke' ? (q) => { puffSmoke(q); const e = S.fx[S.fx.length - 1]; e.scale = Math.sqrt(spacingNow); e.s *= (0.4 + 0.6 * fade) * big; if (big > 1) e.pri = 1; }
+    const make = kind === 'smoke' ? (q) => { puffSmoke(q); const e = S.fx[S.fx.length - 1]; e.scale = Math.sqrt(spacingNow); e.s *= (0.4 + 0.6 * fade) * big; if (big > 1) e.pri = 1; if (star) { e.star = 1; e.life *= 1 - 0.14 * (thinK - 1); } }
       : (q) => { puffFlame(q, v); const e = S.fx[S.fx.length - 1]; e.s *= fade * big; if (big > 1) e.pri = 1; };
     // spacing grows with the object's speed (bigger, sparser puffs that still merge) and with how busy the pool is
     // (a crash flings a dozen burning pieces at once; the smoke from all of them is what costs, so trails space out
-    // quickly as the pool fills, and stop altogether past ~1300 effects)
-    const busy = S.fx.length / 1100, speed = v ? v.length() : 0;
+    // quickly as the pool fills, and stop altogether past ~1300 effects). An explosion's own debris (the star of trails
+    // round it) never stops: with a lot going off at once its trails get fewer, bigger puffs instead, and they don't
+    // count towards the others' limit
+    const star = key?.kind === 'ember', busy = (S.fx.length - (star ? 0 : S.starN || 0)) / 1100, speed = v ? v.length() : 0;
+    const thinK = star ? Math.min(1 + 2 * Math.max(0, busy - 0.45), 3.5) : 1;
     const vip = big > 1;   // (the ending's blaze goes on past the cap, with fewer, bigger puffs: it's what the shot is of)
-    if (busy > 1.2 && !vip) return;   // (never the blaze: the radar plane's flares and their smoke fill the pool for seconds, and it fell unlit until they were gone)
-    const spacing = (kind === 'smoke' ? 1.6 : 1.4) * Math.max(1, speed / 45) * (vip ? big : 1 + 3 * Math.max(0, busy - 0.35));
+    if (busy > 1.2 && !vip && !star) return;   // (never the blaze: the radar plane's flares and their smoke fill the pool for seconds, and it fell unlit until they were gone)
+    const spacing = (kind === 'smoke' ? 1.6 : 1.4) * Math.max(1, speed / 45) * (vip ? big : star ? thinK : 1 + 3 * Math.max(0, busy - 0.35));
     spacingNow = spacing;
     if (!key) { make(p); return; }
     let st = lastAt.get(key);
@@ -569,7 +572,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       const n = Math.min(Math.floor(d / spacing), 40);
       for (let k = 1; k <= n; k++) make(e.p.clone().lerp(p, k / n));
       e.p.copy(p); e.t = 0;
-    } else if ((e.t += 1 / 60) > 0.1) { make(p); e.t = 0; e.p.copy(p); }
+    } else if ((e.t += 1 / 60) > (star ? 0.1 * thinK * thinK : 0.1)) { make(p); e.t = 0; e.p.copy(p); }
   };
   // things burning on the ground: crash sites and landed debris
   const fires = [];
@@ -587,14 +590,14 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const drones = [], partsGone = (P) => { for (const n in P) if (P[n].broken) return true; return false; };
   await lodReady();
   for (let k = 0; k < roster.length; k++) {
-    const d = { obj: roster[k].clone(true), def: roster[k].userData.def || {}, alive: true, falling: false, respawn: 0, t: 0, spin: 0, dir: 1, R: 1000, speed: 180,
+    const lods = lodLevels(roster[k], (o) => !!(o.userData.prop || o.userData.spinY));   // (before the copy: it trims the model)
+    const d = { lods, obj: roster[k].clone(true), def: roster[k].userData.def || {}, alive: true, falling: false, respawn: 0, t: 0, spin: 0, dir: 1, R: 1000, speed: 180,
       pos: new THREE.Vector3(), vel: new THREE.Vector3(), centre: new THREE.Vector3() };
     scene.add(d.obj);
     d.model = d.obj.children[0];
     d.props = []; d.spinners = []; d.obj.traverse(o => { if (o.userData.prop) d.props.push(o); if (o.userData.spinY) d.spinners.push(o); });
     d.dmg = new Damage(d.model, scene, terrain, emit);
-    d.lods = lodLevels(roster[k], (o) => !!(o.userData.prop || o.userData.spinY));
-    d.lod = lodOf(d.obj, d.lods, { full: () => !d.alive || d.falling || d.dmg.dead || partsGone(d.dmg.parts), least: () => d.bay > 0 ? 2 : 1 });   // (a bomb bay's doors open: seen up close)
+    d.lod = lodOf(d.obj, d.lods, { pieces: () => !d.alive || d.falling || d.bay > 0 || d.dmg.dead || partsGone(d.dmg.parts) });
     drones.push(d);
     placeDrone(d, k);
   }
@@ -659,8 +662,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (d.pos.y < terrain.heightAt(d.pos.x, d.pos.z) + 2) {
         explode(d.pos, d.vel, d.def.hitRadius > 15 ? 3.2 : 2.0);
         // a charred wreck stays on the ground and burns, with a smoke column drifting downwind
-        d.lod?.set(0); const wreck = d.obj.clone(true), old = []; wreck.traverse(o => { if (o.userData.lod) old.push(o); }); for (const o of old) o.removeFromParent();
-        lodOf(wreck, d.lods, { least: () => 3 });   // (far off, where what's missing can't be made out)
+        d.lod?.set(0); d.lod?.detail(0); const wreck = d.obj.clone(true), old = []; wreck.traverse(o => { if (o.userData.lod) old.push(o); }); for (const o of old) o.removeFromParent();
+        lodOf(wreck, d.lods, { pieces: () => true });
         wreck.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); if (o.material.color) o.material.color.multiplyScalar(0.18); } });
         const g = terrain.heightAt(d.pos.x, d.pos.z);
         wreck.position.set(d.pos.x, g + 0.6, d.pos.z);
@@ -966,7 +969,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       S.fx.push({ pri: 1, kind: 'smoke', p: p.clone().addScaledVector(d, 1), v: d.add(carry).add(new THREE.Vector3(0, 3, 0)), t: -0.35 - Math.random() * 0.6,
         life: 7 + Math.random() * 4, s: (6 + Math.random() * 5) * scale, seed: Math.random(), dark: 1, rise: 1 });
     }
-    for (let k = 0; embers && k < Math.round(6 * scale) + 2; k++) {
+    const arms = Math.round(6 * scale) + 2;   // (a pile-up of blasts: a star of fewer arms each)
+    for (let k = 0; embers && k < (S.fx.length > 1500 ? Math.min(arms, 10) : arms); k++) {
       const d = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8 - 0.15, Math.random() - 0.5).normalize().multiplyScalar((35 + Math.random() * 60) * scale);
       S.fx.push({ pri: 1, kind: 'ember', p: p.clone(), v: d.add(carry), t: 0, life: 1.2 + Math.random() * 1.6, s: 0.45 + Math.random() * 0.4 });
     }
@@ -2140,7 +2144,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         glow.push(e.p, tail, 1.0, 0.7, 0.35, 0.9 * (1 - k), e.s);
       } else glow.push(e.p, null, 1.0, 0.85, 0.55, 3.0 * (1 - k), e.s, 0.5);
     }
-    sweep(S.fx);
+    S.starN = sweep(S.fx);
     // contrails: cloud that forms a moment after it's laid (well behind the flame and the haze), swells, thins out
     for (const e of cfx) {
       e.t += dt; if (e.t < 0 || e.t >= e.life) continue;

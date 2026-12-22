@@ -160,7 +160,7 @@ export async function loadGround(type) {
 }
 
 // its low-detail levels (lod.js), with its turning parts; made once a type
-export async function groundLod(type) { await lodReady(); return lodLevels(await cache[type], (n) => /^PIV_/.test(n.name)); }
+export async function groundLod(type) { await lodReady(); return lodLevels(await cache[type], (n) => /^PIV_/.test(n.name), true); }
 
 // the anti-aircraft gun's moving parts (the source's own pivots): turret (yaw about its up axis), guns (pitch: + raises
 // them), radar (spins)

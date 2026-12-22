@@ -9,7 +9,7 @@ import { loadSu30 } from './su30.js';
 import { loadF35 } from './f35.js';
 import { createHangar, reachInside, SHELTER } from './hangar.js';
 import { bakeRigid } from './bake.js';
-import { lodClear, lodStep, lodStats, lodSwitch } from './lod.js';
+import { lodClear, lodStep, lodStats, lodSwitch, shadowCopies } from './lod.js';
 import { Aircraft } from './flight/aircraft.js';
 import { instruct } from './flight/instructor.js';
 import { CameraRig } from './camera.js';
@@ -1807,6 +1807,7 @@ const shadowCam = new THREE.OrthographicCamera(-14, 14, 14, -14, 1, 400);
 shadowCam.layers.set(5);
 const shadowMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 jet.object.traverse(o => { if (o.isMesh && o.material.type !== 'ShaderMaterial') o.layers.enable(5); });
+const drawShadow = MODE === 'lobby' ? (fn) => fn() : shadowCopies(jet.object, 5);
 const _shadowM = new THREE.Matrix4(), _clr = new THREE.Color();
 function playerShadow(time) {
   const U = terrain.uniforms;
@@ -1818,7 +1819,7 @@ function playerShadow(time) {
   shadowCam.position.copy(drawPos).addScaledVector(sunDir, 200); shadowCam.lookAt(drawPos); shadowCam.updateMatrixWorld();
   const prevT = renderer.getRenderTarget(), prevA = renderer.getClearAlpha(); renderer.getClearColor(_clr);
   renderer.setRenderTarget(shadowRT); renderer.setClearColor(0x000000, 1); renderer.clear();
-  scene.overrideMaterial = shadowMat; renderer.render(scene, shadowCam); scene.overrideMaterial = null;
+  scene.overrideMaterial = shadowMat; drawShadow(() => renderer.render(scene, shadowCam)); scene.overrideMaterial = null;
   renderer.setRenderTarget(prevT); renderer.setClearColor(_clr, prevA);
   U.uShadow.value = shadowRT.texture;
   U.uShadowMat.value.multiplyMatrices(shadowCam.projectionMatrix, shadowCam.matrixWorldInverse);
