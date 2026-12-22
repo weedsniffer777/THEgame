@@ -19,6 +19,13 @@ const buf = {};
 let noise = null;
 
 function vol() { return Math.max(0, Math.min(1, settings.volume ?? 0.8)); }
+// three groups under the master volume, each its own slider (settings volFx / volEng / volUi, 0..1): explosions and
+// weapons (everything placed in the world but engines), engines (ours, the enemies', flybys, the airflow), UI (menu
+// clicks, buying, the lock tone, the missile warning)
+const BUS = { fx: 'volFx', eng: 'volEng', ui: 'volUi' }, bus = {};
+const busVol = (k) => Math.max(0, Math.min(1, settings[BUS[k]] ?? 1));
+const ENG = new Set(['start', 'spoolup', 'spooldown', 'flyby']), UI = new Set(['click', 'kaching', 'bleep']);
+const busOf = (name) => ENG.has(name) ? 'eng' : UI.has(name) ? 'ui' : 'fx';
 function ensure() {
   if (ctx || !AC) return ctx;
   try { ctx = new AC(); } catch (e) { return null; }
@@ -26,6 +33,7 @@ function ensure() {
   comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 6; comp.attack.value = 0.004; comp.release.value = 0.25;
   out = ctx.createGain(); out.gain.value = vol();
   out.connect(comp); comp.connect(ctx.destination);
+  for (const k in BUS) { bus[k] = ctx.createGain(); bus[k].gain.value = busVol(k); bus[k].connect(out); }
   onHalt(on => { if (!ctx) return; if (on) ctx.suspend(); else if (started) ctx.resume(); });
   // white noise (the airflow)
   noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -57,10 +65,10 @@ const dull = (d, k = 900) => Math.max(260, Math.min(18000, 18000 * Math.exp(-d /
 function panOf(d) { return d < 1 ? 0 : Math.max(-0.85, Math.min(0.85, (_d.x * L.right.x + _d.y * L.right.y + _d.z * L.right.z) / d * 0.85)); }
 
 // a chain for one sound: filter -> gain -> pan -> out
-function chain() {
+function chain(to = 'fx') {
   const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 18000; f.Q.value = 0.5;
   const g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-  f.connect(g); if (p) { g.connect(p); p.connect(out); } else g.connect(out);
+  f.connect(g); if (p) { g.connect(p); p.connect(bus[to]); } else g.connect(bus[to]);
   return { f, g, p, in: f };
 }
 function place(ch, p, ref, gain, t = 0) {
@@ -84,7 +92,7 @@ function once(name, p, { ref = 40, gain = 1, rate = 1, dur = 0, offset = 0, dela
   if (!ctx || !R || !buf[name]) return;
   const d = p ? rel(p) : 0; if (d > maxD) return;
   const s = src(name, rate); if (!s) return;
-  const ch = chain();
+  const ch = chain(busOf(name));
   ch.g.gain.value = gain * (p ? distGain(d, ref, roll) : 1); ch.f.frequency.value = p ? dull(d, air) : 18000; if (ch.p && p) ch.p.pan.value = panOf(d);
   // (hp: a high-pass to dry it up (Hz); peak: a presence lift at 3.2 kHz (dB) for bite)
   let n = s;
@@ -126,7 +134,7 @@ function motor(p, ref, gain, len) {
 // always there: most at idle and in burner), the turbine whine (more with power), and in burner a deeper rumble (the
 // roar low-passed) with a faint crackle of fire in it
 function engine(big = false, own = false, prop = false) {   // (prop: the bomber's turboprops, the propeller recording in place of the roar)
-  const ch = chain();
+  const ch = chain('eng');
   const mk = (name, lp) => {
     const s = src(name, 1, true); if (!s) return null;
     const g = ctx.createGain(); g.gain.value = 0;
@@ -163,7 +171,7 @@ export const audio = {
       const b = e.target?.closest?.('button, .tab, .card, .tile, .sp, .mode, .bar, .pk, [data-act], .arrow');
       if (b && !b.closest('#touch') && !b.disabled) audio.click();
     }, true);
-    onSetting((k) => { if (k === 'volume' && out) out.gain.setTargetAtTime(vol(), ctx.currentTime, 0.05); });
+    onSetting((k) => { if (!ctx) return; if (k === 'volume' && out) out.gain.setTargetAtTime(vol(), ctx.currentTime, 0.05); for (const b in BUS) if (k === BUS[b] && bus[b]) bus[b].gain.setTargetAtTime(busVol(b), ctx.currentTime, 0.05); });
     R = { camera, ac, jet, weapons, hostile, cfg, lobby, me: null, wind: null, gun: null, foes: new Map(), passes: new Map(), seen: new WeakSet(), foeGuns: [],
       lastPos: null, flareT: new Map(), rocketT: 0, hitT: 0, booms: [], fade: 1, tone: null, warn: null, warnT: 0, gunOn: false };
     onEnd(() => { for (const s of [...live]) { try { s.stop(); } catch (e) { } } live.clear(); R = null; });
@@ -248,7 +256,7 @@ export const audio = {
       }
     }
     const ias = ac.t?.ias || 0, near = rel(ac.pos) < 150;
-    if (!R.wind && noise) { const s = src('noise', 1, true), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.Q.value = 0.6; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(out); s.start(); R.wind = { s, f, g }; }
+    if (!R.wind && noise) { const s = src('noise', 1, true), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.Q.value = 0.6; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(bus.eng); s.start(); R.wind = { s, f, g }; }
     if (R.wind) {
       const drag = 0.5 * (ac.airbrake || 0) + 0.3 * (ac.gear || 0), aoa = Math.min(1, Math.abs(ac.t?.aoa || 0) / 25);
       const w = alive && near && !ac.onGround ? Math.min(0.2, 0.14 * (ias / 220) ** 2 * (1 + drag + 0.6 * aoa)) * (1 - 0.75 * (R.quiet || 0)) : 0;   // (ahead of a supersonic jet: hushed)
@@ -363,7 +371,7 @@ export const audio = {
     const locked = alive && lockable && S.seeker && S.lock >= S.lockTime;
     if (locked && !R.tone) {
       const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = 1750; g.gain.value = 0;
-      g.gain.setTargetAtTime(0.028, ctx.currentTime, 0.01); o.connect(g); g.connect(out); o.start(); live.add(o); o.onended = () => live.delete(o); R.tone = { o, g };
+      g.gain.setTargetAtTime(0.028, ctx.currentTime, 0.01); o.connect(g); g.connect(bus.ui); o.start(); live.add(o); o.onended = () => live.delete(o); R.tone = { o, g };
     }
     if (R.tone && !locked) { const at = ctx.currentTime; R.tone.g.gain.setTargetAtTime(0, at, 0.015); R.tone.o.stop(at + 0.08); R.tone = null; }
     // (two rhythms: a missile still far off, a faint slow steady beep; inside 2.5 km quick loud beeps, quicker still

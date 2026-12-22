@@ -45,7 +45,10 @@ export function createSettingsPage({ onBack }) {
       <div class="row"><span>SCREEN SHAKE</span><span class="seg" data-set="shake"><button data-v="default">DEFAULT</button><button data-v="less">LESS</button><button data-v="off">OFF</button></span></div>
     </div>
     <div class="tab" data-tab="audio">
-      <div class="row slide"><span>VOLUME</span><span class="rng vol"><input type="range" min="0" max="1" step="0.01" data-set="volume" aria-label="Volume"><b class="val"></b></span></div>
+      <div class="row slide"><span>MASTER VOLUME</span><span class="rng vol"><input type="range" min="0" max="1" step="0.01" data-set="volume" aria-label="Master volume"><b class="val"></b></span></div>
+      <div class="row slide"><span>EXPLOSIONS AND WEAPONS</span><span class="rng vol"><input type="range" min="0" max="1" step="0.01" data-set="volFx" aria-label="Explosions and weapons volume"><b class="val"></b></span></div>
+      <div class="row slide"><span>ENGINES</span><span class="rng vol"><input type="range" min="0" max="1" step="0.01" data-set="volEng" aria-label="Engines volume"><b class="val"></b></span></div>
+      <div class="row slide"><span>UI</span><span class="rng vol"><input type="range" min="0" max="1" step="0.01" data-set="volUi" aria-label="UI volume"><b class="val"></b></span></div>
     </div>
     </div>
     <button class="more up" data-act="top" aria-label="Scroll up">${ARROW}</button>
@@ -60,9 +63,10 @@ export function createSettingsPage({ onBack }) {
   rng.addEventListener('input', () => { const v = Math.pow(4, +rng.value); rngVal.textContent = v.toFixed(2); paintRng(); setSetting('mouseSens', Math.round(v * 100) / 100); });
 
   // volume: 0..100 %
-  const vrng = el.querySelector('.vol input'), vVal = el.querySelector('.vol .val');
-  const syncVol = () => { const v = settings.volume ?? 0.8; vrng.value = String(v); vVal.textContent = Math.round(v * 100); vrng.style.setProperty('--f', `${(v * 100).toFixed(1)}%`); };
-  vrng.addEventListener('input', () => { setSetting('volume', Math.round(+vrng.value * 100) / 100); syncVol(); });
+  // (master, then explosions and weapons, engines, UI: each 0..100 %)
+  const vols = [...el.querySelectorAll('.vol')].map(w => ({ r: w.querySelector('input'), v: w.querySelector('.val'), k: w.querySelector('input').dataset.set }));
+  const syncVol = () => { for (const { r, v, k } of vols) { const x = settings[k] ?? (k === 'volume' ? 0.8 : 1); r.value = String(x); v.textContent = Math.round(x * 100); r.style.setProperty('--f', `${(x * 100).toFixed(1)}%`); } };
+  for (const { r, k } of vols) r.addEventListener('input', () => { setSetting(k, Math.round(+r.value * 100) / 100); syncVol(); });
 
   // the scrolling: our own bar on the left (drag it, or click the track), and a dark fade with an arrow at whichever
   // edge has more beyond it (the arrow jumps to that end)

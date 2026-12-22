@@ -2130,7 +2130,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
       let ours = null, foe = null, fd = Infinity;
       for (const b of bases) {
         if (b.convoy) continue;
-        if (b.side !== 'foe') { ours ??= b; continue; }
+        if (b.side !== 'foe') { if (!(TUT_MODE && tutActive())) ours ??= b; continue; }   // (Mission 1's lessons: no pointer to our base until they're over)
         if (b.fallen || b.frac() <= (GM?.lost ?? 0)) continue;
         const dd = b.centre.distanceToSquared(ac.pos); if (dd < fd) { fd = dd; foe = b; }
       }
@@ -2853,6 +2853,14 @@ if (MODE === 'lobby') {
     .map(([k, name, img]) => ({ img: `ui/enemies/${img}.png`, name, n: SIEGE.convoys.reduce((n, c) => n + siegeCols(SIEGE, c).reduce((m, col) => m + col.kinds.filter(u => u === k).length, 0), 0) })).filter(f => f.n)
     .concat([{ img: 'ui/enemies/attacker.png', name: 'Attacker', n: SIEGE.raids.pool }]);
   lobbyRedraw = () => ui.redrawMap();
+  // (free flight's maps opened all at once ('free:*'): each map new on its own, and the FREE FLIGHT button new until it's
+  // first opened ('mode:free'); the starting map never new)
+  if (save.fresh.includes('free:*')) {
+    save.fresh = save.fresh.filter(f => f !== 'free:*');
+    for (const m of MAPS) if (m !== 'engadin' && !save.fresh.includes(`free:${m}`)) save.fresh.push(`free:${m}`);
+    if (!save.fresh.includes('mode:free')) save.fresh.push('mode:free');
+    writeSave();
+  }
   const ui = createLobby({
     free: { settings: save.free = freeSettings(save.free), types: FREE_TYPES, units: FREE_UNITS, spots: freeSpots, fields: (m) => (FREE_FIELDS[m] || []).map(F => { const f = fieldStart(F); return [(f.x + 20000) / 40000, (f.z + 20000) / 40000, f.heading]; }), onChange: (s) => { save.free = s; writeSave(); } },
     stats,
@@ -2912,6 +2920,22 @@ if (MODE === 'lobby') {
     },
   });
   onBindings(() => ui.refresh());   // (the flares' key under the pentagon)
+  // what was just opened, told once the lobby is up (save.pops: each told once), one popup after another: free flight
+  // (after Mission 2: LATER or CHECK IT OUT, which opens it), then each new jet (New airplane, OK)
+  {
+    const queue = [];
+    if (save.fresh.includes('mode:free') && !save.pops?.free) queue.push(() => ({ k: 'free', box: { title: 'Free flight unlocked!', warn: false,
+      extra: '<div class="apop"><img src="ui/pop/free.jpg" alt="" draggable="false"></div>',
+      buttons: [{ label: 'LATER' }, { label: 'CHECK IT OUT', act: () => ui.openMode('free') }] } }));
+    for (const p of HANGAR) if (save.fresh.includes(p.id) && isUnlocked('planes', p.id) && !save.pops?.['plane:' + p.id])
+      queue.push(() => ({ k: 'plane:' + p.id, box: { title: 'New airplane', warn: false, extra: '<div class="apop nopic"></div>', buttons: [{ label: 'OK', main: true }] } }));
+    const next = () => {
+      const f = queue.shift(); if (!f) return;
+      const { k, box } = f(); (save.pops ||= {})[k] = true; writeSave();
+      confirmBox({ ...box, onClose: () => setTimeout(next, 250) });
+    };
+    if (queue.length) { const wait = () => loading.on || document.querySelector('.confirm') ? setTimeout(wait, 300) : setTimeout(next, 500); wait(); }
+  }
   // The lobby's part of the air-to-ground tutorial: once Mission 1 is beaten (and until those lessons are done,
   // save.agDone), a short line high in the centre and a spotlight with an arrow on what to press, one thing at a time,
   // from wherever the player is: the new jet (the Su-25), its rockets (a click on that row, even if it's already the
@@ -2982,14 +3006,15 @@ function frame(now) {
 requestAnimationFrame(frame);
 // --- dev kit: model viewer -------------------------------------------------------------------
 const viewer = {
-  on: false, az: 2.4, el: -0.35, dist: 18, drag: null,
+  on: false, az: 2.4, el: -0.35, dist: 18, drag: null, roll: 0, fov: 40,   // (roll: the camera turned about its line of sight, deg; fov: the lens, deg)
   place() {
     const o = jet.object;
     const d = new THREE.Vector3(Math.sin(this.az) * Math.cos(this.el), Math.sin(this.el), Math.cos(this.az) * Math.cos(this.el)).multiplyScalar(this.dist);
     camera.position.copy(o.position).add(d.applyQuaternion(o.quaternion));
     camera.up.set(0, 1, 0).applyQuaternion(o.quaternion);
     camera.lookAt(o.position);
-    if (camera.fov !== 40) { camera.fov = 40; camera.updateProjectionMatrix(); }
+    if (this.roll) camera.rotateZ(this.roll * Math.PI / 180);
+    if (camera.fov !== this.fov) { camera.fov = this.fov; camera.updateProjectionMatrix(); }
   },
 };
 function setViewer(on) {
@@ -3114,7 +3139,7 @@ kitBtn.addEventListener('click', e => { e.stopPropagation(); kitMenu.hidden = !k
 document.getElementById('kit-viewer').addEventListener('click', e => {
   e.stopPropagation(); kitMenu.hidden = true;
   setViewer(true);
-  import('./dev.js').then(m => m.openViewer(viewerAnim, () => setViewer(false), jet.damage, jet));
+  import('./dev.js').then(m => m.openViewer(viewerAnim, () => setViewer(false), jet.damage, jet, viewer));
 });
 
 // touch screens: drag to aim, throttle slider, fire and switch buttons, bigger hit radius

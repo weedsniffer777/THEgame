@@ -56,13 +56,15 @@ export function toggleDev({ ac, terrain, renderer, spawn }) {
 // door, set the pose it shuts to (hinge angle, offset x / y / z in cm, turn x / y / z in deg; kept in this browser),
 // copy them all out
 let vgui, dgui;
-export function openViewer(anim, exit, damage, jet) {
+export function openViewer(anim, exit, damage, jet, cam = null) {
   // (one page: a new run's jet gets its own panels; the last run's drove its jet, or were taken off the page with it)
   if (vgui && (vgui._jet !== jet || !vgui.domElement.isConnected)) { vgui.destroy(); dgui?.destroy(); vgui = dgui = null; }
   if (vgui) { vgui.show(); dgui?.show(); return; }
   vgui = new GUI({ title: 'cinematic camera' }); vgui._jet = jet;
   vgui.domElement.style.top = '70px';
   vgui.add({ exit: () => { vgui.hide(); dgui?.hide(); exit(); } }, 'exit').name('exit viewer');   // (first: always in reach, whatever the screen)
+  // (the camera: drag to turn round the jet; here its roll about the line of sight, its distance and its lens)
+  if (cam) { const c = vgui.addFolder('camera'); c.add(cam, 'roll', -180, 180, 1).name('roll (deg)'); c.add(cam, 'dist', 4, 80, 0.5).name('distance (m)'); c.add(cam, 'fov', 8, 90, 1).name('lens (deg)'); }
   const a = vgui.addFolder('animation');
   a.add(anim, 'cycle').name('play all');
   a.add(anim, 'pitch', -1, 1, 0.01); a.add(anim, 'roll', -1, 1, 0.01); a.add(anim, 'yaw', -1, 1, 0.01);
