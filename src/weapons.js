@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { startCrippled, stepCrippled } from './flight/crippled.js';
 import { Damage, attachToPart, FATAL, PART_HP, BODY_HP } from './damage.js';
+import { lodLevels, lodOf, lodReady } from './lod.js';
 import { FOG_GLSL, fogUniforms } from './world/sky.js';
 
 // the renderer's tone mapping and output colour space, as a function (so opacity can be applied after it)
@@ -583,7 +584,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   }
   // enemyProto may be one prototype or a list of { proto, count }
   const roster = Array.isArray(enemyProto) ? enemyProto.flatMap(e => Array(e.count).fill(e.proto)) : Array(cfg.drones).fill(droneProto);
-  const drones = [];
+  const drones = [], partsGone = (P) => { for (const n in P) if (P[n].broken) return true; return false; };
+  await lodReady();
   for (let k = 0; k < roster.length; k++) {
     const d = { obj: roster[k].clone(true), def: roster[k].userData.def || {}, alive: true, falling: false, respawn: 0, t: 0, spin: 0, dir: 1, R: 1000, speed: 180,
       pos: new THREE.Vector3(), vel: new THREE.Vector3(), centre: new THREE.Vector3() };
@@ -591,6 +593,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     d.model = d.obj.children[0];
     d.props = []; d.spinners = []; d.obj.traverse(o => { if (o.userData.prop) d.props.push(o); if (o.userData.spinY) d.spinners.push(o); });
     d.dmg = new Damage(d.model, scene, terrain, emit);
+    d.lods = lodLevels(roster[k], (o) => !!(o.userData.prop || o.userData.spinY));
+    d.lod = lodOf(d.obj, d.lods, { full: () => !d.alive || d.falling || d.dmg.dead || partsGone(d.dmg.parts), least: () => d.bay > 0 ? 2 : 1 });   // (a bomb bay's doors open: seen up close)
     drones.push(d);
     placeDrone(d, k);
   }
@@ -655,7 +659,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (d.pos.y < terrain.heightAt(d.pos.x, d.pos.z) + 2) {
         explode(d.pos, d.vel, d.def.hitRadius > 15 ? 3.2 : 2.0);
         // a charred wreck stays on the ground and burns, with a smoke column drifting downwind
-        const wreck = d.obj.clone(true);
+        d.lod?.set(0); const wreck = d.obj.clone(true), old = []; wreck.traverse(o => { if (o.userData.lod) old.push(o); }); for (const o of old) o.removeFromParent();
+        lodOf(wreck, d.lods, { least: () => 3 });   // (far off, where what's missing can't be made out)
         wreck.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); if (o.material.color) o.material.color.multiplyScalar(0.18); } });
         const g = terrain.heightAt(d.pos.x, d.pos.z);
         wreck.position.set(d.pos.x, g + 0.6, d.pos.z);

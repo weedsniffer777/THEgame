@@ -6,6 +6,7 @@
 //    its search radar spins: object.userData.rig, aim(yaw, pitch) in radians, tick(dt) spins the radar).
 // Sizes: the source's scale times SCALE, so each is its real size (the tent ~9.8 m long, the car (APC) ~6.1 m, the hangar ~20 m wide and ~36 m
 // deep, the tower ~8.5 m tall, the truck ~7.6 m long, the spaag ~7.7 m).
+import { lodLevels, lodReady } from './lod.js';
 import * as THREE from 'three';
 import { loadGltfJson } from './gltf.js';
 import { mergeStatic } from './hangar.js';
@@ -157,6 +158,9 @@ export async function loadGround(type) {
   if (T.missile) rigLauncher(o, T);
   return o;
 }
+
+// its low-detail levels (lod.js), with its turning parts; made once a type
+export async function groundLod(type) { await lodReady(); return lodLevels(await cache[type], (n) => /^PIV_/.test(n.name)); }
 
 // the anti-aircraft gun's moving parts (the source's own pivots): turret (yaw about its up axis), guns (pitch: + raises
 // them), radar (spins)

@@ -9,6 +9,7 @@ import { loadSu30 } from './su30.js';
 import { loadF35 } from './f35.js';
 import { createHangar, reachInside, SHELTER } from './hangar.js';
 import { bakeRigid } from './bake.js';
+import { lodClear, lodStep, lodStats, lodSwitch } from './lod.js';
 import { Aircraft } from './flight/aircraft.js';
 import { instruct } from './flight/instructor.js';
 import { CameraRig } from './camera.js';
@@ -311,7 +312,7 @@ const roster = SURV ? [...(awacsProto ? [{ proto: awacsProto, count: AN.awacs }]
   GM ? [{ proto: enemyProto, count: BASIC2 ? 0 : GM.fighters.filter(f => !f.heavy && !f.light).length }, ...(GM.free ? [{ proto: lightProto, count: GM.fighters.filter(f => f.light).length }] : []), { proto: heavyProto, count: BASIC2 ? 0 : GM.fighters.filter(f => f.heavy).length }] :   // (Mission 2: fighters over the enemy bases, more sent in later)
   MODE !== 'free' && MODE !== 'lobby' ? [{ proto: bomberProto, count: BASIC ? 2 : 10 }] :   // (Mission 1: the bomber formation alone, no escorts)
   [{ proto: enemyProto, count: WEAPONS.drones - 1 }, { proto: bomberProto, count: 1 }];
-window.__loadStage = 'weapons';
+window.__loadStage = 'weapons'; lodClear(); window.__lod = { stats: lodStats, on: lodSwitch, step: lodStep };
 const weapons = await createWeapons(scene, jet, ac, WCFG, terrain, roster);
 storesLeft = weapons.storesLeft;
 if (gone()) return;
@@ -2506,6 +2507,7 @@ function frameBody(now) {
   if (sndStart) { sndStart = false; if (ac.onGround && ac.vel.length() < 2 && MODE !== 'lobby') audio.startup(); }   // (a ground start: the engine lights)
   { let nt = null; if (!dead) for (const m of weapons.S.missiles) if (mslThreat(m)) { const d = m.p.distanceTo(ac.pos); if (nt == null || d < nt) nt = d; }
     audio.frame(vdt, { dead: dead > 0 || MODE === 'lobby', threat: nt }); }
+  lodStep(camera, renderer.domElement.height);
   renderer.render(scene, camera);
   // heat shimmer behind our own nozzles (dry power a little, afterburner a lot)
   // (a jet without an afterburner shimmers hard at full dry power: there's no burner to save the strong haze for)
@@ -3054,7 +3056,7 @@ const viewer = {
     const [w, h] = this.size.split('x').map(Number), pr = renderer.getPixelRatio();
     renderer.setPixelRatio(1); renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix(); this.place(); camera.updateMatrixWorld();
-    terrain.update(camera); renderer.render(scene, camera); if (hazeArgs) haze.render(camera, ...hazeArgs);
+    terrain.update(camera); lodStep(camera, h); renderer.render(scene, camera); if (hazeArgs) haze.render(camera, ...hazeArgs);
     canvas.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `shot-${PLANE}-${w}x${h}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, 'image/png');
     renderer.setPixelRatio(pr); resize();
   },   // (roll: the camera turned about its line of sight, deg; fov: the lens, deg)

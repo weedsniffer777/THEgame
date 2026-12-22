@@ -10,7 +10,8 @@
 // LAYOUTS: 'enemy' (Mission 2's: hangars, trucks, tents, towers, anti-aircraft guns), 'friendly' (Mission 1's, at the
 // valley's far end: what the bombers are coming for). findFlat finds a spot for one.
 import * as THREE from 'three';
-import { loadGround } from '../ground.js';
+import { loadGround, groundLod } from '../ground.js';
+import { lodOf, LOD_MIN_PX } from '../lod.js';
 
 // [type, x, z, turn (deg; 0 = facing +Z, the base's front), out (1: off to the side, not counted in the base's strength)]
 export const LAYOUTS = {
@@ -50,8 +51,9 @@ export const LAYOUTS = {
   // (freeflight.js freeInit: ~20 slots a base, filled only with the ticked types)
   free: [
     ['hangar', -26, -50, 0], ['hangar', 26, -50, 0],
-    ['tent', 100, -20, 90], ['tent', 115, -20, 90], ['tent', 130, -20, 90], ['tent', -10, -120, 0], ['tent', 10, -120, 0],
-    ['tower', -90, -100, 45], ['tower', 160, 60, -135],
+    // (all within ~105 m of the middle: the units' inner ring starts at 125)
+    ['tent', 70, -15, 90], ['tent', 85, -15, 90], ['tent', 100, -15, 90], ['tent', -10, -98, 0], ['tent', 10, -98, 0],
+    ['tower', -70, -76, 45], ['tower', 84, 62, -135],
   ],
   // Mission 3's enemy airfield on the PLAINS: three hangars in a row, doors to the front, trucks and an APC before them, a
   // tent row, a tower at two corners, the usual guns out round it; the jets stand on the apron before the hangars (the
@@ -96,8 +98,6 @@ export const LAYOUTS = {
 export const BASE_HP = { sam: 22, hangar: 50, tower: 12, tent: 8, truck: 12, car: 9, spaag: 16, tank: 40, artillery: 34 };
 // the anti-aircraft guns: reach, rounds a second (both barrels), bursts on and off, their scatter
 export const AA0 = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6], spread: 0.011, walk: 0.05, speed: 1000, dmg: 0.55, lead: [0.5, 0.95], friendDmg: 0.5 };   // (lead: the share of the lead it takes, per burst)
-// beyond these (m) a ground thing isn't drawn: hangars, everything else
-export const LOD = { big: 16000, small: 6500 };
 // a surface-to-air missile launcher: sees us out to reach (times our stealth) while we're more than low m over the
 // ground under us and in its line of sight, swings onto us (yaw / pitch rad/s), fires once it has held us for lock s,
 // one missile of a base's in the air at a time, its rail reloaded every reload s
@@ -238,8 +238,10 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   const group = new THREE.Group();
   group.name = 'base';
   const objs = await Promise.all(L.map(([type]) => loadGround(type)));
+  const lods = {}; for (const [type] of L) lods[type] ??= await groundLod(type);
   const items = [], guns = [], launchers = [];
   L.forEach(([type, lx, lz, turn, out], k) => {
+    lodOf(objs[k], lods[type], { min: LOD_MIN_PX });   // (few pixels wide it's drawn in low detail, under about one not at all; the HUD's boxes still show it)
     const o = objs[k], wx = x + lx * c + lz * s, wz = z - lx * s + lz * c, yaw = hd + turn * Math.PI / 180;
     // on the ground: the lowest of its footprint's corners and middle, so a slope buries its uphill side a little
     // rather than leaving the downhill side in the air
@@ -367,15 +369,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   // the guns: when our jet is within reach and in sight, the turret swings onto where it will be (its lead, and the
   // drop of the rounds) and fires bursts, each starting off a little wide and walking in
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _m = new THREE.Vector3(), _up = new THREE.Vector3();
-  // far away the small things aren't drawn at all (a few pixels at most; the HUD's boxes still show them): the
-  // cheap stand-in for a lower detail level. Looked at every ~0.5 s
-  let lodT = 0, hold = false;
-  function lod(at) {
-    for (const it of items) {
-      const far = it.type === 'hangar' ? LOD.big : LOD.small, dx = it.x - at.x, dz = it.z - at.z, vis = dx * dx + dz * dz < far * far;
-      if (it.object.visible !== vis) it.object.visible = vis;
-    }
-  }
+  let hold = false;
   // fallen (its strength down to where the mission counts it destroyed): the base shot's blasts (one huge one in its
   // middle, then more across it over the next second: blast) and everything of it still standing goes up, one after
   // another over ~1.5 s; its anti-aircraft guns stay (they fight on)
@@ -397,7 +391,6 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       onBoom?.(q.big);
     }
     if (fallQ?.length) { for (const q of fallQ) q.t -= dt; while (fallQ.length && fallQ[0].t <= 0) { const { it } = fallQ.shift(); hitItem(it, 1e9, it.pos, 'fall'); } }
-    if (hostile && (lodT -= dt) <= 0) { lodT = 0.5; lod(hostile.PLAYER.pos); }
     for (const m of movers) if (m.it.alive && !(m.open && m.done)) drive(m, dt);
     if (shellAt) siege(dt);
     if (launchers.length) samStep(dt);
