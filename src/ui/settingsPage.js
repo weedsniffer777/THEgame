@@ -9,6 +9,7 @@ import { ACTIONS, bindings, bind, resetBindings, onBindings, keyLabel, mouseIcon
 import { ICONS } from './tutorial.js';
 import { isTouch } from '../touch.js';
 import { openLayoutEditor, resetLayout, LAYOUT_PICTURE } from './touchLayout.js';
+import { creditsHTML } from '../credits.js';
 
 const showKeys = !isTouch || matchMedia('(any-pointer: fine)').matches;   // (a touch screen with a mouse too: both)
 const ARROW = `<svg viewBox="0 0 24 14" width="24" height="14"><path d="M3 3l9 8 9-8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -17,7 +18,11 @@ export function createSettingsPage({ onBack }) {
   const el = document.createElement('div');
   el.className = 'page settings';
   const groups = [...new Set(ACTIONS.map(a => a.group))];
+  // (the credits: a tiny (i) in the top right corner, a white disc with the i cut out of it; a scrolling box under it)
+  const INFO = `<svg viewBox="0 0 24 24" width="22" height="22"><path fill="#fff" fill-rule="evenodd" d="M12 1a11 11 0 1 1 0 22a11 11 0 1 1 0-22zM10.6 5.4h2.8v2.8h-2.8zM10.6 10h2.8v8.6h-2.8z"/></svg>`;
   el.innerHTML = `
+    <button class="info" data-act="credits" aria-label="Credits">${INFO}</button>
+    <div class="credits" hidden>${creditsHTML()}</div>
     <div class="tabs">
       <button data-tab="controls" class="on">CONTROLS</button><button data-tab="ui">UI</button><button data-tab="graphics">GRAPHICS</button><button data-tab="audio">AUDIO</button>
     </div>
@@ -125,14 +130,19 @@ export function createSettingsPage({ onBack }) {
   addEventListener('mousedown', () => { if (!listening) eatClick = false; }, true);
   addEventListener('click', (e) => { if (eatClick) { eatClick = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 
+  const cred = el.querySelector('.credits'), info = el.querySelector('.info');
+  const closeCredits = () => { cred.hidden = true; info.classList.remove('on'); };
+  // (a click anywhere else closes the credits; the box itself scrolls and its links open)
+  addEventListener('pointerdown', (e) => { if (!cred.hidden && !cred.contains(e.target) && !info.contains(e.target)) closeCredits(); }, true);
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.act === 'credits') { cred.hidden = !cred.hidden; info.classList.toggle('on', !cred.hidden); if (!cred.hidden) cred.scrollTop = 0; return; }
     if (b.classList.contains('slot')) { listen(b); return; }
     stop();
     const act = b.dataset.act;
     if (act === 'top') { body.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     if (act === 'bottom') { body.scrollTo({ top: body.scrollHeight, behavior: 'smooth' }); return; }
-    if (act === 'back') onBack?.();
+    if (act === 'back') { closeCredits(); onBack?.(); }
     else if (act === 'reset-keys') resetBindings();
     else if (act === 'reset-layout') resetLayout();
     else if (act === 'edit-layout') openLayoutEditor();

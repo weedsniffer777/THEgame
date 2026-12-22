@@ -529,7 +529,7 @@ addEventListener('keydown', skipEnding);
 addEventListener('pointerdown', skipEnding);
 function endingStep(dt) {
   ending.t += dt;
-  if (ending.t > (ending.win ? 0.3 : 0.1) && !ending.banner) { ending.banner = true; showBanner(FREE ? 'Free flight' : ending.win ? 'Mission complete' : 'Mission failed', FREE ? 'free' : ending.win ? 'win' : 'fail', 2.4); }
+  if (ending.t > (ending.win ? 0.3 : 0.1) && !ending.banner) { ending.banner = true; if (!FREE) showBanner(ending.win ? 'Mission complete' : 'Mission failed', ending.win ? 'win' : 'fail', 2.4); }   // (free flight: no banner over its shots, only the results read Free flight)
   if ((ending.skip || ending.t > (ending.win ? 3.8 + (ending.kill ? END_HOLD - 1 : 0.5) + (ending.bs ? ending.bs.T : 0) : 3.4 + (ending.bs ? ending.bs.T : 0))) && !ending.card) {   // the results (or retry), over a softened picture (after the last kill's shot: as long after its hold as ever)
     ending.card = true; missionEnded = true;
     document.body.classList.add('ending-blur');
@@ -539,8 +539,8 @@ function endingStep(dt) {
     if (ending.win && !save.beaten.includes(won)) { firstWin = true; save.beaten.push(won); writeSave(); opened = unlock(won); }   // (and what beating it opens: save.js UNLOCKS)
     hideBanner();   // (the results carry their own band)
     const R = results(ending.win, firstWin, opened);
-    if (ending.win) overlay.showEnd(R, () => { spawn(); resume(); }, () => relaunch('lobby'));
-    else overlay.showDeath(R, () => { spawn(); resume(); }, () => relaunch('lobby'));
+    if (ending.win) overlay.showEnd(R, () => { again(); resume(); }, () => relaunch('lobby'));
+    else overlay.showDeath(R, () => { again(); resume(); }, () => relaunch('lobby'));
     if (document.pointerLockElement) document.exitPointerLock();
   }
   // the last kill always burns, whatever took it down, laid down as it falls (until it hits the ground): the whole
@@ -693,6 +693,13 @@ function spawn() {
   if (mission) { mission.start(weapons.S.simT || 0, !!tutActive()); tutReset(); missionEnded = false; overlay.hideEnd(); }   // (a restart replays the whole mission)
   else { weapons.S.allow.gun = weapons.S.allow.missile = true; ac.reset(new THREE.Vector3(s.x, s.y, s.z), s.heading, s.speed); rig.reset(ac.quat); weapons.placeDrones(); }
   revive();
+}
+// the results' second button: REPLAY starts the run over; free flight's RESPAWN puts our jet back where it starts, whole
+// and rearmed, and leaves the world as it is (whatever was destroyed stays down, whatever is up stays up)
+function again() {
+  if (!(FREE && mission?.placePlayer)) { spawn(); return; }
+  weapons.rearm(); jet.damage.repair(); weapons.setFiring(false);
+  mission.placePlayer(); revive();
 }
 // back in the air (a restart, or the tutorial's revive): the death and ending state cleared
 function revive() {
@@ -2373,11 +2380,11 @@ function frameBody(now) {
       if (tut.revive) {                                                   // (tutorial: no failure, back at the lesson)
         if (dead > 1.7 && !deathShown) { deathShown = true; document.body.classList.add('tut-fade'); }
         if (dead > 2.1) tutRevive();
-      } else if (dead > 0.1 && !deathBanner && !ending.on) { deathBanner = true; showBanner(FREE ? 'Free flight' : 'Mission failed', FREE ? 'free' : 'fail', 4); }
+      } else if (dead > 0.1 && !deathBanner && !ending.on) { deathBanner = true; if (!FREE) showBanner('Mission failed', 'fail', 4); }
       if (dead > 2.2 && !deathShown && !tut.revive && !window.__holdWreck && !ending.on) {   // (__holdWreck: dev tests watch the wreck to rest)
         deathShown = true; document.body.classList.add('dead-blur');
         hideBanner();
-        overlay.showDeath(results(false, false, []), () => { spawn(); resume(); }, () => relaunch('lobby'));
+        overlay.showDeath(results(false, false, []), () => { again(); resume(); }, () => relaunch('lobby'));
         if (document.pointerLockElement) document.exitPointerLock();
       }
     } else while (acc >= STEP && !dead) { prevPos.copy(ac.pos); prevQuat.copy(ac.quat); physics(STEP); acc -= STEP; }   // (stop stepping the moment it crashes)

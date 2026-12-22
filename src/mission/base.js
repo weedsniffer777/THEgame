@@ -46,6 +46,13 @@ export const LAYOUTS = {
     ['tent', -10, -220, 0], ['tent', 10, -220, 0], ['truck', 32, -205, 90],
     ['car', 5, 175, 90], ['truck', -25, 190, 90],
   ],
+  // free flight's bases: buildings only (hangars, tents, towers); every unit round them is what the player picked
+  // (freeflight.js freeInit: ~20 slots a base, filled only with the ticked types)
+  free: [
+    ['hangar', -26, -50, 0], ['hangar', 26, -50, 0],
+    ['tent', 100, -20, 90], ['tent', 115, -20, 90], ['tent', 130, -20, 90], ['tent', -10, -120, 0], ['tent', 10, -120, 0],
+    ['tower', -90, -100, 45], ['tower', 160, 60, -135],
+  ],
   // Mission 3's enemy airfield on the PLAINS: three hangars in a row, doors to the front, trucks and an APC before them, a
   // tent row, a tower at two corners, the usual guns out round it; the jets stand on the apron before the hangars (the
   // mission's own: mission2.js AIRFIELD parked)

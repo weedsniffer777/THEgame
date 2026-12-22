@@ -12,9 +12,9 @@ import { findFlat } from './base.js';
 //            fighter), 'bomber' and 'awacs' (the radar plane): those two circle where they are
 //   seed     where the bases and the first aircraft go (freeSpots): the lobby's reroll picks a new one
 //   bases    how many enemy bases (0-3), spread out over the map 6-12 km from where we start, each flattest dry ground
-//   units    what a base has besides its hangars, trucks, tents and towers: 'aa' (anti-aircraft guns), 'sam' (missile
-//            launchers), 'tank', 'artillery', and 'convoy' (vehicles driving between the bases (or out and back from
-//            the one))
+//   units    what stands round a base's buildings (hangars, tents, towers), 20 slots of the ticked types only: 'aa'
+//            (anti-aircraft guns), 'sam' (missile launchers), 'tank', 'artillery', and 'convoy' (trucks at the bases and
+//            vehicles driving between them (or out and back from the one))
 //   respawn  a base that has fallen is back whole 90 s later
 
 export const FREE_TYPES = [['fighter', 'Fighter', 'fighter'], ['light', 'Light fighter', 'escort'], ['heavy', 'Heavy fighter', 'heavy'], ['attacker', 'Attacker', 'attacker'], ['bomber', 'Bomber', 'bomber'], ['awacs', 'Radar plane', 'awacs']];   // [id, the plain words, picture]
@@ -84,7 +84,7 @@ export function freeInit(f, map) {
   if (kinds.length && s.airRespawn) { const each = Math.ceil(Math.min(36, Math.max(12, s.air * 2)) / kinds.length); for (const k of kinds) for (let i = 0; i < each; i++) add(k); }
   else if (kinds.length) { const n = kinds.map((k, i) => Math.floor(s.air / kinds.length) + (i < s.air % kinds.length ? 1 : 0)); kinds.forEach((k, i) => { for (let j = 0; j < n[i]; j++) add(k); }); }
   return {
-    free: true, s, map, field: fieldOf(s, map), layout: 'plains', heading: 0, start: { x: 0, z: 0, alt: 3000, speed: 230 },
+    free: true, s, map, field: fieldOf(s, map), layout: 'free', heading: 0, start: { x: 0, z: 0, alt: 3000, speed: 230 },
     bases: [], area: { from: 0, to: 0, half: 0, lim: 0 }, route: null, convoys: [], fighters,
     aaTune: MISSION2.aaTune, fighterTune: { ...AIRBATTLE.fighterTune, spot: 6500 }, lightTune: AIRBATTLE.lightTune, heavyTune: AIRBATTLE.heavyTune,
     attackTune: { ...AIRBATTLE.fighterTune, spot: 6500, vMax: 262, speed: [190, 240], g: 6, g0: 7 }, circleTune: { speed: 170, bank: 0.3 },
@@ -107,14 +107,24 @@ export function freeFill(M, T, sp) {
     if (spots.every(p => Math.hypot(p.x - g.x, p.z - g.z) > 3000)) spots.push({ x: g.x, z: g.z });
   }
   M.spots0 = SP.air.map(toW); M.spots = M.spots0.slice();   // (the aircraft up at the start: mission2.js send puts each of the first ones on one)
-  const aa = s.units.includes('aa'), sam = s.units.includes('sam');
+  // (each base: its buildings and ~20 slots round it, every one filled with a unit type the player ticked, nothing else:
+  // only AA guns ticked, a ring of AA guns; trucks only if Truck is ticked. Two rings, the inner ~150 m out, the outer
+  // ~280 m; the types dealt out in turn from a shuffled start, so each base mixes them)
+  const KIND = { aa: 'spaag', sam: 'sam', tank: 'tank', artillery: 'artillery', convoy: 'truck' };
+  const kinds = s.units.map(u => KIND[u]).filter(Boolean), SLOTS = 20;
+  let seed = (s.seed || 1) * 9301 + 49297; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  M.layout = 'free';
   M.bases = spots.map((p, i) => {
     const ex = [];
-    // (armour standing about the base: a little way out, spread round it)
-    const ring = (type, n, r, a0) => { for (let k = 0; k < n; k++) { const a = a0 + k * 2 * Math.PI / n; ex.push([type, p.x + Math.cos(a) * r, p.z + Math.sin(a) * r]); } };
-    if (s.units.includes('tank')) ring('tank', 3, 190, 0.4 + i);
-    if (s.units.includes('artillery')) ring('artillery', 2, 230, 2.2 + i);
-    return { x: p.x, z: p.z, aa: aa ? 3 : 0, aaPick: [1, 3, 5], sams: sam ? [[-260, -220, 200], [330, 210, 40]] : [], extra: ex };
+    if (kinds.length) {
+      const k0 = Math.floor(rnd() * kinds.length);
+      for (let k = 0; k < SLOTS; k++) {
+        const inner = k < 8, n = inner ? 8 : SLOTS - 8, j = inner ? k : k - 8;
+        const a = (j + 0.5 * (inner ? 0 : 1)) * 2 * Math.PI / n + i * 0.7 + (rnd() - 0.5) * 0.25, r = (inner ? 150 : 280) + (rnd() - 0.5) * 50;
+        ex.push([kinds[(k0 + k) % kinds.length], p.x + Math.cos(a) * r, p.z + Math.sin(a) * r]);
+      }
+    }
+    return { x: p.x, z: p.z, aa: 0, aaPick: [], sams: [], extra: ex };
   });
   if (s.units.includes('convoy') && spots.length) {
     // (between the bases; with one, out to a spot a few km off and back)

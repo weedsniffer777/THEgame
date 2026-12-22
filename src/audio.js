@@ -11,8 +11,8 @@ import { settings, onSetting } from './settings.js';
 import { onEnd } from './realm.js';
 
 const C = 343;   // the speed of sound (m/s): far explosions come late, passing jets drop in pitch
-const FILES = ['roar', 'whine', 'start', 'spoolup', 'spooldown', 'fire', 'flyby', 'boom1', 'boom2', 'boom3', 'boom4', 'launch', 'flare', 'clank', 'iron1', 'iron2', 'gun', 'cannon', 'bleep', 'click', 'kaching', 'crash1', 'crash2', 'rifle', 'prop'];
-const LOOPS = new Set(['roar', 'whine', 'gun', 'fire', 'prop']);
+const FILES = ['roar', 'whine', 'start', 'spoolup', 'spooldown', 'fire', 'flyby', 'boom1', 'boom2', 'boom3', 'boom4', 'launch', 'flare', 'clank', 'iron1', 'iron2', 'gun', 'cannon', 'bleep', 'click', 'kaching', 'crash1', 'crash2', 'rifle', 'prop', 'top'];
+const LOOPS = new Set(['roar', 'whine', 'gun', 'fire', 'prop', 'top']);
 const AC = window.AudioContext || window.webkitAudioContext;
 let ctx = null, out = null;
 const buf = {};
@@ -133,7 +133,7 @@ function engine(big = false, own = false, prop = false) {   // (prop: the bomber
     if (lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; s.connect(f); f.connect(g); } else s.connect(g);
     g.connect(ch.in); s.start(0, Math.random() * 3); return { s, g };
   };
-  return { ch, big, prop, roar: mk(prop ? 'prop' : 'roar'), whine: big || prop ? null : mk('whine'), ab: own ? mk('roar', 380) : null, fire: own ? mk('fire') : null };
+  return { ch, big, prop, roar: mk(prop ? 'prop' : 'roar'), whine: big || prop ? null : mk('whine'), ab: own ? mk('roar', 380) : null, fire: own ? mk('fire') : null, top: own ? mk('top') : null };
 }
 // front: 0 heard from behind the jet (the full roar and burner), 1 from ahead of it (more whine, less roar);
 // quiet: ahead of a supersonic jet (its engines can't be heard there: only the air's deep rumble)
@@ -145,11 +145,13 @@ function engineSet(e, pw, b, dop, t = 0.15, front = 0, quiet = 0) {
   if (e.whine) { set(e.whine.g.gain, (0.09 + 0.1 * pw) * (1 - 0.25 * b) * (1 + 0.5 * front) * eng); set(e.whine.s.playbackRate, dop); }
   if (e.ab) { set(e.ab.g.gain, (0.5 * b * (1 - 0.5 * front)) * eng + 0.06 * quiet); set(e.ab.s.playbackRate, dop); }   // (the low rumble: what's left ahead of it, faint)
   if (e.fire) { set(e.fire.g.gain, 0.08 * b * (1 - 0.6 * front) * eng); }
+  // (the engine at full power: the steady run after the start-up recording's spool, so its top stays once it's spooled)
+  if (e.top) { const k = Math.max(0, Math.min(1, (pw - 0.5) / 0.4)); set(e.top.g.gain, 0.16 * k * k * (3 - 2 * k) * (1 + 0.4 * front) * eng); }
 }
 function engineStop(e, t = 0.3) {
   const at = ctx.currentTime;
   e.ch.g.gain.setTargetAtTime(0, at, t / 3);
-  for (const v of [e.roar, e.whine, e.ab, e.fire]) if (v) { try { v.s.stop(at + t); } catch (x) { } }
+  for (const v of [e.roar, e.whine, e.ab, e.fire, e.top]) if (v) { try { v.s.stop(at + t); } catch (x) { } }
 }
 
 // Start of a run: what it is (the lobby has no engines) and where everything lives.

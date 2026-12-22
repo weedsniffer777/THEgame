@@ -305,7 +305,22 @@ body.paused #hud, body.paused #touch { display: none; }
   #pause .panel.wide { width: calc(100vw / var(--hk, 1) + 150px); }
   #pause .page.settings.on { width: calc((100vw - 7.92vh) / var(--hk, 1) - 72px); }
 }
-#pause .tabs { display: flex; gap: clamp(18px, 3.2vw / var(--hk, 1), 44px); margin-bottom: 22px; flex-wrap: wrap; flex: none; }
+/* the credits: a tiny (i) in the settings' top right corner, a scrolling box under it */
+#pause .page.settings { position: relative; }
+#pause .settings .info { position: absolute; top: 4px; right: 4px; z-index: 6; width: 30px; height: 30px; display: grid; place-items: center; opacity: 0.7; transition: opacity 0.12s; }
+#pause .settings .info:hover, #pause .settings .info.on { opacity: 1; }
+#pause .settings .info svg { display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5)); }
+#pause .settings .credits { position: absolute; top: 38px; right: 4px; z-index: 6; width: min(420px, calc(100% - 8px)); max-height: min(440px, calc(100% - 50px)); overflow-y: auto; overscroll-behavior: contain;
+  padding: 10px 14px 14px; background: rgba(8,12,18,0.96); border: 1.5px solid rgba(236,246,238,0.35); text-align: left; letter-spacing: 0.02em; scrollbar-width: thin; scrollbar-color: rgba(236,246,238,0.5) transparent; }
+#pause .settings .credits[hidden] { display: none; }
+#pause .settings .credits h4 { margin: 10px 0 4px; font-size: 12px; letter-spacing: 0.14em; opacity: 0.6; font-weight: 700; }
+#pause .settings .credits h4:first-child { margin-top: 0; }
+#pause .settings .credits .cr { display: grid; grid-template-columns: 1fr; padding: 4px 0; border-top: 1px solid rgba(236,246,238,0.08); font-size: 13px; line-height: 1.3; }
+#pause .settings .credits .cr b { font-weight: 700; color: #fff; }
+#pause .settings .credits .cr span { opacity: 0.85; }
+#pause .settings .credits .cr i { font-style: normal; font-size: 11px; opacity: 0.55; word-break: break-all; }
+#pause .settings .credits a { color: inherit; text-decoration: underline; }
+#pause .tabs { display: flex; gap: clamp(18px, 3.2vw / var(--hk, 1), 44px); margin-bottom: 22px; padding-right: 40px; flex-wrap: wrap; flex: none; }
 #pause .tabs button { font-size: clamp(15px, 1.9vw / var(--hk, 1), 19px); letter-spacing: 0.14em; padding: 10px 2px 9px; border-bottom: 3px solid transparent; opacity: 0.6; transition: opacity 0.12s; }
 #pause .tabs button:hover { opacity: 0.9; }
 #pause .tabs button.on { opacity: 1; border-bottom-color: #fff; color: #fff; }

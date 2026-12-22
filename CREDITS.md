@@ -75,7 +75,7 @@ All under the [Pixabay Content License](https://pixabay.com/service/license-summ
 | --- | --- | --- | --- |
 | roar.mp3 | "Jet engine" (6753) | freesound_community | our and the enemy jets' engine roar, and the afterburner rumble under it |
 | whine.mp3, start.mp3, spooldown.mp3 | "Starting of jet engine" (286108) | derrickmckinnon | the turbine whine (its steady run), the ground start's spool-up, the spool-down on a big throttle cut |
-| spoolup.mp3 | "Jet engine starting" (303626) | derrickmckinnon | the engine spooling up on a big throttle move |
+| spoolup.mp3, top.mp3 | "Jet engine starting" (303626) | derrickmckinnon | the engine spooling up on a big throttle move; its steady run after (36-48 s) under full power |
 | flyby.mp3 | "Airplane fly by" (26222) | freesound_community | an enemy jet passing close |
 | boom1-4.mp3 | "Breaking the sound barrier" (77353) | freesound_community | sonic booms; the body of every explosion |
 | launch.mp3, flare.mp3 | "Launching anti-tank missiles" (33736) | freesound_community | missile and rocket launches; its first pop alone for flares |

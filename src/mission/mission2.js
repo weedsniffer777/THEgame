@@ -152,7 +152,7 @@ export const MISSION10 = {
 export function mission2Layout(M, terrain = null) {
   const hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
   const sx = M.start.x, sz = M.start.z, H = (x, z) => terrain ? terrain.heightAt(x, z) : 0;
-  const baseSpots = M.bases.map((b, i) => ({ x: b.x, z: b.z, heading: b.heading ?? M.heading + 180, aa: b.aa, aaPick: b.aaPick, sams: b.sams || [], extra: i === 0 ? (M.hillAA || []).map(([x, z]) => ['spaag', x, z]) : [], keepOut: M.runway ? [M.runway] : [] }));   // (their fronts, the hangars' doors, toward where we come from)
+  const baseSpots = M.bases.map((b, i) => ({ x: b.x, z: b.z, heading: b.heading ?? M.heading + 180, aa: b.aa, aaPick: b.aaPick, sams: b.sams || [], extra: [...(b.extra || []), ...(i === 0 ? (M.hillAA || []).map(([x, z]) => ['spaag', x, z]) : [])],   /* (b.extra: free flight's units round its bases) */ keepOut: M.runway ? [M.runway] : [] }));   // (their fronts, the hangars' doors, toward where we come from)
   const baseSpot = baseSpots[baseSpots.length - 1];
   const area = M.areaPoly || bandArea([sx, sz], M.heading, M.area.from, M.area.to, M.area.half, M.area.lim);
   // the fighters' posts: { x, y, z, r, a (patrols: where on its circle it starts, flying round it the way the angle
@@ -247,6 +247,12 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
       });
       for (const d of fighters) if (d.wait) { d.obj.visible = false; if (tut) { d.pos.y = 12000 + Math.random() * 500; d.obj.position.copy(d.pos); } }   // (the tutorial's parked high out of the way)
       weapons.resetStats();
+      this.placePlayer();
+      for (const b of this.bases) b.reset();
+      Object.assign(state, { t: 0, done: false, doneT: 0, escaped: false, spT: M.spawn?.first ?? 0, spN: 0, scT: M.scramble?.first ?? 0 });
+    },
+    // our jet where the run starts (free flight's RESPAWN puts it back here, the world left as it is)
+    placePlayer() {
       ac.reset(new THREE.Vector3(px, M.start.alt, pz), M.heading, M.start.speed);
       // (free flight from an airfield: on its runway, standing, level on the wheels, gear down, the engine at idle)
       if (M.ground) {
@@ -256,8 +262,6 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
         ac.input.pitch = 0; ac.gear = ac.gearCmd = 1; ac.throttle = 0; ac.engine = 0; ac.vel.set(0, 0, 0);
       }
       rig.reset(ac.quat);
-      for (const b of this.bases) b.reset();
-      Object.assign(state, { t: 0, done: false, doneT: 0, escaped: false, spT: M.spawn?.first ?? 0, spN: 0, scT: M.scramble?.first ?? 0 });
     },
     // a late one sent in: from its spot, straight at us; off the runway (lifting off over one end or the other, climbing
     // out along it before it turns on us); or from beyond the area on a random side
