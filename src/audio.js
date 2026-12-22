@@ -95,6 +95,18 @@ function once(name, p, { ref = 40, gain = 1, rate = 1, dur = 0, offset = 0, dela
   s.start(t0, offset);
   if (dur > 0) { ch.g.gain.setValueAtTime(ch.g.gain.value, t0 + dur * 0.6); ch.g.gain.linearRampToValueAtTime(0, t0 + dur); s.stop(t0 + dur + 0.02); }
   s.addEventListener('ended', () => { try { ch.g.disconnect(); ch.p?.disconnect(); } catch (e) { } });
+  return { s, ch };
+}
+// one low thump: a sine falling 95 -> 38 Hz, a sharp attack and a ~0.45 s decay
+function thump(p, ref, gain) {
+  if (!ctx || !R) return;
+  const d = rel(p); if (d > 9000) return;
+  const o = ctx.createOscillator(), ch = chain(); o.type = 'sine'; o.connect(ch.in);
+  ch.f.frequency.value = dull(d); if (ch.p) ch.p.pan.value = panOf(d);
+  const g = gain * distGain(d, ref), t0 = ctx.currentTime + Math.min(5, d / C);
+  o.frequency.setValueAtTime(95, t0); o.frequency.exponentialRampToValueAtTime(38, t0 + 0.35);
+  ch.g.gain.setValueAtTime(0, t0); ch.g.gain.linearRampToValueAtTime(g, t0 + 0.012); ch.g.gain.exponentialRampToValueAtTime(Math.max(1e-4, g * 0.002), t0 + 0.5);
+  o.start(t0); o.stop(t0 + 0.55); live.add(o); o.onended = () => { live.delete(o); try { ch.g.disconnect(); ch.p?.disconnect(); } catch (e) { } };
 }
 // a rocket motor's burn, dry: noise through a high-pass and a presence lift, a quick attack, held, then let go
 function motor(p, ref, gain, len) {
@@ -127,10 +139,11 @@ function engine(big = false, own = false) {
 function engineSet(e, pw, b, dop, t = 0.15, front = 0, quiet = 0) {
   const at = ctx.currentTime, set = (prm, v) => prm.setTargetAtTime(v, at, t);
   const r = (e.big ? 0.7 : 1) * dop, eng = 1 - quiet;
-  if (e.roar) { set(e.roar.g.gain, (0.1 + 0.05 * (1 - pw) + 0.04 * pw * pw + 0.1 * b) * (1 - 0.45 * front) * eng); set(e.roar.s.playbackRate, r); }
-  if (e.whine) { set(e.whine.g.gain, (0.05 + 0.08 * pw) * (1 - 0.4 * b) * (1 + 0.5 * front) * eng); set(e.whine.s.playbackRate, dop); }
-  if (e.ab) { set(e.ab.g.gain, (0.3 * b * (1 - 0.5 * front)) * eng + 0.22 * quiet); set(e.ab.s.playbackRate, dop); }   // (the low rumble: what's left ahead of it)
-  if (e.fire) { set(e.fire.g.gain, 0.07 * b * (1 - 0.6 * front) * eng); }
+  if (e.roar) { set(e.roar.g.gain, (0.1 + 0.05 * (1 - pw) + 0.04 * pw * pw + 0.16 * b) * (1 - 0.45 * front) * eng); set(e.roar.s.playbackRate, r); }
+  // (the whine stays with any power setting: steady under the roar, not only while it spools)
+  if (e.whine) { set(e.whine.g.gain, (0.09 + 0.1 * pw) * (1 - 0.25 * b) * (1 + 0.5 * front) * eng); set(e.whine.s.playbackRate, dop); }
+  if (e.ab) { set(e.ab.g.gain, (0.5 * b * (1 - 0.5 * front)) * eng + 0.06 * quiet); set(e.ab.s.playbackRate, dop); }   // (the low rumble: what's left ahead of it, faint)
+  if (e.fire) { set(e.fire.g.gain, 0.08 * b * (1 - 0.6 * front) * eng); }
 }
 function engineStop(e, t = 0.3) {
   const at = ctx.currentTime;
@@ -213,8 +226,13 @@ export const audio = {
         // the engine's own rise and fall (the start-up recordings' spool), laid over a big throttle move
         const th = Math.min(1, ac.throttle ?? 0), now = ctx.currentTime;
         R.thLo = Math.min(R.thLo ?? th, th); R.thHi = Math.max(R.thHi ?? th, th);
-        if (th > 0.85 && R.thLo < 0.45 && now > (R.spoolT || 0)) { once('spoolup', ac.pos, { ref: 30, gain: 0.5 }); R.spoolT = now + 4; R.thLo = R.thHi = th; }
-        else if (th < 0.35 && R.thHi > 0.8 && now > (R.spoolT || 0)) { once('spooldown', ac.pos, { ref: 30, gain: 0.45 }); R.spoolT = now + 4; R.thLo = R.thHi = th; }
+        // (one at a time: a new one, or the throttle going back the other way, fades the one playing out at once)
+        const cut = () => { const v = R.spool; if (!v) return; R.spool = null; const at = ctx.currentTime;
+          v.ch.g.gain.cancelScheduledValues(at); v.ch.g.gain.setValueAtTime(v.ch.g.gain.value, at); v.ch.g.gain.linearRampToValueAtTime(0, at + 0.25); try { v.s.stop(at + 0.3); } catch (e) { } };
+        if (R.spool && ((R.spool.up && th < 0.6) || (!R.spool.up && th > 0.55) || now > R.spool.end)) cut();
+        if (th > 0.85 && R.thLo < 0.45 && now > (R.spoolT || 0)) { cut(); const v = once('spoolup', ac.pos, { ref: 30, gain: 0.5, delay: false }); if (v) R.spool = { ...v, up: true, end: now + 8 }; R.spoolT = now + 1; R.thLo = R.thHi = th; }
+        else if (th < 0.35 && R.thHi > 0.8 && now > (R.spoolT || 0)) { cut(); const v = once('spooldown', ac.pos, { ref: 30, gain: 0.45, delay: false }); if (v) R.spool = { ...v, up: false, end: now + 10 }; R.spoolT = now + 1; R.thLo = R.thHi = th; }
+        if (R.spool) place(R.spool.ch, ac.pos, 30, R.spool.up ? 0.5 : 0.45, 0.05);
         R.thLo += (th - R.thLo) * Math.min(1, dt / 3); R.thHi += (th - R.thHi) * Math.min(1, dt / 3);   // (a slow move doesn't count)
       }
     }
@@ -222,7 +240,7 @@ export const audio = {
     if (!R.wind && noise) { const s = src('noise', 1, true), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.Q.value = 0.6; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(out); s.start(); R.wind = { s, f, g }; }
     if (R.wind) {
       const drag = 0.5 * (ac.airbrake || 0) + 0.3 * (ac.gear || 0), aoa = Math.min(1, Math.abs(ac.t?.aoa || 0) / 25);
-      const w = alive && near && !ac.onGround ? Math.min(0.32, 0.16 * (ias / 220) ** 2 * (1 + drag + 0.6 * aoa)) : 0;
+      const w = alive && near && !ac.onGround ? Math.min(0.2, 0.14 * (ias / 220) ** 2 * (1 + drag + 0.6 * aoa)) * (1 - 0.75 * (R.quiet || 0)) : 0;   // (ahead of a supersonic jet: hushed)
       R.wind.g.gain.setTargetAtTime(w, ctx.currentTime, 0.12); R.wind.f.frequency.setTargetAtTime(250 + ias * 3.5, ctx.currentTime, 0.2);
     }
     const shots = S.shots || 0, firing = alive && shots > (R.shots0 ?? shots); R.shots0 = shots;
@@ -283,9 +301,11 @@ export const audio = {
       if (R.seen.has(m)) continue; R.seen.add(m);
       // (every launch at its own pitch, with a deep thump under it for weight: one of the booms, quieter; a SAM's bigger)
       const big = m.kind === 'sam' || m.kind === 'heavy', at = m.owner === 'enemy' ? { ref: big ? 120 : 70, gain: big ? 1.3 : 0.9 } : { ref: 30, gain: 0.75 };
-      once('launch', m.p, { ...at, dur: 1.1, hp: 250, peak: 6 });   // (its wet tail cut off, a little bite added)
-      motor(m.p, at.ref, at.gain * (big ? 0.9 : 0.7), big ? 1.6 : 1.1);   // (the motor itself: a dry hiss and roar)
-      once('boom' + (1 + (Math.random() * 4 | 0)), m.p, { ref: at.ref, gain: at.gain * (big ? 1.0 : 0.7), dur: 1.2 });   // (the bass)
+      // (the recording's first hit only: it has a second ~0.49 s in, so it's cut by 0.45 s and the dry motor carries on;
+      // the bass a single synthesised thump: the sonic boom clips are double booms by nature)
+      once('launch', m.p, { ...at, dur: 0.45, hp: 250, peak: 6 });
+      motor(m.p, at.ref, at.gain * (big ? 0.9 : 0.7), big ? 1.6 : 1.1);
+      thump(m.p, at.ref, at.gain * (big ? 1.1 : 0.8));
     }
     for (const r of S.rocketsInFlight || []) {
       if (R.seen.has(r)) continue; R.seen.add(r);
