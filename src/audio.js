@@ -11,8 +11,8 @@ import { settings, onSetting } from './settings.js';
 import { onEnd } from './realm.js';
 
 const C = 343;   // the speed of sound (m/s): far explosions come late, passing jets drop in pitch
-const FILES = ['roar', 'whine', 'start', 'spoolup', 'spooldown', 'fire', 'flyby', 'boom1', 'boom2', 'boom3', 'boom4', 'launch', 'flare', 'clank', 'iron1', 'iron2', 'gun', 'cannon', 'bleep', 'click', 'kaching', 'crash1', 'crash2', 'rifle'];
-const LOOPS = new Set(['roar', 'whine', 'gun', 'fire']);
+const FILES = ['roar', 'whine', 'start', 'spoolup', 'spooldown', 'fire', 'flyby', 'boom1', 'boom2', 'boom3', 'boom4', 'launch', 'flare', 'clank', 'iron1', 'iron2', 'gun', 'cannon', 'bleep', 'click', 'kaching', 'crash1', 'crash2', 'rifle', 'prop'];
+const LOOPS = new Set(['roar', 'whine', 'gun', 'fire', 'prop']);
 const AC = window.AudioContext || window.webkitAudioContext;
 let ctx = null, out = null;
 const buf = {};
@@ -125,7 +125,7 @@ function motor(p, ref, gain, len) {
 // a jet's engine, its recordings at their own pitch (only doppler moves it): the roar (the deep 'thoom' of the air,
 // always there: most at idle and in burner), the turbine whine (more with power), and in burner a deeper rumble (the
 // roar low-passed) with a faint crackle of fire in it
-function engine(big = false, own = false) {
+function engine(big = false, own = false, prop = false) {   // (prop: the bomber's turboprops, the propeller recording in place of the roar)
   const ch = chain();
   const mk = (name, lp) => {
     const s = src(name, 1, true); if (!s) return null;
@@ -133,13 +133,13 @@ function engine(big = false, own = false) {
     if (lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; s.connect(f); f.connect(g); } else s.connect(g);
     g.connect(ch.in); s.start(0, Math.random() * 3); return { s, g };
   };
-  return { ch, big, roar: mk('roar'), whine: big ? null : mk('whine'), ab: own ? mk('roar', 380) : null, fire: own ? mk('fire') : null };
+  return { ch, big, prop, roar: mk(prop ? 'prop' : 'roar'), whine: big || prop ? null : mk('whine'), ab: own ? mk('roar', 380) : null, fire: own ? mk('fire') : null };
 }
 // front: 0 heard from behind the jet (the full roar and burner), 1 from ahead of it (more whine, less roar);
 // quiet: ahead of a supersonic jet (its engines can't be heard there: only the air's deep rumble)
 function engineSet(e, pw, b, dop, t = 0.15, front = 0, quiet = 0) {
   const at = ctx.currentTime, set = (prm, v) => prm.setTargetAtTime(v, at, t);
-  const r = (e.big ? 0.7 : 1) * dop, eng = 1 - quiet;
+  const r = (e.big && !e.prop ? 0.7 : 1) * dop, eng = (1 - quiet) * (e.prop ? 1.6 : 1);
   if (e.roar) { set(e.roar.g.gain, (0.1 + 0.05 * (1 - pw) + 0.04 * pw * pw + 0.16 * b) * (1 - 0.45 * front) * eng); set(e.roar.s.playbackRate, r); }
   // (the whine stays with any power setting: steady under the roar, not only while it spools)
   if (e.whine) { set(e.whine.g.gain, (0.09 + 0.1 * pw) * (1 - 0.25 * b) * (1 + 0.5 * front) * eng); set(e.whine.s.playbackRate, dop); }
@@ -271,14 +271,14 @@ export const audio = {
     for (const d of drones) {
       if (!d.alive || d.falling || d.gone || d.wait || d.parked || !d.obj?.visible) continue;
       const big = /Bomber|Radar/.test(d.def?.label || ''), r = rel(d.pos);
-      if (r < (big ? 9000 : 6000)) want.push([d, r, big]);
+      if (r < (big ? 9000 : 6000)) want.push([d, r, big, d.def?.label === 'Bomber']);
     }
     want.sort((a, b) => a[1] - b[1]); want.length = Math.min(want.length, 5);
     const keep = new Set(want.map(w => w[0]));
     for (const [d, e2] of R.foes) if (!keep.has(d)) { engineStop(e2); R.foes.delete(d); }
-    for (const [d, r, big] of want) {
+    for (const [d, r, big, prop] of want) {
       let e2 = R.foes.get(d);
-      if (!e2) { if (!buf.roar) continue; e2 = engine(big); R.foes.set(d, e2); }
+      if (!e2) { if (!buf.roar || (prop && !buf.prop)) continue; e2 = engine(big, false, prop); R.foes.set(d, e2); }
       const pass = R.passes.get(d), duck = pass && ctx.currentTime < pass.end ? 0.35 : 1;
       engineSet(e2, 0.85, 0, dop(d.pos, d.vel));
       place(e2.ch, d.pos, big ? 260 : 150, (big ? 2 : 1.7) * duck, 0.06);
@@ -287,7 +287,7 @@ export const audio = {
       if (w2 > 50 * 50 && (!pass || ctx.currentTime > pass.end + 2)) {
         rel(d.pos); const tca = -(_d.x * wx + _d.y * wy + _d.z * wz) / w2;
         const dca = Math.hypot(_d.x + wx * tca, _d.y + wy * tca, _d.z + wz * tca);
-        if (tca > 0 && tca < 3 && dca < 600 && buf.flyby) {
+        if (tca > 0 && tca < 3 && dca < 600 && buf.flyby && !prop) {   // (no jet flyby for the propeller bomber: its own engines carry the pass)
           // (sped up to the jet's pace, faster the faster the pass; its loudest moment, 3.7 s into the clip, lands on the closest approach)
           const rate = big ? 0.85 : Math.min(1.45, 1.1 + Math.sqrt(w2) / 1200), s = src('flyby', rate), ch = chain(); s.connect(ch.in);
           const off = Math.max(0, 3.7 - tca * rate); s.start(0, off);
