@@ -230,8 +230,8 @@ export const audio = {
         const cut = () => { const v = R.spool; if (!v) return; R.spool = null; const at = ctx.currentTime;
           v.ch.g.gain.cancelScheduledValues(at); v.ch.g.gain.setValueAtTime(v.ch.g.gain.value, at); v.ch.g.gain.linearRampToValueAtTime(0, at + 0.25); try { v.s.stop(at + 0.3); } catch (e) { } };
         if (R.spool && ((R.spool.up && th < 0.6) || (!R.spool.up && th > 0.55) || now > R.spool.end)) cut();
-        if (th > 0.85 && R.thLo < 0.45 && now > (R.spoolT || 0)) { cut(); const v = once('spoolup', ac.pos, { ref: 30, gain: 0.5, delay: false }); if (v) R.spool = { ...v, up: true, end: now + 8 }; R.spoolT = now + 1; R.thLo = R.thHi = th; }
-        else if (th < 0.35 && R.thHi > 0.8 && now > (R.spoolT || 0)) { cut(); const v = once('spooldown', ac.pos, { ref: 30, gain: 0.45, delay: false }); if (v) R.spool = { ...v, up: false, end: now + 10 }; R.spoolT = now + 1; R.thLo = R.thHi = th; }
+        if (th > 0.85 && R.thLo < 0.45 && now > (R.spoolT || 0)) { cut(); const v = once('spoolup', ac.pos, { ref: 30, gain: 0.5, delay: false, rate: 1.6 }); if (v) R.spool = { ...v, up: true, end: now + 8 / 1.6 }; R.spoolT = now + 1; R.thLo = R.thHi = th; }
+        else if (th < 0.35 && R.thHi > 0.8 && now > (R.spoolT || 0)) { cut(); const v = once('spooldown', ac.pos, { ref: 30, gain: 0.45, delay: false, rate: 1.3 }); if (v) R.spool = { ...v, up: false, end: now + 10 / 1.3 }; R.spoolT = now + 1; R.thLo = R.thHi = th; }
         if (R.spool) place(R.spool.ch, ac.pos, 30, R.spool.up ? 0.5 : 0.45, 0.05);
         R.thLo += (th - R.thLo) * Math.min(1, dt / 3); R.thHi += (th - R.thHi) * Math.min(1, dt / 3);   // (a slow move doesn't count)
       }
