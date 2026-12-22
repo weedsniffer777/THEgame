@@ -389,4 +389,4 @@ export const STORES = {
 // keyed by mode ('mission1', 'mission2', ...); a mode left out is flown at noon. Free flight has a slider of its own
 // (save.free.tod). Lobby Mission 3 (the airfield strike, 'mission9') at dawn, Mission 10 (the three bases, 'mission4') at dusk;
 // night is held off for now (levels designed for it later).
-export const MISSION_TOD = { mission9: 6.25, mission4: 18.4 };
+export const MISSION_TOD = { mission9: 6.25 };
