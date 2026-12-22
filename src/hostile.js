@@ -283,7 +283,11 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
         if (el < M.boostEl) { _a.set(_a.x / h * Math.cos(M.boostEl), Math.sin(M.boostEl), _a.z / h * Math.cos(M.boostEl)); m.dir.lerp(_a, Math.min(1, dt * 4)).normalize(); }
       } else if (tg && tg.alive && m.t > 0.3) {
         const r = m.p.distanceTo(tg.pos);
-        _a.copy(tg.pos).addScaledVector(tg.vel, (M.lead ?? 1) * r / Math.max(speed, M.leadV ?? 300)).sub(m.p).normalize();   // (a part-lead chase: a target crossing its line is harder to hit than one flying straight at or away from it)
+        // (vLag: the target's velocity as the seeker reads it, catching up over vLag seconds: a target flying straight is
+        // read exactly and led well, one that keeps changing its turn is led to where it was going)
+        let tv = tg.vel;
+        if (M.vLag) { m.tv ??= tg.vel.clone(); m.tv.lerp(tg.vel, 1 - Math.exp(-dt / M.vLag)); tv = m.tv; }
+        _a.copy(tg.pos).addScaledVector(tv, (M.lead ?? 1) * r / Math.max(speed, M.leadV ?? 300)).sub(m.p).normalize();   // (a part-lead chase: a target crossing its line is harder to hit than one flying straight at or away from it)
         const off = Math.acos(THREE.MathUtils.clamp(m.dir.dot(_a), -1, 1));
         // it keeps its lock unless it truly loses us: we've got past it (well off its nose close in, or behind it), or a
         // ridge has stood between us for a moment (each missile on its own: one being beaten tells the others nothing)
