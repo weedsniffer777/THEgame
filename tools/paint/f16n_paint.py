@@ -22,7 +22,7 @@ CACHE = os.environ.get('F16N_CACHE')   # (a file to keep the transfer's results 
 if CACHE and os.path.exists(CACHE):
     class T: pass
     for k, v in np.load(CACHE).items(): setattr(T, k, v)
-    T.D, T.SIZE = 'public/models/jets/', 2048
+    T.D, T.SIZE = 'originals/models/jets/', 2048
 else:
     import f16n_transfer as T
     if CACHE: np.savez(CACHE, **{k: getattr(T, k) for k in ('pos', 'nrm', 'ty', 'tx', 'used', 'col', 'mr', 'nmap', 'ok', 'qd', 'qf', 'T', 'nP', 'nI')})
@@ -285,7 +285,7 @@ pb = np.exp(-(gb / 0.0045) ** 2) * bel
 # within a few mm of it, all round, gets the line)
 import json, base64
 from scipy.spatial import cKDTree
-gj = json.load(open(os.path.dirname(os.path.abspath(__file__)) + '/../../public/models/jets/f16n.gltf.json'))
+gj = json.load(open(os.path.dirname(os.path.abspath(__file__)) + '/../../originals/models/jets/f16n.gltf.json'))
 gB = base64.b64decode(gj['buffers'][0]['uri'].split(',')[1])
 def gacc(k):
     a = gj['accessors'][k]; bv = gj['bufferViews'][a['bufferView']]

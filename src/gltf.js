@@ -1,12 +1,48 @@
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-// Models ship as glTF JSON with the binary buffer inlined as base64 and textures as separate images
-// (the forms the artifact host serves). Repack into a GLB in memory so loading never fetches a data: URL,
-// which strict page policies block.
-async function packGlb(url) {
-  const json = await (await fetch(url)).json();
-  const bin = Uint8Array.from(atob(json.buffers[0].uri.split(',')[1]), c => c.charCodeAt(0));
-  delete json.buffers[0].uri;
+// Models ship as glTF JSON with their geometry packed small (tools/slim/build.py makes them from originals/) and textures as
+// separate images (the forms the artifact host serves). Unpacked here into a GLB in memory, so loading never fetches a
+// data: URL, which strict page policies block.
+async function inflate(z) {
+  if (typeof DecompressionStream !== 'undefined') return new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  return (await import('three/examples/jsm/libs/fflate.module.js')).unzlibSync(z);
+}
+const fromBase64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+// each buffer view's own coding, z: [0 plain / 1 differences / 2 xor along the column, bytes a value, columns, the scale its
+// numbers were rounded at (0: bit for bit)]; the bytes lie as planes, a column's first bytes, then its second bytes...
+async function unpack(json) {
+  const src = await inflate(fromBase64(json.packed)), out = new ArrayBuffer(json.buffers[0].byteLength); let at = 0;
+  for (const v of json.bufferViews) {
+    const [mode, size, cols, scale] = v.z, rows = v.byteLength / cols / (scale ? 4 : size), o = v.byteOffset;
+    const dst = size === 4 || scale ? new Uint32Array(out, o, rows * cols) : size === 2 ? new Uint16Array(out, o, rows * cols) : new Uint8Array(out, o, rows * cols);
+    const f = scale ? new Float32Array(out, o, rows * cols) : null, sh = 32 - size * 8, mask = size === 4 ? 0xffffffff : (1 << size * 8) - 1;
+    for (let c = 0; c < cols; c++) {
+      let prev = 0;
+      for (let r = 0; r < rows; r++) {
+        let x = 0; for (let b = 0; b < size; b++) x |= src[at + b * rows + r] << (8 * b);
+        if (mode === 1) x = (x + prev) | 0; else if (mode === 2) x ^= prev;
+        prev = x;
+        if (f) f[r * cols + c] = ((x << sh) >> sh) / scale; else dst[r * cols + c] = x & mask;
+      }
+      at += rows * size;
+    }
+    delete v.z;
+  }
+  delete json.packed;
+  return new Uint8Array(out);
+}
+
+// swap: textures to load in place of the model's own, by name without its ending ({ f5_0: 'models/jets/paints/...' }), so a
+// jet that is only ever seen repainted never downloads the paint under it (paint.js tagTextures keeps the name)
+async function packGlb(url, swap) {
+  const json = await (await fetch(url)).json(), base = url.slice(0, url.lastIndexOf('/') + 1);
+  const bin = await unpack(json);
+  for (const im of json.images || []) {
+    const name = im.uri.replace(/\.\w+$/, '');
+    if (swap?.[name]) im.uri = swap[name].slice(base.length);
+    im.extras = { src: name, file: base + im.uri };
+  }
   const text = new TextEncoder().encode(JSON.stringify(json));
   const pad = (n) => (n + 3) & ~3;
   const jl = pad(text.length), bl = pad(bin.length);
@@ -20,6 +56,6 @@ async function packGlb(url) {
   return out.buffer;
 }
 
-export async function loadGltfJson(url) {
-  return new GLTFLoader().parseAsync(await packGlb(url), url.slice(0, url.lastIndexOf('/') + 1));
+export async function loadGltfJson(url, swap) {
+  return new GLTFLoader().parseAsync(await packGlb(url, swap), url.slice(0, url.lastIndexOf('/') + 1));
 }

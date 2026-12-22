@@ -12,7 +12,7 @@ Detail after reference top and bottom views (laid out by hand in plan, x across,
 Each texel looks itself up in the plan view its surface faces (top or bottom), only on the outermost skin there (the
 bays' insides and anything under another surface take nothing).
 
-  python3 tools/paint/f35_paint.py public/models/jets/
+  python3 tools/paint/f35_paint.py originals/models/jets/
 """
 import sys, os, json, base64
 import numpy as np

@@ -7,17 +7,17 @@ from PIL import Image
 
 name = sys.argv[1]
 MAP = int(sys.argv[2]) if len(sys.argv) > 2 else 1024
-meta = json.load(open(f'public/terrain/{name}/terrain.json'))
+meta = json.load(open(f'originals/terrain/{name}/terrain.json'))
 W, H = meta['size']
 hmin, hmax = meta['heightMin'], meta['heightMax']
-raw = np.array(Image.open(f'public/terrain/{name}/height.png').convert('RGB')).astype(np.float64)
+raw = np.array(Image.open(f'originals/terrain/{name}/height.png').convert('RGB')).astype(np.float64)
 # height: 16 bits in R (high) and G (low); the blue channel is the water mask (255 water)
 h16 = raw[:, :, 0] * 256 + raw[:, :, 1]
 hgt = hmin + (hmax - hmin) / 65535 * h16
 wet_full = raw[:, :, 2] > 127
 idx_x = (np.arange(MAP) / MAP * W).astype(int); idx_y = (np.arange(MAP) / MAP * H).astype(int)
 h = hgt[np.ix_(idx_y, idx_x)]; wet = wet_full[np.ix_(idx_y, idx_x)]
-photo = Image.open(f'public/terrain/{name}/color.jpg').convert('L').resize((MAP, MAP), Image.LANCZOS)
+photo = Image.open(f'originals/terrain/{name}/color.jpg').convert('L').resize((MAP, MAP), Image.LANCZOS)
 L = np.array(photo).astype(np.float64)
 base = np.clip(((L * 0.55 - 128) * 1.15 + 128) * 0.85 + 0x2b * 0.15, 0, 255)
 r = np.concatenate([h[:, 1:], h[:, -1:]], axis=1); b = np.concatenate([h[1:], h[-1:]], axis=0)

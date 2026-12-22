@@ -5,7 +5,7 @@ then given back their panel lines and rivets: the model's two other skins (Polis
 layout and the same detail, with their markings elsewhere, so under each marking the detail is taken from whichever
 of them is clean there (as a brightness ratio against its local average, so its colours don't come with it).
 
-  python3 tools/mig21/unmark.py <model.glb> public/models/jets/mig21_0.png
+  python3 tools/mig21/unmark.py <model.glb> originals/models/jets/mig21_0.png
 """
 import io, json, struct, sys
 import numpy as np

@@ -20,7 +20,7 @@ export const ENEMIES = {
       || (Math.abs(c.x) < 0.2 && c.z > 3.4 && c.z < 4.3 && c.y < 1.2 && Math.abs(n.y) < 0.35)
       || (Math.abs(c.x) > 3.25 && Math.abs(c.x) < 3.45 && c.z > -0.95 && c.z < -0.5 && c.y < 1.42),   // (a leftover scrap of the main-gear door)
     speed: [140, 220], radius: [500, 1400], hitRadius: 7, toughness: 0.8, crippled: 'fighter', label: 'Fighter',
-    paints: { standard: {}, unmarked: { 'mig15_0.png': 'models/jets/paints/mig15_0.unmarked.png' } },
+    paints: { standard: {}, unmarked: { mig15_0: 'models/jets/paints/mig15_0.unmarked.webp' } },
   },
   // slow four-engine strategic bomber: big, tough, flies wide steady circles
   bomber: {
@@ -36,7 +36,7 @@ export const ENEMIES = {
     noseBay: { w: 0.84, z0: 13.84, z1: 17.83 },   // shut over it instead (shutBay)
     meta: 'models/jets/bomber.meta.json',   // leftover gear triangles to drop, and the propeller discs (made by an offline pass over the model)
     speed: [120, 150], radius: [3000, 4500], hitRadius: 24, toughness: 2.5, crippled: 'bomber', label: 'Bomber',
-    paints: { standard: {}, unmarked: { 'bomber_0.png': 'models/jets/paints/bomber_0.unmarked.png' } },
+    paints: { standard: {}, unmarked: { bomber_0: 'models/jets/paints/bomber_0.unmarked.webp' } },
     // on going down it may blow up (fuel and bombload): chance, blast radius (m), fireball size; any type can have this
     detonate: { chance: 0.35, radius: 90, size: 2.4 },   // (fireball ~3/4 of the airframe)
     // the bomb bay: doors made to fit the belly (model space after the turn: half-width, from z0 to z1)

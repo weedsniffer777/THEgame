@@ -1,6 +1,6 @@
 """The F-16 out of "FREE - Fighter Jet Collection - Low Poly" by bohmerang (CC-BY 4.0) into the game's model form.
 
-  python3 -I tools/model/f16_pack.py <collection.glb> public/models/jets/
+  python3 -I tools/model/f16_pack.py <collection.glb> originals/models/jets/
 
 Takes the pack's F-16 meshes (Airframe, Canopy, Cockpit, InstrGlass, LandingOn: the gear down with its doors open,
 LandingOff: the doors shut, WeaponRails: the four underwing pylons with their rails), bakes their transforms, and

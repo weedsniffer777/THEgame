@@ -1,7 +1,7 @@
 """The surveillance plane's colour maps with the source's national markings, lettering and serials painted out.
 
-  python3 -I tools/model/ground_pack.py <e3d.glb> public/models/jets e3 2048
-  python3 -I tools/paint/e3_paint.py public/models/jets
+  python3 -I tools/model/ground_pack.py <e3d.glb> originals/models/jets e3 2048
+  python3 -I tools/paint/e3_paint.py originals/models/jets
 
 Inside a box round each marking (pixel boxes on the source's own maps), whatever isn't the plain grey paint (dark
 lettering, the roundels' black, white and red) is masked, grown a little and filled in from the paint round it.

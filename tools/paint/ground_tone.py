@@ -1,4 +1,4 @@
-"""The howitzer's desert tan toned to a dark olive drab like the other enemy vehicles (public/models/ground/artillery_*).
+"""The howitzer's desert tan toned to a dark olive drab like the other enemy vehicles (originals/models/ground/artillery_*).
 
   python3 -I tools/paint/ground_tone.py
 
@@ -9,7 +9,7 @@ import colorsys, glob
 import numpy as np
 from PIL import Image
 
-for f in sorted(glob.glob('public/models/ground/artillery_*')):
+for f in sorted(glob.glob('originals/models/ground/artillery_*')):
     im = Image.open(f); mode = im.mode
     a = np.asarray(im.convert('RGBA')).astype(np.float32) / 255
     rgb = a[..., :3]

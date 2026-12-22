@@ -265,9 +265,8 @@ const foeJet = async (j, special, def, tough) => {
     return j.object;
 };
 if (DEF) {
-  const [su, f5] = await Promise.all([loadSu25('models/jets/su25.gltf.json', SU25), loadJet('models/jets/f5.gltf.json', F5)]);
+  const [su, f5] = await Promise.all([loadSu25('models/jets/su25.gltf.json', SU25), loadJet('models/jets/f5.gltf.json', F5, 'camo')]);
   if (gone()) return;
-  await f5.setPaint('camo');
   attackerProto = await foeJet(su, 'rocket', { speed: [180, 240], radius: [1000, 2000], hitRadius: 8, toughness: 1.25, missileSave: 0.35, crippled: 'fighter', label: 'Attacker' }, 1.25);   // (a little tougher than a fighter against guns; a missile's would-be fatal damage misses 35 % of the time: weapons.js warheadBlast missileSave)
   escortProto = await foeJet(f5, 'none', { speed: [200, 280], radius: [1000, 2000], hitRadius: 7, toughness: 1, crippled: 'fighter', label: 'Light fighter' }, 1);
   attackerProto.userData.role = 'attacker'; escortProto.userData.role = 'escort'; enemyProto.userData.role = 'fighter'; bomberProto.userData.role = 'bomber';
@@ -285,9 +284,9 @@ if (SURV) {
 } else if (SWEEP_M) {
   enemyProto.userData.role = 'fighter';   // (plain fighters only: no light or heavy ones to load)
 } else if (AIRB || GM?.fighters.some(f => f.heavy || f.light)) {
-  const [f5, su] = await Promise.all([AIRB || GM?.fighters.some(f => f.light) ? loadJet('models/jets/f5.gltf.json', F5) : null, AIRB || GM?.fighters.some(f => f.heavy) ? loadSu30('models/jets/su30.gltf.json', SU30) : null]);
+  const [f5, su] = await Promise.all([AIRB || GM?.fighters.some(f => f.light) ? loadJet('models/jets/f5.gltf.json', F5, 'camo') : null, AIRB || GM?.fighters.some(f => f.heavy) ? loadSu30('models/jets/su30.gltf.json', SU30) : null]);
   if (gone()) return;
-  if (f5) { await f5.setPaint('camo');
+  if (f5) {
   lightProto = await foeJet(f5, 'none', { speed: [210, 285], radius: [1000, 2000], hitRadius: 7, toughness: 1, crippled: 'fighter', label: 'Light fighter' }, 1); lightProto.userData.role = 'light'; }
   if (su) heavyProto = await foeJet(su, 'long', { speed: [220, 300], radius: [1200, 2400], hitRadius: 10, toughness: 1.5, missileSave: 0.5, flareNotice: 3500, crippled: 'fighter', label: 'Heavy fighter' }, 1.5);   // (half of a missile's would-be fatal hits miss it; flares from 3.5 km)
   enemyProto.userData.role = 'fighter'; if (heavyProto) heavyProto.userData.role = 'heavy';

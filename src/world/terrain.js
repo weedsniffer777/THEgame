@@ -44,7 +44,7 @@ function fetchTerrain(base, quiet = false) {
   let p = FETCHED.get(base);
   if (!p) {
     const get = (f) => (quiet ? uncountedFetch : fetch)(base + f).then(r => { if (!r.ok) throw new Error(`${base}${f}: ${r.status}`); return r; });
-    p = Promise.all([get('terrain.json').then(r => r.json()), get('height.png').then(r => r.blob()), get('color.jpg').then(r => r.blob())]);
+    p = Promise.all([get('terrain.json').then(r => r.json()), get('height.webp').then(r => r.blob()), get('color.webp').then(r => r.blob())]);
     p.catch(() => FETCHED.delete(base));
   } else FETCHED.delete(base);
   FETCHED.set(base, p);                                                      // (most recently wanted last)
@@ -53,14 +53,19 @@ function fetchTerrain(base, quiet = false) {
 }
 export const prefetchTerrain = (base) => { fetchTerrain(base, true).catch(() => {}); };   // (not waited for by the loading screen)
 
-// 16-bit heights packed losslessly into a PNG: red = high byte, green = low byte.
+// 16-bit heights in a lossless WebP (tools/slim/build.py): each its difference from left + above - above left (mod 65536,
+// the sign in the lowest bit), red its high byte, green its low byte.
 async function loadHeights(blob) {
   const img = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const c = new OffscreenCanvas(img.width, img.height).getContext('2d', { willReadFrequently: true });
   c.drawImage(img, 0, 0);
   const px = c.getImageData(0, 0, img.width, img.height).data;
   const out = new Uint16Array(img.width * img.height);
-  for (let i = 0; i < out.length; i++) out[i] = (px[i * 4] << 8) | px[i * 4 + 1];
+  const w = img.width;
+  for (let j = 0, i = 0; j < img.height; j++) for (let k = 0; k < w; k++, i++) {
+    const z = (px[i * 4] << 8) | px[i * 4 + 1], r = z & 1 ? -(z + 1) / 2 : z / 2;
+    out[i] = r + (k ? out[i - 1] : 0) + (j ? out[i - w] : 0) - (k && j ? out[i - w - 1] : 0);
+  }
   // (blue: the map's water mask, tools/terrain/water_mask.py: 255 water, 1 land; all 0 on a map built without one)
   let has = false; const water = new Uint8Array(out.length);
   for (let i = 0; i < out.length; i++) { const b = px[i * 4 + 2]; if (b) has = true; water[i] = b === 255 ? 255 : 0; }

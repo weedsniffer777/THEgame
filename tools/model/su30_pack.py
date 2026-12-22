@@ -1,6 +1,6 @@
 """The Su-30 out of "[PBR] Sukhoi Su-30" by Immersive3D (CC-BY 4.0) into the game's model form.
 
-  python3 -I tools/model/su30_pack.py <pbr_sukhoi_su-30.glb> public/models/jets/
+  python3 -I tools/model/su30_pack.py <pbr_sukhoi_su-30.glb> originals/models/jets/
 
 Bakes the source's transforms and writes its two meshes (Airframe: the whole jet, one material; Canopy: the glass) in
 the game's frame: metres (the source is in centimetres: 21.99 m long with the pitot), +Z nose, +Y up, +X left wing,

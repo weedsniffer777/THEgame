@@ -12,7 +12,7 @@ but never when the photo is perfectly uniform (spread under 1: no data there, th
 (mean 175 or more: a snowfield). Then water the photo itself shows on valley floors (see below).
 Then, as findWater does: small enclosed pockets (100 samples or fewer) filled, the edge grown by two samples.
 
-  python3 tools/terrain/water_mask.py ticino [lucerne ...]     (no names: every map in public/terrain/)
+  python3 tools/terrain/water_mask.py ticino [lucerne ...]     (no names: every map in originals/terrain/)
 """
 import json, os, sys
 import numpy as np

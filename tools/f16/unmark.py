@@ -3,7 +3,7 @@ and the service emblem are found inside boxes (texel coords at 1024 px) as pixel
 them, and filled with a smooth blend of the surrounding paint (relaxed in from the edges), plus a little grain.
 The refuelling receptacle's guide lines on the spine are not markings and stay.
 
-  python3 tools/f16/unmark.py <f16_0.jpg from the model> public/models/jets/f16_0.jpg
+  python3 tools/f16/unmark.py <f16_0.jpg from the model> originals/models/jets/f16_0.jpg
 """
 import sys
 import numpy as np

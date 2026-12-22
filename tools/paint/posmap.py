@@ -2,7 +2,7 @@
 for each texel, the model-space position and normal of the surface it lands on (and how many different places share
 it: mirrored parts often share UV islands). Used to paint schemes by where things are on the aircraft.
 
-  python3 tools/paint/posmap.py public/models/jets/f5.gltf.json Northrop_F-5 1024 out.npz
+  python3 tools/paint/posmap.py originals/models/jets/f5.gltf.json Northrop_F-5 1024 out.npz
 """
 import base64, json, sys
 import numpy as np

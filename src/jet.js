@@ -168,7 +168,7 @@ import { addPilots } from './pilot.js';
 const P = 'models/jets/paints/';
 export const F5_PAINTS = {
   grey: {                                    // polished grey near bare metal, black radome and anti-glare, red rings aft, white fin tip
-    textures: { 'f5_0.png': P + 'f5_0.grey.png', 'f5_1.png': P + 'f5_1.grey.png' },
+    textures: { f5_0: P + 'f5_0.grey.webp', f5_1: P + 'f5_1.grey.jpg' },
     decals: [
       { text: '10527', at: [2.92, -5.05], side: true, h: 0.3, fill: '#15171b' },                        // low on the fin
       { lines: ['CAUTION', 'ENGINE INTAKE', 'DANGER AREA'], at: [1.9, 1.2], side: true, h: 0.16, fill: '#c8261d' },
@@ -176,7 +176,7 @@ export const F5_PAINTS = {
     ],
   },
   aggressor: {                               // aggressor: glossy black, dark-red numbers thinly outlined in gold, dark-red stencils
-    textures: { 'f5_0.png': P + 'f5_0.aggressor.png', 'f5_1.png': P + 'f5_1.aggressor.png' },
+    textures: { f5_0: P + 'f5_0.aggressor.webp', f5_1: P + 'f5_1.aggressor.jpg' },
     decals: [
       { text: '41', at: [1.58, 5.7], side: true, h: 0.62, fill: '#a01c15', stroke: '#c99a2e', strokeW: 0.07 },   // on the nose
       { text: '41', at: [3.95, -4.95], side: true, h: 0.2, fill: '#8e1812' },                                  // near the fin tip
@@ -184,7 +184,7 @@ export const F5_PAINTS = {
       { lines: ['CAUTION', 'ENGINE INTAKE', 'DANGER AREA'], at: [1.9, 1.2], side: true, h: 0.16, fill: '#7a1510' },
     ],
   },
-  camo: {},                                  // the source model's own two-tone camo
+  camo: { textures: { f5_0: 'models/jets/f5_0.webp', f5_1: 'models/jets/f5_1.jpg' } },                                  // the source model's own two-tone camo
 };
 export const F5_DEFAULT_PAINT = 'grey';
 
@@ -396,8 +396,8 @@ function mirrorPylons(model) {
   });
 }
 
-export async function loadJet(url, cfg) {
-  const gltf = await loadGltfJson(url);
+export async function loadJet(url, cfg, paint = F5_DEFAULT_PAINT) {
+  const gltf = await loadGltfJson(url, F5_PAINTS[paint].textures);   // (only the paint it wears is downloaded)
   tagTextures(gltf);
   const model = gltf.scene;
   model.updateMatrixWorld(true);
@@ -439,7 +439,7 @@ export async function loadJet(url, cfg) {
   async function setPaint(name) {
     const sc = F5_PAINTS[name] || {};
     const tex = {};
-    for (const [src, t] of origTex) { tex[src] = sc.textures?.[src] ? await loadTex(sc.textures[src], t) : t; tex[src].userData.orig = src; }
+    for (const [src, t] of origTex) { const f = sc.textures?.[src]; tex[src] = f && f !== t.userData.file ? await loadTex(f, t) : t; tex[src].userData.orig = src; }
     model.traverse(o => {
       if (!o.isMesh || o.userData.decal) return;
       const m = o.material; let changed = false;
@@ -488,7 +488,7 @@ export async function loadJet(url, cfg) {
       }
     }
   }
-  await setPaint(F5_DEFAULT_PAINT);
+  await setPaint(paint);
 
   await addPilots(model, [{ at: [0, 1.71, 2.77], lean: 7 }]);   // (the pilot in the seat: pilot.js)
   const SF = cfg.surfaces;

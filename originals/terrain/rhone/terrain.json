@@ -1,0 +1,18 @@
+{
+ "size": [
+  2000,
+  2000
+ ],
+ "spacing": 20,
+ "colorSize": [
+  4000,
+  4000
+ ],
+ "heightMin": 449.0,
+ "heightMax": 3628.0,
+ "lv95": {
+  "west": 2570000,
+  "north": 1140000
+ },
+ "credit": "swissALTI3D, SWISSIMAGE (c) swisstopo"
+}

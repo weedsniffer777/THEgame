@@ -7,7 +7,7 @@ Gloss comes from the metallic/roughness texture (G = roughness, B = metalness).
 Numbers and lettering are NOT painted here: most of the atlas is shared by both sides of the jet (mirrored), so text
 would read backwards on one side. They are decals placed at run time (jet.js).
 
-  python3 tools/paint/posmap.py public/models/jets/f5.gltf.json Northrop_F-5 1024 /tmp/f5map.npz
+  python3 tools/paint/posmap.py originals/models/jets/f5.gltf.json Northrop_F-5 1024 /tmp/f5map.npz
   python3 tools/paint/f5_paints.py /tmp/f5map.npz
 """
 import sys
@@ -15,8 +15,8 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
-SRC = 'public/models/jets/'
-OUT = 'public/models/jets/paints/'
+SRC = 'originals/models/jets/'
+OUT = 'originals/models/jets/paints/'
 
 def load(name): return np.asarray(Image.open(SRC + name).convert('RGB')).astype(np.float32)
 

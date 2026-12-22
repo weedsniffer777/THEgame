@@ -37,12 +37,24 @@ const _q2 = new THREE.Vector3(), _q3 = new THREE.Vector3();
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 
 // ---------------------------------------------------------------- glow / streak sprites (one draw call per blend mode)
+// A grid of random values: looked up between its texels (the graphics card blends the four round a point) it is the smoke's
+// value noise in one read instead of four hashes a pixel. (one a run: it goes with the run's context)
+function noiseTexture() {
+  const N = 256, d = new Uint8Array(N * N); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 256;
+  const t = new THREE.DataTexture(d, N, N, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
+  return t;
+}
+const STRIDE = 15;   // numbers a sprite: head xyz, tail xyz, streak, rgb, intensity, half width, seed, (spare), priority
 class Sprites {
   constructor(max, additive) {
     this.max = max; this.n = 0; this.additive = additive;
+    this.items = new Float32Array(1024 * STRIDE); this.keys = new Float64Array(1024);   // (kept and reused: nothing is made anew a frame; they grow as needed)
     const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
+    // an octagon just round the puff's circle: a square's corners, nothing drawn in them, were still worked out (a sixth of
+    // it); a streak needs its corners, so there the octagon's points go out to the square's
+    const o = Math.SQRT2 - 1;
+    g.setAttribute('position', new THREE.Float32BufferAttribute([1, o, 0, o, 1, 0, -o, 1, 0, -1, o, 0, -1, -o, 0, -o, -1, 0, o, -1, 0, 1, -o, 0], 3));
+    g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7]);
     this.a = {
       head: new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3),
       tail: new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4),   // xyz tail point, w = 1 streak / 0 round sprite
@@ -52,29 +64,30 @@ class Sprites {
     for (const [k, v] of Object.entries(this.a)) { v.setUsage(THREE.DynamicDrawUsage); g.setAttribute('a' + k, v); }
     g.instanceCount = 0;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...fogUniforms, uAdd: { value: additive ? 1 : 0 } },
+      uniforms: { ...fogUniforms, uAdd: { value: additive ? 1 : 0 }, tNoise: { value: additive ? null : noiseTexture() } },
       vertexShader: /* glsl */`
         attribute vec3 ahead; attribute vec4 atail; attribute vec4 acol; attribute vec2 asize;
         uniform float uAdd;
-        varying vec2 vUv; varying vec4 vCol; varying float vStreak; varying vec3 vWorld; varying float vSeed; varying float vBig;
+        varying vec2 vUv; varying vec4 vCol; varying float vStreak; varying float vSeed; varying float vBig; varying vec3 vFogMul; varying vec3 vFogAdd;
+        ${FOG_GLSL}
         void main() {
           vec4 h = viewMatrix * vec4(ahead, 1.0);
           vec4 p; float inside = 1.0;
           const float SCR_MAX = 0.34;
-          float streak = atail.w;
+          float streak = atail.w; vec2 c = streak > 0.5 ? sign(position.xy) : position.xy;
           if (atail.w > 0.5) {
             vec4 t = viewMatrix * vec4(atail.xyz, 1.0);
             // on screen, how long is the streak compared with its width? end-on (looking along the round's path)
             // it is a dot, so draw a round glow instead of a collapsed sliver
             vec2 ps = (projectionMatrix * h).xy / max((projectionMatrix * h).w, 1e-4) - (projectionMatrix * t).xy / max((projectionMatrix * t).w, 1e-4);
             float wClip = asize.x / max(-h.z, 1e-3) * projectionMatrix[1][1];
-            if (length(ps) < wClip * 3.0) { streak = 0.0; p = h; p.xy += position.xy * asize.x * 1.6; }
+            if (length(ps) < wClip * 3.0) { streak = 0.0; c = position.xy; p = h; p.xy += position.xy * asize.x * 1.6; }
             else {
               vec2 d = h.xy - t.xy; float l = length(d);
               vec2 dir = l > 1e-4 ? d / l : vec2(1.0, 0.0), side = vec2(-dir.y, dir.x);
-              float along = position.x * 0.5 + 0.5;
+              float along = c.x * 0.5 + 0.5;
               p = mix(t, h, along);
-              p.xy += side * position.y * asize.x;
+              p.xy += side * c.y * asize.x;
             }
           } else {
             // a puff never disappears for being close: its size on screen stops growing at SCR_MAX (half the screen's
@@ -85,7 +98,11 @@ class Sprites {
             float scr = s * projectionMatrix[1][1] / d;
             p = h; p.xy += position.xy * s * min(1.0, SCR_MAX / scr);
           }
-          vUv = position.xy; vCol = acol; vStreak = streak; vWorld = ahead; vSeed = asize.y; vBig = 0.0;
+          vUv = c; vCol = acol; vStreak = streak; vSeed = asize.y; vBig = 0.0;
+          // smoke: lit and hazed like the rest of the world (half strength, or dark smoke turns blue); the same all over a
+          // puff, so worked out here, not for every pixel
+          if (uAdd < 0.5) { vFogAdd = applyFog(vec3(0.0), cameraPosition, ahead); vFogMul = 0.5 + 0.5 * (applyFog(vec3(1.0), cameraPosition, ahead) - vFogAdd); vFogAdd *= 0.5; }
+          else { vFogAdd = vec3(0.0); vFogMul = vec3(1.0); }
           gl_Position = projectionMatrix * p;
           if (streak < 0.5) {
             vBig = step(0.08, asize.x * 1.45 * projectionMatrix[1][1] / max(-h.z, 1e-3));   // big on screen: the cheap shading (one noise layer)
@@ -94,12 +111,10 @@ class Sprites {
           }
         }`,
       fragmentShader: /* glsl */`
-        uniform float uAdd;
-        varying vec2 vUv; varying vec4 vCol; varying float vStreak; varying vec3 vWorld; varying float vSeed; varying float vBig;
-        ${FOG_GLSL}${ENCODE_GLSL}
-        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+        uniform float uAdd; uniform sampler2D tNoise;
+        varying vec2 vUv; varying vec4 vCol; varying float vStreak; varying float vSeed; varying float vBig; varying vec3 vFogMul; varying vec3 vFogAdd;
+        ${ENCODE_GLSL}
+        float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return texture2D(tNoise, (i + f + 0.5) / 256.0).r; }
         void main() {
           float a; float shade = 1.0;
           if (vStreak > 0.5) {
@@ -128,12 +143,12 @@ class Sprites {
           vec3 col = vCol.rgb * shade;
           float A = a * vCol.a;
           if (uAdd > 0.5) { gl_FragColor = vec4(encode(col * A), 0.0); return; }   // glow: added light, its strength scales the colour
-          col = mix(col, applyFog(col, cameraPosition, vWorld), 0.5);   // smoke: lit and hazed like the rest of the world (half strength, or dark smoke turns blue)
+          col = col * vFogMul + vFogAdd;
           // Smoke is encoded as a colour first and only then weighted by its opacity: encoding an already-faded
           // colour brightens it, so stacked faint layers would add up to a glowing white. Fire (warm: much more red
           // than blue; smoke is neutral grey) is meant to glow, so it keeps the bright order.
           float fire = smoothstep(0.12, 0.45, vCol.r - vCol.b);
-          gl_FragColor = vec4(mix(encode(col) * A, encode(col * A), fire), A);
+          gl_FragColor = vec4(fire <= 0.0 ? encode(col) * A : fire >= 1.0 ? encode(col * A) : mix(encode(col) * A, encode(col * A), fire), A);
         }`,
       transparent: true, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: additive ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor,
@@ -141,36 +156,46 @@ class Sprites {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = additive ? 3 : 2;
   }
-  begin() { this.n = 0; this.items = this.items || []; this.items.length = 0; }
+  begin() { this.n = 0; }
   // pri: 1 for effects that must always show (explosions, crash fires); trail puffs are 0 and are the ones dropped
   push(head, tail, r, g, b, i, halfWidth, seed = 0, pri = 0) {
-    this.n++;
-    this.items.push([head.x, head.y, head.z, tail ? tail.x : 0, tail ? tail.y : 0, tail ? tail.z : 0, tail ? 1 : 0, r, g, b, i, halfWidth, seed, 0, pri]);
+    let q = this.items, o = this.n++ * STRIDE;
+    if (o === q.length) { this.items = new Float32Array(q.length * 2); this.items.set(q); q = this.items; this.keys = new Float64Array(q.length / STRIDE); }
+    q[o] = head.x; q[o + 1] = head.y; q[o + 2] = head.z;
+    if (tail) { q[o + 3] = tail.x; q[o + 4] = tail.y; q[o + 5] = tail.z; q[o + 6] = 1; } else q[o + 3] = q[o + 4] = q[o + 5] = q[o + 6] = 0;
+    q[o + 7] = r; q[o + 8] = g; q[o + 9] = b; q[o + 10] = i; q[o + 11] = halfWidth; q[o + 12] = seed; q[o + 14] = pri;
   }
-  // alpha-blended sprites must be drawn far to near, or overlapping puffs pop in front of each other as they fade
+  // alpha-blended sprites must be drawn far to near, or overlapping puffs pop in front of each other as they fade.
+  // (each sprite's order and its number go into one number, and plain numbers sort quickly: M apart, the number in the rest)
   end(cam) {
-    let it = this.items;
-    if (it.length > this.max) {             // over budget: keep the important ones, then the newest
-      for (let k = 0; k < it.length; k++) it[k][15] = k;
-      it.sort((a, b) => (b[14] - a[14]) || (b[15] - a[15]));
-      it.length = this.max; this.items = it;
+    const q = this.items, keys = this.keys, M = 65536; let n = this.n;
+    for (let k = 0; k < n; k++) keys[k] = k;
+    if (n > this.max) {                     // over budget: keep the important ones, then the newest
+      for (let k = 0; k < n; k++) keys[k] = (8 - q[k * STRIDE + 14]) * M + (M - 1 - k);
+      keys.subarray(0, n).sort(); n = this.max;
+      for (let k = 0; k < n; k++) keys[k] = M - 1 - keys[k] % M;
     }
     if (!this.additive && cam) {
-      for (const q of it) q[13] = (q[0] - cam.x) ** 2 + (q[1] - cam.y) ** 2 + (q[2] - cam.z) ** 2;
-      it.sort((x, y) => y[13] - x[13]);
+      for (let k = 0; k < n; k++) {
+        const i = keys[k], o = i * STRIDE, x = q[o] - cam.x, y = q[o + 1] - cam.y, z = q[o + 2] - cam.z;
+        keys[k] = (4e10 - Math.min(Math.round((x * x + y * y + z * z) * 3), 4e10)) * M + i;   // (to a third of a square metre, out to ~115 km)
+      }
+      keys.subarray(0, n).sort();
+      for (let k = 0; k < n; k++) keys[k] %= M;
     }
     const H = this.a.head.array, T = this.a.tail.array, C = this.a.col.array, Z = this.a.size.array;
-    for (let k = 0; k < it.length; k++) {
-      const q = it[k];
-      H[k * 3] = q[0]; H[k * 3 + 1] = q[1]; H[k * 3 + 2] = q[2];
-      T[k * 4] = q[3]; T[k * 4 + 1] = q[4]; T[k * 4 + 2] = q[5]; T[k * 4 + 3] = q[6];
-      C[k * 4] = q[7]; C[k * 4 + 1] = q[8]; C[k * 4 + 2] = q[9]; C[k * 4 + 3] = q[10];
-      Z[k * 2] = q[11]; Z[k * 2 + 1] = q[12];
+    for (let k = 0, h = 0, t = 0, z = 0; k < n; k++) {
+      const o = keys[k] * STRIDE;
+      H[h++] = q[o]; H[h++] = q[o + 1]; H[h++] = q[o + 2];
+      Z[z++] = q[o + 11]; Z[z++] = q[o + 12];
+      for (let j = 0; j < 4; j++, t++) { T[t] = q[o + 3 + j]; C[t] = q[o + 7 + j]; }
     }
-    this.mesh.geometry.instanceCount = it.length;
-    for (const v of Object.values(this.a)) v.needsUpdate = true;
+    this.mesh.geometry.instanceCount = n;
+    if (n) for (const k in this.a) { const v = this.a[k]; v.clearUpdateRanges(); v.addUpdateRange(0, n * v.itemSize); v.needsUpdate = true; }   // (only what's in use goes to the graphics card)
   }
 }
+// drop what has run out from a list, in place
+function sweep(list) { let n = 0; for (let i = 0; i < list.length; i++) { const e = list[i]; if (e.t < e.life) list[n++] = e; } list.length = n; }
 
 // ---------------------------------------------------------------- tracers
 // Drawn in screen space: each round is a capsule a fixed number of pixels wide, from its tail to its head.
@@ -2110,7 +2135,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         glow.push(e.p, tail, 1.0, 0.7, 0.35, 0.9 * (1 - k), e.s);
       } else glow.push(e.p, null, 1.0, 0.85, 0.55, 3.0 * (1 - k), e.s, 0.5);
     }
-    S.fx = S.fx.filter(e => e.t < e.life);
+    sweep(S.fx);
     // contrails: cloud that forms a moment after it's laid (well behind the flame and the haze), swells, thins out
     for (const e of cfx) {
       e.t += dt; if (e.t < 0 || e.t >= e.life) continue;
@@ -2119,7 +2144,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       const env = THREE.MathUtils.smoothstep(e.t, 0.1, 0.45) * (1 - THREE.MathUtils.smoothstep(k, 0.45, 1));
       smoke.push(e.p, null, g * 0.98, g, g * 1.02, e.op * env, e.s * (1 + 1.6 * (1 - Math.exp(-e.t * 1.5)) + 4 * (1 - Math.exp(-e.t * 0.12))), e.seed);   // (swells quickly at first, then slowly spreads)
     }
-    for (let i = cfx.length - 1; i >= 0; i--) if (cfx[i].t >= cfx[i].life) cfx.splice(i, 1);
+    sweep(cfx);
     const simNow = S.simT || 0;
     trails.update(simNow, cam);
     // the old end of each missile trail turns into billowing cloud: lumpy, self-shaded puffs along the path
@@ -2265,10 +2290,11 @@ function closestOnSeg(a, b, p) {
 // fire colour over a puff's life: white-yellow, orange, a brief deep red, then neutral grey smoke (emissive values above 1 glow)
 const RAMP = [[0, 2.4, 2.0, 1.1], [0.12, 2.2, 1.05, 0.28], [0.3, 1.4, 0.38, 0.07], [0.41, 0.3, 0.11, 0.05], [0.53, 0.075, 0.073, 0.073], [1, 0.088, 0.088, 0.09]];
 const SOOT = [0.034, 0.034, 0.036];
+const _fr = [0, 0, 0];   // (reused: read at once)
 function fireRamp(k) {
   for (let i = 1; i < RAMP.length; i++) if (k <= RAMP[i][0]) {
     const a = RAMP[i - 1], b = RAMP[i], t = (k - a[0]) / (b[0] - a[0]);
-    return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
+    _fr[0] = a[1] + (b[1] - a[1]) * t; _fr[1] = a[2] + (b[2] - a[2]) * t; _fr[2] = a[3] + (b[3] - a[3]) * t; return _fr;
   }
-  return RAMP[RAMP.length - 1].slice(1);
+  _fr[0] = 0.088; _fr[1] = 0.088; _fr[2] = 0.09; return _fr;
 }

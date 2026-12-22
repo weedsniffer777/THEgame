@@ -2,7 +2,7 @@
 
     python3 tools/terrain/build_terrain.py engadin
 
-Writes public/terrain/<area>/:
+Writes originals/terrain/<area>/:
   height.png   16-bit heights split over red (high byte) and green (low byte); row 0 = north edge
   color.jpg    aerial photo of the same square
   terrain.json size, spacing and the height range the uint16 values map onto

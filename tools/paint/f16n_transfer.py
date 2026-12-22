@@ -15,7 +15,7 @@ from PIL import Image
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 
-D = 'public/models/jets/'
+D = 'originals/models/jets/'
 SIZE = 2048
 
 

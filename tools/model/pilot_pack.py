@@ -1,6 +1,6 @@
 # The seated pilot for our jets' cockpits, taken from "MIG-21 Fishbed - cold war era fighter - free" by NETRUNNER_pl
 # (CC-BY 4.0): its node 'pilot.001_20' (five plain-coloured meshes, ~450 vertices), baked to world space, turned so it
-# faces +Z with +Y up, origin where its back meets the cushion; written to public/models/pilot.json.
+# faces +Z with +Y up, origin where its back meets the cushion; written to originals/models/pilot.json.
 #   python3 tools/model/pilot_pack.py <mig-21 .glb>
 import json, struct, sys
 import numpy as np
@@ -54,4 +54,4 @@ print('head', head.round(3), 'feet', feet.round(3))
 sit = A[A[:, 2] < A[:, 2].min() + 0.3]; ys = sit[:, 1].min(); zs = A[A[:, 1] < ys + 0.12][:, 2].min()
 o = np.array([head[0], ys, zs]); print('seat point', o.round(3), 'helmet top', round(A[:, 1].max() - ys, 3))
 out = [{'name': nm, 'col': [round(c, 4) for c in col], 'rough': round(r, 3), 'pos': [round(v, 4) for v in (P - o).ravel()], 'nrm': [round(v, 3) for v in N.ravel()], 'idx': [int(k) for k in I]} for nm, col, r, P, N, I in parts]
-json.dump({'note': 'pilot from "MIG-21 Fishbed - cold war era fighter - free" by NETRUNNER_pl (CC-BY 4.0); metres, +Z forward, +Y up, origin where its back meets the cushion', 'parts': out}, open('public/models/pilot.json', 'w'), separators=(',', ':'))
+json.dump({'note': 'pilot from "MIG-21 Fishbed - cold war era fighter - free" by NETRUNNER_pl (CC-BY 4.0); metres, +Z forward, +Y up, origin where its back meets the cushion', 'parts': out}, open('originals/models/pilot.json', 'w'), separators=(',', ':'))

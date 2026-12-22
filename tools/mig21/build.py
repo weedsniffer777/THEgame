@@ -5,8 +5,8 @@ afterburner glow taken from the third (they hang off an identical airframe node,
 is the grey one, with the national markings and numbers painted out (unmark.py). Everything else is dropped.
 Writes the glTF JSON (binary inlined, as the game loads it) and the textures next to it.
 
-  python3 tools/mig21/unmark.py <grey skin png> public/models/jets/mig21_0.png
-  python3 tools/mig21/build.py <model.glb> public/models/jets/
+  python3 tools/mig21/unmark.py <grey skin png> originals/models/jets/mig21_0.png
+  python3 tools/mig21/build.py <model.glb> originals/models/jets/
 """
 import base64, json, struct, sys
 

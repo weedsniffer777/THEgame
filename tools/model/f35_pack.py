@@ -1,7 +1,7 @@
 """The F-35 out of "FREE - Fighter Jet Collection - Low Poly" by bohmerang (CC-BY 4.0) into the game's model form
 (made from f16_pack.py; its airframe is the carrier version's, 13.1 m span).
 
-  python3 -I tools/model/f35_pack.py <collection.glb> public/models/jets/
+  python3 -I tools/model/f35_pack.py <collection.glb> originals/models/jets/
 
 Takes the pack's F-35 meshes (Airframe, Canopy, Cockpit, InstrGlass, LandingOn: the gear down with its doors open,
 LandingOff: the doors shut; its underwing pylons and rails left out), bakes their transforms, and writes them in the

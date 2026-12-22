@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-// Paint schemes: a scheme swaps some of a model's texture images for repainted ones, by file name, e.g.
-//   { 'mig15_0.png': 'models/jets/paints/mig15_0.unmarked.png' }
+// Paint schemes: a scheme swaps some of a model's texture images for repainted ones, by file name without its ending, e.g.
+//   { mig15_0: 'models/jets/paints/mig15_0.unmarked.webp' }
 // 'standard' is always the model's own textures. Schemes live with each aircraft type (enemy.js, jet.js).
 
 // remember which image file each texture of a freshly loaded glTF came from
@@ -13,7 +13,7 @@ export function tagTextures(gltf) {
       const t = m[k]; if (!t || t.userData.src) continue;
       const a = gltf.parser.associations.get(t);
       const def = a && json.textures[a.textures];
-      if (def) t.userData.src = json.images[def.source].uri;
+      if (def) { const im = json.images[def.source].extras; t.userData.src = im.src; t.userData.file = im.file; }
     }
   });
 }
@@ -22,7 +22,7 @@ const texCache = new Map();
 export function loadTex(url, like) {
   if (!texCache.has(url)) texCache.set(url, new THREE.TextureLoader().loadAsync(url).then(t => {
     t.flipY = like.flipY; t.colorSpace = like.colorSpace; t.wrapS = like.wrapS; t.wrapT = like.wrapT;
-    t.anisotropy = like.anisotropy; t.channel = like.channel; t.userData.src = url; return t;
+    t.anisotropy = like.anisotropy; t.channel = like.channel; t.userData.src = t.userData.file = url; return t;
   }));
   return texCache.get(url);
 }
