@@ -3,7 +3,7 @@
 // upright: the rotate prompt is up). Halted, main.js advances nothing (flight, AI, effects, the lobby's camera and
 // dust, the game's CSS animations: body.halted) and draws only after a resize; flying, the game also drops to the
 // pause menu, so coming back is a choice (RESUME), never a surprise.
-// Sound (none yet) must follow it too: onHalt(on => on ? ctx.suspend() : ctx.resume()) for its AudioContext.
+// Sound follows it too (audio.js: onHalt(on => on ? ctx.suspend() : ctx.resume()) for its AudioContext).
 const reasons = new Set(), subs = new Set();
 
 export const halt = {

@@ -52,6 +52,7 @@ import { isTouch, createTouch } from './touch.js';
 import { PART_HP, BODY_HP, attachToPart } from './damage.js';
 import { loading } from './ui/loading.js';
 import { halt, onHalt, portraitQuery } from './halt.js';
+import { audio } from './audio.js';
 
 // The game is one page: each mode (the lobby, a mission, the tutorial, free flight) is a run of play() below, and
 // switching mode ends the run and starts another in the same page (realm.js), behind the loading screen; no reload,
@@ -695,7 +696,7 @@ function spawn() {
 }
 // back in the air (a restart, or the tutorial's revive): the death and ending state cleared
 function revive() {
-  hostile.reset();
+  hostile.reset(); sndStart = true;
   ending.on = false; deathShown = false; deathBanner = false; areaT = AREA_GRACE; hideBanner(); overlay.hideEnd(); document.body.classList.remove('ending', 'ending-blur', 'dead-blur', 'tut-fade');
   prevPos.copy(ac.pos); prevQuat.copy(ac.quat);
   reloaded = []; hadStock = {};   // (rearmed: not a reload)
@@ -727,8 +728,14 @@ function tutRevive() {
 }
 let dead = 0, deathShown = false, deathBanner = false;
 function over() { return ending.on || dead > 0; }   // (the mission over, or our jet down: the end screens; no pausing)
+// sound (audio.js): this run's voices, heard from the camera
+audio.run({ camera, ac, jet, weapons, hostile, cfg: WCFG, lobby: MODE === 'lobby' });
+weapons.S.onPlayerHit = () => audio.hit();
+weapons.S.onShot = (p) => audio.shot(p);
+let sndStart = true;
 let shake = 0, shakeT = 0, machSide = null, buffet = 0;   // (screen shake: how much, its clock; which side of Mach 1 the jet was)
 weapons.S.onBoom = (p, size) => {             // an explosion: shakes the view, more the bigger and nearer it is
+  audio.boom(p, size);
   const d = p.distanceTo(camera.position), reach = 260 + 220 * size;
   if (d < reach) shake = Math.min(1, shake + size * 0.45 * (1 - d / reach) ** 2);
 };   // seconds since the player was killed (0 = alive)
@@ -2420,7 +2427,7 @@ function frameBody(now) {
   if (!viewer.on) { const gy = terrain.heightAt(camera.position.x, camera.position.z) + 1.2; if (camera.position.y < gy) camera.position.y = gy; }
   // screen shake: explosions near the camera (any shot: flying, the death camera, the ending) and accelerating through
   // the sound barrier; a small, quick wobble of the view that dies away
-  if (!dead && !ending.on && ac.t.mach > 0) { const sup = ac.t.mach >= 1; if (sup !== machSide) { if (machSide === false && sup) shake = Math.min(1, shake + 0.45); machSide = sup; } }   // (speeding up through it only)
+  if (!dead && !ending.on && ac.t.mach > 0) { const sup = ac.t.mach >= 1; if (sup !== machSide) { if (machSide === false && sup) { shake = Math.min(1, shake + 0.45); audio.sonic(ac.pos); } machSide = sup; } }   // (speeding up through it only)
   // and the gear down this fast (from where Retract landing gear! shows, Mach 0.8): a light, steady buffet, a bit
   // stronger toward Mach 1 and on at every speed past it, easing in and out
   const buffetWant = !dead && !ending.on && ac.gear > 0.05 && (ac.t.mach || 0) >= 0.8 ? ac.gear * (0.1 + 0.12 * THREE.MathUtils.smootherstep(ac.t.mach, 0.8, 1)) : 0;   // (with how far out the gear is)
@@ -2440,6 +2447,9 @@ function frameBody(now) {
   hud(vdt || 1e-6);
   renderer.info.reset();
   playerShadow(gameT);
+  if (sndStart) { sndStart = false; if (ac.onGround && ac.vel.length() < 2 && MODE !== 'lobby') audio.startup(); }   // (a ground start: the engine lights)
+  { let nt = null; if (!dead) for (const m of weapons.S.missiles) if (mslThreat(m)) { const d = m.p.distanceTo(ac.pos); if (nt == null || d < nt) nt = d; }
+    audio.frame(vdt, { dead: dead > 0 || MODE === 'lobby', threat: nt }); }
   renderer.render(scene, camera);
   // heat shimmer behind our own nozzles (dry power a little, afterburner a lot)
   // (a jet without an afterburner shimmers hard at full dry power: there's no burner to save the strong haze for)

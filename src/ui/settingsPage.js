@@ -39,7 +39,9 @@ export function createSettingsPage({ onBack }) {
     <div class="tab" data-tab="graphics">
       <div class="row"><span>SCREEN SHAKE</span><span class="seg" data-set="shake"><button data-v="default">DEFAULT</button><button data-v="less">LESS</button><button data-v="off">OFF</button></span></div>
     </div>
-    <div class="tab" data-tab="audio"></div>
+    <div class="tab" data-tab="audio">
+      <div class="row slide"><span>VOLUME</span><span class="rng vol"><input type="range" min="0" max="1" step="0.01" data-set="volume" aria-label="Volume"><b class="val"></b></span></div>
+    </div>
     </div>
     <button class="more up" data-act="top" aria-label="Scroll up">${ARROW}</button>
     <button class="more down" data-act="bottom" aria-label="Scroll down">${ARROW}</button>
@@ -51,6 +53,11 @@ export function createSettingsPage({ onBack }) {
   const syncRng = () => { const v = settings.mouseSens || 1; rng.value = String(Math.log(v) / Math.log(4)); rngVal.textContent = v.toFixed(2); paintRng(); };
   const paintRng = () => rng.style.setProperty('--f', `${((+rng.value + 1) / 2 * 100).toFixed(1)}%`);
   rng.addEventListener('input', () => { const v = Math.pow(4, +rng.value); rngVal.textContent = v.toFixed(2); paintRng(); setSetting('mouseSens', Math.round(v * 100) / 100); });
+
+  // volume: 0..100 %
+  const vrng = el.querySelector('.vol input'), vVal = el.querySelector('.vol .val');
+  const syncVol = () => { const v = settings.volume ?? 0.8; vrng.value = String(v); vVal.textContent = Math.round(v * 100); vrng.style.setProperty('--f', `${(v * 100).toFixed(1)}%`); };
+  vrng.addEventListener('input', () => { setSetting('volume', Math.round(+vrng.value * 100) / 100); syncVol(); });
 
   // the scrolling: our own bar on the left (drag it, or click the track), and a dark fade with an arrow at whichever
   // edge has more beyond it (the arrow jumps to that end)
@@ -133,6 +140,6 @@ export function createSettingsPage({ onBack }) {
     else if (b.dataset.v) { setSetting(b.closest('.seg').dataset.set, b.dataset.v); syncSeg(); }
   });
   const pic = el.querySelector('.layout'); if (pic) pic.style.backgroundImage = `url(${LAYOUT_PICTURE})`;
-  syncSeg(); syncKeys(); syncRng();
-  return { el, sync() { stop(); syncSeg(); syncKeys(); syncRng(); requestAnimationFrame(syncScroll); }, stop };
+  syncSeg(); syncKeys(); syncRng(); syncVol();
+  return { el, sync() { stop(); syncSeg(); syncKeys(); syncRng(); syncVol(); requestAnimationFrame(syncScroll); }, stop };
 }

@@ -521,6 +521,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       const v2 = _t.clone().add(off).sub(_s).addScaledVector(_g, -0.5 * T * T).divideScalar(T);
       const dir = v2.clone().normalize(), mz = _s.clone().addScaledVector(dir, m.it.type === 'tank' ? 6 : 8);
       weapons?.explode(mz, new THREE.Vector3(), S0.size * 0.35);
+      weapons?.S.onShot?.(mz);
       const mesh = new THREE.Mesh(shellGeo, shellMat); mesh.scale.setScalar(S0.size); mesh.position.copy(mz); group.add(mesh);
       shells.push({ p: mz, v: v2, t: 0, mesh, S: S0 });
     }
