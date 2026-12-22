@@ -171,6 +171,15 @@ export const audio = {
   click() { if (!ctx || performance.now() - (clickT || 0) < 60) return; clickT = performance.now(); once('click', null, { gain: 0.5, rate: 0.95 + Math.random() * 0.1, delay: false }); },
   buy() { once('kaching', null, { gain: 0.7, delay: false }); },
   // a ground start: the engine lights and spools up (its loops come in under it)
+  // a restart within the run (spawn / revive / respawn): the lock tone, the warning, the guns' and spool's voices
+  // cut at once (the engine and the rest follow the new state on the next frame)
+  reset() {
+    if (!R || !ctx) return; const at = ctx.currentTime;
+    if (R.tone) { R.tone.g.gain.setTargetAtTime(0, at, 0.01); try { R.tone.o.stop(at + 0.05); } catch (e) { } R.tone = null; }
+    if (R.gun) { R.gun.ch.g.gain.setTargetAtTime(0, at, 0.02); try { R.gun.a.stop(at + 0.1); R.gun.lo.stop(at + 0.1); } catch (e) { } R.gun = null; }
+    if (R.spool) { try { R.spool.s.stop(at + 0.1); } catch (e) { } R.spool = null; }
+    R.warnT = 0; R.gunOn = false;
+  },
   startup() { if (!R || !ctx) return; R.fade = 0; once('start', null, { gain: 0.55, rate: 1.15 }); },
   boom(p, size) {
     if (!ctx || !R) return;
@@ -354,7 +363,7 @@ export const audio = {
     const locked = alive && lockable && S.seeker && S.lock >= S.lockTime;
     if (locked && !R.tone) {
       const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = 1750; g.gain.value = 0;
-      g.gain.setTargetAtTime(0.028, ctx.currentTime, 0.01); o.connect(g); g.connect(out); o.start(); R.tone = { o, g };
+      g.gain.setTargetAtTime(0.028, ctx.currentTime, 0.01); o.connect(g); g.connect(out); o.start(); live.add(o); o.onended = () => live.delete(o); R.tone = { o, g };
     }
     if (R.tone && !locked) { const at = ctx.currentTime; R.tone.g.gain.setTargetAtTime(0, at, 0.015); R.tone.o.stop(at + 0.08); R.tone = null; }
     // (two rhythms: a missile still far off, a faint slow steady beep; inside 2.5 km quick loud beeps, quicker still

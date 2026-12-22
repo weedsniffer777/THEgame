@@ -710,7 +710,7 @@ function again() {
 }
 // back in the air (a restart, or the tutorial's revive): the death and ending state cleared
 function revive() {
-  hostile.reset(); sndStart = true;
+  hostile.reset(); sndStart = true; audio.reset();
   ending.on = false; deathShown = false; deathBanner = false; areaT = AREA_GRACE; hideBanner(); overlay.hideEnd(); document.body.classList.remove('ending', 'ending-blur', 'dead-blur', 'tut-fade');
   prevPos.copy(ac.pos); prevQuat.copy(ac.quat);
   reloaded = []; hadStock = {};   // (rearmed: not a reload)
