@@ -1713,6 +1713,17 @@ function distText(m) {
 // and points behind it would show mirrored in front)
 const _vs = new THREE.Vector3(), ahead = (p) => _vs.copy(p).applyMatrix4(camera.matrixWorldInverse).z < -camera.near;
 function screenOf(p) { if (!ahead(p)) return null; _p.copy(p).project(camera); return [(_p.x * 0.5 + 0.5) * innerWidth, (-_p.y * 0.5 + 0.5) * innerHeight]; }
+// a guided bomb's box as drawn: its middle on the screen and half its side in px (null: its middle is behind us)
+function boxOnScreen(gb) {
+  const c = screenOf(gb.p); if (!c) return null;
+  const e = screenOf(_p.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(gb.r).add(gb.p));
+  return { x: c[0], y: c[1], r: e ? THREE.MathUtils.clamp(Math.hypot(e[0] - c[0], e[1] - c[1]), 14, innerHeight * 0.45) : 14 };
+}
+// (the lock uses that very box: how far a point is from its middle, 1 at its edge; undefined with the box out of view)
+weapons.S.boxAt = (gb, pos) => {
+  const b = boxOnScreen(gb); if (!b || b.x + b.r < 0 || b.x - b.r > innerWidth || b.y + b.r < 0 || b.y - b.r > innerHeight) return undefined;
+  const q = screenOf(pos); return q ? Math.max(Math.abs(q[0] - b.x), Math.abs(q[1] - b.y)) / b.r : 9;
+};
 function onScreen(p) { const q = screenOf(p); return !!q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight; }
 const xray = createXray(document.getElementById('xray'), jet.damage, { ...PART_HP, body: BODY_HP }, renderer, jet.model);
 const iasEl = document.getElementById('ias'), gEl = document.getElementById('gload');
@@ -2037,8 +2048,7 @@ function hud(dt = 1 / 60) {
     seekerEl.style.visibility = W.sel === 'bomb' && W.guided && !gb ? 'hidden' : '';
     place(seekerEl, nosePt);
     let r = Math.tan(W.seekerFov / 2 * Math.PI / 180) / Math.tan(camera.fov / 2 * Math.PI / 180) * innerHeight / 2;
-    if (gb) { const c = screenOf(gb.p), e = screenOf(_p.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(gb.r).add(gb.p));
-      r = c && e ? THREE.MathUtils.clamp(Math.hypot(e[0] - c[0], e[1] - c[1]), 14, innerHeight * 0.45) : 14; }
+    if (gb) r = boxOnScreen(gb)?.r ?? 14;
     seekerEl.style.width = seekerEl.style.height = `${2 * r}px`; seekerEl.style.margin = `${-r}px 0 0 ${-r}px`;
     const tracking = W.seeker && !W.locked;
     // the lock circle slides from the middle of the seeker onto the target as the lock builds (S.lock / lockTime)

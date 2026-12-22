@@ -26,7 +26,7 @@ body.hud-green #rpip svg { stroke: var(--hg); } body.hud-green #rpip .dot { fill
 #start.show { display: flex; }
 #start span { font: 800 28px/1 system-ui, sans-serif; letter-spacing: 0.12em; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,0.5); }
 #dev { position: fixed; left: 8px; top: 8px; font: 12px/1.35 ui-monospace, monospace; color: #fff; background: rgba(0,0,0,0.5); padding: 6px 8px; white-space: pre; pointer-events: none; }
-/* the loading screen (ui/loading.js): black, a white bar in the middle with LOADING over it; up from the first paint
+/* the loading screen (ui/loading.js): an action shot (black until it's in), a white bar low in the middle with LOADING over it; up from the first paint
    (index.html) until everything is in; quiet: just black (a short fade, the hangar's jet swap) */
 #loading { position: fixed; inset: 0; z-index: 1000; display: none; align-items: center; justify-content: center; background: #000; }
 #loading.show { display: flex; }
@@ -35,8 +35,13 @@ body.hud-green #rpip svg { stroke: var(--hg); } body.hud-green #rpip .dot { fill
 #loading.blur { background: rgba(0,0,0,0.25); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 #loading > div { display: none; flex-direction: column; align-items: center; gap: 14px; }
 #loading.bar > div { display: flex; }
+#loading:not(.blur) { align-items: flex-end; }
+#loading:not(.blur) > div { position: relative; width: 100%; padding: 90px 0 max(34px, 7vh); background: linear-gradient(transparent, rgba(0,0,0,0.6)); }
+#loading > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; pointer-events: none; }
+#loading > img.in { opacity: 1; transition: opacity 0.35s ease-out; }
+#loading.blur > img { display: none; }
 #loading b { font: 700 13px/1 system-ui, sans-serif; letter-spacing: 0.3em; margin-right: -0.3em; color: #fff; }
-#loading i { display: block; width: min(320px, 60vw); height: 4px; border-radius: 2px; background: rgba(255,255,255,0.18); overflow: hidden; }
+#loading i { display: block; width: min(320px, 60vw); height: 4px; border-radius: 2px; background: rgba(255,255,255,0.3); overflow: hidden; }
 #loading s { display: block; height: 100%; background: #fff; transform-origin: 0 50%; transform: scaleX(0); }
 @keyframes loadIn { from { opacity: 0; } to { opacity: 1; } }
 #gauges { position: absolute; left: 24px; bottom: 22px; display: flex; align-items: baseline; gap: 6px; font: 700 22px/1 ui-monospace, monospace; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,0.6); font-variant-numeric: tabular-nums; }

@@ -1,4 +1,5 @@
-// The loading screen: black, a white bar in the middle with LOADING over it. It's in the page from the start
+// The loading screen: one of our action shots (ui/load/, the next one each time; black until it's in), a white bar low
+// in the middle with LOADING over it. It's in the page from the start
 // (index.html), so it's up before anything loads, and it stays until everything is done (every file, texture and
 // shader, and a few frames drawn behind it).
 // The bar is fair: a load is a row of named steps (mark()), and how long each took last time on this device is kept
@@ -13,6 +14,18 @@ const KEY = 'thegame.loadtimes';
 // (first time on a device: rough shares from a test machine)
 const DEFAULT = { files: 0.34, enemies: 0.42, weapons: 0.5, build: 0.62, quiet: 0.74, shaders: 0.94, frames: 1 };
 let run = null, shown = 0, anim = false;
+
+// the shots: each load shows the next one (kept over visits), fading in once it's here; the one after is fetched ahead
+// while the game runs, so it's there at once. Not counted by the bar.
+const SHOTS = 8, SHOT_KEY = 'thegame.loadshot', pic = document.createElement('img');
+pic.alt = ''; pic.draggable = false; pic.onload = () => pic.classList.add('in'); el.prepend(pic);
+let shot = 0, shotUp = false; try { shot = +localStorage.getItem(SHOT_KEY) || 0; } catch { /* */ }
+const shotUrl = (i) => `ui/load/${(i % SHOTS) + 1}.jpg`;
+function nextShot() {
+  if (shotUp) return;   // (this load's is already up)
+  shotUp = true; pic.classList.remove('in'); pic.src = shotUrl(shot); shot = (shot + 1) % SHOTS;
+  try { localStorage.setItem(SHOT_KEY, shot); } catch { /* */ }
+}
 
 // every fetch and texture load, counted by size while one is pending
 const net = { pending: new Map(), done: 0, total: 0, last: 0, ops: 0, opsDone: 0 };
@@ -96,7 +109,7 @@ export const loading = {
     run = { kind, order, i: 0, t0: performance.now(), stepT: performance.now(), share, expect, at: {}, net0: net.total, done0: net.done, ops0: net.ops, opsDone0: net.opsDone };
     shown = 0; bar.style.transform = 'scaleX(0)';
     el.classList.remove('fade', 'quiet', 'blur'); el.classList.add('show', 'bar');
-    animate();
+    nextShot(); animate();
   },
   // a step is done (its name in the order given to begin)
   mark(name) {
@@ -125,17 +138,18 @@ export const loading = {
       window.__loadTimes = { kind: run.kind, total, share };
     }
     run = null; shown = 1; bar.style.transform = 'scaleX(1)';
-    rawTimeout(() => { anim = false; el.classList.add('fade'); rawTimeout(() => { if (!run) el.classList.remove('show', 'fade', 'bar', 'quiet', 'blur'); }, 300); }, 60);
+    rawTimeout(() => { anim = false; el.classList.add('fade'); rawTimeout(() => { if (!run) { el.classList.remove('show', 'fade', 'bar', 'quiet', 'blur'); if (shotUp) { shotUp = false; rawTimeout(() => { new Image().src = shotUrl(shot); }, 3000); } } }, 300); }, 60);
   },
   get on() { return el.classList.contains('show') && !el.classList.contains('fade'); },
   // up at once, the bar empty (before a load is under way)
-  show() { shown = 0; bar.style.transform = 'scaleX(0)'; el.classList.remove('fade', 'quiet', 'blur'); el.classList.add('show', 'bar'); },
+  show() { shown = 0; bar.style.transform = 'scaleX(0)'; el.classList.remove('fade', 'quiet', 'blur'); el.classList.add('show', 'bar'); nextShot(); },
   // over the scene instead of black: the picture blurred behind the bar (the hangar's jet swap), timed like any load
   // (end() clears it again); resolves once the blur is up
   blur(kind, order) {
-    this.begin(kind, order);
+    const s = shotUp; shotUp = true; this.begin(kind, order); shotUp = s;   // (no picture there)
     el.classList.add('blur', 'quiet');
     return new Promise(res => rawTimeout(res, 260));
   },
 };
 window.__loading = loading;
+nextShot();   // (the first load: the screen is already up, from index.html)

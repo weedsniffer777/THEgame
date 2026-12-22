@@ -11,8 +11,8 @@ import { settings, onSetting } from './settings.js';
 import { onEnd } from './realm.js';
 
 const C = 343;   // the speed of sound (m/s): far explosions come late, passing jets drop in pitch
-const FILES = ['roar', 'whine', 'start', 'spoolup', 'spooldown', 'fire', 'flyby', 'boom1', 'boom2', 'boom3', 'boom4', 'launch', 'flare', 'clank', 'iron1', 'iron2', 'gun', 'cannon', 'bleep', 'click', 'kaching', 'crash1', 'rifle', 'prop', 'top', 'eng1', 'eng2', 'eng3', 'eng4'];
-const LOOPS = new Set(['roar', 'whine', 'gun', 'fire', 'prop', 'top', 'eng1', 'eng2', 'eng3', 'eng4']);
+const FILES = ['roar', 'whine', 'start', 'spoolup', 'spooldown', 'fire', 'flyby', 'boom1', 'boom2', 'boom3', 'boom4', 'launch', 'flare', 'clank', 'iron1', 'iron2', 'gun', 'cannon', 'bleep', 'click', 'kaching', 'crash2', 'rifle', 'prop', 'turbine'];
+const LOOPS = new Set(['roar', 'whine', 'gun', 'fire', 'prop', 'turbine']);
 const AC = window.AudioContext || window.webkitAudioContext;
 let ctx = null, out = null;
 const buf = {};
@@ -40,7 +40,7 @@ function ensure() {
   const n = noise.getChannelData(0); for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
   for (const f of FILES) fetch(`sounds/${f}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
     .then(a => new Promise((res, rej) => ctx.decodeAudioData(a, res, rej)))
-    .then(b => { buf[f] = LOOPS.has(f) ? loopify(b) : b; }).catch(e => console.warn('sound', f, e));
+    .then(b => { buf[f] = LOOPS.has(f) ? loopify(b, f === 'turbine' ? 1.2 : 0.35) : b; }).catch(e => console.warn('sound', f, e));
   return ctx;
 }
 // a loop that never clicks: the encoder's padding trimmed off both ends, and its tail crossfaded into its head
@@ -143,8 +143,7 @@ function engine(big = false, own = false, prop = false) {   // (prop: the bomber
     if (lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; s.connect(f); f.connect(g); } else s.connect(g);
     g.connect(ch.in); s.start(0, Math.random() * 3); return { s, g };
   };
-  return { ch, big, prop, roar: mk(prop ? 'prop' : 'roar'), whine: big || prop ? null : mk('whine'), ab: own ? mk('roar', 380) : null, fire: own ? mk('fire') : null, top: own ? mk('top') : null,
-    lv: own ? ['eng1', 'eng2', 'eng3', 'eng4'].map(n => mk(n)) : null };
+  return { ch, big, prop, roar: mk(prop ? 'prop' : 'roar'), whine: big || prop ? null : mk(own ? 'turbine' : 'whine'), ab: own ? mk('roar', 380) : null, fire: own ? mk('fire') : null, own };
 }
 // front: 0 heard from behind the jet (the full roar and burner), 1 from ahead of it (more whine, less roar);
 // quiet: ahead of a supersonic jet (its engines can't be heard there: only the air's deep rumble)
@@ -153,19 +152,16 @@ function engineSet(e, pw, b, dop, t = 0.15, front = 0, quiet = 0) {
   const r = (e.big && !e.prop ? 0.7 : 1) * dop, eng = (1 - quiet) * (e.prop ? 1.6 : 1);
   if (e.roar) { set(e.roar.g.gain, (0.1 + 0.05 * (1 - pw) + 0.04 * pw * pw + 0.16 * b) * (1 - 0.45 * front) * eng); set(e.roar.s.playbackRate, r); }
   // (the whine stays with any power setting: steady under the roar, not only while it spools)
-  if (e.whine) { set(e.whine.g.gain, (0.09 + 0.1 * pw) * (1 - 0.25 * b) * (1 + 0.5 * front) * eng); set(e.whine.s.playbackRate, dop); }
+  // (ours: the start-up recording's own long steady run, at its own pitch: only its level follows the throttle; it steps
+  // back under a spool recording)
+  if (e.whine) { set(e.whine.g.gain, (e.own ? (0.13 + 0.16 * pw) * (1 - 0.6 * (e.duck || 0)) : 0.09 + 0.1 * pw) * (1 - 0.25 * b) * (1 + 0.5 * front) * eng); set(e.whine.s.playbackRate, dop); }
   if (e.ab) { set(e.ab.g.gain, (0.5 * b * (1 - 0.5 * front)) * eng + 0.04 * quiet); set(e.ab.s.playbackRate, dop); }   // (the low rumble: what's left ahead of it, faint)
   if (e.fire) { set(e.fire.g.gain, 0.08 * b * (1 - 0.6 * front) * eng); }
-  // (the engine at full power: the steady run after the start-up recording's spool, so its top stays once it's spooled)
-  if (e.top) { const k = Math.max(0, Math.min(1, (pw - 0.5) / 0.4)); set(e.top.g.gain, 0.16 * k * k * (3 - 2 * k) * (1 + 0.4 * front) * eng); }
-  // (the engine note heard in the spool-up, held: four steady moments of that recording (eng1 low idle .. eng4 full), the
-  // two nearest the power setting mixed, so a set throttle keeps its own level of it; under a spool recording it steps back)
-  if (e.lv) { const x = Math.max(0, Math.min(1, pw)) * 3; e.lv.forEach((v, i) => { if (v) set(v.g.gain, Math.sqrt(Math.max(0, 1 - Math.abs(x - i))) * (0.3 + 0.32 * pw) * (1 - 0.2 * b) * (1 + 0.3 * front) * (1 - 0.75 * (e.duck || 0)) * eng); }); }
 }
 function engineStop(e, t = 0.3) {
   const at = ctx.currentTime;
   e.ch.g.gain.setTargetAtTime(0, at, t / 3);
-  for (const v of [e.roar, e.whine, e.ab, e.fire, e.top, ...(e.lv || [])]) if (v) { try { v.s.stop(at + t); } catch (x) { } }
+  for (const v of [e.roar, e.whine, e.ab, e.fire]) if (v) { try { v.s.stop(at + t); } catch (x) { } }
 }
 
 // Start of a run: what it is (the lobby has no engines) and where everything lives.
@@ -209,7 +205,7 @@ export const audio = {
   shot(p) { once('cannon', p, { ref: 80, gain: 0.7, rate: 0.9 + Math.random() * 0.15 }); },   // (a tank's or howitzer's gun)
   hit() {                                                                                       // (rounds or a blast on us: the car crash recording)
     if (!R || performance.now() - R.hitT < 300) return; R.hitT = performance.now();
-    once('crash1', null, { gain: 0.75, rate: 0.82 + Math.random() * 0.26 });   // (the impact alone: the other recording had tyres in it)
+    once('crash2', null, { gain: 0.75, rate: 0.82 + Math.random() * 0.26 });   // (the impact alone; the other recording had tyres in it)
   },
   // a part torn off an airframe (ours or theirs): the iron smash, where it happened
   tear(p) { if (!R || performance.now() - (R.tearT || 0) < 150) return; R.tearT = performance.now(); once(Math.random() < 0.5 ? 'iron1' : 'iron2', p, { ref: 60, gain: 1.4, rate: 0.85 + Math.random() * 0.2, roll: 0.7, air: 1400 }); },

@@ -1175,16 +1175,20 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     if (S.sel === 'bomb' && BT.guided && S.stocks.bomb > 0) {
       // a guided bomb: where it would fall unguided, and round it how far its fins can still take it (wider the higher and
       // faster we are, mostly the faster: the speed it's thrown with carries it on in a glide, the fall's length a little);
-      // the box on the HUD shows that ground, and only a thing inside it, in sight, can be locked (the nearest its middle)
+      // the box on the HUD shows that ground, and whatever is inside the box as drawn can be locked (the nearest its middle
+      // on the screen, in sight) and stays locked for as long as it's inside it (S.boxAt, from main.js: how far from the
+      // drawn box's middle a point is, 1 at its edge; without it, or with the box out of view, the circle on the ground)
       const imp = bombImpact();
       if (imp) {
         const T = S.bombFallT || 0, R = THREE.MathUtils.clamp(0.35 * Math.hypot(ac.vel.x, ac.vel.z) * T + 1.2 * T * T, 60, 5000);
         S.gbox = { p: imp.clone(), r: R };
         let best = null, bd = Infinity;
         for (const g of groundMarks()) {
-          const dx = g.pos.x - imp.x, dz = g.pos.z - imp.z, q = Math.hypot(dx, dz);
+          const dx = g.pos.x - imp.x, dz = g.pos.z - imp.z, q = S.boxAt?.(S.gbox, g.pos) ?? Math.hypot(dx, dz) / R;
           const cur = g === S.seeker && S.lock > 0;
-          if (q >= R || (!cur && !groundClear(ac.pos, g.pos))) continue;   // (held: kept while it stays in the box, sight or not)
+          if (q < 1 && cur) S.boxOut = S.simT;   // (last seen inside)
+          const held = cur && S.simT - (S.boxOut ?? -9) < 0.3;   // (a moment's grace: the box jumps when its middle crosses a ridge)
+          if (!held && (cur || q >= 1 || g.pos.distanceTo(ac.pos) > Math.max(cfg.gbomb?.lockRange ?? 8000, imp.distanceTo(ac.pos) + 2 * R) || !groundClear(ac.pos, g.pos))) continue;   // (held: kept while it stays in the box, sight or not)
           const sc = cur ? -1e9 : q;   // (the one held keeps it for as long as it stays inside the box; otherwise the nearest the box's middle)
           if (sc >= bd) continue;
           best = g; bd = sc;
