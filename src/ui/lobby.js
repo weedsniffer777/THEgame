@@ -142,6 +142,13 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     $('.arms .sel .penta').classList.toggle('off', !B);
     if (B) armsPenta(B.axes);
     // (PLAY's box of the jet we have: its card's picture and what it carries, the special's stores under its heat seekers)
+    paintOurs();
+  }
+  // (a tutorial flown in a jet of its own (m.jet, with its default special) or with its jet's default special (m.stock) shows that)
+  function paintOurs() {
+    const m = misOf(mis), forced = !!m?.jet && m.jet !== plane, p = planes.find(q => q.id === (m?.jet || plane)) || planes[0];
+    const cur = m?.jet || m?.stock ? p.special : special(p.id);
+    $('.ours').classList.toggle('forced', !!m?.jet);
     $('.ours .pic').src = p.img;
     const n = p.specials.find(([k]) => k === cur)?.[1];
     $('.ours .carry').innerHTML = [...Object.entries(p.fixed), ...(cur !== 'none' && n ? [[cur, n]] : [])].map(([k, c]) => `<span class="w">${pic(k, p)}<b>×${many(k, c)}</b></span>`).join('');
@@ -422,6 +429,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     $$('.arr').forEach(a => { a.disabled = !stepTo(+a.dataset.step); });
     reveal();
     onChoose?.(id);
+    paintOurs();
     paintWarn();
     paintMap();
   }

@@ -74,13 +74,13 @@ All under the [Pixabay Content License](https://pixabay.com/service/license-summ
 | --- | --- | --- | --- |
 | roar.mp3 | "Jet engine" (6753) | freesound_community | our and the enemy jets' engine roar, and the afterburner rumble under it |
 | whine.mp3, start.mp3, spooldown.mp3 | "Starting of jet engine" (286108) | derrickmckinnon | the turbine whine (its steady run), the ground start's spool-up, the spool-down on a big throttle cut |
-| spoolup.mp3, top.mp3 | "Jet engine starting" (303626) | derrickmckinnon | the engine spooling up on a big throttle move; its steady run after (36-48 s) under full power |
+| spoolup.mp3, top.mp3, eng1-4.mp3 | "Jet engine starting" (303626) | derrickmckinnon | the engine spooling up on a big throttle move; its steady run after (36-48 s) under full power; four moments of the spool held steady (eng1-4), the engine note at a set throttle |
 | flyby.mp3 | "Airplane fly by" (26222) | freesound_community | an enemy jet passing close |
 | boom1-4.mp3 | "Breaking the sound barrier" (77353) | freesound_community | sonic booms; the body of every explosion |
 | launch.mp3, flare.mp3 | "Launching anti-tank missiles" (33736) | freesound_community | missile and rocket launches; its first pop alone for flares |
 | clank.mp3 | "Clank1" (91862) | freesound_community | bomb releases (its click, with its whoosh laid quietly under it) |
 | fire.mp3 | "Crackling fire" (584730) | dragon-studio | a faint crackle in the afterburner |
-| crash1.mp3, crash2.mp3 | "Car crash sound effect" by Dragon Studio, and "Car crash swerving and crash" by RSF Studios (cut to the crash) | Dragon Studio, RSF Studios | hits on our jet (from the user's sidepixelgame, its audio/cars/crash1 / crash2.ogg, credited there in assets/CREDITS.md) |
+| crash1.mp3 | "Car crash sound effect" (cut to the crash) | Dragon Studio | hits on our jet (from the user's sidepixelgame, its audio/cars/crash1.ogg, credited there in assets/CREDITS.md) |
 | prop.mp3 | "Airship propeller engine" (94298), 0.6-11.3 s, +14 dB | freesound_community | the bombers' turboprop engines |
 | rifle.mp3 | one shot of sidepixelgame's M16 sound (assets/audio/guns/gun_complex_assault_rifle_0.ogg) | not recorded (a Pixabay sound, carried over into sidepixelgame from the user's Shoot Them Off project) | a faint crack under the 30 mm guns |
 | iron1.mp3, iron2.mp3 | "Iron smash with debris" (351841), its two smashes cut apart | soumages | parts torn off, wreckage in big explosions (from the user's bouncing-game) |

@@ -437,6 +437,8 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       if (state.done) state.doneT += dt;
       return state.done;   // (at once: the last kill's shot starts on the kill itself)
     },
+    // (what the HUD's counter shows: down out of every plane of every wave)
+    prog() { const W = M.waves || []; return [state.sent.flat().filter(d => !d.alive || d.falling || d.gone).length, W.reduce((n, w) => n + w.groups.reduce((a, G) => a + (G.n || 0) + (G.esc || 0), 0), 0)]; },
     // the airfield's strength as shown (its circle): empty at `lost`
     shown(b) { return THREE.MathUtils.clamp((b.frac() - M.lost) / (1 - M.lost), 0, 1); },
     stats() {

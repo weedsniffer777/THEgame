@@ -207,6 +207,8 @@ export function createAirBattle({ weapons, ac, rig, terrain, hostile, M }) {
       if (state.done) state.doneT += dt;
       return state.done;   // (at once: the last kill's shot starts on the kill itself)
     },
+    // (what the HUD's counter shows: down out of all of them, both waves)
+    prog() { const all = first.concat(second); return [all.filter(d => !d.alive || d.falling || d.gone).length, all.length]; },
     stats() { return { kills: S.kills.length, total: first.length + second.length, time: state.t, accuracy: S.shots ? S.hits / S.shots : 0 }; },
   };
 }

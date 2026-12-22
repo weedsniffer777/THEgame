@@ -230,14 +230,18 @@ body.hud-green #hud .mtag.bm b { color: var(--hg); }
 /* the controls guide (PC): bottom left, a keycap and a word a row; under them, small, grey and slanted, the key that hides it */
 #guide { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: 18px; zoom: var(--hk, 1); display: flex; flex-direction: column; gap: 6px; color: #fff; font: 600 13px/1 system-ui, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,0.8); pointer-events: none; }
 #guide[hidden] { display: none; }
-/* the flares (PC): the key over the count, left of the weapon panel; out: dark, filling with white as they reload */
-#flarebox { position: absolute; bottom: 22px; zoom: var(--hk, 1); width: 52px; height: 64px; box-sizing: border-box; border: 2px solid rgba(255,255,255,0.9); border-radius: 6px; background: rgba(12,16,22,0.35); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; overflow: hidden; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.6)); }
+/* the flares (PC): left of the weapon panel, the key above the box, Flares and the count in it; out: dark, filling with white as they reload */
+#flarebox { position: absolute; bottom: 22px; zoom: var(--hk, 1); display: flex; flex-direction: column; align-items: center; gap: 7px; color: #fff; pointer-events: none; }
 #flarebox[hidden] { display: none; }
+#flarebox .bx { position: relative; width: 56px; height: 60px; box-sizing: border-box; border: 2px solid rgba(255,255,255,0.9); border-radius: 6px; background: rgba(12,16,22,0.35); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; overflow: hidden; }
 #flarebox .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(255,255,255,0.85); }
-#flarebox kbd { position: relative; min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; display: grid; place-items: center; border: 1.5px solid rgba(255,255,255,0.85); border-bottom-width: 3px; border-radius: 5px; background: rgba(12,16,22,0.55); font: 700 12px/1 system-ui, sans-serif; }
+#flarebox kbd { min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box; display: grid; place-items: center; border: 1.5px solid rgba(255,255,255,0.85); border-radius: 3px; font: 700 11px/1 ui-monospace, monospace; }   /* (as the weapons' keys: #arms .key) */
+#flarebox kbd:empty { visibility: hidden; }
+#flarebox span { position: relative; font: 600 12px/1 system-ui, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,0.7); }
 #flarebox b { position: relative; font: 700 19px/1 system-ui, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,0.7); }
-#flarebox.empty { background: rgba(0,0,0,0.75); border-color: rgba(255,255,255,0.45); }
+#flarebox.empty .bx { background: rgba(0,0,0,0.75); border-color: rgba(255,255,255,0.45); }
 #flarebox.empty b { color: #ff6a5c; }
+body.hud-green #flarebox kbd, body.hud-green #flarebox .bx { border-color: var(--hg); }
 #guide .g, #guide .h { display: flex; align-items: center; gap: 8px; }
 #guide .g[hidden] { display: none; }
 #guide kbd { min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; display: grid; place-items: center; border: 1.5px solid rgba(255,255,255,0.85); border-bottom-width: 3px; border-radius: 5px; background: rgba(12,16,22,0.55); font: 700 12px/1 system-ui, sans-serif; text-shadow: none; }
@@ -442,9 +446,13 @@ body.dead #hud, body.dead #touch { display: none; }
 #warns div.rdy { display: flex; flex-direction: column; align-items: center; gap: 7px; margin-top: 4px; color: #fff; animation: rdy 3s linear both; }
 #warns .rdy b { width: 34px; height: 34px; border-radius: 7px; border: 2px solid rgba(255,255,255,0.9); border-bottom-width: 4px; background: rgba(12,16,22,0.72); display: grid; place-items: center; font: 700 18px/1 system-ui, sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,0.45); text-shadow: none; }
 body.touch #warns .rdy { pointer-events: auto; padding: 6px 14px; }
+body.has-top #warns { top: calc(max(34px, 7%) + 92px); }   /* (clear of the counter or the base's ring) */
+#warns.over { position: fixed; z-index: 47; }   /* (the flare lesson: over the tutorial's darkness) */
+#warns .wkey b { width: 34px; height: 34px; border-radius: 7px; border: 2px solid rgba(255,255,255,0.9); border-bottom-width: 4px; background: rgba(12,16,22,0.72); display: grid; place-items: center; font: 700 18px/1 system-ui, sans-serif; color: #fff; }   /* (Retract landing gear!: its key under it) */
+body.hud-green #warns .wkey b { border-color: var(--hg); color: var(--hg); }
 body.hud-green #warns div.rdy { color: var(--hg); }
 body.hud-green #warns .rdy b { border-color: var(--hg); }
-@media (max-height: 559px) { #warns { top: 96px; } #warns div.rdy { gap: 5px; margin-top: 0; } #warns .rdy b { width: 28px; height: 28px; font-size: 15px; } body.touch #warns .rdy { padding-top: 2px; } }   /* (short screens: clear of the reticle) */
+@media (max-height: 559px) { #warns { top: 96px; } body.has-top #warns { top: 120px; } #warns div.rdy { gap: 5px; margin-top: 0; } #warns .rdy b { width: 28px; height: 28px; font-size: 15px; } body.touch #warns .rdy { padding-top: 2px; } }   /* (short screens: clear of the reticle) */
 @keyframes rdy { 0%, 84% { opacity: 1; } 100% { opacity: 0; } }
 
 /* tutorial: darkened screen with a spotlight on one part of the HUD, and a short instruction card */
@@ -909,6 +917,7 @@ body:has(#lobby.viewlock) #game { filter: brightness(0.55) saturate(0.7); transi
 #lobby .ours .w img { display: block; width: calc(var(--m) * var(--ppm)); height: auto; flex: none; }
 #lobby .ours .w b { font-size: 13px; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 #lobby .ours .small { flex: none; }
+#lobby .ours.forced .small { visibility: hidden; }   /* (a tutorial with a jet of its own: nothing to change in the hangar) */
 /* the tutorials (or any mode whose entries are a list): a bar each, the picked one filled in; the ones to come dim with a lock */
 #lobby .list { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
 #lobby .list::-webkit-scrollbar { display: none; }
@@ -1060,9 +1069,9 @@ body.lobby #pause .page.settings.on { width: 100%; height: 100%; max-height: non
 body #warns div.rdy.flr { color: #fff; animation: none; }   /* (on at once, no fade, steady white) */
 body #warns .rdy.flr { gap: 12px; font: 600 17px/1.3 system-ui, sans-serif; text-shadow: 0 1px 3px #000d; }
 body #warns .rdy.flr b { border-color: #fff; color: #fff; width: 56px; height: 56px; border-radius: 9px; border-width: 2px 2px 5px; font-size: 22px; }   /* (the tutorial's keycap size: the flare lesson shares this prompt) */
-body.flare-cue .t-flare { animation: flarecue 0.6s ease-in-out infinite alternate; }
+body.flare-cue .t-flare, body.gear-cue .t-gear { animation: flarecue 0.6s ease-in-out infinite alternate; }
 @keyframes flarecue { from { box-shadow: 0 0 0 0 rgba(255,80,60,0); } to { box-shadow: 0 0 0 5px rgba(255,80,60,0.75); } }
-body.halted.flare-cue .t-flare { animation-play-state: paused; }
+body.halted.flare-cue .t-flare, body.halted.gear-cue .t-gear { animation-play-state: paused; }
 /* warnings on the ring: whoever is attacking our base or engaging us, a red arrow and a steady white triangle with the !
    cut out; a missile coming at us (.msl), the arrow and the triangle flashing red / white the other way round */
 #ring .ptr.atk { z-index: 2; }
@@ -1097,6 +1106,8 @@ body.bigmap #prog { visibility: hidden; }
 #basehp.hit .hp, #basehp.hit .star { stroke: #fff; transition: none; }
 #basehp.hit .star { fill: #fff; }
 body.bigmap #basehp { visibility: hidden; }
+#basehp.foe .hp { stroke: #ff4b3e; } #basehp.foe .star { fill: #ff4b3e; } #basehp.foe .lost { stroke: #ffd9d3; }   /* (an enemy base's, the only one to destroy) */
+#basehp.foe.hit .hp { stroke: #fff; } #basehp.foe.hit .star { fill: #fff; }
 
 /* free flight's settings (lobby.js paintFree): the hour, how many enemy aircraft and which kinds, how many bases, what each has */
 #lobby .fset { display: flex; flex-direction: column; gap: 9px; }

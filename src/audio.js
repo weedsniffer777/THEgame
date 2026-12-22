@@ -11,8 +11,8 @@ import { settings, onSetting } from './settings.js';
 import { onEnd } from './realm.js';
 
 const C = 343;   // the speed of sound (m/s): far explosions come late, passing jets drop in pitch
-const FILES = ['roar', 'whine', 'start', 'spoolup', 'spooldown', 'fire', 'flyby', 'boom1', 'boom2', 'boom3', 'boom4', 'launch', 'flare', 'clank', 'iron1', 'iron2', 'gun', 'cannon', 'bleep', 'click', 'kaching', 'crash1', 'crash2', 'rifle', 'prop', 'top'];
-const LOOPS = new Set(['roar', 'whine', 'gun', 'fire', 'prop', 'top']);
+const FILES = ['roar', 'whine', 'start', 'spoolup', 'spooldown', 'fire', 'flyby', 'boom1', 'boom2', 'boom3', 'boom4', 'launch', 'flare', 'clank', 'iron1', 'iron2', 'gun', 'cannon', 'bleep', 'click', 'kaching', 'crash1', 'rifle', 'prop', 'top', 'eng1', 'eng2', 'eng3', 'eng4'];
+const LOOPS = new Set(['roar', 'whine', 'gun', 'fire', 'prop', 'top', 'eng1', 'eng2', 'eng3', 'eng4']);
 const AC = window.AudioContext || window.webkitAudioContext;
 let ctx = null, out = null;
 const buf = {};
@@ -117,14 +117,16 @@ function thump(p, ref, gain) {
   ch.g.gain.setValueAtTime(0, t0); ch.g.gain.linearRampToValueAtTime(g, t0 + 0.012); ch.g.gain.exponentialRampToValueAtTime(Math.max(1e-4, g * 0.002), t0 + 0.5);
   o.start(t0); o.stop(t0 + 0.55); live.add(o); o.onended = () => { live.delete(o); try { ch.g.disconnect(); ch.p?.disconnect(); } catch (e) { } };
 }
-// a rocket motor's burn, dry: noise through a high-pass and a presence lift, a quick attack, held, then let go
-function motor(p, ref, gain, len) {
+// a rocket motor's burn, dry and low: noise played slower, through a high-pass, a low-mid lift and a low-pass (a roar,
+// not a hiss), a quick attack, held, then let go
+function motor(p, ref, gain, len, { rate = 0.62, low = 240, mid = 850, top = 2600 } = {}) {
   if (!ctx || !R || !noise) return;
   const d = rel(p); if (d > 9000) return;
-  const s = src('noise', 0.9 + Math.random() * 0.2), ch = chain(), hp = ctx.createBiquadFilter(), pk = ctx.createBiquadFilter(), lo = ctx.createBiquadFilter();
-  hp.type = 'highpass'; hp.frequency.value = 700; pk.type = 'peaking'; pk.frequency.value = 2600; pk.Q.value = 0.8; pk.gain.value = 7;
+  const s = src('noise', rate * (0.92 + Math.random() * 0.16)), ch = chain(), hp = ctx.createBiquadFilter(), pk = ctx.createBiquadFilter(), lo = ctx.createBiquadFilter();
+  hp.type = 'highpass'; hp.frequency.value = low; pk.type = 'peaking'; pk.frequency.value = mid; pk.Q.value = 0.7; pk.gain.value = 5;
   lo.type = 'lowshelf'; lo.frequency.value = 220; lo.gain.value = 4;
-  s.connect(hp); hp.connect(pk); pk.connect(lo); lo.connect(ch.in);
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = top; lp.Q.value = 0.5;   // (the hiss on top taken off)
+  s.connect(hp); hp.connect(pk); pk.connect(lp); lp.connect(lo); lo.connect(ch.in);
   ch.f.frequency.value = dull(d); if (ch.p) ch.p.pan.value = panOf(d);
   const g = gain * 0.35 * distGain(d, ref), t0 = ctx.currentTime + Math.min(5, d / C);
   ch.g.gain.setValueAtTime(0, t0); ch.g.gain.linearRampToValueAtTime(g, t0 + 0.02); ch.g.gain.setValueAtTime(g * 0.8, t0 + len * 0.55); ch.g.gain.linearRampToValueAtTime(0, t0 + len);
@@ -141,7 +143,8 @@ function engine(big = false, own = false, prop = false) {   // (prop: the bomber
     if (lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; s.connect(f); f.connect(g); } else s.connect(g);
     g.connect(ch.in); s.start(0, Math.random() * 3); return { s, g };
   };
-  return { ch, big, prop, roar: mk(prop ? 'prop' : 'roar'), whine: big || prop ? null : mk('whine'), ab: own ? mk('roar', 380) : null, fire: own ? mk('fire') : null, top: own ? mk('top') : null };
+  return { ch, big, prop, roar: mk(prop ? 'prop' : 'roar'), whine: big || prop ? null : mk('whine'), ab: own ? mk('roar', 380) : null, fire: own ? mk('fire') : null, top: own ? mk('top') : null,
+    lv: own ? ['eng1', 'eng2', 'eng3', 'eng4'].map(n => mk(n)) : null };
 }
 // front: 0 heard from behind the jet (the full roar and burner), 1 from ahead of it (more whine, less roar);
 // quiet: ahead of a supersonic jet (its engines can't be heard there: only the air's deep rumble)
@@ -151,15 +154,18 @@ function engineSet(e, pw, b, dop, t = 0.15, front = 0, quiet = 0) {
   if (e.roar) { set(e.roar.g.gain, (0.1 + 0.05 * (1 - pw) + 0.04 * pw * pw + 0.16 * b) * (1 - 0.45 * front) * eng); set(e.roar.s.playbackRate, r); }
   // (the whine stays with any power setting: steady under the roar, not only while it spools)
   if (e.whine) { set(e.whine.g.gain, (0.09 + 0.1 * pw) * (1 - 0.25 * b) * (1 + 0.5 * front) * eng); set(e.whine.s.playbackRate, dop); }
-  if (e.ab) { set(e.ab.g.gain, (0.5 * b * (1 - 0.5 * front)) * eng + 0.06 * quiet); set(e.ab.s.playbackRate, dop); }   // (the low rumble: what's left ahead of it, faint)
+  if (e.ab) { set(e.ab.g.gain, (0.5 * b * (1 - 0.5 * front)) * eng + 0.04 * quiet); set(e.ab.s.playbackRate, dop); }   // (the low rumble: what's left ahead of it, faint)
   if (e.fire) { set(e.fire.g.gain, 0.08 * b * (1 - 0.6 * front) * eng); }
   // (the engine at full power: the steady run after the start-up recording's spool, so its top stays once it's spooled)
   if (e.top) { const k = Math.max(0, Math.min(1, (pw - 0.5) / 0.4)); set(e.top.g.gain, 0.16 * k * k * (3 - 2 * k) * (1 + 0.4 * front) * eng); }
+  // (the engine note heard in the spool-up, held: four steady moments of that recording (eng1 low idle .. eng4 full), the
+  // two nearest the power setting mixed, so a set throttle keeps its own level of it; under a spool recording it steps back)
+  if (e.lv) { const x = Math.max(0, Math.min(1, pw)) * 3; e.lv.forEach((v, i) => { if (v) set(v.g.gain, Math.sqrt(Math.max(0, 1 - Math.abs(x - i))) * (0.3 + 0.32 * pw) * (1 - 0.2 * b) * (1 + 0.3 * front) * (1 - 0.75 * (e.duck || 0)) * eng); }); }
 }
 function engineStop(e, t = 0.3) {
   const at = ctx.currentTime;
   e.ch.g.gain.setTargetAtTime(0, at, t / 3);
-  for (const v of [e.roar, e.whine, e.ab, e.fire, e.top]) if (v) { try { v.s.stop(at + t); } catch (x) { } }
+  for (const v of [e.roar, e.whine, e.ab, e.fire, e.top, ...(e.lv || [])]) if (v) { try { v.s.stop(at + t); } catch (x) { } }
 }
 
 // Start of a run: what it is (the lobby has no engines) and where everything lives.
@@ -201,9 +207,9 @@ export const audio = {
     if (s >= 0.8 && d < 2500) once(Math.random() < 0.5 ? 'iron1' : 'iron2', p, { ref: ref * 0.6, gain: 1.3, rate: 0.85 + Math.random() * 0.2, ...far });   // (wreckage: metal breaking)
   },
   shot(p) { once('cannon', p, { ref: 80, gain: 0.7, rate: 0.9 + Math.random() * 0.15 }); },   // (a tank's or howitzer's gun)
-  hit() {                                                                                       // (rounds or a blast on us: the car crash recordings)
+  hit() {                                                                                       // (rounds or a blast on us: the car crash recording)
     if (!R || performance.now() - R.hitT < 300) return; R.hitT = performance.now();
-    once(Math.random() < 0.5 ? 'crash1' : 'crash2', null, { gain: 0.75, rate: 0.9 + Math.random() * 0.15 });   // (the files cut to the impact: no tyre squeal)
+    once('crash1', null, { gain: 0.75, rate: 0.82 + Math.random() * 0.26 });   // (the impact alone: the other recording had tyres in it)
   },
   // a part torn off an airframe (ours or theirs): the iron smash, where it happened
   tear(p) { if (!R || performance.now() - (R.tearT || 0) < 150) return; R.tearT = performance.now(); once(Math.random() < 0.5 ? 'iron1' : 'iron2', p, { ref: 60, gain: 1.4, rate: 0.85 + Math.random() * 0.2, roll: 0.7, air: 1400 }); },
@@ -240,6 +246,7 @@ export const audio = {
         const front = Math.max(0, Math.min(1, (asp + 0.2) / 0.8)), mach = ac.t?.mach || 0;
         const quiet = mach > 1 ? Math.max(0, Math.min(1, (asp - Math.cos(Math.asin(1 / mach))) / 0.15 + 0.5)) : 0;   // (ahead of its Mach cone)
         R.quiet = (R.quiet ?? quiet) + (quiet - (R.quiet ?? quiet)) * Math.min(1, dt * 3);
+        { const v = R.spool, on = v && ctx.currentTime < v.end - (v.up ? 1.6 : 2.6) ? 1 : 0; R.me.duck = (R.me.duck || 0) + (on - (R.me.duck || 0)) * Math.min(1, dt * (on ? 3 : 1)); }   // (back in as the recording dies away)
         engineSet(R.me, pw, b, 1, 0.15, front, R.quiet);
         place(R.me.ch, ac.pos, 30, 0.75 * R.fade, 0.05);
         // the engine's own rise and fall (the start-up recordings' spool), laid over a big throttle move
@@ -259,7 +266,7 @@ export const audio = {
     if (!R.wind && noise) { const s = src('noise', 1, true), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.Q.value = 0.6; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(bus.eng); s.start(); R.wind = { s, f, g }; }
     if (R.wind) {
       const drag = 0.5 * (ac.airbrake || 0) + 0.3 * (ac.gear || 0), aoa = Math.min(1, Math.abs(ac.t?.aoa || 0) / 25);
-      const w = alive && near && !ac.onGround ? Math.min(0.2, 0.14 * (ias / 220) ** 2 * (1 + drag + 0.6 * aoa)) * (1 - 0.75 * (R.quiet || 0)) : 0;   // (ahead of a supersonic jet: hushed)
+      const w = alive && near && !ac.onGround ? Math.min(0.12, 0.08 * (ias / 220) ** 2 * (1 + drag + 0.6 * aoa)) * (1 - 0.9 * (R.quiet || 0)) : 0;   // (ahead of a supersonic jet: hushed)
       R.wind.g.gain.setTargetAtTime(w, ctx.currentTime, 0.12); R.wind.f.frequency.setTargetAtTime(250 + ias * 3.5, ctx.currentTime, 0.2);
     }
     const shots = S.shots || 0, firing = alive && shots > (R.shots0 ?? shots); R.shots0 = shots;
@@ -329,7 +336,7 @@ export const audio = {
       const big = m.kind === 'sam' || m.kind === 'heavy', at = m.owner === 'enemy' ? { ref: big ? 120 : 70, gain: big ? 1.3 : 0.9 } : { ref: 30, gain: 0.75 };
       // (the recording's first hit only: it has a second ~0.49 s in, so it's cut by 0.45 s and the dry motor carries on;
       // the bass a single synthesised thump: the sonic boom clips are double booms by nature)
-      once('launch', m.p, { ...at, dur: 0.45, hp: 250, peak: 6 });
+      once('launch', m.p, { ...at, dur: 0.45, hp: 200, peak: 4, rate: 0.9 });
       motor(m.p, at.ref, at.gain * (big ? 0.9 : 0.7), big ? 1.6 : 1.1);
       thump(m.p, at.ref, at.gain * (big ? 1.1 : 0.8));
     }
@@ -338,7 +345,7 @@ export const audio = {
       const t = performance.now(); if (!r.foe && t - R.rocketT < 50) continue; if (!r.foe) R.rocketT = t;
       once('launch', r.o || r.p, { ref: r.foe ? 70 : 30, gain: r.foe ? 0.8 : 0.65, dur: 0.75, rate: 0.78 + Math.random() * 0.06, hp: 70, lp: 2200 });   // (lower and softer: no bright click)
     }
-    for (const b of S.bombs || []) { if (R.seen.has(b)) continue; R.seen.add(b); once('clank', b.obj?.position || ac.pos, { ref: 30, gain: 1.1, rate: 0.85 + Math.random() * 0.25 }); }
+    for (const b of S.bombs || []) { if (R.seen.has(b)) continue; R.seen.add(b); once('clank', b.obj?.position || ac.pos, { ref: 30, gain: 0.3, rate: 0.85 + Math.random() * 0.25 }); }
     for (const f of hostile?.flares || []) {
       if (R.seen.has(f)) continue; R.seen.add(f);
       const p = f.pos || f.p; if (!p) continue;
@@ -346,7 +353,11 @@ export const audio = {
       let dup = false; const t = performance.now();
       for (const [q, at] of R.flareT) { if (t - at > 120) R.flareT.delete(q); else if (Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 40) dup = true; }
       if (dup) continue; R.flareT.set(p.clone ? p.clone() : p, t);
-      once('flare', p, { ref: 30, gain: 0.45 });
+      // (a sharp crack, the pop, a kick of bass and a short burning fizz after it)
+      once('rifle', p, { ref: 30, gain: 0.5, rate: 0.55 + Math.random() * 0.08, hp: 180 });
+      once('flare', p, { ref: 30, gain: 0.8, peak: 7 });
+      thump(p, 30, 0.4);
+      motor(p, 30, 0.4, 0.45, { rate: 1, low: 900, mid: 2200, top: 6000 });
     }
 
     // enemy guns (and our own anti-aircraft guns): a burst wherever new rounds start, held while they keep coming

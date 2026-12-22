@@ -25,7 +25,9 @@ export const HOSTILE = {
   // (a long-range missile, the light and heavy fighters' (tune mslKind 'long'): fired from ~13 km out, a longer, harder motor,
   // giving up after 22 km of flight; as easy to notch and decoy as the heat seeker)
   long: { reach: 22000, thrust: 55, motor: 18, drag: 4e-5, maxG: 14, lead: 0.6, life: 45, ignite: 0.3, seeker: 30 * Math.PI / 180, fuse: 9, warhead: 70, blast: 18, miss: 3000 },
-  sam: { reach: 26000, thrust: 75, motor: 16, drag: 3.2e-5, maxG: 12, life: 45, ignite: 0.05, seeker: 30 * Math.PI / 180, fuse: 14, warhead: 90, blast: 26, leadV: 800, gate: 2.5, boost: 1.4, boostEl: 0.62, miss: 3000 },
+  // (every launcher's: 10 G, most of the lead, able to lose us after 1.8 s, and slow to read a change of course (vLag): a
+  // target flying straight is hit, one that keeps turning is led wrong)
+  sam: { reach: 26000, thrust: 75, motor: 16, drag: 3.2e-5, maxG: 10, lead: 0.8, vLag: 1.5, life: 45, ignite: 0.05, seeker: 30 * Math.PI / 180, fuse: 14, warhead: 90, blast: 26, leadV: 800, gate: 1.8, boost: 1.4, boostEl: 0.62, miss: 3000 },
   flare: { reload: 20, wait: 1, eject: 24, life: 4.2, every: 0.35, decoy: 0.85, decoyOld: 0.5, view: 32 * Math.PI / 180 },   // (at any range: a flare in its seeker's view is judged once)
   // the enemy's flares (attackers, bombers, escorts): a missile of ours seen coming (within `notice` m) is weighed once by
   // the plane it's after and by each escort guarding that plane: with a chance of its own (25-50 %, fixed per plane) it
@@ -34,6 +36,9 @@ export const HOSTILE = {
   // that takes one flies on to it and bursts there, its blast hurting whatever is near
   foeFlare: { notice: 2000, other: 0.35, chance: [1, 1], cap: 16, cool: 8, minFrom: 500, pairs: [5, 10], every: 0.4, take: 0.045, reach: 1800, view: 35 * Math.PI / 180, eject: 18 },
 };
+
+// the flare lesson's missile (main.js flareLesson): turns with anything, never loses us, and is a kill: only flares beat it
+HOSTILE.lesson = { ...HOSTILE.long, maxG: 70, lead: 1, life: 90, reach: 1e9, motor: 60, sure: true };
 
 export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
   const S = weapons.S, H = HOSTILE;
@@ -291,8 +296,8 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
         const off = Math.acos(THREE.MathUtils.clamp(m.dir.dot(_a), -1, 1));
         // it keeps its lock unless it truly loses us: we've got past it (well off its nose close in, or behind it), or a
         // ridge has stood between us for a moment (each missile on its own: one being beaten tells the others nothing)
-        let lost = m.t > (M.gate ?? 0) && ((off > 1.0 && r < 2500) || off > 1.75);
-        if (!lost && tg.player && (m.losT = (m.losT ?? 0) - dt) <= 0) {
+        let lost = !M.sure && m.t > (M.gate ?? 0) && ((off > 1.0 && r < 2500) || off > 1.75);
+        if (!lost && !M.sure && tg.player && (m.losT = (m.losT ?? 0) - dt) <= 0) {
           m.losT = 0.25; let blocked = false;
           for (let k = 1; k < 16; k++) { const f = k / 16; _b.lerpVectors(m.p, tg.pos, f); if (_b.y < terrain.heightAt(_b.x, _b.z) + 2) { blocked = true; break; } }
           m.hidden = blocked ? (m.hidden || 0) + 0.25 : 0;
@@ -302,6 +307,8 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
         else { const turn = M.maxG * G / Math.max(speed, 1) * dt; if (off > 1e-4) m.dir.lerp(_a, Math.min(1, turn / off)).normalize(); }
         if (m.target && m.t > 0.6 && r < (tg.player ? M.fuse : 5)) {
           m.t = 1e9; weapons.explode(m.p, tg.vel, tg.player ? 0.8 : 0.5);
+          // (sure: the flare lesson's missile: it never loses us, and brings the jet down)
+          if (tg.player && M.sure) { S.hurt = { by: m.by, t: S.simT || 0 }; S.onSure?.(); return; }
           if (tg.player) playerBlast(m.p, M.warhead, M.blast, m.by);
         }
       } else {

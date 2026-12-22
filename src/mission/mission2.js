@@ -125,7 +125,7 @@ export const MISSION9 = {
 
 // Mission 6 (mode 'mission10'): destroy the enemy base, and keep clear of the missile launchers. On the SUMMIT
 // (terrain/zermatt): we come in over the head of its long valley, the base on the flat at its far end ~19 km on, and
-// launchers (a few of them each, base.js SAM, `samTune`: they see us from 9 km, slower to lock and fire) sit on the
+// launchers (a few of them each, base.js SAM) sit on the
 // ridges either side. A launcher sees us only above 120 m over the ground and with a clear line, so the way through
 // is low in the valley (ridges between) or flares. No fighters. Won once the base is down to `lost`.
 export const MISSION10 = {
@@ -141,7 +141,6 @@ export const MISSION10 = {
   // climb out of the valley's bottom)
   ridgeSams: [[-600, -1500], [5200, -300], [-1300, 1600], [5100, 4200], [-1700, 4800], [4400, 7500], [-1800, 9000], [3200, 11100],
     [500, 4000], [2000, 6000], [500, 7000], [2000, 8000], [-500, 10000], [1500, 10000], [1000, 11000]],
-  samTune: { reach: 12000, lock: 3.4, reload: 22, first: [8, 18], msl: { maxG: 10, lead: 0.8, gate: 1.8, vLag: 1.5 } },   // (msl: its missiles a little easier to beat: 10 G (12 elsewhere), most of the lead, the seeker able to lose us after 1.8 s; and slow to read a change of course (vLag): a target flying straight is hit, one that keeps turning is led wrong)
   // (they can't shoot down more than 12 deg below them (SAM.minEl): from a ridge 2 km up, only at us far off)
   fighters: [],
   aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.014 },

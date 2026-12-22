@@ -522,14 +522,14 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // key.fade (0..1) shrinks the puffs: a fire dying down
     const fade = key && key.fade !== undefined ? key.fade : 1;
     const big = key?.scale || 1;   // (key.scale: bigger puffs, a fire that's a blaze: the ending's last kill)
-    const make = kind === 'smoke' ? (q) => { puffSmoke(q); const e = S.fx[S.fx.length - 1]; e.scale = Math.sqrt(spacingNow); e.s *= (0.4 + 0.6 * fade) * big; }
-      : (q) => { puffFlame(q, v); S.fx[S.fx.length - 1].s *= fade * big; };
+    const make = kind === 'smoke' ? (q) => { puffSmoke(q); const e = S.fx[S.fx.length - 1]; e.scale = Math.sqrt(spacingNow); e.s *= (0.4 + 0.6 * fade) * big; if (big > 1) e.pri = 1; }
+      : (q) => { puffFlame(q, v); const e = S.fx[S.fx.length - 1]; e.s *= fade * big; if (big > 1) e.pri = 1; };
     // spacing grows with the object's speed (bigger, sparser puffs that still merge) and with how busy the pool is
     // (a crash flings a dozen burning pieces at once; the smoke from all of them is what costs, so trails space out
     // quickly as the pool fills, and stop altogether past ~1300 effects)
     const busy = S.fx.length / 1100, speed = v ? v.length() : 0;
     const vip = big > 1;   // (the ending's blaze goes on past the cap, with fewer, bigger puffs: it's what the shot is of)
-    if (busy > (vip ? 2 : 1.2)) return;
+    if (busy > 1.2 && !vip) return;   // (never the blaze: the radar plane's flares and their smoke fill the pool for seconds, and it fell unlit until they were gone)
     const spacing = (kind === 'smoke' ? 1.6 : 1.4) * Math.max(1, speed / 45) * (vip ? big : 1 + 3 * Math.max(0, busy - 0.35));
     spacingNow = spacing;
     if (!key) { make(p); return; }
@@ -1181,8 +1181,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         const T = S.bombFallT || 0, R = THREE.MathUtils.clamp(0.35 * Math.hypot(ac.vel.x, ac.vel.z) * T + 1.2 * T * T, 60, 5000);
         S.gbox = { p: imp.clone(), r: R };
         let best = null, bd = Infinity;
-        for (const g of S.ground) {
-          if (!g.alive || g.side !== 'foe') continue;
+        for (const g of groundMarks()) {
           const dx = g.pos.x - imp.x, dz = g.pos.z - imp.z, q = Math.hypot(dx, dz);
           const cur = g === S.seeker && S.lock > 0;
           if (q >= R || (!cur && !groundClear(ac.pos, g.pos))) continue;   // (held: kept while it stays in the box, sight or not)
@@ -1199,8 +1198,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       // weapon's reach, in sight
       const range = MK(S.sel).lockRange, half = S.seekerFov / 2;
       let best = null, bestAng = 1e9;
-      for (const g of S.ground) {
-        if (!g.alive || g.side !== 'foe') continue;
+      for (const g of groundMarks()) {
         const to = _w.subVectors(g.pos, ac.pos), dist = to.length();
         if (dist >= range) continue;
         const ang = Math.acos(THREE.MathUtils.clamp(to.dot(sdir) / dist, -1, 1)) * 180 / Math.PI;
@@ -1372,7 +1370,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         if (ang > 1e-4) m.dir.lerp(want, Math.min(1, maxTurn / ang)).normalize();
         if (m.t > 0.5 && d < Math.max(m.prox ?? 4, 4)) {
           m.t = 1e9; explode(m.p, new THREE.Vector3(), 2.0);
-          groundBlast(m.p, m.warhead ?? 300, m.blast ?? 25, 'foe', 'missile');
+          agBlast(m);
         }
       } else if (m.target && m.target.alive && m.t > (m.ign ?? IGNITE) + 0.18) {
         const lead = _w.copy(m.target.pos).addScaledVector(m.target.vel, m.p.distanceTo(m.target.pos) / Math.max(speed, 300));
@@ -1406,7 +1404,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       m.p.addScaledVector(m.v, dt); m.flown = (m.flown || 0) + speed * dt;
       // (a miss bursts in the air once it has flown on 3 km)
       if (m.missAt != null && m.t < 1e9 && !m.ground && m.flown - m.missAt > 3000) { explode(m.p, m.v, 0.6); m.t = 1e9; }
-      if (m.p.y < terrain.heightAt(m.p.x, m.p.z)) { if (terrain.isWater(m.p.x, m.p.z)) splash(m.p, m.v, 2.4); else { explode(m.p, new THREE.Vector3(), 0.6); groundBlast(m.p, m.warhead ?? (cfg.missileWarhead || 220), m.blast ?? (cfg.missileBlast || 30), 'foe', 'missile'); } m.t = 1e9; }   // (on water: a white column, no fireball)
+      if (m.p.y < terrain.heightAt(m.p.x, m.p.z)) { if (terrain.isWater(m.p.x, m.p.z)) splash(m.p, m.v, 2.4); else { explode(m.p, new THREE.Vector3(), 0.6); if (m.ground) agBlast(m); else groundBlast(m.p, m.warhead ?? (cfg.missileWarhead || 220), m.blast ?? (cfg.missileBlast || 30), 'foe', 'missile'); } m.t = 1e9; }   // (on water: a white column, no fireball)
       if (m.t > (m.ign ?? IGNITE) && m.t < (m.ign ?? IGNITE) + (m.motor ?? cfg.motorTime)) {                  // a trail point every 6 m of flight
         const last = m.trail.pts[m.trail.pts.length - 1], tp = exhaustOf(m, _mp);
         if (!last || last.p.distanceTo(tp) > 6) trails.add(m.trail, tp, S.simT);
@@ -1414,6 +1412,13 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     }
     for (const m of S.missiles) if (m.t >= (m.life ?? cfg.missileLife) || m.t >= 1e9) { if (m.t < 1e9) explode(m.p, m.v, 0.5); m.trail.live = false; scene.remove(m.obj); }
     S.missiles = S.missiles.filter(m => m.t < (m.life ?? cfg.missileLife) && m.t < 1e9);
+  }
+
+  // an air-to-ground missile's burst: the things on the ground, and any aircraft standing among them
+  function agBlast(m) {
+    const D = m.warhead ?? 300, R = m.blast ?? 25;
+    groundBlast(m.p, D, R, 'foe', 'missile');
+    for (const d of drones) if (d.alive && !d.hidden && d.pos.distanceTo(m.p) < R + (d.def.hitRadius || 7)) warheadBlast(d, m.p, D / 3, R, 'agm');
   }
 
   // true if nothing of the terrain lies between a and b (sampled every ~60 m, a little margin above the ground)
@@ -1424,6 +1429,15 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       if (y < terrain.heightAt(x, z) + 5) return false;
     }
     return true;
+  }
+
+  // what the air-to-ground weapons can lock: the enemy's things on the ground, and their aircraft standing or rolling on it
+  // (parked on an airfield, or on the take-off run: the ones with a ground target's box)
+  const onGround = (d) => d.alive && !d.falling && !d.hidden && !d.noLock && (d.parked || d.fs?.mode === 'roll');
+  function groundMarks() {
+    const L = S.ground.filter(g => g.alive && g.side === 'foe');
+    for (const d of drones) if (onGround(d)) L.push(d);
+    return L;
   }
 
   // the same for a thing on the ground: finer (every ~20 m) and tighter (2 m over the ground), the last 40 m before
@@ -1458,7 +1472,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const bombFall = (v, dt) => { v.y -= G * dt; v.multiplyScalar(1 - BT.drag * v.length() * dt); };
   function bombStep(dt) {
     if (BOMBS.length) {
-      if (S.firing && S.sel === 'bomb' && S.allow.gun && !ac.onGround && S.stocks.bomb > 0 && !S.bayHold) {
+      if (S.firing && S.sel === 'bomb' && S.allow.gun && !ac.onGround && S.stocks.bomb > 0 && !S.bayHold && (!BT.guided || (S.locked && S.seeker?.alive))) {   // (a guided bomb: only onto a lock)
         if ((S.bombAcc -= dt) <= 0) { S.bombAcc = BT.interval; dropBomb(); }
       } else S.bombAcc = 0;                                            // (the first one goes the moment fire is pressed)
     }
