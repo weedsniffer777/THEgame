@@ -9,7 +9,7 @@ import { loadSu30 } from './su30.js';
 import { loadF35 } from './f35.js';
 import { createHangar, reachInside, SHELTER } from './hangar.js';
 import { bakeRigid } from './bake.js';
-import { lodClear, lodStep, lodStats, lodSwitch, shadowCopies } from './lod.js';
+import { lodClear, lodWorks, lodStep, lodStats, lodSwitch, shadowCopies } from './lod.js';
 import { Aircraft } from './flight/aircraft.js';
 import { instruct } from './flight/instructor.js';
 import { CameraRig } from './camera.js';
@@ -2357,12 +2357,13 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
 // dev performance readout under the dev kit button (remove for release builds)
 const perfEl = document.getElementById('perf');
 let perfFps = 60, perfT = 0;
+const BUILD = import.meta.url.match(/index-([\w-]+)\.js/)?.[1] || 'dev';   // (which build this is: the bundle's own name)
 function perf(dt) {
   perfFps += (1 / Math.max(dt, 1e-3) - perfFps) * 0.08;
   if ((perfT += dt) < 0.25) return;
   perfT = 0;
   const r = renderer.info.render;
-  perfEl.textContent = `${Math.round(perfFps)} FPS\n${(r.triangles / 1000).toFixed(0)}K TRIS\n${r.calls} CALLS`;
+  perfEl.textContent = `${Math.round(perfFps)} FPS\n${(r.triangles / 1000).toFixed(0)}K TRIS\n${r.calls} CALLS\nLOW DETAIL ${lodWorks() ? 'ON' : 'OFF'}\nBUILD ${BUILD}`;
 }
 
 let hazeArgs = null;   // (the last frame's heat haze, for the cinematic camera's picture)

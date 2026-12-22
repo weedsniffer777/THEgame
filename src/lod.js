@@ -15,9 +15,11 @@ const FULL = 1000;                // (the full models are held to the same at th
 const BACK = 1.15;                // (a level is left again a little later than it's entered, so it never flickers)
 
 let simp = null;
+export const lodWorks = () => !!simp && lodOn;
 export async function lodReady() {
   if (simp) return; const m = (await import('three/examples/jsm/libs/meshopt_simplifier.module.js')).MeshoptSimplifier;
-  if (!m.supported) return; await m.ready; simp = m;
+  if (!m.supported) return;
+  try { await m.ready; simp = m; } catch (e) { console.warn('low detail off: the simplifier could not start', e); }   // (a page that forbids WebAssembly: everything in full, never a stuck loading screen)
 }
 
 const ATTRS = { position: 3, normal: 3, uv: 2, uv1: 2, color: 3, tangent: 4 };
