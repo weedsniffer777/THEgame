@@ -426,7 +426,7 @@ body.layout-edit .dragging { outline-color: #8dffb0 !important; cursor: grabbing
 
 /* the dev kit stays on top of every menu (pause included) and clickable */
 #devkit, #devmenu, #perf { z-index: 60 !important; }
-.lil-gui.root { z-index: 60; }
+.lil-gui:is(.root, .lil-root) { z-index: 60; }
 
 body.dead #hud, body.dead #touch { display: none; }
 
@@ -1044,8 +1044,8 @@ body.lobby #pause .page.settings.on { width: 100%; height: 100%; max-height: non
 #lobby.go::after { opacity: 1; pointer-events: auto; }
 /* the dev kit's panels (tuning, cinematic camera, doors, model viewer): never taller than the screen, scrolling by finger
    or wheel on phones, so every control (the exit button too) can be reached */
-.lil-gui.root { max-height: calc(100dvh - 80px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
-.lil-gui.root * { touch-action: pan-y; }
+.lil-gui:is(.root, .lil-root) { max-height: calc(100dvh - 80px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+.lil-gui:is(.root, .lil-root) * { touch-action: pan-y; }
 /* incoming missiles: their pointers on the ring over everything else on it, flashing red / white (main.js) */
 #ring .ptr.msl { z-index: 3; }
 #ring .ptr.msl > svg { transform-origin: 8px 7px; scale: 1.35; }

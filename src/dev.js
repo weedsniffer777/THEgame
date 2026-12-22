@@ -64,7 +64,7 @@ export function openViewer(anim, exit, damage, jet, cam = null) {
   vgui.domElement.style.top = '70px';
   vgui.add({ exit: () => { vgui.hide(); dgui?.hide(); exit(); } }, 'exit').name('exit viewer');   // (first: always in reach, whatever the screen)
   // (the camera: drag to turn round the jet; here its roll about the line of sight, its distance and its lens)
-  if (cam) { const c = vgui.addFolder('camera'); c.add(cam, 'roll', -180, 180, 1).name('roll (deg)'); c.add(cam, 'dist', 4, 80, 0.5).name('distance (m)'); c.add(cam, 'fov', 8, 90, 1).name('lens (deg)'); }
+  if (cam) { const c = vgui.addFolder('camera'); c.add(cam, 'roll', -180, 180, 1).name('roll (deg)'); c.add(cam, 'dist', 4, 80, 0.5).name('distance (m)'); c.add(cam, 'fov', 8, 90, 1).name('lens (deg)'); c.add(cam, 'size', ['1920x1080', '2560x1440', '3840x2160', '2160x2160', '1080x1920']).name('picture size'); c.add(cam, 'shoot').name('save picture'); }
   const a = vgui.addFolder('animation');
   a.add(anim, 'cycle').name('play all');
   a.add(anim, 'pitch', -1, 1, 0.01); a.add(anim, 'roll', -1, 1, 0.01); a.add(anim, 'yaw', -1, 1, 0.01);

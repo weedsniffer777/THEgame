@@ -2324,6 +2324,7 @@ function perf(dt) {
   perfEl.textContent = `${Math.round(perfFps)} FPS\n${(r.triangles / 1000).toFixed(0)}K TRIS\n${r.calls} CALLS`;
 }
 
+let hazeArgs = null;   // (the last frame's heat haze, for the cinematic camera's picture)
 function resize() {
   redraw = 3;
   document.documentElement.style.setProperty('--hk', hudScale().toFixed(3));   // (the HUD's and the menus' scale: hudFlight.js)
@@ -2470,6 +2471,7 @@ function frameBody(now) {
   // heat shimmer behind our own nozzles (dry power a little, afterburner a lot)
   // (a jet without an afterburner shimmers hard at full dry power: there's no burner to save the strong haze for)
   { const abK = THREE.MathUtils.clamp((ac.engine - 1) / 0.1, 0, 1);   // (a jet that says how long its plume is: the haze starts past it in burner)
+    hazeArgs = [dead ? 0 : PCFG.afterburner === 'none' ? 0.15 + THREE.MathUtils.clamp(ac.engine, 0, 1) * 0.75 : 0.12 + THREE.MathUtils.clamp(ac.engine, 0, 1) * 0.48 + abK * 0.4, gameT, abK * (jet.plumeLen || 0)];
     haze.render(camera, dead ? 0 : PCFG.afterburner === 'none' ? 0.15 + THREE.MathUtils.clamp(ac.engine, 0, 1) * 0.75 : 0.12 + THREE.MathUtils.clamp(ac.engine, 0, 1) * 0.48 + abK * 0.4, gameT, abK * (jet.plumeLen || 0)); }
   perf(dt);
   window.__dev?.(dt);
@@ -3006,7 +3008,17 @@ function frame(now) {
 requestAnimationFrame(frame);
 // --- dev kit: model viewer -------------------------------------------------------------------
 const viewer = {
-  on: false, az: 2.4, el: -0.35, dist: 18, drag: null, roll: 0, fov: 40,   // (roll: the camera turned about its line of sight, deg; fov: the lens, deg)
+  on: false, az: 2.4, el: -0.35, dist: 18, drag: null, roll: 0, fov: 40, size: '2560x1440',
+  // (save picture: the frozen moment drawn once more at the chosen size, the 3D view alone (no HUD or panels), saved as a
+  // PNG; the canvas goes back to the screen's size straight after)
+  shoot() {
+    const [w, h] = this.size.split('x').map(Number), pr = renderer.getPixelRatio();
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix(); this.place(); camera.updateMatrixWorld();
+    terrain.update(camera); renderer.render(scene, camera); if (hazeArgs) haze.render(camera, ...hazeArgs);
+    canvas.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `shot-${PLANE}-${w}x${h}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, 'image/png');
+    renderer.setPixelRatio(pr); resize();
+  },   // (roll: the camera turned about its line of sight, deg; fov: the lens, deg)
   place() {
     const o = jet.object;
     const d = new THREE.Vector3(Math.sin(this.az) * Math.cos(this.el), Math.sin(this.el), Math.cos(this.az) * Math.cos(this.el)).multiplyScalar(this.dist);
@@ -3090,7 +3102,7 @@ const missileSet = async () => {
 let extrasAsked = false;
 function openModels() {
   if (!extrasAsked) { extrasAsked = true; viewerExtras(); }
-  if (viewer.on) { setViewer(false); document.querySelectorAll('.lil-gui').forEach(g => { if (g.querySelector('.title')?.textContent === 'cinematic camera') g.style.display = 'none'; }); }
+  if (viewer.on) { setViewer(false); document.querySelectorAll('.lil-gui').forEach(g => { if (g.querySelector('.lil-title')?.textContent === 'cinematic camera') g.style.display = 'none'; }); }
   if (document.pointerLockElement) document.exitPointerLock();
   setRunning(false, false); pauseMenu.close(); startEl.classList.remove('show');
   document.body.classList.add('viewing');
@@ -3125,6 +3137,25 @@ const kitBtn = document.getElementById('devkit'), kitMenu = document.getElementB
   // won (Mission complete, no XP); the ones at the start of a mission (Mission 1, 2, 5) hand over to the mission itself)
   document.getElementById('kit-skiptut').addEventListener('click', (e) => { e.stopPropagation(); skipTutorial(); });
   document.getElementById('kit-notut').addEventListener('click', (e) => { e.stopPropagation(); save.flareDone = false; save.beaten = save.beaten.filter(m => !/^basic($|[34])/.test(m)); if (save.pops) delete save.pops.tv; writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
+  document.getElementById('kit-noweap').addEventListener('click', (e) => { e.stopPropagation(); save.owned = []; save.specials = {}; if (save.pops) for (const k of ['bomb', 'gbomb', 'agm']) delete save.pops[k]; writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
+  // (UNLOCK EVERYTHING: every jet, mission, free flight map and special open and owned, quietly (no NEW tags or popups);
+  // RE-LOCK EVERYTHING: back to a fresh save's unlocks (the F-5, Mission 1, the VALLEY; no mission beaten, no special
+  // owned, each jet on its default; XP and the tutorials as they were), the unlock popups to show again)
+  document.getElementById('kit-unlock').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const U = save.unlocked; for (const u of UNLOCKS) for (const k of ['planes', 'missions', 'maps']) for (const id of u[k] || []) if (!(U[k] ||= []).includes(id)) U[k].push(id);
+    for (const p of HANGAR) for (const [k] of p.specials || []) if (k !== 'none' && !(save.owned ||= []).includes(`${p.id}:${k}`)) save.owned.push(`${p.id}:${k}`);
+    (save.pops ||= {}).free = true; for (const p of HANGAR) save.pops['plane:' + p.id] = true;
+    save.tutorialDone = true; writeSave(); if (MODE === 'lobby') relaunch('lobby');
+  });
+  document.getElementById('kit-relock').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const U0 = UNLOCKS.find(u => !u.by);
+    save.unlocked = { planes: [...U0.planes], missions: [...U0.missions], maps: [...U0.maps] };
+    save.beaten = []; save.owned = []; save.specials = {}; save.fresh = []; save.plane = 'f5'; save.map = 'engadin';
+    if (save.pops) { delete save.pops.free; for (const k of Object.keys(save.pops)) if (k.startsWith('plane:')) delete save.pops[k]; }
+    writeSave(); if (MODE === 'lobby') relaunch('lobby');
+  });
   document.getElementById('kit-xp').addEventListener('click', (e) => { e.stopPropagation(); save.xp = (save.xp || 0) + 999999; writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
   const clr = document.getElementById('kit-clear'); let armedClear = 0;
   clr.addEventListener('click', (e) => {
