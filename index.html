@@ -47,7 +47,10 @@
       addEventListener('error', function (e) { var t = e.target; if (t && t.tagName === 'IMG') { console.warn('image failed to load: ' + t.src); return; }   /* (a picture that won't load isn't worth stopping the game over: logged only) */
       show(t && t !== window && (t.src || t.href) ? 'failed to load: ' + (t.src || t.href) : 'error: ' + (e.message || e) + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); }, true);
       addEventListener('unhandledrejection', function (e) { var r = e.reason; show('promise: ' + (r && (r.message || r)) + (r && r.stack ? '\n' + String(r.stack).split('\n').slice(0, 3).join('\n') : '')); });
-      setTimeout(function () { var s = document.getElementById('loading'); if (s && s.classList.contains('bar')) show('still loading after 40 s, at: ' + (window.__loadStage || 'the script never started')); }, 40000);
+      // (the first load only: once it's through, a later loading screen never brings this up, and a load that was only slow takes it away again)
+      var said = '', had = false, slow = setTimeout(function () { said = 'still loading after 40 s, at: ' + (window.__loadStage || 'the script never started'); show(said); }, 40000);
+      var watch = setInterval(function () { var s = document.getElementById('loading'), on = s && s.classList.contains('bar') && !s.classList.contains('fade'); if (on) { had = true; return; } if (!had) return;
+        clearInterval(watch); clearTimeout(slow); if (said) { box.textContent = box.textContent.replace(said, '').trim(); if (!box.textContent) box.style.display = 'none'; } }, 400);
     })();
   </script>
   <script type="module" src="/src/main.js"></script>

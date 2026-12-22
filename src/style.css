@@ -890,8 +890,9 @@ body:has(#lobby.viewlock) #game { filter: brightness(0.55) saturate(0.7); transi
 .confirm .cextra { margin: 4px 0 16px; }
 /* (a new kind of weapon or flying: its picture or looping clip, wide) */
 .confirm .cextra .apop img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: 1.5px solid rgba(236,246,238,0.3); box-sizing: border-box; background: #000; }
-.confirm .cextra .apop.nopic { display: none; }   /* (New airplane: its picture still to come) */
-.confirm:has(.apop:not(.nopic)) .cbox { width: min(560px, calc(100vw / var(--hk, 1) - 32px)); }
+/* (New airplane: the jet seen from above, whole, standing free on the box) */
+.confirm .cextra .apop.top img { width: auto; height: min(240px, calc(100vh / var(--hk, 1) - 170px)); aspect-ratio: auto; object-fit: contain; border: 0; background: none; margin: 6px auto; }
+.confirm:has(.apop:not(.top)) .cbox { width: min(560px, calc(100vw / var(--hk, 1) - 32px)); }
 .confirm .cextra .slices { justify-content: center; gap: 30px; }
 .confirm .cextra .slice svg { width: 72px; height: 79px; }
 #lobby .suits .mini { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -2930,7 +2930,7 @@ if (MODE === 'lobby') {
       extra: '<div class="apop"><img src="ui/pop/free.jpg" alt="" draggable="false"></div>',
       buttons: [{ label: 'LATER' }, { label: 'CHECK IT OUT', act: () => ui.openMode('free') }] } }));
     for (const p of HANGAR) if (save.fresh.includes(p.id) && isUnlocked('planes', p.id) && !save.pops?.['plane:' + p.id])
-      queue.push(() => ({ k: 'plane:' + p.id, box: { title: 'New airplane', warn: false, extra: '<div class="apop nopic"></div>', buttons: [{ label: 'OK', main: true }] } }));
+      queue.push(() => ({ k: 'plane:' + p.id, box: { title: 'New airplane', warn: false, extra: `<div class="apop top"><img src="${p.top}" alt=""></div>`, buttons: [{ label: 'OK', main: true }] } }));
     const next = () => {
       const f = queue.shift(); if (!f) return;
       const { k, box } = f(); (save.pops ||= {})[k] = true; writeSave();
