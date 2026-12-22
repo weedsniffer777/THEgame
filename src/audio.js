@@ -80,7 +80,7 @@ function src(name, rate = 1, loop = false) {
   return s;
 }
 // a sound once, at p (or on us: p null): delayed by its distance, as loud and dull as that distance makes it
-function once(name, p, { ref = 40, gain = 1, rate = 1, dur = 0, offset = 0, delay = true, maxD = 9000, roll = 1, air = 900, hp = 0, peak = 0 } = {}) {
+function once(name, p, { ref = 40, gain = 1, rate = 1, dur = 0, offset = 0, delay = true, maxD = 9000, roll = 1, air = 900, hp = 0, peak = 0, lp = 0 } = {}) {
   if (!ctx || !R || !buf[name]) return;
   const d = p ? rel(p) : 0; if (d > maxD) return;
   const s = src(name, rate); if (!s) return;
@@ -89,6 +89,7 @@ function once(name, p, { ref = 40, gain = 1, rate = 1, dur = 0, offset = 0, dela
   // (hp: a high-pass to dry it up (Hz); peak: a presence lift at 3.2 kHz (dB) for bite)
   let n = s;
   if (hp) { const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp; n.connect(f); n = f; }
+  if (lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = 0.5; n.connect(f); n = f; }
   if (peak) { const f = ctx.createBiquadFilter(); f.type = 'peaking'; f.frequency.value = 3200; f.Q.value = 0.9; f.gain.value = peak; n.connect(f); n = f; }
   n.connect(ch.in);
   const t0 = ctx.currentTime + (p && delay ? Math.min(5, d / C) : 0);
@@ -310,7 +311,7 @@ export const audio = {
     for (const r of S.rocketsInFlight || []) {
       if (R.seen.has(r)) continue; R.seen.add(r);
       const t = performance.now(); if (!r.foe && t - R.rocketT < 50) continue; if (!r.foe) R.rocketT = t;
-      once('launch', r.o || r.p, { ref: r.foe ? 70 : 30, gain: r.foe ? 0.7 : 0.55, dur: 0.7, hp: 250, peak: 5 });
+      once('launch', r.o || r.p, { ref: r.foe ? 70 : 30, gain: r.foe ? 0.8 : 0.65, dur: 0.75, rate: 0.78 + Math.random() * 0.06, hp: 70, lp: 2200 });   // (lower and softer: no bright click)
     }
     for (const b of S.bombs || []) { if (R.seen.has(b)) continue; R.seen.add(b); once('clank', b.obj?.position || ac.pos, { ref: 30, gain: 1.1, rate: 0.85 + Math.random() * 0.25 }); }
     for (const f of hostile?.flares || []) {
