@@ -32,7 +32,7 @@ import { createMission2, MISSION2, MISSION4, MISSION9, MISSION10, MISSION12, mis
 import { freeInit, freeFill, freeSettings, freeSpots, FREE_TYPES, FREE_UNITS, FREE_FIELDS, fieldStart } from './mission/freeflight.js';
 import { createEscort, ESCORT, escortRoster, escortLayout } from './mission/escort.js';
 import { createAirBattle, AIRBATTLE, SWEEP, SURVEIL, SURVEIL_BASIC, airRoster, airLayout } from './mission/airbattle.js';
-import { createDefence, DEFEND, SIEGE, defendLayout, siegeLayout, siegeCols, defendRoster } from './mission/defend.js';
+import { createDefence, DEFEND, INTERCEPT, SIEGE, defendLayout, siegeLayout, siegeCols, defendRoster } from './mission/defend.js';
 import { createBase, baseMarkers, LAYOUTS } from './mission/base.js';
 import { createHostile, HOSTILE } from './hostile.js';
 import { createLobby } from './ui/lobby.js';
@@ -174,14 +174,15 @@ const FLT = WANT === 'tutorial3' || WANT === 'basic3', BASIC3 = WANT === 'basic3
 // (the lobby's THRUST VECTORING TUTORIAL, 'basic4': the Su-30 alone in clear air over the VALLEY at noon, a cobra to pull;
 // flown as a free flight with nothing in it)
 const TVT = WANT === 'basic4';
-const MODE = AGT ? 'mission2' : FLT ? 'mission7' : TVT ? 'free' : ['free', 'lobby', 'mission2', 'mission3', 'mission4', 'mission5', 'mission6', 'mission7', 'mission8', 'mission9', 'mission10', 'mission11', 'mission12'].includes(WANT) ? WANT : 'mission1';
+const MODE = AGT ? 'mission2' : FLT ? 'mission7' : TVT ? 'free' : ['free', 'lobby', 'mission2', 'mission3', 'mission4', 'mission5', 'mission6', 'mission7', 'mission8', 'mission9', 'mission10', 'mission11', 'mission12', 'mission13'].includes(WANT) ? WANT : 'mission1';
 // the ground-attack missions' config (mission2.js): Mission 2 on the LAKE, Mission 4 on the PLAINS; Mission 3 defends
 // our airfield (defend.js), on the VALLEY
 // (free flight is one too, built from its settings: mission/freeflight.js, M.free: it never ends)
 const GM = MODE === 'mission2' ? MISSION2 : MODE === 'mission4' ? MISSION4 : MODE === 'mission9' ? MISSION9 : MODE === 'mission10' ? MISSION10 : MODE === 'mission12' ? MISSION12 : MODE === 'free' ? freeInit(TVT ? { tod: 12, air: 0, bases: 0 } : save.free, TVT ? 'engadin' : save.map) : null;
 // (Mission 3 in the lobby is mode 'mission5': the convoys shelling our base on the RIDGE, defend.js SIEGE; the airfield's
 // waves, mode 'mission3', is Mission 4 there)
-const SIEGE_M = MODE === 'mission5', DEF = MODE === 'mission3' || SIEGE_M, DM = SIEGE_M ? SIEGE : DEFEND;
+// (and mode 'mission13': the night intercept over the LAKE, the airfield's defence with a config of its own, INTERCEPT)
+const SIEGE_M = MODE === 'mission5', NIGHT_M = MODE === 'mission13', DEF = MODE === 'mission3' || SIEGE_M || NIGHT_M, DM = SIEGE_M ? SIEGE : NIGHT_M ? INTERCEPT : DEFEND;
 // (Mission 3 in the lobby is now mode 'mission6': the air battle over the GORGE, airbattle.js)
 // (and mode 'mission7': the radar plane over the GLACIER, the same module with its own config, SURVEIL)
 // (and mode 'mission8': the fighter sweep over the SUMMIT, the same module again, SWEEP: plain fighters only)
@@ -199,7 +200,7 @@ const TUT_MODE = WANT === 'tutorial' || WANT === 'basic';
 const MAPS = ['engadin', 'jungfrau', 'zermatt', 'rhone', 'lucerne', 'ticino', 'jura'];
 // (the lobby's names: never the real places')
 const MAP_NAME = { engadin: 'VALLEY', jungfrau: 'GLACIER', zermatt: 'SUMMIT', rhone: 'PLAINS', lucerne: 'LAKE', ticino: 'GORGE', jura: 'RIDGE' };
-const MAP = TVT ? 'engadin' : MODE === 'free' && MAPS.includes(save.map) ? save.map : GM ? GM.map : SIEGE_M ? SIEGE.map : AIRB ? AIRM.map : ESC ? ESCORT.map : 'engadin';   // (Missions 2 and 3: their own maps)
+const MAP = TVT ? 'engadin' : MODE === 'free' && MAPS.includes(save.map) ? save.map : GM ? GM.map : DEF ? DM.map : AIRB ? AIRM.map : ESC ? ESCORT.map : 'engadin';   // (Missions 2 and 3: their own maps)
 // the time of day (world/sky.js setTimeOfDay: the sun keeps its place, the colours and lights change, at night the moon
 // stands where the sun does): free flight's slider (save.free.tod), a mission's hour from config.js MISSION_TOD, noon
 // otherwise; ?tod=<hour> for a look
@@ -399,7 +400,7 @@ if (mission?.practice) {
 // Mission 3's airfield: ours, round the runway we start on, with its own anti-aircraft guns (they shoot at the enemy)
 if (DEF) {
   const b = await createBase({ terrain, x: mission.centre[0], z: mission.centre[1], layout: mission.layout, side: 'friend', weapons, hostile, patrols: [], extra: mission.extra || [],
-    keepOut: SIEGE_M ? [] : [{ a: DEFEND.runway.a, b: DEFEND.runway.b, half: 40 }] });
+    keepOut: SIEGE_M ? [] : [{ a: DM.runway.a, b: DM.runway.b, half: 40 }] });
   if (gone()) return;
   scene.add(b.group); bases.push(b); mission.base = b;
   // (the siege's convoys: a 'base' of their own with no layout, its vehicles on open routes, shelling ours once there)
@@ -482,7 +483,7 @@ const PIC_OF = { Fighter: 'fighter', 'Light fighter': 'escort', 'Heavy fighter':
   truck: 'truck', car: 'apc', spaag: 'aagun', sam: 'sam', tank: 'tank', artillery: 'artillery', hangar: 'hangar', tent: 'tent', tower: 'tower' };
 const TYPE_OF = Object.fromEntries(Object.entries(GROUND_NAME).map(([k, w]) => [w, k]));   // (the ground's plain words, as fate.by carries them)
 const picOf = (k) => { const f = PIC_OF[k] || PIC_OF[TYPE_OF[k]]; return f ? `ui/enemies/${f}.png` : null; };
-const MISSION_NUM = { mission1: 1, mission2: 2, mission9: 3, mission8: 4, mission7: 5, mission10: 6, mission6: 7, mission5: 8, mission3: 9, mission4: 10, mission11: 11, mission12: 12 };
+const MISSION_NUM = { mission1: 1, mission2: 2, mission9: 3, mission8: 4, mission7: 5, mission13: 6, mission10: 7, mission6: 8, mission5: 9, mission3: 10, mission4: 11, mission11: 12, mission12: 13 };
 // (how we were lost: set once, when the jet is critically damaged or comes down; the damage view's picture at that moment)
 const fate = { cause: null, by: null, snap: null };
 function fateReset() { fate.cause = fate.by = fate.snap = fate.snapAt = null; }
@@ -1929,7 +1930,7 @@ function baseHpStep() {
 // (and the missions that are won by shooting everything down: the bombers of Mission 1, the fighter sweep, the air battle and the
 // airfield's waves: their aircraft down out of all of them)
 const lessons = () => !!tutActive() && tut.step !== 'final' && tut.step !== 'off';
-const PROG = MODE === 'mission4' ? 'bases' : GM?.airfield ? 'air' : SIEGE_M ? 'convoys' : MODE === 'mission1' && !BASIC ? 'bombers' : SWEEP_M || MODE === 'mission6' ? 'air' : MODE === 'mission3' ? 'waves' : null;
+const PROG = MODE === 'mission4' ? 'bases' : GM?.airfield ? 'air' : SIEGE_M ? 'convoys' : MODE === 'mission1' && !BASIC ? 'bombers' : SWEEP_M || MODE === 'mission6' ? 'air' : MODE === 'mission3' || NIGHT_M ? 'waves' : null;
 const prog = PROG ? document.createElement('div') : null;
 if (prog) {
   const ICON = {
@@ -2794,14 +2795,15 @@ if (MODE === 'lobby') {
         fit: [...area, [M.start.x, M.start.z], ...foes], pad: 1300, res });
       return;
     }
-    if (id === 'mission3') {
+    if (id === 'mission3' || id === 'mission13') {
       // (our airfield in the middle, its guns round it; the enemy's ways in, each an arrow toward it)
-      const L = defendLayout(DEFEND), C = L.centre, used = [...new Set(DEFEND.waves.map(w => w.from))];
+      const D = id === 'mission13' ? INTERCEPT : DEFEND, L = defendLayout(D), C = L.centre, used = [...new Set(D.waves.map(w => w.from))];
+      const pic = D.air && (gmPic[id] ??= Object.assign(new Image(), { onload: () => lobbyRedraw?.(), src: `ui/maps/${D.map}_plain.jpg` }));   // (off the lobby's own map: over that map's plain picture)
       const foes = used.map(k => { const E = L.entries[k], dx = C[0] - E[0], dz = C[1] - E[1], n = Math.hypot(dx, dz); return [E[0], E[1], dx / n, dz / n]; });
       const routes = foes.map(([x, z, dx, dz]) => { const n = Math.hypot(C[0] - x, C[1] - z); return [[x + dx * 600, z + dz * 600], [x + dx * n * 0.55, z + dz * n * 0.55]]; });
-      mapHud.drawBriefing(cv, w, h, { area: L.area, heading: DEFEND.valley + 180, start: L.start, routes, foes,
+      mapHud.drawBriefing(cv, w, h, { area: L.area, heading: D.air ? D.valley : D.valley + 180, start: L.start, routes, foes,
         bases: [{ p: C, foe: false, guns: L.layout.filter(t => t[0] === 'spaag').map(t => [C[0] + t[1], C[1] + t[2], false]) }],
-        fit: [...L.area], pad: 600, res });
+        fit: [...L.area], pad: 600, res, ...(pic ? { bg: pic.complete && pic.naturalWidth ? { img: pic, ox: -20000, oz: -20000, extent: 40000 } : 'blank' } : {}) });
       return;
     }
     if (id === 'mission7') {
@@ -2981,6 +2983,7 @@ if (MODE === 'lobby') {
       { img: 'ui/enemies/apc.png', name: 'APC', n: nConv('car') + LAYOUTS[M2.layout].filter(t => t[0] === 'car').length * M2.bases.length }, { img: 'ui/enemies/truck.png', name: 'Truck', n: nConv('truck') + LAYOUTS[M2.layout].filter(t => t[0] === 'truck').length * M2.bases.length }]; };
   // (Mission 3's waves: fighters (escorts and plain), bombers, ground-attack jets)
   const DN3 = defendRoster(DEFEND), DEF_FOES = [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: DN3.fighter }, { img: 'ui/enemies/escort.png', name: 'Light fighter', n: DN3.escort }, { img: 'ui/enemies/bomber.png', name: 'Bomber', n: DN3.bomber }, { img: 'ui/enemies/attacker.png', name: 'Attacker', n: DN3.attacker }];
+  const DN13 = defendRoster(INTERCEPT), INT_FOES = [{ img: 'ui/enemies/attacker.png', name: 'Attacker', n: DN13.attacker }, { img: 'ui/enemies/escort.png', name: 'Light fighter', n: DN13.escort }];
   // (the air battle: its fighters by type)
   const ANL = airRoster(AIRBATTLE), AIR_FOES = [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: ANL.fighter }, { img: 'ui/enemies/escort.png', name: 'Light fighter', n: ANL.light }, { img: 'ui/enemies/heavy.png', name: 'Heavy fighter', n: ANL.heavy }];
   const EN = escortRoster(ESCORT), ESC_FOES = [{ img: 'ui/enemies/fighter.png', name: 'Fighter', n: EN.fighter }, { img: 'ui/enemies/escort.png', name: 'Light fighter', n: EN.light }, { img: 'ui/enemies/heavy.png', name: 'Heavy fighter', n: EN.heavy }];
@@ -3009,13 +3012,14 @@ if (MODE === 'lobby') {
         { id: 'mission9', num: 3, title: 'MISSION 3', brief: 'Destroy all aircraft on the enemy airfield', foes: AIRFIELD_FOES, need: { aa: 0.5, ag: 0.2, any: true }, done: save.beaten.includes('mission9'), locked: !isUnlocked('missions', 'mission9') },
         { id: 'mission8', num: 4, title: 'MISSION 4', brief: 'Shoot down all enemy aircraft', foes: SWEEP_FOES, need: { aa: 0.55 }, done: save.beaten.includes('mission8'), locked: !isUnlocked('missions', 'mission8') },
         { id: 'mission7', num: 5, title: 'MISSION 5', brief: 'Destroy the enemy radar plane', foes: SURV_FOES, need: { aa: 0.56 }, done: save.beaten.includes('mission7'), locked: !isUnlocked('missions', 'mission7') },
-        { id: 'mission10', num: 6, title: 'MISSION 6', brief: 'Destroy the enemy base and avoid missile launchers', foes: RIDGE_FOES, need: { ag: 0.3 }, done: save.beaten.includes('mission10'), locked: !isUnlocked('missions', 'mission10') },
-        { id: 'mission6', num: 7, title: 'MISSION 7', brief: 'Destroy all enemy aircraft', foes: AIR_FOES, need: { aa: 0.65 }, done: save.beaten.includes('mission6'), locked: !isUnlocked('missions', 'mission6') },
-        { id: 'mission5', num: 8, title: 'MISSION 8', brief: 'Stop the convoys before they destroy the base', foes: SIEGE_FOES, need: { ag: 0.4, aa: 0.3 }, done: save.beaten.includes('mission5'), locked: !isUnlocked('missions', 'mission5') },
-        { id: 'mission3', num: 9, title: 'MISSION 9', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.75 }, done: save.beaten.includes('mission3'), locked: !isUnlocked('missions', 'mission3') },
-        { id: 'mission4', num: 10, title: 'MISSION 10', brief: 'Destroy the enemy bases', foes: foesOf(MISSION4), need: { ag: 0.6, aa: 0.4 }, done: save.beaten.includes('mission4'), locked: !isUnlocked('missions', 'mission4') },
-        { id: 'mission11', num: 11, title: 'MISSION 11', brief: 'Protect our bombers until they reach the enemy base', foes: ESC_FOES, need: { aa: 0.75 }, done: save.beaten.includes('mission11'), locked: !isUnlocked('missions', 'mission11') },
-        { id: 'mission12', num: 12, title: 'MISSION 12', brief: 'Get past the missile launchers and destroy the enemy base', foes: NIGHT_FOES, need: { ag: 0.65 }, done: save.beaten.includes('mission12'), locked: !isUnlocked('missions', 'mission12') }] },
+        { id: 'mission13', num: 6, title: 'MISSION 6', brief: 'Intercept the attackers before they destroy the airfield', foes: INT_FOES, need: { aa: 0.6 }, done: save.beaten.includes('mission13'), locked: !isUnlocked('missions', 'mission13') },
+        { id: 'mission10', num: 7, title: 'MISSION 7', brief: 'Destroy the enemy base and avoid missile launchers', foes: RIDGE_FOES, need: { ag: 0.3 }, done: save.beaten.includes('mission10'), locked: !isUnlocked('missions', 'mission10') },
+        { id: 'mission6', num: 8, title: 'MISSION 8', brief: 'Destroy all enemy aircraft', foes: AIR_FOES, need: { aa: 0.65 }, done: save.beaten.includes('mission6'), locked: !isUnlocked('missions', 'mission6') },
+        { id: 'mission5', num: 9, title: 'MISSION 9', brief: 'Stop the convoys before they destroy the base', foes: SIEGE_FOES, need: { ag: 0.4, aa: 0.3 }, done: save.beaten.includes('mission5'), locked: !isUnlocked('missions', 'mission5') },
+        { id: 'mission3', num: 10, title: 'MISSION 10', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.75 }, done: save.beaten.includes('mission3'), locked: !isUnlocked('missions', 'mission3') },
+        { id: 'mission4', num: 11, title: 'MISSION 11', brief: 'Destroy the enemy bases', foes: foesOf(MISSION4), need: { ag: 0.6, aa: 0.4 }, done: save.beaten.includes('mission4'), locked: !isUnlocked('missions', 'mission4') },
+        { id: 'mission11', num: 12, title: 'MISSION 12', brief: 'Protect our bombers until they reach the enemy base', foes: ESC_FOES, need: { aa: 0.75 }, done: save.beaten.includes('mission11'), locked: !isUnlocked('missions', 'mission11') },
+        { id: 'mission12', num: 13, title: 'MISSION 13', brief: 'Get past the missile launchers and destroy the enemy base', foes: NIGHT_FOES, need: { ag: 0.65 }, done: save.beaten.includes('mission12'), locked: !isUnlocked('missions', 'mission12') }] },
       // (free flight: its maps as a list, as the tutorials are; it opens on the one last flown)
       { id: 'free', name: 'FREE FLIGHT', list: true, locked: !isUnlocked('missions', 'mission9'), by: MISSION_NUM.mission2,   // (shut until Mission 2 is beaten, which opens Mission 3 with it)
         current: `free:${MAPS.includes(save.map) && isUnlocked('maps', save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m], pic: `ui/maps/${m}.jpg`, start: [0.5, 0.5, 0], locked: !isUnlocked('maps', m), named: true })) },
@@ -3034,7 +3038,7 @@ if (MODE === 'lobby') {
     onBuy: (id, k) => { const c = priceOf(id, k); if (owns(save, id, k) || (save.xp || 0) < c) return false; save.xp -= c; audio.buy(); (save.owned ||= []).push(`${id}:${k}`); writeSave(); const pk = popKind(k); if (pk) setTimeout(() => acquired(pk), 0); return true; },
     // (free flight's map picked and left picked for a moment: its files start downloading, so START finds them in, as
     // it does the Engadin's; not every map clicked past while browsing)
-    onChoose: (id) => { clearTimeout(prefetchT); const m = id.startsWith('free:') ? id.slice(5) : GMS[id] ? GMS[id].map : id === 'basic2' ? MISSION2.map : id === 'mission5' ? SIEGE.map : id === 'mission6' ? AIRBATTLE.map : id === 'mission8' ? SWEEP.map : id === 'mission11' ? ESCORT.map : id === 'mission7' || id === 'basic3' ? SURVEIL.map : null; if (m) prefetchT = setTimeout(() => prefetchTerrain(`terrain/${m}/`), 1500); },
+    onChoose: (id) => { clearTimeout(prefetchT); const m = id.startsWith('free:') ? id.slice(5) : GMS[id] ? GMS[id].map : id === 'basic2' ? MISSION2.map : id === 'mission5' ? SIEGE.map : id === 'mission13' ? INTERCEPT.map : id === 'mission6' ? AIRBATTLE.map : id === 'mission8' ? SWEEP.map : id === 'mission11' ? ESCORT.map : id === 'mission7' || id === 'basic3' ? SURVEIL.map : null; if (m) prefetchT = setTimeout(() => prefetchTerrain(`terrain/${m}/`), 1500); },
     onScreen: (sc) => {
       document.body.classList.toggle('lobby-mis', sc === 'missions');
       if (sc === 'missions') { hangarPose = { p: tw ? tw.p1.clone() : camera.position.clone(), t: look.clone() }; glide(MIS_POSE); }

@@ -46,7 +46,8 @@ export const UNLOCKS = [
   { by: 'mission2', missions: ['mission9'], maps: ['lucerne'], free: true, specials: ['f5:gunpod-rotary'] },   // (the airfield strike; the F-5's gun pods given)
   { by: 'mission9', planes: ['f16'], missions: ['mission8'], maps: ['rhone'] },                   // (the F-16, for the fighter sweep and the radar plane after it)
   { by: 'mission8', missions: ['mission7'], maps: ['zermatt'] },                                    // (the radar plane, with the flares lesson)
-  { by: 'mission7', missions: ['mission10'], maps: ['jungfrau'] },                                   // (the base among the missile launchers)
+  { by: 'mission7', missions: ['mission13'], maps: ['jungfrau'] },                                   // (the night intercept)
+  { by: 'mission13', missions: ['mission10'] },                                                       // (the base among the missile launchers)
   { by: 'mission10', planes: ['su30'], missions: ['mission6'] },                 // (the Su-30, for the air battle)
   { by: 'mission6', missions: ['mission5'], maps: ['ticino'] },
   { by: 'mission5', planes: ['f35'], missions: ['mission3'], maps: ['jura'] },

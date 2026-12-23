@@ -97,31 +97,16 @@ function cannon(model, M, mats) {
 
 // where the service markings go: top [kind, x, z, degrees (0 reads from behind the jet, + turned along the left leading
 // edge), size], x 0 once, else on both sides; side [kind, x, y, z, size, the way the skin faces]
-const STENCILS = {
+const STENCILS = {   // (small grey lettering only: no coloured dots, triangles, RESCUE or strips, the user's call)
   top: [
-    // (along the wings' leading edges, their flaps, the tailplanes)
-    ['nostep', 2.75, -0.1, 42], ['nostep', 3.75, -1.0, 42], ['nostep', 4.75, -1.9, 42], ['nostep', 5.6, -2.65, 42], ['nostep', 2.9, -4.35, 14], ['nostep', 4.1, -4.1, 14], ['nostep', 5.3, -3.85, 14], ['nostep', 3.15, -6.8, 42], ['nostep', 3.6, -8.55, 12],
-    ['nopush', 3.4, -4.62, 14], ['nopush', 5.0, -4.3, 14], ['nopush', 3.9, -8.15, 0],
-    // (the walkway over the wing roots)
-    ['line', 1.62, 0.95, 90], ['line', 1.62, -0.3, 90], ['line', 1.62, -1.55, 90], ['line', 1.62, -2.8, 90], ['line', 2.25, -1.55, 90], ['line', 2.25, -2.8, 90], ['walk', 1.93, -0.6, 90], ['walk', 1.93, -2.35, 90],
-    // (the back: round the refuelling door, access panels, vents)
-    ['guide', 0.24, -2.35, 90], ['guide', 0.24, -3.35, 90, 0.6], ['yellow', 0.19, -2.78], ['yellow', 0.19, -3.42], ['danger', 0, -3.72, 0, 0.8],
-    ['fuel', 0.62, -0.62], ['red', 0.42, -0.6], ['latch', 0.68, 2.66], ['vent', 0.6, -2.0], ['hyd', 1.12, -3.6], ['blue', 0.93, -3.6], ['green', 1.02, 1.02], ['data', 0.98, -4.6], ['yellow', 0.78, -4.55],
-    ['hoistpt', 0.95, 0.55], ['hoist', 0.95, 0.43], ['hoistpt', 0.72, -5.2], ['hoist', 0.72, -5.32], ['hyd', 1.2, 0.82], ['white', 0.62, 1.95], ['white', 1.2, 2.3], ['port', 0.45, -1.62], ['port', 1.05, -2.15], ['port', 0.5, 0.75],
-    ['rivets', 0.31, 0.7, 90], ['rivets', 0.31, 1.95, 90], ['rivets', 0.31, -1.95, 90], ['rivets', 1.36, 1.1, 90], ['rivets', 1.36, -0.6, 90], ['rivets', 1.36, -2.05, 90], ['rivets', 1.36, -3.6, 90], ['rivets', 0.42, -4.4, 90],
-    ['rivets', 0.7, -1.38], ['rivets', 0.7, -2.62], ['rivets', 0.7, 1.46], ['rivets', 0.7, -0.09],
-    // (the wings: tank ports, tie-downs, dots by the panels)
-    ['fuel', 2.75, -2.35], ['red', 2.52, -2.32], ['port', 3.1, -1.75], ['port', 3.9, -2.3], ['port', 4.8, -3.1], ['yellow', 3.45, -2.95], ['blue', 4.35, -3.55], ['green', 5.45, -3.2], ['red', 4.05, -3.3], ['hyd', 4.62, -3.45], ['data', 3.5, -3.35], ['white', 2.6, -3.7], ['yellow', 5.05, -2.55], ['latch', 2.42, -0.45, 42],
-    ['rivets', 3.2, -0.75, 42], ['rivets', 4.1, -1.56, 42], ['rivets', 5.0, -2.37, 42], ['rivets', 3.0, -4.12, 14], ['rivets', 4.2, -3.87, 14], ['rivets', 5.4, -3.62, 14],
-    ['green', 3.3, -7.3], ['blue', 4.4, -7.7], ['data', 3.0, -7.75], ['trired', 1.75, 2.75, 0, 1.1], ['danger', 1.72, 2.62, 0, 0.8],
-    // (the nose)
-    ['port', 0, 7.35], ['white', 0.24, 7.0], ['red', 0.34, 7.62], ['latch', 0.36, 7.22, 0, 0.8],
+    ['nostep', 2.75, -0.1, 42], ['nostep', 3.75, -1.0, 42], ['nostep', 4.75, -1.9, 42], ['nostep', 5.6, -2.65, 42], ['nostep', 2.9, -4.35, 14], ['nostep', 4.1, -4.1, 14],
+    ['nostep', 5.3, -3.85, 14], ['nostep', 3.15, -6.8, 42], ['nostep', 3.6, -8.55, 12], ['nopush', 3.4, -4.62, 14], ['nopush', 5.0, -4.3, 14], ['nopush', 3.9, -8.15, 0],
+    ['fuel', 0.62, -0.62], ['latch', 0.68, 2.66], ['vent', 0.6, -2.0], ['hyd', 1.12, -3.6], ['data', 0.98, -4.6], ['hoist', 0.95, 0.43],
+    ['hoist', 0.72, -5.32], ['hyd', 1.2, 0.82], ['fuel', 2.75, -2.35], ['hyd', 4.62, -3.45], ['data', 3.5, -3.35], ['latch', 2.42, -0.45, 42],
+    ['data', 3.0, -7.75], ['latch', 0.36, 7.22, 0, 0.8],
   ],
   side: [
-    ['form', 3, 2.62, 7.45], ['tri', 3, 3.62, 5.95, 1, [1, 0.45, 0]], ['arrow', 3, 3.62, 5.74, 1, [1, 0.45, 0]], ['rescue', 3, 3.62, 5.48, 1, [1, 0.45, 0]], ['trired', 3, 3.62, 4.85, 1, [1, 0.45, 0]], ['data', 3, 3.62, 4.64, 1, [1, 0.45, 0]],
-    ['yellow', 3, 2.4, 6.6], ['green', 3, 2.4, 6.45], ['red', 3, 2.45, 5.2], ['latch', 3, 2.45, 5.0], ['intake', 5, 2.4, 2.5], ['trired', 5, 2.55, 2.5], ['danger', 5, 2.28, 2.5],
-    // (the fins: a formation strip, small print low down)
-['form', 3.7, 3.85, -5.75, 0.95, [1, -0.35, 0]], ['nostep', 3.7, 2.75, -5.1, 1, [1, -0.35, 0]], ['data', 3.7, 2.75, -5.95, 1, [1, -0.35, 0]], ['blue', 3.7, 2.75, -5.7, 1, [1, -0.35, 0]], ['red', 3.7, 2.75, -6.2, 1, [1, -0.35, 0]],
+    ['data', 3, 3.62, 4.64, 1, [1, 0.45, 0]], ['latch', 3, 2.45, 5.0], ['nostep', 3.7, 2.75, -5.1, 1, [1, -0.35, 0]], ['data', 3.7, 2.75, -5.95, 1, [1, -0.35, 0]],
   ],
 };
 export async function loadF22(url, cfg) {

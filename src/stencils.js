@@ -2,24 +2,15 @@ import * as THREE from 'three';
 import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js';
 import { facingPart } from './jet.js';
 
-// The small service markings on a jet's skin (the F-22's): NO STEP along the edges, little warning labels, coloured
-// servicing dots, rescue and danger triangles, dashed walkway lines, rows of fastener dots, the pale formation light
-// strips. No names, numbers or insignia. Drawn once onto one texture at PX pixels a metre, laid onto whatever skin lies
+// The small service markings on a jet's skin (the F-22's): small dark grey lettering (NO STEP along the edges, little
+// labels by the panels), nothing coloured. No names, numbers or insignia. Drawn once onto one texture at PX pixels a metre, laid onto whatever skin lies
 // under each as decals, one mesh per piece of the airframe, so they turn and break off with it.
-const PX = 560, INK = 'rgba(38,41,45,0.86)', RED = 'rgba(158,34,28,0.92)', PALE = 'rgba(206,210,206,0.8)';
+const PX = 560, INK = 'rgba(38,41,45,0.86)';
 const text = (s, cap = 0.045, ink = INK) => ({ w: 0.02 + s.length * cap * 0.80, h: cap * 1.5, draw(g, w, h) { g.fillStyle = ink; g.font = `700 ${cap * PX * 1.38}px Rajdhani, "Arial Narrow", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, w / 2, h / 2 + 1, w * 0.97); } });
 const block = (rows, cap = 0.026) => ({ w: Math.max(...rows.map(r => r.length)) * cap * 0.8 + 0.03, h: rows.length * cap * 1.5 + 0.02, draw(g, w, h) { g.fillStyle = INK; g.font = `700 ${cap * PX * 1.38}px Rajdhani, "Arial Narrow", Arial, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; rows.forEach((r, i) => g.fillText(r, 6, (i + 0.5) * cap * 1.5 * PX + 5, w - 10)); } });
-const dot = (c, ring = INK, d = 0.05) => ({ w: d + 0.012, h: d + 0.012, draw(g, w, h) { g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 2, 0, 7); g.fillStyle = ring; g.fill(); g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 5.5, 0, 7); g.fillStyle = c; g.fill(); } });
-const tri = (fill, line, s = 0.12, mark = '!') => ({ w: s, h: s, draw(g, w, h) { const p = (k) => { g.beginPath(); g.moveTo(w / 2, k); g.lineTo(w - k, h - k); g.lineTo(k, h - k); g.closePath(); }; p(2); g.fillStyle = line; g.fill(); p(8); g.fillStyle = fill; g.fill(); if (mark) { g.fillStyle = line; g.font = `700 ${h * 0.55}px Arial, sans-serif`; g.textAlign = 'center'; g.fillText(mark, w / 2, h * 0.86); } } });
-const dash = (len, on, off, th, c) => ({ w: len, h: th + 0.012, draw(g, w, h) { g.fillStyle = c; for (let x = 0; x < w; x += (on + off) * PX) g.fillRect(x, 3, Math.min(on * PX, w - x), h - 6); } });
-const rivets = (len, gap = 0.075, r = 0.0065, c = 'rgba(44,47,51,0.55)') => ({ w: len, h: 0.03, draw(g, w, h) { g.fillStyle = c; for (let x = gap * PX / 2; x < w; x += gap * PX) { g.beginPath(); g.arc(x, h / 2, r * PX, 0, 7); g.fill(); } } });
 const KIND = {
-  nostep: text('NO STEP', 0.054), nopush: text('NO PUSH', 0.036), walk: text('WALKWAY', 0.036), hoist: text('HOIST', 0.034), rescue: text('RESCUE', 0.05, 'rgba(196,160,40,0.95)'), intake: text('INTAKE', 0.055, RED), danger: text('DANGER', 0.055, RED),
+  nostep: text('NO STEP', 0.054), nopush: text('NO PUSH', 0.036), hoist: text('HOIST', 0.034),
   fuel: block(['FUEL ACCESS', 'GROUND BEFORE', 'SERVICING']), latch: block(['PUSH TO OPEN', 'LATCH FLUSH']), vent: block(['VENT', 'KEEP CLEAR']), hyd: block(['HYDRAULIC', 'SERVICE PORT']), data: block(['INSPECT SEAL', 'BEFORE FLIGHT', 'SEE CARD']),
-  red: dot('#b3261e'), yellow: dot('#d3a419'), green: dot('#2f8a4a'), blue: dot('#2d5fa8'), white: dot('#d9dcd8'), port: dot('#33363a', PALE, 0.07),
-  tri: tri('#d3a419', '#1b1c1e'), trired: tri('#d8d6d0', '#a8211c'), arrow: { w: 0.16, h: 0.09, draw(g, w, h) { g.fillStyle = 'rgba(196,160,40,0.95)'; g.beginPath(); g.moveTo(w - 2, h / 2); g.lineTo(w * 0.55, 3); g.lineTo(w * 0.55, h * 0.3); g.lineTo(2, h * 0.3); g.lineTo(2, h * 0.7); g.lineTo(w * 0.55, h * 0.7); g.lineTo(w * 0.55, h - 3); g.fill(); } },
-  hoistpt: { w: 0.12, h: 0.12, draw(g, w, h) { g.strokeStyle = INK; g.lineWidth = 4; g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 8, 0, 7); g.moveTo(w / 2, 2); g.lineTo(w / 2, h - 2); g.moveTo(2, h / 2); g.lineTo(w - 2, h / 2); g.stroke(); } },
-  line: dash(1.2, 0.14, 0.07, 0.016, INK), guide: dash(0.9, 1, 0, 0.022, PALE), rivets: rivets(1.2), form: { w: 0.95, h: 0.085, draw(g, w, h) { g.fillStyle = 'rgba(70,74,66,0.9)'; g.fillRect(0, 0, w, h); g.fillStyle = '#c3c79a'; g.fillRect(5, 5, w - 10, h - 10); } },
 };
 let atlas = null;
 function sheet() {

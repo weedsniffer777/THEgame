@@ -42,6 +42,24 @@ export const DEFEND = {
   escortTune: { g: 8.5, g0: 10, rollRate: 5, accel: 28, vMax: 320, mach: [0.95, 1.4], speed: [235, 300], react: [0.3, 0.6], spot: 5000, evadeRange: 3400,
     missileOn: true, anyAspect: true, missiles: 2, mslRange: [1500, 5500], mslCone: 0.3, mslGap: 12 },   // (vMax under Mach 1 low down)
 };
+// The night intercept (mode 'mission13', Mission 6 in the lobby): the airfield's defence made short, at night over the LAKE,
+// round its lit airport (the one Mission 2 destroys the base by, ours here). We're already in the air north of it; two
+// groups of ground-attack jets with light fighter escorts come in low from the far end over the towns, the second from
+// the side once half of the first is down or a minute has gone by. Won once all are down, failed when the airfield is down to `lost`
+export const INTERCEPT = {
+  ...DEFEND,
+  map: 'lucerne',
+  runway: { a: [-2962, 7362], b: [-1025, 6450] },
+  valley: 12,                                              // (our way out to meet them: a little east of north)
+  air: { along: 5000, cross: 0, alt: 2500, speed: 230 },   // (where we start: m along `valley` from the runway's middle, m up)
+  area: { from: -7500, to: 26500, half: 12500, lim: 19600 },
+  entries: { n: [21500, 0], ne: [19000, 9500] },
+  waves: [
+    { from: 'n', groups: [{ type: 'attacker', n: 4, esc: 1 }] },
+    { from: 'ne', after: 0.5, by: 60, groups: [{ type: 'attacker', n: 3, esc: 2 }] },   // (by: at the latest, s into the mission, whatever became of the first)
+  ],
+  attackBudget: 0.25,                                       // (few of them: each may do more to the airfield than ATTACK.budget)
+};
 // Mission 3 (mode 'mission5', on the RIDGE): three enemy convoys drive in on our base by the lakeside town and take up
 // positions round it, their tanks close and their howitzers on the hills, and shell it (base.js shellAt); now and then
 // a ground-attack jet or two makes one rocket pass on it and flies on out of the area. We come in from the north-east,
@@ -143,7 +161,9 @@ export function defendLayout(M) {
   const area = bandArea(mid, M.valley, M.area.from, M.area.to, M.area.half, M.area.lim);
   const entries = {}; for (const [k, [a, c]] of Object.entries(M.entries)) entries[k] = [mid[0] + vf[0] * a + vr[0] * c, mid[1] + vf[1] * a + vr[1] * c];
   // (we start at the NE end, facing down the runway toward the SW, where the first wave comes from)
-  return { f, r, W, heading: (heading + 180) % 360, start: W(L - M.startAt, 0), runway: [M.runway.a, M.runway.b], layout, area, entries, centre, mid };
+  // (or, M.air, already flying out along `valley`)
+  const A = M.air;
+  return { f, r, W, heading: A ? M.valley : (heading + 180) % 360, start: A ? [mid[0] + vf[0] * A.along + vr[0] * A.cross, mid[1] + vf[1] * A.along + vr[1] * A.cross] : W(L - M.startAt, 0), runway: [M.runway.a, M.runway.b], layout, area, entries, centre, mid };
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -354,7 +374,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
   }
   // out of hiding at (x, y, z), heading (fx, fz)
   function show(d, x, y, z, fx, fz, speed) {
-    d.budget = d.def.label === 'Bomber' ? BOMB.budget : ATTACK.budget;   // (shares of the airfield's strength: base.js strike)
+    d.budget = d.def.label === 'Bomber' ? BOMB.budget : M.attackBudget ?? ATTACK.budget;   // (shares of the airfield's strength: base.js strike)
     d.hidden = d.noLock = false; d.gone = false; d.obj.visible = true; d.prefill = 22;   // (already flying: its contrail behind it)
     d.pos.set(x, y, z);
     d.fs = { mode: 'in', t: 0, mt: 0, think: 0, fwd: new THREE.Vector3(fx, 0, fz), speed, target: speed, bank: 0, roll: ATTACK.rollRate, accel: ATTACK.accel, vMax: ATTACK.vMax, dir: 1 };
@@ -385,6 +405,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       Object.assign(state, { t: 0, wave: 0, sent: [], ready: 0, done: false, doneT: 0, escaped: false, raidT: M.raids?.first ?? 0, raid: null });
       // (the siege: in the air, coming in over the base)
       if (M.siege) { ac.reset(new THREE.Vector3(M.start.x, M.start.alt, M.start.z), M.heading, M.start.speed); rig.reset(ac.quat); return; }
+      if (M.air) { const [x, z] = Lay.start; ac.reset(new THREE.Vector3(x, M.air.alt, z), Lay.heading, M.air.speed); rig.reset(ac.quat); return; }
       // on the runway, standing: level on its wheels, gear down, the engine at idle (the player opens the throttle)
       const [sx, sz] = Lay.start, gy = terrain.heightAt(sx, sz);
       ac.reset(new THREE.Vector3(sx, gy + (M.cgY ?? 1.9) + 0.05, sz), Lay.heading, 0);
@@ -421,7 +442,7 @@ export function createDefence({ weapons, ac, rig, terrain, hostile, scene, M }) 
       const W = M.waves, down = (d) => !d.alive || d.falling || d.gone;
       const prev = state.sent[state.sent.length - 1];
       const share = prev ? (prev.length ? prev.filter(down).length / prev.length : 1) : 1, left = prev ? prev.length - prev.filter(down).length : 0;
-      const Wn = W[state.wave], ready = Wn && (Wn.left != null ? left <= Wn.left : share >= (Wn.after ?? 1) - 1e-6);   // (left: once only that many of the one before are still up)
+      const Wn = W[state.wave], ready = Wn && (state.t >= (Wn.by ?? Infinity) || (Wn.left != null ? left <= Wn.left : share >= (Wn.after ?? 1) - 1e-6));   // (left: once only that many of the one before are still up)
       if (state.wave < W.length && ready) {
         if ((state.ready += dt) >= (state.wave ? WAVE_GAP : 0)) {
           const sent = [];
