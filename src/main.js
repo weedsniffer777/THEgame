@@ -802,13 +802,32 @@ window.__flt = flt;   // (dev hook)
 // (the lesson shows the normal missile warning as any missile does: ring pointers, red edges, the triangle on the missile)
 const fltOn = () => false;
 // (until the lesson's missile is in the air its fighters can't be brought down: they always get their shot off first)
-function fltImmune(on) { for (const d of weapons.drones) if (d.obj.userData.role === 'light' && d.dmg) d.dmg.immune = on; }
+function fltImmune(on) { for (const d of weapons.drones) if (d.dmg && (d.obj.userData.role === 'light' || !on && d.obj.userData.role === 'awacs')) d.dmg.immune = on; }
 function fltReset() { flt.endAt = 0; flt.win = 0; flt.st = FLT && (BASIC3 || !save.flareDone) ? 'wait' : 'off'; flt.m = null; flt.t = 0; flt.said = false; flt.boom = null; flt.seen = null; slowK = 1; }
 const mslSpot = () => { const m = flt.m; if (!m) return null; const q = screenOf(m.p); return q && [q[0], q[1], 34]; };
+// (until flares go for its missile: no weapon in hand, none to pick, fire or lock with, and the light fighters carry no
+// type or distance; then the weapons come back, missiles picked)
+const fltArmed = () => flt.st === 'wait' || flt.st === 'msl';
+const fltHides = (d) => fltArmed() && d.obj.userData.role === 'light';
+function fltGate(on) {
+  const W = weapons.S;
+  if (on) {
+    if (W.selected) { weapons.setFiring(false); weapons.select(0); }
+    W.allow.gun = W.allow.missile = false; for (const k in tutAllow) if (k[0] === 'w') tutAllow[k] = false;
+  } else if (flt.gate) {
+    W.allow.gun = W.allow.missile = true; tutUnlock();
+    if (!W.selected) weapons.select(W.slots[1] && inStock(W.slots[1]) ? 2 : 1);
+  }
+  if (on || flt.gate) document.body.classList.toggle('tut-noarms', on);
+  flt.gate = on;
+}
 function flareLesson(rdt) {
   window.__ac = ac;
+  if (FLT && mission) fltGate(fltArmed());
   if (flt.st === 'off' || !mission) { slowK = 1; if (flt.imm !== false) { flt.imm = false; if (mission) fltImmune(false); } return; }
   flt.imm = true;
+  // (nor can the radar plane until the lesson is over: bringing it down would end the mission without it)
+  for (const d of weapons.drones) if (d.obj.userData.role === 'awacs' && d.dmg) d.dmg.immune = true;
   const ease = (to, rate) => { slowK += (to - slowK) * Math.min(1, rdt * rate); if (Math.abs(slowK - to) < 0.002) slowK = to; };
   if (!running || dead || ending.on) { ease(1, 4); return; }
   flt.t += rdt;
@@ -2071,7 +2090,7 @@ function hud(dt = 1 / 60) {
   // one nearest the middle of the screen, and the gun or missile target (nm, then ft inside 1.5 nm; km, then m inside 2 km, like missiles)
   let nearD = null, nearM = Infinity, midD = null, midPx = Infinity;
   for (const d of weapons.drones) {
-    if (!d.alive || d.falling || d.hidden) continue;
+    if (!d.alive || d.falling || d.hidden || fltHides(d)) continue;
     const m = d.pos.distanceTo(ac.pos); if (m < nearM) { nearM = m; nearD = d; }
     const q = screenOf(d.obj.position);
     if (q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight) {
@@ -2087,7 +2106,7 @@ function hud(dt = 1 / 60) {
       underAim(el);
       el._tag = tagFor('m'); el._b = el._tag._b; el._txt = '';
     }
-    el.hidden = !d.alive || d.falling || !running || d.hidden;
+    el.hidden = !d.alive || d.falling || !running || d.hidden || fltHides(d);
     if (el.hidden) { syncTag(el); return; }
     place(el, d.obj.position); syncTag(el);
     const sel = (W.sel === 'gun' && d === W.target) || (msl && d === W.seeker);   // (a selected target always shows it)
@@ -2143,7 +2162,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
   {
     let near = null, nd = Infinity, seen = false;
     if (running && !dead) for (const d of weapons.drones) {
-      if (!d.alive || d.falling || d.hidden) continue;
+      if (!d.alive || d.falling || d.hidden || fltHides(d)) continue;
       const q = screenOf(d.obj.position);
       if (q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight) { seen = true; break; }
       const dd = d.pos.distanceToSquared(ac.pos); if (dd < nd) { nd = dd; near = d; }
@@ -2159,7 +2178,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
     // steady warning triangle; the plain pointer to the nearest enemy then isn't needed for one of them
     const eng = [];
     if (running && !dead && !ending.on) for (const d of weapons.drones) {
-      if (!d.alive || d.falling || d.hidden || !d.fs || !ENGAGED.has(d.fs.mode)) continue;
+      if (!d.alive || d.falling || d.hidden || !d.fs || !ENGAGED.has(d.fs.mode) || fltHides(d)) continue;
       const dd = d.pos.distanceTo(ac.pos); if (dd > 6000) continue;
       const q = screenOf(d.obj.position);
       if (!(q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight)) eng.push([d, dd]);
@@ -2920,7 +2939,8 @@ if (MODE === 'lobby') {
         { id: 'mission3', num: 9, title: 'MISSION 9', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.75 }, done: save.beaten.includes('mission3'), locked: !isUnlocked('missions', 'mission3') },
         { id: 'mission4', num: 10, title: 'MISSION 10', brief: 'Destroy the enemy bases', foes: foesOf(MISSION4), need: { ag: 0.6, aa: 0.4 }, done: save.beaten.includes('mission4'), locked: !isUnlocked('missions', 'mission4') }] },
       // (free flight: its maps as a list, as the tutorials are; it opens on the one last flown)
-      { id: 'free', name: 'FREE FLIGHT', list: true, current: `free:${MAPS.includes(save.map) && isUnlocked('maps', save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m], pic: `ui/maps/${m}.jpg`, start: [0.5, 0.5, 0], locked: !isUnlocked('maps', m), named: true })) },
+      { id: 'free', name: 'FREE FLIGHT', list: true, locked: !isUnlocked('missions', 'mission9'), by: MISSION_NUM.mission2,   // (shut until Mission 2 is beaten, which opens Mission 3 with it)
+        current: `free:${MAPS.includes(save.map) && isUnlocked('maps', save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m], pic: `ui/maps/${m}.jpg`, start: [0.5, 0.5, 0], locked: !isUnlocked('maps', m), named: true })) },
       // (the tutorials as a list: the Basic tutorial (the lessons on their two bombers), then room for more to come)
       { id: 'tutorial', name: 'TUTORIAL', list: true, missions: [{ id: 'basic', title: 'BASIC TUTORIAL', stock: true, foes: [{ ...BOMBERS, n: 2 }] },
         // (the air-to-ground lessons alone, on the Su-25: open with it, after Mission 1)

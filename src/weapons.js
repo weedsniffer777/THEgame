@@ -886,7 +886,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     d.dmg.bodyHp = 0;
     const R = DT.radius || 100;
     for (const o of drones) {
-      if (o === d || !o.alive) continue;
+      if (o === d || !o.alive || o.dmg.immune) continue;
       const dist = o.pos.distanceTo(c); if (dist > R) continue;
       const k = 1 - dist / R, near = Object.keys(o.dmg.parts).filter(n => !o.dmg.parts[n].broken)
         .sort((a, b) => o.dmg.parts[a].obj.getWorldPosition(_v).distanceTo(c) - o.dmg.parts[b].obj.getWorldPosition(_w).distanceTo(c));
@@ -940,7 +940,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       _cp.lerpVectors(ac.pos, d.pos, 0.5);
       for (let i = 0; i < 4; i++) hitFx(_cp, d.vel);
       d.lastHit = 'ram'; d.ramT = S.simT || 0; S.hurt = { ram: true, by: d.def?.label || 'Fighter', t: S.simT || 0 };   // (rammed: the tutorial doesn't count it if it cost the player the jet)
-      killDrone(d);
+      if (!d.dmg.immune) killDrone(d);
       return;
     }
   }
