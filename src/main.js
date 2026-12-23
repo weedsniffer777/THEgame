@@ -9,7 +9,7 @@ import { loadF16New } from './f16new.js';
 import { loadSu30 } from './su30.js';
 import { loadF35 } from './f35.js';
 import { loadF22 } from './f22.js';
-import { createHangar, reachInside, watchWalls, SHELTER } from './hangar.js';
+import { createHangar, reachInside, shelterInView, watchWalls, SHELTER } from './hangar.js';
 import { bakeRigid } from './bake.js';
 import { lodClear, lodWorks, lodStep, lodStats, lodSwitch, shadowCopies } from './lod.js';
 import { Aircraft } from './flight/aircraft.js';
@@ -2574,7 +2574,8 @@ if (MODE === 'lobby') {
   const sunLocal = sunDir.clone().negate().applyQuaternion(q.clone().invert());   // (the light's direction of travel, in the shelter's space)
   const h = createHangar({ open: true, world: true, sunDir: sunLocal });
   h.position.copy(at); h.quaternion.copy(q); scene.add(h); h.userData.shaft?.place();
-  const walls = watchWalls(renderer, h, (k, why) => { wallsNote = `WALLS REMADE ${k} (${why})`; console.warn('shelter walls not drawn, remade:', k, why); shadowDirty = 3; recapture = 20; });
+  const walls = watchWalls(renderer, h, (k, why) => { wallsNote = `WALLS REMADE ${k} (${why})`; console.warn('shelter walls not drawn, remade:', k, why); shadowDirty = 3; recapture = 20; },
+    () => { const F = fits.get(shown); return !F || shelterInView(h, camera, F.box, F.inv); });
   let recapture = 0;   // (frames until what the jets reflect is taken again, the walls back)
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // (nothing in the shelter moves: the sun's shadow map is drawn again only for a few frames after something changes,

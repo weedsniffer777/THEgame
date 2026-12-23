@@ -244,8 +244,8 @@ export function createHangar({ open = false, world = false, sunDir = null } = {}
   if (world) g.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.04; });   // (the sky's light doesn't reach in)
   // (nothing in it moves: merged into one mesh per material, a few draw calls instead of over a hundred)
   mergeStatic(g);
-  { const by = (m) => { let b = null; g.traverse(o => { if (o.isMesh && o.material === m && (!b || o.geometry.attributes.position.count > b.geometry.attributes.position.count)) b = o; }); return b; };
-    g.userData.walls = [by(mats.skin), by(mats.rib)].filter(Boolean); }   // (watchWalls: one mesh per shader the shelter's surfaces are drawn with, both all round the camera)
+  // (watchWalls: every mesh of it that takes part in the picture; inside, some of them is in view wherever one looks)
+  { const w = []; g.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial && o.geometry.attributes.position.count > 100) w.push(o); }); g.userData.walls = w; }
   // in sunlight: the sunlit air through the doorway, and the dust drifting in it
   if (open && sunDir) addSunShafts(g, sunDir);
   return g;
@@ -344,17 +344,18 @@ function addSunShafts(g, d) {
 
 // Are the walls really on the screen? On some graphics cards, coming back to the lobby, everything of the shelter but the
 // glare in its doorway was sent to be drawn and never appeared (the jet stood on the bare field): its shaders had gone
-// bad there, with no error the game could catch. So the card itself is asked: an occlusion query round the arch and
-// one round the ribs, one of which is always in view wherever the camera may stand. A shader that draws no pixel
-// NONE times running is remade: first compiled afresh (its source changed a little, so no stored copy is used), then
+// bad there, with no error the game could catch. So the card itself is asked, an occlusion query round each of its
+// meshes. Any one may simply be out of view (looking down at the jet, only the floor shows), so only when not one of
+// them has drawn a pixel in NONE rounds running are they remade: first compiled afresh (its source changed a little, so no stored copy is used), then
 // without the sunlit air, then as a much simpler material. onFix(try, the shader's own report) is called each time.
+// expect() says whether any of the shelter ought to show at all (the jet may fill the whole picture: shelterInView).
 // Checked at every frame for a while after start and after again(), then twice a second.
 const NONE = 6;
-export function watchWalls(renderer, g, onFix) {
+export function watchWalls(renderer, g, onFix, expect = () => true) {
   const gl = renderer.getContext(); if (!gl.createQuery) return { step() { }, again() { } };
-  let tries = 0, busy = 240, n = 0;
+  let tries = 0, busy = 240, n = 0, none = 0;
   const probes = g.userData.walls.map(mesh => {
-    const p = { mesh, q: gl.createQuery(), open: false, wait: false, none: 0, on: false };
+    const p = { mesh, q: gl.createQuery(), open: false, wait: false, zero: false, on: false };
     mesh.onBeforeRender = () => { if (!p.on || p.wait || p.open || renderer.getRenderTarget() || probes.some(o => o.open)) return; gl.beginQuery(gl.ANY_SAMPLES_PASSED, p.q); p.open = true; };
     mesh.onAfterRender = () => { if (!p.open) return; gl.endQuery(gl.ANY_SAMPLES_PASSED); p.open = false; p.wait = true; };
     return p;
@@ -365,17 +366,19 @@ export function watchWalls(renderer, g, onFix) {
     tries++; const why = report(bad.mesh.material), swap = new Map();
     g.traverse(o => { const m = o.material; if (!o.isMesh || !m.isMeshStandardMaterial) return;
       if (tries < 3) { if (!swap.has(m)) { swap.set(m, m); m.defines = { ...m.defines, SHELTER_TRY: tries }; if (tries === 2) { m.onBeforeCompile = () => { }; m.customProgramCacheKey = () => 'shelter2'; } m.needsUpdate = true; } return; }
-      if (!swap.has(m)) swap.set(m, new THREE.MeshLambertMaterial({ map: m.map, color: m.color, vertexColors: m.vertexColors, side: m.side, emissive: m.emissive, emissiveIntensity: m.emissiveIntensity }));
+      if (!swap.has(m)) swap.set(m, new THREE.MeshLambertMaterial({ map: m.map, color: m.color, vertexColors: m.vertexColors, side: m.side, emissive: m.emissiveIntensity > 1 ? m.emissive : m.color.clone().multiplyScalar(0.55), emissiveMap: m.map, emissiveIntensity: m.emissiveIntensity }));   // (this one can't take the light sheet in the doorway: a glow of its own stands in for it)
       o.material = swap.get(m); });
-    for (const p of probes) p.none = 0; busy = 240; onFix?.(tries, why);
+    busy = 240; onFix?.(tries, why);
   };
   return {
     step() {                                              // (before each picture)
       if (gl.isContextLost() || tries >= 3) { for (const p of probes) p.on = false; return; }
+      for (const p of probes) if (p.on && !p.wait) p.zero = true;   // (asked about, but outside the picture altogether)
       for (const p of probes) if (p.wait && gl.getQueryParameter(p.q, gl.QUERY_RESULT_AVAILABLE)) {
-        p.wait = false; if (gl.getQueryParameter(p.q, gl.QUERY_RESULT)) p.none = 0; else if (++p.none >= NONE) { mend(p); break; } }
+        p.wait = false; if (gl.getQueryParameter(p.q, gl.QUERY_RESULT)) { none = 0; for (const o of probes) o.zero = false; break; } p.zero = true; }
+      if (probes.length && probes.every(p => p.zero)) { for (const p of probes) p.zero = false; if (!expect()) none = 0; else if (++none >= NONE) { none = 0; mend(probes[0]); } }
       n++; const now = busy > 0 || n % 30 === 0; if (busy > 0) busy--;
-      for (const p of probes) p.on = now || p.none > 0;
+      for (const p of probes) p.on = now || none > 0 || p.zero;
     },
     again() { busy = 240; },
   };
@@ -390,6 +393,16 @@ export function reachInside(g, from, dir, margin = 0.7) {
   return lo;
 }
 export const SHELTER = { R, L };
+// does any of the shelter show past a box (its own space: inv from the world's) that stands in it? Lines of sight round
+// the picture's edge: one that misses the box and doesn't leave by the doorway meets a wall or the floor
+export function shelterInView(g, camera, box, inv) {
+  const o = camera.getWorldPosition(new THREE.Vector3()), ray = new THREE.Ray(), d = new THREE.Vector3(), hit = new THREE.Vector3();
+  for (const x of [-0.95, -0.5, 0, 0.5, 0.95]) for (const y of [-0.95, 0, 0.95]) {
+    d.set(x, y, 0.5).unproject(camera).sub(o).normalize(); ray.set(o, d).applyMatrix4(inv); if (ray.intersectBox(box, hit)) continue;
+    const p = g.worldToLocal(o.clone().addScaledVector(d, reachInside(g, o, d, 0.05) + 0.1)); if (p.z < L / 2 - 0.3) return true;
+  }
+  return false;
+}
 
 // Everything under `root` that is drawn the same way (same material, same set of vertex attributes) baked into one
 // mesh, in root's own space: the same picture in far fewer draw calls. Only plain lit / unlit materials (shader
