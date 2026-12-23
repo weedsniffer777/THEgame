@@ -81,6 +81,7 @@ function place(ch, p, ref, gain, t = 0) {
 // ---- the run's voices
 let R = null, clickT = 0;
 const live = new Set();   // (every source this run started: stopped when it ends)
+const shots = new Set();  // (the one-off sounds placed in the world still to be heard or playing: heard afresh when the camera cuts)
 function src(name, rate = 1, loop = false) {
   const b = name === 'noise' ? noise : buf[name]; if (!b) return null;
   const s = ctx.createBufferSource(); s.buffer = b; s.loop = loop; s.playbackRate.value = rate;
@@ -103,7 +104,9 @@ function once(name, p, { ref = 40, gain = 1, rate = 1, dur = 0, offset = 0, dela
   const t0 = ctx.currentTime + (p && delay ? Math.min(5, d / C) : 0);
   s.start(t0, offset);
   if (dur > 0) { ch.g.gain.setValueAtTime(ch.g.gain.value, t0 + dur * 0.6); ch.g.gain.linearRampToValueAtTime(0, t0 + dur); s.stop(t0 + dur + 0.02); }
-  s.addEventListener('ended', () => { try { ch.g.disconnect(); ch.p?.disconnect(); } catch (e) { } });
+  const shot = p && { s, ch, t0, d, p: { x: p.x, y: p.y, z: p.z }, again: (q) => once(name, q, arguments[2]), gain: (dd) => { if (dur > 0) return false; ch.g.gain.setTargetAtTime(gain * distGain(dd, ref, roll), ctx.currentTime, 0.03); ch.f.frequency.setTargetAtTime(dull(dd, air), ctx.currentTime, 0.03); if (ch.p) ch.p.pan.setTargetAtTime(panOf(dd), ctx.currentTime, 0.03); return true; } };
+  if (shot) shots.add(shot);
+  s.addEventListener('ended', () => { shots.delete(shot); try { ch.g.disconnect(); ch.p?.disconnect(); } catch (e) { } });
   return { s, ch };
 }
 // one low thump: a sine falling 95 -> 38 Hz, a sharp attack and a ~0.45 s decay
@@ -115,7 +118,8 @@ function thump(p, ref, gain) {
   const g = gain * distGain(d, ref), t0 = ctx.currentTime + Math.min(5, d / C);
   o.frequency.setValueAtTime(95, t0); o.frequency.exponentialRampToValueAtTime(38, t0 + 0.35);
   ch.g.gain.setValueAtTime(0, t0); ch.g.gain.linearRampToValueAtTime(g, t0 + 0.012); ch.g.gain.exponentialRampToValueAtTime(Math.max(1e-4, g * 0.002), t0 + 0.5);
-  o.start(t0); o.stop(t0 + 0.55); live.add(o); o.onended = () => { live.delete(o); try { ch.g.disconnect(); ch.p?.disconnect(); } catch (e) { } };
+  const shot = { s: o, ch, t0, d, p: { x: p.x, y: p.y, z: p.z }, again: (q) => thump(q, ref, gain) }; shots.add(shot);
+  o.start(t0); o.stop(t0 + 0.55); live.add(o); o.onended = () => { shots.delete(shot); live.delete(o); try { ch.g.disconnect(); ch.p?.disconnect(); } catch (e) { } };
 }
 // a rocket motor's burn, dry and low: noise played slower, through a high-pass, a low-mid lift and a low-pass (a roar,
 // not a hiss), a quick attack, held, then let go
@@ -131,6 +135,8 @@ function motor(p, ref, gain, len, { rate = 0.62, low = 240, mid = 850, top = 260
   const g = gain * 0.35 * distGain(d, ref), t0 = ctx.currentTime + Math.min(5, d / C);
   ch.g.gain.setValueAtTime(0, t0); ch.g.gain.linearRampToValueAtTime(g, t0 + 0.02); ch.g.gain.setValueAtTime(g * 0.8, t0 + len * 0.55); ch.g.gain.linearRampToValueAtTime(0, t0 + len);
   s.start(t0); s.stop(t0 + len + 0.05);
+  const shot = { s, ch, t0, d, p: { x: p.x, y: p.y, z: p.z }, again: (q) => motor(q, ref, gain, len, arguments[4]) }; shots.add(shot);
+  s.addEventListener('ended', () => shots.delete(shot));
 }
 // a jet's engine, its recordings at their own pitch (only doppler moves it): the roar (the deep 'thoom' of the air,
 // always there: most at idle and in burner), the turbine whine (more with power), and in burner a deeper rumble (the
@@ -211,11 +217,28 @@ export const audio = {
   tear(p) { if (!R || performance.now() - (R.tearT || 0) < 150) return; R.tearT = performance.now(); once(Math.random() < 0.5 ? 'iron1' : 'iron2', p, { ref: 60, gain: 1.4, rate: 0.85 + Math.random() * 0.2, roll: 0.7, air: 1400 }); },
   sonic(p) { once('boom1', p, { ref: 60, gain: 2.6, rate: 0.85 }); once('boom3', p, { ref: 60, gain: 1.6, rate: 0.7 }); },
   // every frame: dt, whether our jet is still in one piece, and the incoming missiles' nearest distance (or null)
-  frame(dt, { dead = false, threat = null } = {}) {
+  // the camera cuts to somewhere else (the ending's shots): it hears from there at once. What is on its way is sent off
+  // again from its new distance; what is playing takes the loudness of the new distance (or, a short one that was
+  // near and now isn't, stops); the jump itself isn't a speed (it would bend every engine's pitch)
+  cut() {
+    if (!ctx || !R) return;
+    R.camera.updateMatrixWorld();
+    const cp = R.camera.getWorldPosition(new R.camera.position.constructor()), e = R.camera.matrixWorld.elements, now = ctx.currentTime;
+    L.pos = cp; R.lastPos = cp.clone(); L.vel.x = L.vel.y = L.vel.z = 0; L.right = { x: e[0], y: e[1], z: e[2] };
+    for (const v of [...shots]) {
+      const d = rel(v.p), stop = () => { shots.delete(v); try { v.s.stop(); } catch (err) { } };
+      if (v.s === R.spool?.s) continue;                       // (it follows the jet every frame)
+      if (v.t0 > now + 0.02) { stop(); v.again(v.p); }
+      else if (!v.gain?.(d) && d > v.d * 2) stop();
+    }
+  },
+  // over: the mission is over (no lock tone, no missile warning over the ending's shots)
+  frame(dt, { dead = false, threat = null, over = false } = {}) {
     if (!ctx || !R || dt <= 0) return;
     const { camera, ac, weapons, hostile } = R, S = weapons.S;
     camera.updateMatrixWorld();
     const cp = camera.getWorldPosition(new camera.position.constructor());
+    if (R.lastPos && R.lastPos.distanceTo(cp) > 60 + 1500 * dt) this.cut();   // (a jump: a cut)
     if (R.lastPos) { const k = Math.min(1, dt * 2); L.vel.x += ((cp.x - R.lastPos.x) / dt - L.vel.x) * k; L.vel.y += ((cp.y - R.lastPos.y) / dt - L.vel.y) * k; L.vel.z += ((cp.z - R.lastPos.z) / dt - L.vel.z) * k; }
     R.lastPos = cp.clone(); L.pos = cp;
     const e = camera.matrixWorld.elements; L.right = { x: e[0], y: e[1], z: e[2] };
@@ -258,11 +281,11 @@ export const audio = {
         R.thLo += (th - R.thLo) * Math.min(1, dt / 3); R.thHi += (th - R.thHi) * Math.min(1, dt / 3);   // (a slow move doesn't count)
       }
     }
-    const ias = ac.t?.ias || 0, near = rel(ac.pos) < 150;
+    const ias = ac.t?.ias || 0, wd = rel(ac.pos), near = wd < 150;
     if (!R.wind && noise) { const s = src('noise', 1, true), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.Q.value = 0.6; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(bus.eng); s.start(); R.wind = { s, f, g }; }
     if (R.wind) {
       const drag = 0.5 * (ac.airbrake || 0) + 0.3 * (ac.gear || 0), aoa = Math.min(1, Math.abs(ac.t?.aoa || 0) / 25);
-      const w = alive && near && !ac.onGround ? Math.min(0.12, 0.08 * (ias / 220) ** 2 * (1 + drag + 0.6 * aoa)) * (1 - 0.9 * (R.quiet || 0)) : 0;   // (ahead of a supersonic jet: hushed)
+      const w = alive && near && !ac.onGround ? Math.min(0.12, 0.08 * (ias / 220) ** 2 * (1 + drag + 0.6 * aoa)) * (1 - 0.9 * (R.quiet || 0)) * distGain(wd, 40) : 0;   // (ahead of a supersonic jet: hushed)
       R.wind.g.gain.setTargetAtTime(w, ctx.currentTime, 0.12); R.wind.f.frequency.setTargetAtTime(250 + ias * 3.5, ctx.currentTime, 0.2);
     }
     const shots = S.shots || 0, firing = alive && shots > (R.shots0 ?? shots); R.shots0 = shots;
@@ -375,7 +398,7 @@ export const audio = {
 
     // the lock tone: a steady high tone once a lockable weapon is locked (nothing while it builds)
     const lockable = S.sel && S.sel !== 'gun' && S.sel !== 'rocket' && !(S.sel === 'bomb' && !S.guided);
-    const locked = alive && lockable && S.seeker && S.lock >= S.lockTime;
+    const locked = alive && !over && lockable && S.seeker && S.lock >= S.lockTime;
     if (locked && !R.tone) {
       const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = 1750; g.gain.value = 0;
       g.gain.setTargetAtTime(0.028, ctx.currentTime, 0.01); o.connect(g); g.connect(bus.ui); o.start(); live.add(o); o.onended = () => live.delete(o); R.tone = { o, g };
@@ -383,7 +406,7 @@ export const audio = {
     if (R.tone && !locked) { const at = ctx.currentTime; R.tone.g.gain.setTargetAtTime(0, at, 0.015); R.tone.o.stop(at + 0.08); R.tone = null; }
     // (two rhythms: a missile still far off, a faint slow steady beep; inside 2.5 km quick loud beeps, quicker still
     // inside 1 km)
-    if (alive && threat != null) {
+    if (alive && !over && threat != null) {
       R.warnT -= dt;
       if (R.warnT <= 0 && buf.bleep) {
         const near = threat < 2500;

@@ -47,8 +47,8 @@ export const UNLOCKS = [
   { by: 'mission8', missions: ['mission7'], maps: ['zermatt'] },                                    // (the radar plane, with the flares lesson)
   { by: 'mission7', missions: ['mission10'], maps: ['jungfrau'] },                                   // (the base among the missile launchers)
   { by: 'mission10', planes: ['su30'], missions: ['mission6'] },                 // (the Su-30, for the air battle)
-  { by: 'mission6', planes: ['f35'], missions: ['mission5'], maps: ['ticino'] },                   // (the F-35, after the air battle)
-  { by: 'mission5', missions: ['mission3'], maps: ['jura'] },
+  { by: 'mission6', missions: ['mission5'], maps: ['ticino'] },
+  { by: 'mission5', planes: ['f35'], missions: ['mission3'], maps: ['jura'] },                     // (the F-35, after the siege)
   { by: 'mission3', missions: ['mission4'] },
 ];
 // brings save.unlocked up to date with save.beaten; anything newly opened goes on save.fresh (the lobby marks it until

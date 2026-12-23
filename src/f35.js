@@ -553,6 +553,7 @@ export async function loadF35(url, cfg) {
   // burnt metal (a warm grey): each triangle a shade by its angle round the axis (bands, a touch warmer or cooler), darker toward
   // the exit where the heat is, the insides darker still (flat colour per triangle: no paint runs across the petals)
   const petalMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.35, roughness: 0.55, side: THREE.DoubleSide, flatShading: false });
+  petalMat.customProgramCacheKey = () => 'petal35';
   petalMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'if (!gl_FrontFacing) outgoingLight *= 0.3;\n#include <opaque_fragment>'); };
   {
     const P = petalGeo.attributes.position, n = P.count; if (n) {

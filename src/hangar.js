@@ -244,6 +244,8 @@ export function createHangar({ open = false, world = false, sunDir = null } = {}
   if (world) g.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.04; });   // (the sky's light doesn't reach in)
   // (nothing in it moves: merged into one mesh per material, a few draw calls instead of over a hundred)
   mergeStatic(g);
+  { const by = (m) => { let b = null; g.traverse(o => { if (o.isMesh && o.material === m && (!b || o.geometry.attributes.position.count > b.geometry.attributes.position.count)) b = o; }); return b; };
+    g.userData.walls = [by(mats.skin), by(mats.rib)].filter(Boolean); }   // (watchWalls: one mesh per shader the shelter's surfaces are drawn with, both all round the camera)
   // in sunlight: the sunlit air through the doorway, and the dust drifting in it
   if (open && sunDir) addSunShafts(g, sunDir);
   return g;
@@ -337,6 +339,45 @@ function addSunShafts(g, d) {
   g.userData.tick = (t) => {
     for (let k = 0; k < M; k++) { const b = base[k], ph = k * 1.7; dp[k * 3] = b.x + 0.25 * Math.sin(t * 0.13 + ph); dp[k * 3 + 1] = b.y + 0.2 * Math.sin(t * 0.09 + ph * 0.7); dp[k * 3 + 2] = b.z + 0.25 * Math.cos(t * 0.11 + ph * 1.3); }
     dg.attributes.position.needsUpdate = true;
+  };
+}
+
+// Are the walls really on the screen? On some graphics cards, coming back to the lobby, everything of the shelter but the
+// glare in its doorway was sent to be drawn and never appeared (the jet stood on the bare field): its shaders had gone
+// bad there, with no error the game could catch. So the card itself is asked: an occlusion query round the arch and
+// one round the ribs, one of which is always in view wherever the camera may stand. A shader that draws no pixel
+// NONE times running is remade: first compiled afresh (its source changed a little, so no stored copy is used), then
+// without the sunlit air, then as a much simpler material. onFix(try, the shader's own report) is called each time.
+// Checked at every frame for a while after start and after again(), then twice a second.
+const NONE = 6;
+export function watchWalls(renderer, g, onFix) {
+  const gl = renderer.getContext(); if (!gl.createQuery) return { step() { }, again() { } };
+  let tries = 0, busy = 240, n = 0;
+  const probes = g.userData.walls.map(mesh => {
+    const p = { mesh, q: gl.createQuery(), open: false, wait: false, none: 0, on: false };
+    mesh.onBeforeRender = () => { if (!p.on || p.wait || p.open || renderer.getRenderTarget() || probes.some(o => o.open)) return; gl.beginQuery(gl.ANY_SAMPLES_PASSED, p.q); p.open = true; };
+    mesh.onAfterRender = () => { if (!p.open) return; gl.endQuery(gl.ANY_SAMPLES_PASSED); p.open = false; p.wait = true; };
+    return p;
+  });
+  const report = (m) => { try { const P = renderer.properties.get(m).currentProgram?.program; if (!P) return 'no program';
+    return `link ${gl.getProgramParameter(P, gl.LINK_STATUS)} err ${gl.getError()} ${(gl.getProgramInfoLog(P) || '').slice(0, 200)}`; } catch (e) { return String(e.message); } };
+  const mend = (bad) => {
+    tries++; const why = report(bad.mesh.material), swap = new Map();
+    g.traverse(o => { const m = o.material; if (!o.isMesh || !m.isMeshStandardMaterial) return;
+      if (tries < 3) { if (!swap.has(m)) { swap.set(m, m); m.defines = { ...m.defines, SHELTER_TRY: tries }; if (tries === 2) { m.onBeforeCompile = () => { }; m.customProgramCacheKey = () => 'shelter2'; } m.needsUpdate = true; } return; }
+      if (!swap.has(m)) swap.set(m, new THREE.MeshLambertMaterial({ map: m.map, color: m.color, vertexColors: m.vertexColors, side: m.side, emissive: m.emissive, emissiveIntensity: m.emissiveIntensity }));
+      o.material = swap.get(m); });
+    for (const p of probes) p.none = 0; busy = 240; onFix?.(tries, why);
+  };
+  return {
+    step() {                                              // (before each picture)
+      if (gl.isContextLost() || tries >= 3) { for (const p of probes) p.on = false; return; }
+      for (const p of probes) if (p.wait && gl.getQueryParameter(p.q, gl.QUERY_RESULT_AVAILABLE)) {
+        p.wait = false; if (gl.getQueryParameter(p.q, gl.QUERY_RESULT)) p.none = 0; else if (++p.none >= NONE) { mend(p); break; } }
+      n++; const now = busy > 0 || n % 30 === 0; if (busy > 0) busy--;
+      for (const p of probes) p.on = now || p.none > 0;
+    },
+    again() { busy = 240; },
   };
 }
 

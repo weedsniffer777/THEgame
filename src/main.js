@@ -1,3 +1,4 @@
+import './zoomRect.js';
 import { realm, begin, end, onEnd, rawTimeout } from './realm.js';
 import * as THREE from 'three';
 import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, F35, F35_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, FEATURES, loadTuning, MISSION_TOD } from './config.js';
@@ -7,7 +8,7 @@ import { loadSu25 } from './su25.js';
 import { loadF16New } from './f16new.js';
 import { loadSu30 } from './su30.js';
 import { loadF35 } from './f35.js';
-import { createHangar, reachInside, SHELTER } from './hangar.js';
+import { createHangar, reachInside, watchWalls, SHELTER } from './hangar.js';
 import { bakeRigid } from './bake.js';
 import { lodClear, lodWorks, lodStep, lodStats, lodSwitch, shadowCopies } from './lod.js';
 import { Aircraft } from './flight/aircraft.js';
@@ -672,6 +673,7 @@ function endingCamera(dt) {
   ending.look.copy(P).lerp(ending.focus, k);
   const snap = !ending.placed; ending.placed = true;
   camera.position.copy(ending.cam); camera.up.set(0, 1, 0); camera.lookAt(ending.look);
+  if (snap) audio.cut();   // (heard from there from now on)
   if (snap && ending.kill) { camera.updateMatrixWorld(); weapons.explode(P.clone(), d.vel, 2.2); shake = Math.max(shake, 0.75); }   // (the cut: a burst on it, seen only, and a jolt)
   const fov = ending.kill ? THREE.MathUtils.lerp(26, CAMERA.fov, k) : THREE.MathUtils.lerp(34, CAMERA.fov - 8, k);   // a long lens close in, the normal view as it pulls out
   if (snap || Math.abs(camera.fov - fov) > 0.01) { camera.fov = snap ? fov : camera.fov + (fov - camera.fov) * Math.min(1, dt * 2); camera.updateProjectionMatrix(); }
@@ -801,7 +803,7 @@ window.__flt = flt;   // (dev hook)
 // (the lesson shows the normal missile warning as any missile does: ring pointers, red edges, the triangle on the missile)
 const fltOn = () => false;
 // (until the lesson's missile is in the air its fighters can't be brought down: they always get their shot off first)
-function fltImmune(on) { for (const d of weapons.drones) if (d.dmg && (d.obj.userData.role === 'light' || !on && d.obj.userData.role === 'awacs')) d.dmg.immune = on; }
+function fltImmune(on) { for (const d of weapons.drones) if (d.dmg && d.obj.userData.role === 'light') d.dmg.immune = on; }
 function fltReset() { flt.endAt = 0; flt.win = 0; flt.st = FLT && (BASIC3 || !save.flareDone) ? 'wait' : 'off'; flt.m = null; flt.foe = null; flt.lit = false; flt.t = 0; flt.said = false; flt.boom = null; flt.seen = null; }
 const fltFoeSpot = () => { const d = flt.foe; if (!d) return null; const q = screenOf(d.obj.position); return q && [q[0], q[1], 46]; };
 const mslSpot = () => { const m = flt.m; if (!m) return null; const q = screenOf(m.p); return q && [q[0], q[1], 34]; };
@@ -826,8 +828,6 @@ function flareLesson(rdt) {
   if (FLT && mission) fltGate(fltArmed());
   if (flt.st === 'off' || !mission) { if (flt.imm !== false) { flt.imm = false; if (mission) fltImmune(false); } return; }
   flt.imm = true;
-  // (nor can the radar plane until the lesson is over: bringing it down would end the mission without it)
-  for (const d of weapons.drones) if (d.obj.userData.role === 'awacs' && d.dmg) d.dmg.immune = true;
   if (!running || dead || ending.on) return;
   flt.t += rdt;
   // (one missile at a time: no fighter fires one of its own while the lesson runs)
@@ -2380,13 +2380,14 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
 // dev performance readout under the dev kit button (remove for release builds)
 const perfEl = document.getElementById('perf');
 let perfFps = 60, perfT = 0;
+let wallsNote = '';   // (the lobby's walls had to be remade: hangar.js watchWalls)
 const BUILD = import.meta.url.match(/index-([\w-]+)\.js/)?.[1] || 'dev';   // (which build this is: the bundle's own name)
 function perf(dt) {
   perfFps += (1 / Math.max(dt, 1e-3) - perfFps) * 0.08;
   if ((perfT += dt) < 0.25) return;
   perfT = 0;
   const r = renderer.info.render;
-  perfEl.textContent = `${Math.round(perfFps)} FPS\n${(r.triangles / 1000).toFixed(0)}K TRIS\n${r.calls} CALLS\nLOW DETAIL ${lodWorks() ? 'ON' : 'OFF'}\nBUILD ${BUILD}`;
+  perfEl.textContent = `${Math.round(perfFps)} FPS\n${(r.triangles / 1000).toFixed(0)}K TRIS\n${r.calls} CALLS\nLOW DETAIL ${lodWorks() ? 'ON' : 'OFF'}\nBUILD ${BUILD}${wallsNote ? '\n' + wallsNote : ''}`;
 }
 
 let hazeArgs = null;   // (the last frame's heat haze, for the cinematic camera's picture)
@@ -2531,7 +2532,7 @@ function frameBody(now) {
   playerShadow(gameT);
   if (sndStart) { sndStart = false; if (ac.onGround && ac.vel.length() < 2 && MODE !== 'lobby') audio.startup(); }   // (a ground start: the engine lights)
   { let nt = null; if (!dead) for (const m of weapons.S.missiles) if (mslThreat(m)) { const d = m.p.distanceTo(ac.pos); if (nt == null || d < nt) nt = d; }
-    audio.frame(vdt, { dead: dead > 0 || MODE === 'lobby', threat: nt }); }
+    audio.frame(vdt, { dead: dead > 0 || MODE === 'lobby', threat: nt, over: ending.on || missionEnded }); }
   lodStep(camera, renderer.domElement.height);
   renderer.render(scene, camera);
   // heat shimmer behind our own nozzles (dry power a little, afterburner a lot)
@@ -2571,6 +2572,8 @@ if (MODE === 'lobby') {
   const sunLocal = sunDir.clone().negate().applyQuaternion(q.clone().invert());   // (the light's direction of travel, in the shelter's space)
   const h = createHangar({ open: true, world: true, sunDir: sunLocal });
   h.position.copy(at); h.quaternion.copy(q); scene.add(h); h.userData.shaft?.place();
+  const walls = watchWalls(renderer, h, (k, why) => { wallsNote = `WALLS REMADE ${k} (${why})`; console.warn('shelter walls not drawn, remade:', k, why); shadowDirty = 3; recapture = 20; });
+  let recapture = 0;   // (frames until what the jets reflect is taken again, the walls back)
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // (nothing in the shelter moves: the sun's shadow map is drawn again only for a few frames after something changes,
   // the jet shown swapped or one put in the scene, not every frame)
@@ -2618,7 +2621,7 @@ if (MODE === 'lobby') {
     dress(g); await warm(g); if (gone()) return;
     if (my !== specialAt) return g.removeFromParent();
     for (const c of [...j.model.children]) if (c.name === 'stores' && c !== g) c.removeFromParent();   // (the stores it had: off once these are ready)
-    g.visible = true; showTanks(j); shadowDirty = 3;
+    g.visible = true; showTanks(j); shadowDirty = 3; walls.again();
   };
   const LOADERS = { f5: loadF5, su25: TEST_JETS.su25[1], f16: TEST_JETS.f16[1], su30: TEST_JETS.su30[1], f35: TEST_JETS.f35[1] };
   let shown = jet, want = PLANE;
@@ -2654,7 +2657,7 @@ if (MODE === 'lobby') {
     want = id;
     if (id === 'su30' && !locked) setTimeout(() => acquired('tv'), 0);   // (the Su-30 first looked at, once it's ours)
     if (!locked && save.plane !== id) { save.plane = id; writeSave(); }   // (what START flies, and what the lobby shows next time; a locked jet is only looked at)
-    if (jets[id]) { shown.object.visible = false; shown = jets[id]; shown.object.visible = true; shadowDirty = 3; return; }
+    if (jets[id]) { shown.object.visible = false; shown = jets[id]; shown.object.visible = true; shadowDirty = 3; walls.again(); return; }
     if (covering) return;
     // not in yet (or still loading in the background): the scene blurred with the bar over it while it comes in
     covering = id; ui.loading(id, true);
@@ -3060,7 +3063,8 @@ if (MODE === 'lobby') {
       shown.animate(ac, t);
       sky.position.copy(camera.position); camera.updateMatrixWorld(); terrain.update(camera);
       if (shadowDirty > 0) { shadowDirty--; renderer.shadowMap.needsUpdate = true; }
-      renderer.render(scene, camera); perf(dt);
+      if (recapture > 0 && --recapture === 0) captureEnv();
+      walls.step(); renderer.render(scene, camera); perf(dt);
     },
   };
 }
