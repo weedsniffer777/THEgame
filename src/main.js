@@ -786,13 +786,10 @@ function tutForced() {
   return d && d.alive && !d.falling && !d.hidden ? d : null;
 }
 // The flare lesson (FLT: Mission 3's first run, 'tutorial3', and the lobby's FLARES TUTORIAL, 'basic3'): the first
-// missile fired at us (a light fighter after us within 6.5 km fires one at once if none has yet) slows the game right
-// down (slowK: everything on the game's clock), turns and zooms the view onto it, and spotlights it and the flare
-// control under 'Flares' with the flare key; close in it all but stops until flares go. The first flares take it
-// for sure and the view stays on it (the game a little slowed) until it bursts: on reaching our flare, or the flare
-// burnt out, it goes off at once (anything else it hits ends it too); a moment on the burst, then the game speeds back
-// up and the view lets go; save.flareDone.
-let slowK = 1;
+// missile fired at us (the nearest light fighter fires one if none has yet) turns and zooms the view onto it and
+// spotlights it and the flare control under 'Flares' with the flare key, the game at its own speed all through (no
+// slow motion: it warped the sound). The first flares take it for sure and the view stays on it for a moment, or until
+// it bursts, then lets go; save.flareDone.
 const flt = { st: FLT ? 'wait' : 'off', m: null, t: 0, endAt: 0 };
 const fltLive = () => FLT && flt.st !== 'off';   // (the lesson not through yet: shot down, we're back at its start)
 // (the flare lesson's replay is never won before its lesson is through: the missile flared, gone past, and 2 s more of
@@ -803,7 +800,7 @@ window.__flt = flt;   // (dev hook)
 const fltOn = () => false;
 // (until the lesson's missile is in the air its fighters can't be brought down: they always get their shot off first)
 function fltImmune(on) { for (const d of weapons.drones) if (d.dmg && (d.obj.userData.role === 'light' || !on && d.obj.userData.role === 'awacs')) d.dmg.immune = on; }
-function fltReset() { flt.endAt = 0; flt.win = 0; flt.st = FLT && (BASIC3 || !save.flareDone) ? 'wait' : 'off'; flt.m = null; flt.t = 0; flt.said = false; flt.boom = null; flt.seen = null; slowK = 1; }
+function fltReset() { flt.endAt = 0; flt.win = 0; flt.st = FLT && (BASIC3 || !save.flareDone) ? 'wait' : 'off'; flt.m = null; flt.t = 0; flt.said = false; flt.boom = null; flt.seen = null; }
 const mslSpot = () => { const m = flt.m; if (!m) return null; const q = screenOf(m.p); return q && [q[0], q[1], 34]; };
 // (until flares go for its missile: no weapon in hand, none to pick, fire or lock with, and the light fighters carry no
 // type or distance; then the weapons come back, missiles picked)
@@ -824,12 +821,11 @@ function fltGate(on) {
 function flareLesson(rdt) {
   window.__ac = ac;
   if (FLT && mission) fltGate(fltArmed());
-  if (flt.st === 'off' || !mission) { slowK = 1; if (flt.imm !== false) { flt.imm = false; if (mission) fltImmune(false); } return; }
+  if (flt.st === 'off' || !mission) { if (flt.imm !== false) { flt.imm = false; if (mission) fltImmune(false); } return; }
   flt.imm = true;
   // (nor can the radar plane until the lesson is over: bringing it down would end the mission without it)
   for (const d of weapons.drones) if (d.obj.userData.role === 'awacs' && d.dmg) d.dmg.immune = true;
-  const ease = (to, rate) => { slowK += (to - slowK) * Math.min(1, rdt * rate); if (Math.abs(slowK - to) < 0.002) slowK = to; };
-  if (!running || dead || ending.on) { ease(1, 4); return; }
+  if (!running || dead || ending.on) return;
   flt.t += rdt;
   if (flt.st === 'wait') {
     fltImmune(true);
@@ -867,9 +863,6 @@ function flareLesson(rdt) {
   if (flt.st === 'msl') {
     const m = flt.m, dd = m.p.distanceTo(ac.pos);
     tut.camT = 0.25; tut.camD = { pos: m.p };                                  // (the view turned onto it)
-    // slower and slower: a slow look at it first, then nearly still as it closes (~10 s to press the flares); it never
-    // stops, and with no flares out it hits
-    ease(dd < 250 ? 0.3 : dd < 1200 ? 0.12 : dd < 3000 ? 0.4 : 1, dd < 250 ? 8 : 3);
     if (flt.t > 0.5 && !flt.said) {
       flt.said = true;
       // (the prompt itself is the game's own flares prompt, shown by notes(); the lesson adds the spotlight on the missile and the flares)
@@ -889,7 +882,6 @@ function flareLesson(rdt) {
     // (flares out: the clock is back to normal at once, the view stays on the missile for a moment, then lets go: no waiting for it to burst)
     const m = flt.m, tg = m.target;
     tut.camT = 0.25; tut.camD = { pos: flt.boom || m.p };
-    ease(1, 6);
     if (!flt.boom) {
       if (m.t < 1e9 && tg?.flare && (!tg.alive || m.p.distanceTo(tg.pos) < 60)) { weapons.explode(m.p, tg.vel || m.v, 0.6); m.t = 1e9; }
       if (m.t >= 1e9 || !weapons.S.missiles.includes(m) || flt.t > 2.2) { flt.boom = m.p.clone(); flt.t = 0; }
@@ -897,8 +889,7 @@ function flareLesson(rdt) {
     return;
   }
   // done: back up to speed, the view let go, the line (green) gone after a moment
-  ease(1, 6);
-  if (flt.t > 1) { overlay.clear(); flt.st = 'off'; flt.endAt = weapons.S.simT || 0; slowK = 1; save.flareDone = true; writeSave(); }
+  if (flt.t > 1) { overlay.clear(); flt.st = 'off'; flt.endAt = weapons.S.simT || 0; save.flareDone = true; writeSave(); }
 }
 function tutUnlock() { for (const k in tutAllow) tutAllow[k] = true; }
 // touch: only this weapon's column of the panel shows (null: all of them)
@@ -1254,11 +1245,11 @@ function skipTutorial() {
   const lessons = tutActive() || flt.st !== 'off';
   if (!lessons) return;
   if (BASIC || BASIC2 || BASIC3 || TVT) {
-    flt.st = 'off'; slowK = 1; overlay.clear(); tut.step = 'off'; tutFinished = true;
+    flt.st = 'off'; overlay.clear(); tut.step = 'off'; tutFinished = true;
     if (BASIC) save.tutorialDone = true; if (BASIC2) save.agDone = true; if (BASIC3) save.flareDone = true; writeSave();
     startEnding(true); return;
   }
-  if (FLT) { flt.st = 'off'; flt.endAt = weapons.S.simT || 0; slowK = 1; overlay.clear(); save.flareDone = true; writeSave(); return; }
+  if (FLT) { flt.st = 'off'; flt.endAt = weapons.S.simT || 0; overlay.clear(); save.flareDone = true; writeSave(); return; }
   if (AGT) { tutGo('ag_base', 0); return; }
   if (TUT_MODE) tutGo('final', 0);
 }
@@ -2406,7 +2397,7 @@ function frameBody(now) {
   if (halt.on) redraw--;
   const rdt = halt.on ? 0 : Math.min((now - last) / 1000, 0.1); last = now;
   if (!halt.on && !overlay.open && !viewer.on) flareLesson(rdt);
-  const dt = rdt * slowK * (window.__timeK ?? 1);   // (the flare lesson's slow motion: everything on the game's clock; __timeK a dev hook for recording clips)
+  const dt = rdt * (window.__timeK ?? 1);   // (__timeK: a dev hook for recording clips)
   // paused or in the cinematic camera: every effect stands still (the game clock stops)
   overlay.tick(running ? rdt : 0);
   const frozen = (started && !running) || viewer.on || overlay.open, vdt = frozen ? 0 : dt;   // (the cinematic camera and tutorial cards freeze the moment too)
