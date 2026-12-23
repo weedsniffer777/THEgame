@@ -155,8 +155,6 @@ BOTP = [panel(-0.42, 0.42, 6.3, 7.1), panel(-0.36, 0.36, 5.2, 5.9), panel(-0.42,
 BOTO = both([saw((0.0, 8.1), (0.75, 7.4)), [(4.49, -1.6), (4.49, -4.3)], [(2.2, 0.6), (2.2, -1.5)], [(2.2, -3.0), (2.2, -4.9)], [(1.15, -3.0), (1.15, -5.7)], [(2.6, -3.4), (4.49, -3.95), (6.2, -4.2)]])
 # (round the bays' doors: the cut itself, and a strip of tape outside it with a sawtoothed front and back)
 # (the doors' own cuts are the model's seams: here only the tape round them)
-ZB = [(0.0, 2.72), (0.17, 2.89), (0.34, 2.78)]
-bayT = both([panel(0.0, 1.1, -1.72, 2.96), panel(0.98, 2.55, -2.95, -1.52)]) + [[(-0.33, 3.25), (0.33, 3.25), (0.33, 5.0), (0, 5.15), (-0.33, 5.0)]]
 def fill(polys, vals):
     im = Image.new('F', (CX, CZ), 0); d = ImageDraw.Draw(im); f = lambda p: ((p[0] - X0) / D, (Z1 - p[1]) / D)
     for pts, v in zip(polys, vals): d.polygon([f(p) for p in pts], fill=float(v))
@@ -167,11 +165,26 @@ up, dn = (nrm[:, 1] > 0.35) & ~FIN & ~STAB, (nrm[:, 1] < -0.35) & ~FIN & ~STAB
 line = look(lines(TOPP, TOPO)) * up + look(lines(BOTP, BOTO)) * dn
 sh = lambda L_, seed: np.random.default_rng(seed).choice([-1, -0.6, -0.25, 0.3, 0.7], len(L_))
 pshade = look(fill(TOPP, sh(TOPP, 4))) * up + look(fill(BOTP, sh(BOTP, 9))) * dn
-tape = look(ndi.maximum_filter(lines(bayT, w=8), 5)) * dn
-# (the side bays' doors, on the slope; the fins' and tailplanes' own lines)
-side = (np.abs(nrm[:, 0] * np.sign(px) - 0.825) < 0.25) & (nrm[:, 1] < 0); v = ax_ * 0.565 + py * 0.825 - 2.146
-sd = np.maximum(np.maximum(-0.89 - pz, pz - 2.56), np.abs(v) - 0.37)
-tape = np.maximum(tape, side * (sd > 0) * np.clip((0.07 - sd) / 0.01, 0, 1))
+# (measured in space from the shut doors' own edges, so it follows them over the curves: a strip on the skin round each
+# door, none along the seams between two doors)
+from scipy.spatial import cKDTree
+hull = np.array([names[g] == 'Hull' for g in G])[T]; gn = np.array([names[g] for g in G])
+def rim(test):
+    f = np.array([test(q) for q in gn]); t = I[f]; k = np.unique(np.round(P / 2e-3).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
+    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); _, inv, c = np.unique(np.sort(k[e], 1), axis=0, return_inverse=True, return_counts=True); e = e[c[inv.ravel()] == 1]; out_ = []
+    for a, b_ in P[e]: n_ = int(np.linalg.norm(b_ - a) / 0.004) + 1; out_.append(a + (b_ - a) * np.linspace(0, 1, n_ + 1)[:, None])
+    return np.concatenate(out_)
+skinpts = cKDTree(pos[hull][::3])
+near = np.full(len(pos), 9.0)
+for sd in 'LR':
+    for grp in (('NoseDoorL', 'NoseDoorR'), ('MainDoor' + sd, 'StrutDoor' + sd), ('BayInL', 'BayInR', 'BayOutL', 'BayOutR'), ('SideLo' + sd, 'SideHi' + sd)):
+        rs = [rim(lambda q, nm=nm: q == nm) for nm in grp]
+        for a in range(len(rs)):   # (an edge with another door of the group right beside it is a seam between them)
+            o = [r for b_, r in enumerate(rs) if b_ != a]; r = rs[a]
+            if o: r = r[cKDTree(np.concatenate(o)).query(r)[0] > 0.03]
+            r = r[skinpts.query(r, workers=-1)[0] < 0.03]   # (and it has to lie by the skin)
+            if len(r): near = np.minimum(near, np.where(hull, cKDTree(r).query(pos, distance_upper_bound=0.2, workers=-1)[0], 9.0))
+tape = np.clip((0.058 - near) / 0.006, 0, 1) * (nrm[:, 1] < 0.3); line = np.maximum(line * (near > 0.075), 0.6 * np.clip((0.007 - near) / 0.003, 0, 1))
 f = fin2(pos)
 line = np.maximum(line, FIN * np.clip(1 - np.abs(f[:, 1] - 0.55 - 0.02 * f[:, 0]) / 0.009, 0, 1) * (edge > 0.1))
 line = np.maximum(line, FIN * np.clip(1 - np.abs(f[:, 1] - 2.35 - 0.02 * f[:, 0]) / 0.009, 0, 1) * (edge > 0.1))
@@ -213,6 +226,8 @@ steel = np.array([92, 87, 82.]) * (1 + 0.25 * band[:, None]) + np.array([-10, -3
 steel *= (1 - 0.35 * ss(-6.9, -7.2, pz))[:, None]
 col += (steel - col) * hotk[:, None]
 rough = 0.46 + 0.08 * big + 0.12 * line + 0.18 * np.maximum(trim, tape * 0.6) + 0.05 * dark + 0.05 * pshade - 0.07 * pat + wide * (0.05 * smudge + 0.03 * grime) + 0.05 * belly; metal = 0.62 - 0.2 * rad - 0.47 * np.maximum(trim, tape * 0.45); metal += (0.8 - metal) * hotk; rough += (0.42 + 0.1 * band - rough) * hotk
+# (the petals' insides, facing into the exhaust: soot, matt)
+soot = nz & (np.abs(nrm[:, 1]) > 0.97) & ((py - 2.04) * nrm[:, 1] < 0); col[soot] *= 0.34; rough[soot] = 0.86; metal[soot] = 0.25
 def spread(v): a = np.zeros((N, N) + v.shape[1:]); a[ty, tx] = v; return a[iy, ix]
 _, (iy, ix) = ndi.distance_transform_edt(~used, return_indices=True)   # (texels nobody owns take their neighbour's)
 full, L1, RG, MT = spread(col), spread(line), spread(rough), spread(metal)

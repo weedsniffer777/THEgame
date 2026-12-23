@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { loadGltfJson } from './gltf.js';
 import { splitAirframe, REGIONS, classify } from './damage.js';
 import { tagTextures } from './paint.js';
-import { viewerAnim, afterburner } from './jet.js';
+import { viewerAnim } from './jet.js';
+import { plume } from './plume.js';
 import { pivotOn, ragged, pieces, subset } from './rig.js';
 import { addPilots } from './pilot.js';
 
@@ -33,6 +34,50 @@ const LEG = { at: [1.081, 1.218, -2.297], lean: [-0.11, 0.288], fold: 119.1, twi
 const NOSE = { y: 1.442, z: 3.579, fold: -85.9, slide: 0.112, top: [0, 1.59, 3.62], foot: [0, 0.73, 3.78] };
 
 const std = (color, metalness, roughness, more) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...more });
+
+// The 20 mm rotary cannon in the right shoulder: our own, in a trough deepened under the source's door (its own trough
+// is a few centimetres deep, its gun a plain pipe): six barrels in a turning cluster with a clamp at the muzzle and one
+// half way, the drum they turn in behind, a ramp ahead of the muzzle for the rounds to leave by. The door, given a
+// thickness, ribs and two arms, flips up on its inboard edge.
+const GUN = { x: -1.555, y: 2.335, z: 1.0, x0: -1.665, x1: -1.445, z0: 0.3, z1: 1.2, y0: 2.2 };
+function cannon(model, M, mats) {
+  const steel = std(0x3c3e42, 0.85, 0.34), dark = std(0x17181a, 0.3, 0.8), wall = std(0x8d9191, 0.15, 0.6, { side: THREE.DoubleSide });
+  for (const n of ['Gun_metal', 'GunBay_dark']) if (M[n]) { M[n].removeFromParent(); delete M[n]; }
+  const add = (geo, mat, p, to) => { const m = new THREE.Mesh(geo, mat); m.position.set(...p); m.userData.noSplit = true; to.add(m); return m; };
+  const bay = new THREE.Group(); bay.name = 'gunBay'; model.add(bay);
+  const w = GUN.x1 - GUN.x0, l = GUN.z1 - GUN.z0, cx = (GUN.x0 + GUN.x1) / 2, top = (x) => 2.36 + (x + 1.69) * 0.26;
+  // (the trough: a floor, two sides up to just under the skin, a back wall, the ramp at the front)
+  add(new THREE.PlaneGeometry(w, l - 0.2).rotateX(-Math.PI / 2), dark, [cx, GUN.y0, GUN.z0 + (l - 0.2) / 2], bay);
+  for (const x of [GUN.x0, GUN.x1]) { const h = top(x) - 0.01 - GUN.y0; add(new THREE.PlaneGeometry(l, h).rotateY(Math.PI / 2), wall, [x, GUN.y0 + h / 2, GUN.z0 + l / 2], bay); }
+  add(new THREE.PlaneGeometry(w, 0.17), wall, [cx, GUN.y0 + 0.085, GUN.z0], bay);
+  { const g = new THREE.PlaneGeometry(w, Math.hypot(0.2, 0.15)); g.rotateX(-Math.PI / 2 + Math.atan2(0.15, 0.2) * -1); add(g, wall, [cx, GUN.y0 + 0.075, GUN.z1 - 0.1], bay); }
+  for (const z of [0.52, 0.74, 0.96]) for (const x of [GUN.x0 + 0.004, GUN.x1 - 0.004]) { const h = top(x) - 0.02 - GUN.y0; add(new THREE.BoxGeometry(0.012, h, 0.018), wall, [x, GUN.y0 + h / 2, z], bay); }
+  // the barrels
+  const spin = new THREE.Group(); spin.position.set(GUN.x, GUN.y, 0); bay.add(spin);
+  const L = GUN.z - GUN.z0 - 0.14, R = 0.036, tube = (r0, r1, len, seg = 12, open = false) => new THREE.CylinderGeometry(r1, r0, len, seg, 1, open).rotateX(Math.PI / 2);
+  for (let k = 0; k < 6; k++) {
+    const a = k * Math.PI / 3, x = Math.cos(a) * R, y = Math.sin(a) * R;
+    add(tube(0.0145, 0.0125, L), steel, [x, y, GUN.z - L / 2], spin); add(new THREE.CircleGeometry(0.0085, 12), dark, [x, y, GUN.z + 0.0008], spin);
+  }
+  add(tube(0.057, 0.057, 0.03, 24), steel, [0, 0, GUN.z - 0.05], spin); add(tube(0.055, 0.055, 0.025, 24), steel, [0, 0, GUN.z - 0.36], spin);
+  add(tube(0.068, 0.062, 0.1, 24), steel, [0, 0, GUN.z0 + 0.13], spin); add(tube(0.075, 0.075, 0.09, 24), dark, [GUN.x, GUN.y, GUN.z0 + 0.045], bay);
+  // (shut, a plate of the skin's grey just under the door fills the slivers round it)
+  const plate = add(new THREE.PlaneGeometry(0.31, 1.0).rotateX(-Math.PI / 2).rotateZ(Math.atan2(0.08, 0.271)), std(0x696d70, 0.6, 0.46, { side: THREE.DoubleSide }), [-1.553, 2.382, 0.745], model);
+  // the door, on its inboard edge
+  const D = M.GunDoor, door = new THREE.Object3D(); door.position.set(-1.42, 2.427, 0); model.add(door); model.updateMatrixWorld(true); door.attach(D); if (M.GunDoor_bay) door.attach(M.GunDoor_bay);
+  { const g = D.geometry.clone(), P = g.attributes.position = g.attributes.position.clone(), c = new THREE.Box3().setFromBufferAttribute(P).getCenter(new THREE.Vector3());
+    for (let i = 0; i < P.count; i++) P.setXYZ(i, c.x + (P.getX(i) - c.x) * 0.95, P.getY(i) - 0.016, c.z + (P.getZ(i) - c.z) * 0.985);
+    const m = new THREE.Mesh(g, wall); m.userData.noSplit = true; model.add(m); model.updateMatrixWorld(true); door.attach(m); }
+  for (const z of [0.42, 0.75, 1.08]) add(new THREE.BoxGeometry(0.22, 0.014, 0.02).rotateZ(Math.atan2(0.08, 0.27)), wall, [-0.135, -0.062, z], door);
+  const arms = [0.36, 1.14].map(z => { const a = new THREE.Group(); a.position.set(GUN.x1 - 0.015, GUN.y0 + 0.08, z); add(new THREE.CylinderGeometry(0.008, 0.008, 1, 8).translate(0, 0.5, 0), steel, [0, 0, 0], a); bay.add(a); return a; });
+  const _p = new THREE.Vector3(); let sp = 0, an = 0;
+  return { bay, door, turn(k, dt, fire) {
+    const e = k * k * (3 - 2 * k); door.rotation.z = -e * 104 * Math.PI / 180; bay.visible = k > 0.002; plate.visible = !bay.visible;
+    if (dt > 0) { sp += Math.max(-60 * dt, Math.min(260 * dt, (fire ? 55 : 0) - sp)); an += sp * dt; spin.rotation.z = an; }
+    // (each arm from the trough's edge to a lug on the door)
+    for (const a of arms) { const c = Math.cos(door.rotation.z), s = Math.sin(door.rotation.z), lx = -0.09, ly = -0.045; _p.set(-1.42 + lx * c - ly * s - a.position.x, 2.427 + lx * s + ly * c - a.position.y, 0); a.scale.y = _p.length(); a.rotation.z = Math.atan2(-_p.x, _p.y); }
+  } };
+}
 
 export async function loadF22(url, cfg) {
   const gltf = await loadGltfJson(url);
@@ -82,9 +127,8 @@ export async function loadF22(url, cfg) {
   }
 
   // ---- the gun, on the right shoulder, behind a door hinged on its outer edge
-  const gunDoor = new THREE.Object3D(); gunDoor.position.set(-1.69, 2.35, 0); model.add(gunDoor); model.updateMatrixWorld(true);
-  for (const x of ['', '_bay']) if (M['GunDoor' + x]) gunDoor.attach(M['GunDoor' + x]);
-  let gunK = 0;
+  const gun = cannon(model, M, mats);
+  let gunK = 0, gunHold = 0;
 
   // ---- gear
   const gear = { turns: [], show: [] };
@@ -122,8 +166,8 @@ export async function loadF22(url, cfg) {
     n.up = new THREE.Object3D(); n.up.position.set(0, NOZ.up, NOZ.hz); n.lo = new THREE.Object3D(); n.lo.position.set(0, NOZ.lo, NOZ.hz); n.all.add(n.up, n.lo); model.updateMatrixWorld(true);
     for (const x of ['', '_hot']) { n.up.attach(M['NozUp' + sd + x]); n.lo.attach(M['NozLo' + sd + x]); }
     n.pv = new THREE.Object3D(); n.pv.position.set(0, NOZ.y, NOZ.z); n.all.add(n.pv);
-    // (the flame, flattened as the nozzle is: wide and low)
-    n.f = afterburner('spray', { width: 1.9, length: 1.3, gain: 1.6 }); n.f.group.position.z = -0.42; n.pv.add(n.f.group);
+    // (the flame, a flat sheet as the nozzle's slot is: plume.js)
+    n.f = plume({ w: 0.47, h: 0.17, len: 7.5, cells: 7, flat: 1, core: { w: 0.445, h: 0.2, at: 0.74 } }); n.f.group.position.z = -0.98; n.pv.add(n.f.group);
     n.exit = new THREE.Object3D(); n.exit.position.z = -0.9; n.pv.add(n.exit);
     nozzles.push(n);
   }
@@ -174,14 +218,14 @@ export async function loadF22(url, cfg) {
   const jet = { gearRig: gear, surfaces: s, stores: new THREE.Group(),
     object, model, setPaint: async () => {},
     flareSpots: [{ p: [1.7, 1.75, -2.9], d: [0.35, -1, -0.1] }, { p: [-1.7, 1.75, -2.9], d: [-0.35, -1, -0.1] }],
-    cg: CG.clone(), nozzles: nozzles.map(n => n.exit), plumeLen: 5.5, hazeBig: 1.4,
+    cg: CG.clone(), nozzles: nozzles.map(n => n.exit), plumeLen: 1.5, hazeBig: 1.4,
     rails: [...lng, ...ir], railKinds: [...lng.map(() => 'long'), 'ir', 'ir'],
     stations: { rails: ir, kinds: ['ir', 'ir'], special: { long: lng, heavy: lng } },
     helmet: true, bayRig: bays,
     onLaunch(r) { const b = bays[r.bay]; if (b) { b.want = 1; b.until = clockT + 1.95; } },   // (its doors open for each launch, shutting 1.5 s after it)
     bayOpen(i) { return bays[i]?.k > 0.02; },
     bayReady(i) { return !bays[i] || bays[i].k > 0.9; },
-    muzzles: [body(-1.57, 2.45, 1.4), body(-1.57, 2.45, 1.4)],
+    muzzles: [body(GUN.x, 2.42, 1.3), body(GUN.x, 2.42, 1.3)],
     contacts: {
       wheels: [body(1.58, 0.02, -2.2), body(-1.58, 0.02, -2.2), body(0, 0.02, 3.83)],
       airframe: [[body(0, 1.95, 9.4), 'nose'], [body(0, 1.2, 3.0)], [body(0, 1.12, 0.5)], [body(0, 1.35, -4.0)], [body(0.64, 1.6, -7.0), 'tail'], [body(-0.64, 1.6, -7.0), 'tail'], [body(0, 3.3, 5.5), 'canopy'],
@@ -223,12 +267,11 @@ export async function loadF22(url, cfg) {
       // the nozzles: both flaps of each turn together, up or down (pitch; a little against each other for roll); wide at
       // idle and in burner, closed down at full dry power
       const ab = C(((ac.engine ?? 0) - 1) / 0.1, 0, 1), mil = C(ac.engine ?? 0, 0, 1);
-      const want = 5 - 6 * SS(mil, 0.15, 1) + 8 * ab; open += C(want - open, -0.35, 0.35);
+      const want = 17 - 18 * SS(mil, 0.12, 0.95) + 14 * ab; open += C(want - open, -0.5, 0.5);   // (standing wide open at idle, closed down at full dry power, open again in burner)
       for (const n of nozzles) {
         n.d = ease('n' + n.sx, C(sp * SF.vector - n.sx * i.roll * SF.vectorRoll, -SF.vector, SF.vector), dt, SF.vectorW, SF.vectorRate);
         n.up.rotation.x = (n.d + open) * DEG; n.lo.rotation.x = (n.d - open) * DEG; n.pv.rotation.x = n.d * 0.9 * DEG;
-        n.f.update(mil, ab, time);
-        const h = 1.05 + open * 0.045; n.f.group.scale.set(2.05, h * 0.92, 1.4);
+        n.f.update(mil, ab, time, 0.85 + open * 0.035);
       }
       // gear: the doors open first, then the legs come down (the reverse going up)
       const gk = V.active ? (V.gear ?? 1) : (acReal.gear || 0), doorK = SS(gk, 0, 0.18), up = 1 - SS(gk, 0.16, 0.88);
@@ -243,8 +286,10 @@ export async function loadF22(url, cfg) {
         for (const d of b.turns) d.t.rotation.z = d.sgn * b.k * d.max * DEG;
       }
       M.WpnBay_bay.visible = bays.some(b => b.k > 0.01); for (const b of bays) for (const o of b.lining) o.visible = b.k > 0.01;
-      gunK += C((jet.gunFiring ? 1 : 0) - gunK, -0.03, 0.2);
-      gunDoor.rotation.z = gunK * 100 * DEG;
+      // (the gun's door flips up as it starts firing and drops shut half a second after; the barrels spin up and run down)
+      if (jet.gunFiring) gunHold = time + 0.5;
+      const gw = V.active ? V.gunDoor ?? 0 : time < gunHold ? 1 : 0; if (dt > 0 || V.active) gunK += C(gw - gunK, -7 * dt, V.active ? 1 : 14 * dt);
+      gun.turn(gunK, dt, jet.gunFiring || (V.active && gw > 0.5));
       canopy.rotation.x = -(V.active ? V.canopy || 0 : acReal.canopy || 0) * 38 * DEG;
     },
   };

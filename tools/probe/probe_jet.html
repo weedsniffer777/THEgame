@@ -19,7 +19,7 @@ const sun = new THREE.DirectionalLight('#fff4e4', 3); s.add(sun, new THREE.Hemis
 Object.assign(viewerAnim, { active: true, cycle: false });
 window.shot = ({ p, t = [0, 2, 0], fov = 30, pose = {}, w = 960, h = 640, ortho = 0, bg = '#8796a5', up, sunAt = [6, 14, 5], steps = 160, only, hide }) => {
   Object.assign(viewerAnim, { pitch: 0, roll: 0, yaw: 0, airbrake: 0, gear: 1, flaps: 0, bays: 0, canopy: 0, engine: 0.7, aoa: 0 }, pose);
-  jet.gunFiring = !!pose.gun;
+  jet.gunFiring = !!pose.gun; viewerAnim.gunDoor = pose.gun ? 1 : 0;
   for (let k = 0; k < steps; k++) jet.animate({ input: {}, gear: 0 }, (window.__t = (window.__t || 0) + 0.03));
   r.setSize(w, h); s.background = bg ? new THREE.Color(bg) : null; const cg = jet.cg || new THREE.Vector3(0, 1.9, -0.6);
   const c = ortho ? new THREE.OrthographicCamera(-ortho * w / h / 2, ortho * w / h / 2, ortho / 2, -ortho / 2, 0.1, 200) : new THREE.PerspectiveCamera(fov, w / h, 0.03, 300);

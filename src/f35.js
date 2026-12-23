@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { loadGltfJson } from './gltf.js';
 import { splitAirframe, REGIONS, classify } from './damage.js';
 import { tagTextures } from './paint.js';
-import { viewerAnim, clipGeometry, afterburner } from './jet.js';
+import { viewerAnim, clipGeometry } from './jet.js';
+import { plume } from './plume.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pieces, subset, pivotOn, ragged } from './rig.js';
 import { addPilots } from './pilot.js';
@@ -136,7 +137,7 @@ export async function loadF35(url, cfg) {
   model.remove(gltf.scene);
   const hull = M.Airframe, mat = hull.material;
   for (const o of all) if (o !== hull) o.userData.noSplit = true;
-  const under = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.40, 0.41, 0.43, THREE.SRGBColorSpace), metalness: 0.25, roughness: 0.55 });   // (the doors: the skin's grey)
+  const under = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.353, 0.369, 0.376, THREE.SRGBColorSpace), metalness: 0.55, roughness: 0.47 });   // (the doors: the skin's grey)
   const gearMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.90, 0.90, 0.89, THREE.SRGBColorSpace), metalness: 0.15, roughness: 0.45 });   // (gear legs and hubs: white)
   const tyreMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0, roughness: 0.85 });
   const pitMat = new THREE.MeshStandardMaterial({ color: 0x2a2c2f, metalness: 0.2, roughness: 0.75 });
@@ -586,10 +587,9 @@ export async function loadF35(url, cfg) {
     for (let i = 0; i < p0.length; i += 3) { const t = Math.min(1, Math.max(0, (PETAL_Z - NOZ.z - p0[i + 2]) / (PETAL_Z - NOZ.z - zb))), q = 1 + (k - 1) * t; pP.array[i] = p0[i] * q; pP.array[i + 1] = p0[i + 1] * q; }
     pP.needsUpdate = true;
   };
-  const flames = [afterburner(cfg.afterburner, { width: 2.1, length: 1.3, gain: 1.6 })];
+  const flames = [plume({ w: 0.95 * NOZ.r, len: 8, cells: 8, core: { w: 0.95 * NOZ.r, h: 0.95 * NOZ.r, at: 0.24 } })];   // (plume.js)
   // (the glowing disc and the flame as wide as the nozzle's exit, widening and narrowing with the petals: animate)
-  const FLAME_R = 0.95 * NOZ.r / 0.198;
-  for (const f of flames) { f.group.position.copy(NOZP); f.group.position.z = zb + NOZ.z + 0.02; f.group.scale.set(FLAME_R, FLAME_R, 1.5); f.group.children[0].position.z = 0.15; model.add(f.group); model.updateMatrixWorld(true); partObj('tail')?.attach(f.group); }
+  for (const f of flames) { f.group.position.copy(NOZP); f.group.position.z = zb + NOZ.z + 0.02; model.add(f.group); model.updateMatrixWorld(true); partObj('tail')?.attach(f.group); }
   model.traverse(o => { if (o.isMesh && !o.material.transparent) o.material.side = THREE.DoubleSide; });
 
   // (the damage split hangs the surfaces' hinges straight onto their parts, leaving each with its hinge's tilt as its
@@ -623,7 +623,7 @@ export async function loadF35(url, cfg) {
   const jet = { gearRig, surfaces: s, leFlaps: extra, stores: new THREE.Group(),
     object, model, setPaint: async () => {},
     flareSpots: [{ p: [0.9, 1.9, -4.6], d: [0.3, -1, -0.1] }, { p: [-0.9, 1.9, -4.6], d: [-0.3, -1, -0.1] }],
-    cg: CG.clone(), nozzles: [NOZP.clone()], plumeLen: 5.5, hazeBig: 1.35,
+    cg: CG.clone(), nozzles: [NOZP.clone()], plumeLen: 1.5, hazeBig: 1.35,
     rails, railKinds: ['long', 'long', 'long', 'long', 'long', 'long', 'ir', 'ir'],
     stations: { rails: rails.slice(6), kinds: ['ir', 'ir'], special: { long: rails.slice(0, 6), gbomb: [gbAt(1), gbAt(-1)], agm } },
     helmet: true, bayRig: bays,   // (a helmet sight: its seekers look where the pilot looks (the aim point), not only down the nose)
@@ -713,13 +713,12 @@ export async function loadF35(url, cfg) {
       }
       canopy.rotation.x = (V.active ? V.canopy || 0 : acReal.canopy || 0) * 40 * DEG;
       const ab = THREE.MathUtils.clamp(((ac.engine ?? 0) - 1) / 0.1, 0, 1), mil = THREE.MathUtils.clamp(ac.engine ?? 0, 0, 1);
-      for (const f of flames) f.update(mil, ab, time);
       // (the petals: flared wide open at idle (28 % out at the exit), closed down 18 % at full dry power, wide open again
       // in full burner)
       const want = ab > 0 ? 0.82 + 0.46 * ab : 1.28 - 0.46 * THREE.MathUtils.smoothstep(mil, 0.15, 1);
       petalK += (want - petalK) * Math.min(1, 0.06);
       dilate(petalK);
-      for (const f of flames) f.group.scale.set(FLAME_R * petalK, FLAME_R * petalK, 1.5);
+      for (const f of flames) { f.update(mil, ab, time, petalK); for (const c of f.group.children.slice(1)) c.scale.set(petalK, petalK, 1); }
     },
   };
   return jet;

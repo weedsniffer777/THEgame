@@ -17,6 +17,7 @@ from embreex.rtcore_scene import EmbreeScene
 from embreex.mesh_construction import TriangleMesh
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from unwrap import smooth, unwrap
+from apart import apart
 
 SC = 0.0995
 SIZE, REACH, CONE = 3072, float(os.environ.get('REACH', 1.2)), float(os.environ.get('CONE', 60))   # (the texture's side; how the layout is cut up: tried out for the tightest fit)
@@ -227,6 +228,7 @@ for k, r in (('NoseWheel', 0.165), ('MainWheelL', 0.27), ('MainWheelR', 0.27)):
     T_ = pieces[k]; mid = (T_.min((0, 1)) + T_.max((0, 1))) / 2; q = T_ - mid; hub = np.hypot(q[..., 1], q[..., 2]).max(1) < r
     put_piece(k, 'rubber', T_[~hub]); put_piece(k, 'white', T_[hub])
 
+apart(meshes, list(meshes), first=('Flap', 'Ail', 'LeF', 'Rud', 'Stab', 'Noz'))
 # one layout for every painted piece
 keys = [k for k in meshes if k[1] == 'skin']; b = 0; Q, M, T, own = [], [], [], []
 for k in keys:
