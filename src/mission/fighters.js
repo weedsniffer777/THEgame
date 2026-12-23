@@ -34,6 +34,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       // (a loop: only with room under it, not high up where the thin air won't carry it round, and not straight after one)
       const canLoop = (d, s) => d.pos.y - terrain.heightAt(d.pos.x, d.pos.z) > 900 && d.pos.y < 6000 && !(s.loopCool > 0);
       const s = d.fs; if (!s) return this.place(d);
+      const onNose = () => -_a.set(0, 0, 1).applyQuaternion(ac.quat).dot(_to) > Math.cos(0.3);
       if (d.wait) return;                                                  // (held back until the mission sends it)
       s.t += dt; s.mslT -= dt; s.cool -= dt; s.loopCool = (s.loopCool || 0) - dt;
       // a take-off run (mission2.js lift): along the ground, joining the runway's line if it has one (s.rw) and rolling down
@@ -61,6 +62,16 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       const to = _to.subVectors(ac.pos, d.pos), dist = to.length(); to.divideScalar(Math.max(dist, 1));
       // an escort: the jet it guards (another of its group once that one's down; none left: it fights on its own)
       if (d.guard && (!d.guard.alive || d.guard.falling || d.guard.gone)) { d.guard = d.pickGuard?.(d) || null; if (!d.guard && s.mode === 'escort') { s.mode = live ? 'attack' : 'patrol'; s.t = 0; } }
+      // a raider (d.raid: Mission 11): after our bombers, not us, but for a while (s.usT) once we've hit it, had it break from a
+      // missile of ours, or sat on its tail
+      const prey = d.raid?.(d) || null;
+      if (prey) {
+        s.usT = (s.usT || 0) - dt;
+        const hp = d.dmg.bodyHp; if (hp < (s.hpWas ?? hp) - 0.01 || s.mode === 'evade') s.usT = Math.max(s.usT, 12 + Math.random() * 8); s.hpWas = hp;
+        if (s.think - dt <= 0 && dist < 1300 && live && onNose(dist) && Math.random() < 0.35) s.usT = Math.max(s.usT, 9);
+        if (s.usT <= 0 && (s.mode === 'attack' || s.mode === 'patrol')) { s.mode = 'raid'; s.t = 0; s.outT = 0; }
+        else if (s.usT > 0 && s.mode === 'raid') { s.mode = 'attack'; s.t = 0; }
+      } else if (s.mode === 'raid') { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
       const G = d.guard, gDist = G ? G.pos.distanceTo(d.pos) : 0;
       const ourFwd = _of.set(0, 0, 1).applyQuaternion(ac.quat);
       const onOurNose = -ourFwd.dot(to) > Math.cos(0.35);                 // (we point at it)
@@ -130,6 +141,15 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       if (s.mode === 'attack') {
         const lead = dist / (F.mv + 100);
         want.copy(ac.pos).addScaledVector(ac.vel, lead).sub(d.pos).normalize();
+      } else if (s.mode === 'raid') {                                       // a pass at a bomber: in with lead, past it, out and round again
+        const pp = _a.subVectors(prey.pos, d.pos), pr = pp.length(); s.preyR = pr;
+        if (!(s.outT > 0) && (pr < 200 || (pr < 1000 && s.fwd.dot(pp) < 0))) { s.outT = 6 + Math.random() * 4; s.outY = Math.random() < 0.5 ? 0.3 : -0.2; s.outS = Math.random() < 0.5 ? -1 : 1; }
+        if (s.outT > 0) { s.outT -= dt; want.copy(s.fwd).setY(s.outY).addScaledVector(_b.set(-s.fwd.z, 0, s.fwd.x), 0.35 * s.outS).normalize(); if (pr > 3500) s.outT = 0; }
+        else {
+          want.copy(prey.pos).addScaledVector(prey.vel, pr < 1500 ? pr / (F.mv + s.speed * 0.5) : Math.min(20, pr / (s.speed + 60))).sub(d.pos);
+          if (pr < 420) want.y += 60;                                       // (over the top of it, never into it)
+          want.normalize();
+        }
       } else if (s.mode === 'defend') {
         const right = _b.crossVectors(s.fwd, UP).normalize();
         if (s.t > 1.8 && s.t < 2.1) s.breakDir = -s.breakDir;               // (a reversal)
@@ -192,7 +212,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       if (s.mode !== 'loop') { s.fwd.y = THREE.MathUtils.clamp(s.fwd.y, -0.6, 0.75); s.fwd.normalize(); }
       s.bank += THREE.MathUtils.clamp((s.mode === 'loop' ? 0 : wantBank) - s.bank, -F.rollRate * dt, F.rollRate * dt);
       // its speed: faster in a dive, slower climbing, toward its fighting speed
-      const target = s.mode === 'escort' ? THREE.MathUtils.clamp(G.vel.length() + (s.gap2 || 0) / 15, 120, F.vMax) : s.mode === 'patrol' ? F.speed[0] + 20 : s.mode === 'attack' && dist > 2500 ? F.vMax : s.mode === 'attack' ? Math.min(F.speed[1], Math.max(F.speed[0], ac.vel.length() + 15)) : F.speed[1];   // (running in: fast; closing in: just faster than us, so it turns tight enough to stay on us)
+      const target = s.mode === 'escort' ? THREE.MathUtils.clamp(G.vel.length() + (s.gap2 || 0) / 15, 120, F.vMax) : s.mode === 'patrol' ? F.speed[0] + 20 : s.mode === 'raid' ? (s.preyR > 2500 || s.outT > 0 ? F.vMax : prey.vel.length() + 85) : s.mode === 'attack' && dist > 2500 ? F.vMax : s.mode === 'attack' ? Math.min(F.speed[1], Math.max(F.speed[0], ac.vel.length() + 15)) : F.speed[1];   // (running in: fast; closing in: just faster than us, so it turns tight enough to stay on us)
       s.speed += THREE.MathUtils.clamp(target - s.speed, -F.accel * dt, F.accel * dt) - 9.81 * s.fwd.y * dt * 0.5;
       s.minV = s.mode === 'escort' ? 140 : 140 + 60 * (1 - hiK) / 0.35;
       // (and never past the type's real top speed, a Mach number that rises with height: F.mach [low, high], the speed of
@@ -208,6 +228,19 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       d.obj.quaternion.setFromRotationMatrix(_m).multiply(_q.setFromAxisAngle(_z, s.bank + (fx.wobble || 0) * 0.25 * Math.sin(d.age * 1.8)));
       d.obj.position.copy(d.pos);
       // its weapons
+      if (s.mode === 'raid') {                                             // the bomber it's on: cannon in bursts, and where the mission lets it, a missile
+        const pr = prey.pos.distanceTo(d.pos), lead = _a.copy(prey.pos).addScaledVector(prey.vel, pr / F.mv).sub(d.pos).normalize();
+        const on = s.fwd.dot(lead); s.gap -= dt;
+        if (s.burst > 0) {
+          s.burst -= dt; s.acc += dt * F.rate;
+          while (s.acc >= 1) { s.acc -= 1;
+            const dir = _b.copy(s.fwd).lerp(lead, on > Math.cos(F.gunCone * 2) ? F.lay : 0).add(_c.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(F.scatter)).normalize();
+            hostile.fire(_c.copy(d.pos).addScaledVector(s.fwd, 6), dir, d.vel, F.dmg, F.mv, false, d.def?.label || 'Fighter'); }
+          if (s.burst <= 0) s.gap = F.burstGap[0] + Math.random() * (F.burstGap[1] - F.burstGap[0]);
+        } else if (on > Math.cos(F.gunCone * 1.6) && pr < F.gunRange * 1.15 && s.gap <= 0) { s.burst = F.burst[0] + Math.random() * (F.burst[1] - F.burst[0]); s.acc = 1; }
+        if (d.bmsl > 0 && pr > 1800 && pr < 6500 && on > Math.cos(0.2) && Math.random() < dt * 0.6) { d.bmsl--; hostile.launch(d, F.mslKind, prey); }
+        return;
+      }
       if (!live) return;
       const nose = s.fwd.dot(to);
       // cannon: short bursts, our jet close and near its nose (the lead: its rounds go where it points)

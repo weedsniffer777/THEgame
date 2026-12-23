@@ -137,12 +137,12 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
     rounds.push({ p: p.clone(), prev: p.clone(), start: p.clone(), v: dir.clone().multiplyScalar(speed).add(carry), t: 0, dmg, dark: Math.random() < 0.35, friend, by });
   }
   // an enemy heat seeker off `from` (a drone: launched from under its nose, along its heading) at our jet
-  function launch(from, kind) {
+  function launch(from, kind, target = PLAYER) {   // (target: or one of our bombers, Mission 11)
     const cfg = kind === 'long' ? H.long : H.missile;
     const obj = proto.clone(true); scene.add(obj);
     const fwd = _a.set(0, 0, 1).applyQuaternion(from.obj.quaternion).normalize();
     const p = from.pos.clone().addScaledVector(fwd, 3).add(_b.set(0, -1.2, 0));
-    const m = { obj, p, prev: p.clone(), v: from.vel.clone(), dir: fwd.clone(), t: 0, target: PLAYER, trail: weapons.trails.start(), owner: 'enemy', kind: 'ir', cfg,
+    const m = { obj, p, prev: p.clone(), v: from.vel.clone(), dir: fwd.clone(), t: 0, target, trail: weapons.trails.start(), owner: 'enemy', kind: 'ir', cfg,
       motor: cfg.motor, life: cfg.life, seen: new Set(), o: p.clone(), flown: 0, by: from.def?.label || 'Fighter' };
     S.missiles.push(m);
     return m;
@@ -188,6 +188,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       const f = { foe: true, flare: true, def: { hitRadius: 0 }, pos: p, vel: v, t: 0, life: H.flare.life * (0.85 + 0.3 * Math.random()), sd: 0, last: p.clone(), get alive() { return this.t < this.life; } };
       flares.push(f); pair.push(f);
     }
+    if (d.friend) return pair[0];   // (our own bombers': only for the missile that's after them)
     // (each of our missiles near and seeing the pair: one roll of its own, any missile: flares and chaff together)
     for (const m of S.missiles) {
       if (m.owner !== 'player' || m.t >= 1e9 || !m.target || m.target.flare || m.ground) continue;
@@ -258,6 +259,10 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
         let hitD = null; for (const d of weapons.drones) if (d.alive && !d.hidden && segDist(r.prev, r.p, d.pos) < (d.def.hitRadius || 7) * 0.8) { hitD = d; break; }
         if (hitD) { r.t = 1e9; weapons.hitDrone(hitD, closest(r.prev, r.p, hitD.pos), r.dmg); continue; }
       } else if (PLAYER.alive && segDist(r.prev, r.p, ac.pos) < H.round.hitR) { r.t = 1e9; playerHit(closest(r.prev, r.p, ac.pos), r.dmg, r.prev, r.p, r.by); continue; }
+      else {
+        let f = null; for (const d of weapons.friends) if (d.alive && !d.falling && segDist(r.prev, r.p, d.pos) < d.def.hitRadius * 0.55) { f = d; break; }
+        if (f) { r.t = 1e9; weapons.hurtFriend(f, closest(r.prev, r.p, f.pos), r.dmg * (f.roundK || 1)); continue; }
+      }
       if (r.p.y < terrain.heightAt(r.p.x, r.p.z)) {
         r.t = 1e9;
         if (Math.random() < 0.3) S.fx.push({ kind: 'smoke', dust: 1, p: r.p.clone().setY(terrain.heightAt(r.p.x, r.p.z) + 0.5), v: new THREE.Vector3(0, 3, 0), t: 0, life: 1.4, s: 0.5, seed: Math.random(), spread: 1, fade: 0.5 });
@@ -274,7 +279,9 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       if (m.t > M.ignite && m.t < M.ignite + M.motor) m.v.addScaledVector(m.dir, M.thrust * dt);
       if (m.t > M.ignite) { m.v.y -= G * dt * 0.3; m.v.multiplyScalar(1 - M.drag * speed * dt); }
       // a flare burning ahead of it, inside its seeker's view: it may take it instead (each judged once)
-      if (m.target === PLAYER && !M.sure) for (const f of flares) {   // (sure: the flare lesson's: main.js hands it its flare)
+      // (after one of our bombers: it throws out flares as the missile nears, which take it now and then; ours do as well)
+      if (m.target?.friend && !m.bf && m.p.distanceToSquared(m.target.pos) < 2200 * 2200) { m.bf = true; const d = m.target; let f = null; for (let k = 0; k < 3; k++) f = foePair(d); if (Math.random() < 0.35) m.target = f; }
+      if ((m.target === PLAYER || m.target?.friend) && !M.sure) for (const f of flares) {   // (sure: the flare lesson's: main.js hands it its flare)
         if (f.foe || m.seen.has(f) || !f.alive) continue;
         _a.subVectors(f.pos, m.p); const r = _a.length();
         if (_a.dot(m.dir) < Math.cos(H.flare.view) * r) continue;
@@ -314,10 +321,11 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
         // (sure: how near it comes over this whole step, not only where it is now: at a slow frame rate it could step past us)
         let near = r;
         if (M.sure && tg.player) { _b.subVectors(m.v, tg.vel).multiplyScalar(dt); _c.subVectors(tg.pos, m.p); const k = THREE.MathUtils.clamp(_c.dot(_b) / (_b.lengthSq() || 1), 0, 1); near = _c.addScaledVector(_b, -k).length(); }
-        if (m.target && m.t > 0.6 && near < (tg.player ? M.fuse : 5)) {
+        if (m.target && m.t > 0.6 && near < (tg.player ? M.fuse : tg.friend ? M.fuse + 9 : 5)) {
           m.t = 1e9; weapons.explode(m.p, tg.vel, tg.player ? 0.8 : 0.5);
           // (sure: the flare lesson's missile: it never loses us, and brings the jet down)
           if (tg.player && M.sure) { S.hurt = { by: m.by, t: S.simT || 0 }; S.onSure?.(); return; }
+          if (tg.friend) weapons.hurtFriend(tg, m.p, tg.missileHit ?? 55);
           if (tg.player) playerBlast(m.p, M.warhead, M.blast, m.by);
         }
       } else {

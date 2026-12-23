@@ -125,8 +125,8 @@ export function createMap(root, terrain) {
       if (!d.alive || d.falling || d.hidden) continue;
       const [x, y] = P(d.pos.x, d.pos.z); if (x < -8 || y < -8 || x > px + 8 || y > px + 8) continue;
       const hd = Math.atan2(d.vel.x, -d.vel.z), L = 5.5 * dpr;
-      G.save(); G.translate(x, y); G.rotate(hd); G.beginPath(); G.moveTo(0, -L * 1.15); G.lineTo(L * 0.75, L * 0.8); G.lineTo(-L * 0.75, L * 0.8); G.closePath(); G.fillStyle = '#ff4637'; G.fill(); G.restore();
-      cores.push([x, y, hd, L, d.priority]);
+      G.save(); G.translate(x, y); G.rotate(hd); G.beginPath(); G.moveTo(0, -L * 1.15); G.lineTo(L * 0.75, L * 0.8); G.lineTo(-L * 0.75, L * 0.8); G.closePath(); G.fillStyle = d.friend ? '#2f7dff' : '#ff4637'; G.fill(); G.restore();
+      cores.push([x, y, hd, L, d.priority, d.friend]);   // (friend: our own bombers, Mission 11, blue)
     }
     for (const m of missiles) {
       const [x, y] = P(m.p.x, m.p.z); if (x < -8 || y < -8 || x > px + 8 || y > px + 8) continue;
@@ -140,8 +140,8 @@ export function createMap(root, terrain) {
       else { g.globalAlpha = 0.45; g.drawImage(G.canvas, 0, 0); }
       g.restore();
     }
-    for (const [x, y, hd, L, pri] of cores) {
-      g.save(); g.translate(x, y); g.rotate(hd); dart(L); g.fillStyle = '#ff4b3e'; g.fill();
+    for (const [x, y, hd, L, pri, ours] of cores) {
+      g.save(); g.translate(x, y); g.rotate(hd); dart(L); g.fillStyle = ours ? '#5a9dff' : '#ff4b3e'; g.fill();
       if (pri) { g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 0.9 * dpr; g.lineJoin = 'round'; g.stroke(); }   // (white rim: priority targets only)
       g.restore();
     }
@@ -199,7 +199,7 @@ export function createMap(root, terrain) {
   // big as fits maxW x maxH (css px); on it the area's red edge (outside it hatched), the enemies' routes as red lines
   // with an arrowhead at their end, the player's way in as a dashed white line to a white arrow where they start, the
   // enemies as red darts. Points are world [x, z].
-  update.drawBriefing = (cv, maxW, maxH, { area: poly, heading, start, pathIn = [], routes = [], foes = [], bases = [], fit = null, pad: pad0 = null, startUp = 0, res = 1, bg = null }) => {
+  update.drawBriefing = (cv, maxW, maxH, { area: poly, heading, start, pathIn = [], routes = [], ways = [], friends = [], foes = [], bases = [], fit = null, pad: pad0 = null, startUp = 0, res = 1, bg = null }) => {
     const dpr = Math.min(devicePixelRatio || 1, 2) * res, a = -heading * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     const R = ([x, z]) => { const dx = x - start[0], dz = z - start[1]; return [dx * ca - dz * sa, dx * sa + dz * ca]; };   // (metres, turned)
     // (framed on the area and the way in; or, given fit, on those points, filling the whole box round them)
@@ -234,9 +234,10 @@ export function createMap(root, terrain) {
     };
     // the enemies' routes
     g.lineCap = 'round'; g.lineJoin = 'round';
-    for (const r of routes) {
-      path(r); g.shadowColor = 'rgba(255,70,55,0.5)'; g.shadowBlur = 2 * dpr; g.strokeStyle = '#ff4b3e'; g.lineWidth = 1.1 * dpr; g.stroke();
-      g.shadowBlur = 0; head(r[r.length - 2], r[r.length - 1], '#ff4b3e');
+    for (const r of [...routes, ...ways]) {   // (ways: our own bombers', blue)
+      const blue = ways.includes(r), col = blue ? '#4d95ff' : '#ff4b3e';
+      path(r); g.shadowColor = blue ? 'rgba(61,139,255,0.6)' : 'rgba(255,70,55,0.5)'; g.shadowBlur = 2 * dpr; g.strokeStyle = col; g.lineWidth = (blue ? 1.8 : 1.1) * dpr; g.stroke();
+      g.shadowBlur = 0; head(r[r.length - 2], r[r.length - 1], col);
     }
     // the way in: dashed white, up to where the player starts
     if (pathIn.length > 1) { path(pathIn); g.setLineDash([6 * dpr, 6 * dpr]); g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1.6 * dpr; g.stroke(); g.setLineDash([]); }
@@ -257,6 +258,7 @@ export function createMap(root, terrain) {
       }
       for (const [x, z, sq] of b.guns || []) { const [gu, gv] = spreadOut(u, v, ...Q([x, z]), r), q = 1.8 * dpr; g.fillStyle = col; if (sq) g.fillRect(gu - q, gv - q, q * 2, q * 2); else { g.beginPath(); g.arc(gu, gv, q, 0, Math.PI * 2); g.fill(); } }
     }
+    for (const f of friends) dart(f, '#5a9dff', 'rgba(61,139,255,0.9)', 6 * dpr);
     for (const f of foes) dart(f, '#ff4b3e', 'rgba(255,70,55,0.9)', (fit ? 6.5 : 5) * dpr);   // (zoomed: bigger, overlapping a little is fine)
     dart(start, '#ffffff', 'rgba(255,255,255,0.75)', (fit ? 10 : 8) * dpr);
   };

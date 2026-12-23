@@ -587,6 +587,9 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   }
   // enemyProto may be one prototype or a list of { proto, count }
   const roster = Array.isArray(enemyProto) ? enemyProto.flatMap(e => Array(e.count).fill(e.proto)) : Array(cfg.drones).fill(droneProto);
+  // ({ friend: true }: our own side's, Mission 11's bombers. They're flown, drawn, damaged and heard like the rest but kept in
+  // a list of their own, so nothing that looks for an enemy (locks, the gun, the HUD, the kills) ever finds one)
+  const side = Array.isArray(enemyProto) ? enemyProto.flatMap(e => Array(e.count).fill(!!e.friend)) : [], friends = [];
   const drones = [], partsGone = (P) => { for (const n in P) if (P[n].broken) return true; return false; };
   await lodReady();
   for (let k = 0; k < roster.length; k++) {
@@ -598,9 +601,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     d.props = []; d.spinners = []; d.obj.traverse(o => { if (o.userData.prop) d.props.push(o); if (o.userData.spinY) d.spinners.push(o); });
     d.dmg = new Damage(d.model, scene, terrain, emit);
     d.lod = lodOf(d.obj, d.lods, { pieces: () => !d.alive || d.falling || d.bay > 0 || d.dmg.dead || partsGone(d.dmg.parts) });
-    drones.push(d);
+    if (side[k]) { d.friend = true; friends.push(d); } else drones.push(d);
     placeDrone(d, k);
   }
+  const flying = drones.concat(friends);
   function placeDrone(d, k = Math.random() * 8) {
     d.dmg.repair(); d.dmg.keep = null; d.cr = null;
     lastAt.delete(d); lastAt.delete(d.obj);   // its old smoke and flame trails ended where it went down
@@ -641,6 +645,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       const P = d.dmg.parts, gone = (n) => !!P[n]?.broken;
       if (gone('wingOuterL') || gone('wingOuterR') || gone('wingInnerL') || gone('wingInnerR') || gone('tail') || (P.stabL && gone('stabL') && gone('stabR'))) killDrone(d);
     }
+    // (one of our bombers, hurt: a trail of smoke from its middle, thicker the weaker it is)
+    if (d.friend && !d.falling && d.hp < 70 && Math.random() < 0.3 + 0.7 * (1 - d.hp / 70)) emit('smoke', d.pos, d.vel, d);
     if (d.falling) {                          // going down: flown by what's left of the airframe, burning, until it hits
       if (d.detonateAt != null && (d.age >= d.detonateAt || d.pos.y < terrain.heightAt(d.pos.x, d.pos.z) + 30)) { if (S.detonateOK(d)) detonate(d); else d.detonateAt = null; }
       // coming apart on the way down: besides what was actually done to it, one or two more pieces at random moments
@@ -907,11 +913,11 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   }
   function killDrone(d) {
     if (d.falling) return;
-    d.killedBy = d.lastHit || 'other'; S.kills.push({ d, by: d.killedBy });
+    d.killedBy = d.lastHit || 'other'; if (!d.friend) S.kills.push({ d, by: d.killedBy });
     // will it blow up? Lost a wing: it tumbles for a while first (the tanks go as it comes apart); anything else
     // (fuselage, tail, fire): it goes at once
     // the last one standing: it never just blows apart, and it always goes down burning (the ending watches it)
-    const last = drones.every(o => o === d || !o.alive || o.falling);
+    const last = !d.friend && drones.every(o => o === d || !o.alive || o.falling);
     if (last) { if (d.track && !d.dmg.keep && !d.dmg.fatal('nose')) { d.dmg.keep = new Set(['nose']); d.dmg.restore('nose'); } d.dmg.ablaze(); }   // (and keeps its nose: see step; not where the nose was the kill: a bomber's goes)
     if (!last && S.detonateChance(d) && S.detonateOK(d)) {
       const P = d.dmg.parts, wing = ['wingInnerL', 'wingInnerR', 'wingOuterL', 'wingOuterR'].some(n => P[n]?.broken);
@@ -926,7 +932,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const _cp = new THREE.Vector3();
   function collisions() {
     if (!jet.damage || jet.damage.burning) return;
-    for (const d of drones) {
+    for (const d of flying) {
       if (!d.alive) continue;
       const R = (d.def.hitRadius || cfg.hitRadius) * 0.6 + 4;
       if (d.pos.distanceToSquared(ac.pos) > R * R) continue;
@@ -1098,7 +1104,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // comes back on as it becomes the last
     const standing = drones.filter(d => d.alive && !d.falling);
     if (standing.length === 1 && standing[0].track && !standing[0].dmg.keep && !standing[0].dmg.fatal('nose')) { const d = standing[0]; d.dmg.keep = new Set(['nose']); d.dmg.restore('nose'); }
-    for (const d of drones) flyDrone(d, dt);
+    for (const d of flying) flyDrone(d, dt);
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(ac.quat);   // own vector: _v/_w are reused below
     // guns
     S.flash[0] = Math.max(0, S.flash[0] - dt); S.flash[1] = Math.max(0, S.flash[1] - dt);
@@ -1940,7 +1946,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     return [c || [0, 1.628, -6.9]];
   })();
   const trailOwners = [{ key: 'player', n: CTS.length }];
-  for (const d of drones) {
+  for (const d of flying) {
     const eng = d.props.filter(p => p.userData.prop === 1);          // one disc per engine (front of each pair)
     trailOwners.push({ key: d, n: eng.length || 1, eng });
   }
@@ -1979,7 +1985,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // ours: from between the two nozzles, or one from each
     const CGc = jet.cg || CG;
     CTS.forEach((CT, i) => { _ct.set(CT[0], CT[1], CT[2]).sub(CGc).applyQuaternion(quat).add(pos); contrailPoint(i, _ct, playerAlive ? sm2(pos.y) : 0); });
-    for (const d of drones) {
+    for (const d of flying) {
       const l0 = lineOf.get(d), owner = trailOwners.find(o => o.key === d);
       const k = d.alive && !d.falling ? sm2(d.pos.y) : 0;
       if (d.prefill > 0 && !d.hidden && k > 0.01) d.obj.updateMatrixWorld(true);
@@ -1998,8 +2004,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // propellers (contra-rotating, 4 blades): each rendered frame they step a fixed share of the gap between blades,
     // 1/8: small enough that the eye sees continuous motion (bigger steps read as stutter or a backwards crawl).
     // Going down, the engines wind down and they turn slower.
-    if (dt > 0) for (const d of drones) if (d.spinners.length && d.obj.visible && !d.falling) for (const p of d.spinners) p.rotateY(p.userData.spinY * dt);
-    if (dt > 0) for (const d of drones) if (d.props.length && d.obj.visible) for (const p of d.props) if (!p.userData.still) p.rotateX(p.userData.prop * (Math.PI / 2) * (d.falling ? 0.05 : 0.125));   // (about the pivot's own axis: it carries a turn from being re-parented)
+    if (dt > 0) for (const d of flying) if (d.spinners.length && d.obj.visible && !d.falling) for (const p of d.spinners) p.rotateY(p.userData.spinY * dt);
+    if (dt > 0) for (const d of flying) if (d.props.length && d.obj.visible) for (const p of d.props) if (!p.userData.still) p.rotateX(p.userData.prop * (Math.PI / 2) * (d.falling ? 0.05 : 0.125));   // (about the pivot's own axis: it carries a turn from being re-parented)
     const cam = camera.position;
     // tracers
     tracers.begin(renderer);
@@ -2207,7 +2213,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   }
 
   return {
-    S, drones, warheadBlast, storesLeft, bombsFalling,
+    S, drones, friends, warheadBlast, storesLeft, bombsFalling,
     // (dev: the enemies run ahead of us, ENEMIES x5) one more step of the enemy aircraft alone: their clock (tracks,
     // turns, breaks) and their flight, nothing of ours
     // an enemy's rocket (an attacker's pods): from p along dir, carried by its velocity; it bursts on the ground and
@@ -2222,7 +2228,15 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       hitFx(at, d.vel); d.dmg.hit(at, d.vel, dmg); d.lastHit = 'aa';
       if (d.dmg.dead) killDrone(d); else S.onHit?.(d);
     },
-    foeStep(dt) { S.simT = (S.simT || 0) + dt; for (const d of drones) flyDrone(d, dt); },
+    // one of our bombers hit (dmg in its own strength, d.hp: mission/escort.js): it smokes as it weakens, loses a stabiliser
+    // when badly hurt, and goes down once there's nothing left
+    hurtFriend(d, at, dmg) {
+      if (!d.alive || d.falling) return;
+      hitFx(at, d.vel); d.hp = (d.hp ?? 100) - dmg; d.hitT = S.simT || 0;
+      if (d.hp < 45 && !d.dmg.parts.stabL?.broken && !d.dmg.parts.stabR?.broken) d.dmg.breakPart(Math.random() < 0.5 ? 'stabL' : 'stabR', d.vel, 5);
+      if (d.hp <= 0) { d.lastHit = 'foe'; d.dmg.breakPart(Math.random() < 0.5 ? 'wingOuterL' : 'wingOuterR', d.vel, 8); killDrone(d); }
+    },
+    foeStep(dt) { S.simT = (S.simT || 0) + dt; for (const d of flying) flyDrone(d, dt); },
     setFiring(on, now) {
       if (on && !S.firing && (isMsl(S.sel) || S.sel === 'agm') && S.allow.missile) fireMissile(now);
       S.firing = on;
@@ -2231,7 +2245,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     select(k) { S.selected = k; S.sel = SLOTS[k - 1] || null; S.lock = 0; },
     breakOff, toLoop,
     clearLine: (a, b) => clearLine(a, b),
-    placeDrones() { drones.forEach((d, k) => placeDrone(d, k)); },
+    placeDrones() { flying.forEach((d, k) => placeDrone(d, k)); },
     // a kill that doesn't count (the tutorial: rammed as the player died): off the tally, whole again and back on its way
     unkill(d) { const i = S.kills.findIndex(k => k.d === d); if (i >= 0) S.kills.splice(i, 1); placeDrone(d); },   // around wherever the player is now (or on their tracks)
     resetStats() { S.kills.length = 0; S.shots = 0; S.hits = 0; },

@@ -30,6 +30,7 @@ function migrate(r) {
     if (s.fresh.includes('free:*')) s.fresh.push('mode:free');
     s.unlocked.maps = ['engadin']; s.fresh = s.fresh.filter(f => !f.startsWith('free:'));
   }
+  // (a mission added since: open, and new, for whoever has already beaten the one before it)
   unlockFor(s, v >= VERSION);   // (an older save: what its missions beaten have earned, all at once and not flagged as new)
   s.v = VERSION;
   return s;
@@ -48,8 +49,9 @@ export const UNLOCKS = [
   { by: 'mission7', missions: ['mission10'], maps: ['jungfrau'] },                                   // (the base among the missile launchers)
   { by: 'mission10', planes: ['su30'], missions: ['mission6'] },                 // (the Su-30, for the air battle)
   { by: 'mission6', missions: ['mission5'], maps: ['ticino'] },
-  { by: 'mission5', planes: ['f35', 'f22'], missions: ['mission3'], maps: ['jura'] },              // (both stealth jets, after the siege)
+  { by: 'mission5', planes: ['f35'], missions: ['mission3'], maps: ['jura'] },
   { by: 'mission3', missions: ['mission4'] },
+  { by: 'mission4', planes: ['f22'], missions: ['mission11'] },                  // (the F-22, for the bombers' escort)
 ];
 // brings save.unlocked up to date with save.beaten; anything newly opened goes on save.fresh (the lobby marks it until
 // it's been picked) when flag is set; returns what was newly opened, as the lobby's ids (a jet, 'mission2', 'free:<map>')

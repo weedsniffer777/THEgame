@@ -249,7 +249,7 @@ export function createOverlay() {
       end.innerHTML = `<div class="res ${win ? 'win' : 'fail'}${R.free ? ' free' : ''}"><div class="band">${R.free ? 'Free flight' : win ? 'Mission complete' : 'Mission failed'}</div>
         <div class="box">${cause}<div class="time">${mm}:${ss}</div>
         <div class="cols"><div class="dest"${rows ? '' : ' style="visibility:hidden"'}><span class="lbl">DESTROYED</span><div class="list">${rows}</div></div>
-        <div class="side"><div class="xp"${Math.round(R.xp || 0) > 0 ? '' : ' style="display:none"'}><b>+0</b><span>XP</span></div>${right}</div></div>
+        <div class="side"><div class="xp"${Math.round(R.xp || 0) > 0 ? '' : ' style="display:none"'}><b>+0</b><span>XP</span></div>${R.saved ? `<div class="saved"><i style="-webkit-mask-image:url(${R.saved.pic});mask-image:url(${R.saved.pic})"></i><b>${R.saved.n}</b><span>/${R.saved.of}</span><em>+${R.saved.xp}</em></div>` : ''}${right}</div></div>
         <div class="btns">${win ? replayB + lobbyB : lobbyB + replayB}</div></div></div>`;
       // (the XP counts up from nothing; nothing destroyed or no XP earned: that part isn't shown, the layout kept)
       const xb = end.querySelector('.xp b'), X = Math.max(0, Math.round(R.xp || 0)), t0 = performance.now();

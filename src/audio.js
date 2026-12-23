@@ -312,7 +312,7 @@ export const audio = {
     }
 
     // the enemy jets: the nearest few heard, each where it is, with doppler; a close pass gets the flyby
-    const drones = weapons.drones || [], want = [];
+    const drones = weapons.friends?.length ? weapons.drones.concat(weapons.friends) : weapons.drones || [], want = [];
     for (const d of drones) {
       if (!d.alive || d.falling || d.gone || d.wait || d.parked || !d.obj?.visible) continue;
       const big = /Bomber|Radar/.test(d.def?.label || ''), r = rel(d.pos);

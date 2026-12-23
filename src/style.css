@@ -1105,6 +1105,22 @@ body.halted.flare-cue .t-flare, body.halted.gear-cue .t-gear { animation-play-st
 #prog .of { font-size: 0.78em; opacity: 0.7; margin-left: calc(-3px * var(--hk, 1)); }
 #prog.up .n, #prog.up svg { color: #fff; fill: #fff; transition: none; } #prog.up svg circle[fill="none"] { stroke: #fff; }
 #prog[hidden] { display: none; }
+/* the bombers' escort: how many of ours are left (their silhouette in our blue), how far along they are toward the enemy base */
+#escort { position: absolute; left: 50%; top: calc(max(34px * var(--hk, 1), 7%) + 48px * var(--hk, 1)); height: calc(34px * var(--hk, 1)); transform: translateX(-50%); display: flex; align-items: center; pointer-events: none; color: #fff; font: 600 calc(19px * var(--hk, 1))/1 'B612 Mono', ui-monospace, monospace; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.75)); white-space: nowrap; }
+#escort[hidden] { display: none; }
+body.bigmap #escort { visibility: hidden; }
+#escort .bm, #mend .saved i { display: block; flex: none; width: calc(27px * var(--hk, 1)); height: calc(25px * var(--hk, 1)); background: #5a9dff; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+#escort .n { margin-left: calc(6px * var(--hk, 1)); } #escort .of { font-size: 0.78em; opacity: 0.7; margin-left: calc(2px * var(--hk, 1)); }
+#escort .way { position: relative; width: calc(170px * var(--hk, 1)); height: calc(5px * var(--hk, 1)); margin: 0 calc(9px * var(--hk, 1)) 0 calc(20px * var(--hk, 1)); background: rgba(10,14,20,0.45); box-shadow: 0 0 0 1px rgba(255,255,255,0.35); }
+#escort .way s { position: absolute; left: 0; top: 0; bottom: 0; background: #5a9dff; }
+#escort .way .bm { position: absolute; top: 50%; width: calc(19px * var(--hk, 1)); height: calc(18px * var(--hk, 1)); transform: translate(-50%, -50%) rotate(90deg); background: #fff; }
+#escort svg { height: calc(24px * var(--hk, 1)); width: auto; fill: #ff4b3e; stroke: none; } #escort svg circle { stroke: #ff4b3e; }
+#escort.hit > .bm { background: #ff4b3e; } #escort.hit .n, #escort.hit .of { color: #ff4b3e; opacity: 1; }
+#hud .mark.fr svg { position: absolute; left: -6px; top: -26px; fill: #3d8bff; filter: drop-shadow(0 0 1.5px rgba(0,0,0,0.7)); }
+#hud .mark.fr.hot svg { fill: #fff; }
+#hud .mark.fr u { position: absolute; left: -13px; top: -32px; width: 26px; height: 3px; background: rgba(10,14,20,0.6); }
+#hud .mark.fr u s { position: absolute; left: 0; top: 0; bottom: 0; background: #3d8bff; } #hud .mark.fr.hot u s { background: #fff; }
+#mend .saved { display: flex; align-items: center; justify-content: center; font-size: 18px; margin-top: 8px; } #mend .saved i { width: 30px; height: 28px; margin-right: 8px; } #mend .saved span { opacity: 0.7; font-size: 14px; } #mend .saved em { font-style: normal; color: #5fe08a; margin-left: 12px; font-size: 15px; }
 body.bigmap #prog { visibility: hidden; }
 #basehp svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.7)); }
 #basehp .bg { fill: rgba(0,0,0,0.3); stroke: rgba(150,150,150,0.85); stroke-width: 3.4; }
