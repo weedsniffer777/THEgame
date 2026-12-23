@@ -35,6 +35,10 @@ export function rollAuthority(c, ias) {
   const s = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
   return Math.max(s(0, c.rollFullIAS, ias), (c.rollLowFloor ?? 0.4) * s(15, 45, ias));
 }
+const VEC_G = [12, 14];
+// how much of the post-stall freedom (held) a jet gets at its speed: all of it, but for one with a cap (cfg.vectorFreeG,
+// the F-22) less the more G its wing could pull there, so fast it stays within its normal limits
+export const postStallFree = (ac) => { const f = ac.cfg.vectorFreeG; return f ? 1 - smooth(f[0], f[1], ac.t.gAv || 0) : 1; };
 export class Aircraft {
   constructor(cfg) {
     this.cfg = cfg;
@@ -192,7 +196,7 @@ export class Aircraft {
     // does its help on the back half of a pull-over (nose past the flight path's far side, alpha < 0 while pitching up))
     const side = 1 - Math.max(this.postStall || 0, this._hiK || 0) * Math.max(smooth(95 * DEG, 125 * DEG, Math.abs(alpha)), smooth(25 * DEG, 80 * DEG, -alpha) * smooth(0, 0.2, this.q));
     // (the nozzles never add to a pull already past ~12 G: nothing of theirs by 14, whichever way)
-    const gNow = this.t.g || 1, vG = tv.p * gNow > 0 ? 1 - smooth(12, 14, Math.abs(gNow)) : 1;
+    const gNow = this.t.g || 1, vG = tv.p * gNow > 0 ? 1 - smooth(...(c.vectorG || VEC_G), Math.abs(gNow)) : 1;
     const qdot = capV((c.vectorPitch || 0) * vec * tv.p * pm * vG, this.q, vq) - vDamp * this.q + qr * (c.pitchControl * lockP * pm * inp.pitch * ctl * rot - c.pitchStability * (1 - 0.45 * (this._psk || 0)) * side * Math.sin(alpha) + wob * 0.3 * Math.sin(this.time * 0.9)) - c.pitchDamping * sq * (this.q - this.wFp);
     const rdot = capV((c.vectorYaw || 0) * vec * tv.y * ym, this.r, vq * 0.5) - vDamp * this.r + qr * (c.yawControl * ym * inp.yaw * ctl - c.yawStability * ym * Math.sin(beta) + wob * 0.5 * Math.sin(this.time * 0.7)) - c.yawDamping * sq * this.r;
     const D = this.damageFx;
@@ -206,6 +210,7 @@ export class Aircraft {
     if (ang > 0) { _dq.setFromAxisAngle(_w.normalize(), ang); this.quat.multiply(_dq).normalize(); }
 
     t.speed = V; t.ias = ias; t.mach = mach; t.aoa = alpha / DEG; t.beta = beta / DEG; t.stall = stall;
+    t.gAv = dyn * c.wingArea * c.clMax / (c.mass * G);   // (what its wing could pull at the most, at this speed)
     t.g = _a.dot(_up) / (c.mass * G); t.alt = this.pos.y; t.thrust = thrust; t.dyn = dyn;
   }
 }

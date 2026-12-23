@@ -365,6 +365,8 @@ export const F22 = {
   afterburner: 'spray',
   stealth: 0.4,
   vectorPitch: 9.5,
+  vectorG: [9, 11],         // (G: past the first its nozzles add less and less to a pull, nothing past the second (the Su-30's 12-14))
+  vectorFreeG: [9, 13],     // (and the held airbrake frees the nose less the more G the wing could pull at that speed: not at all past the second)
   vectorYaw: 1.2,
   vectorRollRate: 50,
 };

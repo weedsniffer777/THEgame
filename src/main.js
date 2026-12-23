@@ -12,7 +12,7 @@ import { loadF22 } from './f22.js';
 import { createHangar, reachInside, shelterInView, watchWalls, SHELTER } from './hangar.js';
 import { bakeRigid } from './bake.js';
 import { lodClear, lodWorks, lodStep, lodStats, lodSwitch, shadowCopies } from './lod.js';
-import { Aircraft } from './flight/aircraft.js';
+import { Aircraft, postStallFree } from './flight/aircraft.js';
 import { instruct } from './flight/instructor.js';
 import { CameraRig } from './camera.js';
 import { createSky, setSun, setTimeOfDay } from './world/sky.js';
@@ -338,11 +338,11 @@ hostile.PLAYER.stealth = PCFG.stealth ?? 1;   // (the F-35: seen and engaged fro
   for (const gear of [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1]) states.push({ gear });
   for (const k of ['pitch', 'roll', 'yaw']) for (const v of [-1, 1]) states.push({ [k]: v });
   for (const engine of [0, 0.5, 0.95, 1.05, 1.1]) states.push({ engine });
-  states.push({ airbrake: 1 }, { canopy: 1 }, { flaps: 1 }, { mach: 2 }, { aoa: 20 }, { bays: 1 }, { fold: 1 });   // (bays: the F-35's weapon bay doors; fold: its parked wing fold)
+  states.push({ airbrake: 1 }, { canopy: 1 }, { flaps: 1 }, { mach: 2 }, { aoa: 20 }, { gunDoor: 1 }, { bays: 1 }, { fold: 1 });   // (bays: the F-35's weapon bay doors; fold: its parked wing fold; gunDoor: the F-22's, over its cannon)
   // (left alone: a rocket pod's rocket tips (each hidden as it fires), number decals, damage plates)
   const skip = (o) => { for (let p = o; p; p = p.parent) if (p.userData.tips?.includes(o) || p.userData.decal || p.userData.cap) return true; return false; };
   bakeRigid(jet.model, { skip, probe: (check) => {
-    for (const st of states) { Object.assign(V, { active: true, cycle: false, pitch: 0, roll: 0, yaw: 0, airbrake: 0, engine: 1, aoa: 0, gear: 1, canopy: 0, mach: 0, flaps: 0, bays: 0, fold: 0 }, st); for (let k = 0; k < 4; k++) jet.animate(ac, k * 0.1); check(); }
+    for (const st of states) { Object.assign(V, { active: true, cycle: false, pitch: 0, roll: 0, yaw: 0, airbrake: 0, engine: 1, aoa: 0, gear: 1, canopy: 0, mach: 0, flaps: 0, bays: 0, fold: 0, gunDoor: 0 }, st); for (let k = 0; k < 4; k++) jet.animate(ac, k * 0.1); check(); }
     for (const k of Object.keys(V)) delete V[k];
     Object.assign(V, saved);
     for (let k = 0; k < 120; k++) jet.animate(ac, 0);
@@ -1622,7 +1622,7 @@ function physics(dt) {
   ac.airbrakeCmd = (held('airbrake') || touchBrake) && tutAllow.brake ? 1 : 0;
   // post-stall (held; a jet with thrust vectoring only): the AoA limit lifted, the nozzles' pitch and yaw moment on
   // (touch: the airbrake button does both: a vectoring jet's AoA limit lifted while it's held)
-  const psCmd = ac.airbrakeCmd && tutAllow.brake && ac.cfg.postStallAoA ? 1 : 0;   // (the airbrake lifts it: no key of its own)
+  const psCmd = ac.airbrakeCmd && tutAllow.brake && ac.cfg.postStallAoA ? postStallFree(ac) : 0;   // (the airbrake lifts it: no key of its own)
   ac.postStall = (ac.postStall || 0) + Math.sign(psCmd - (ac.postStall || 0)) * Math.min(Math.abs(psCmd - (ac.postStall || 0)), dt * 3);
   const thUp = tutAllow.throttle && held('throttleUp'), thDown = tutAllow.throttle && held('throttleDown');
   const th = (thUp ? 1 : 0) - (thDown ? 1 : 0);
