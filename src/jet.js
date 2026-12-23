@@ -32,7 +32,7 @@ function hinge(model, name, edge) {
 const BB_VS = `
 attribute vec4 aInst;   // x: position along the plume (0..1), y: half width (m), z: half length (0..1 of plume), w: 0 flame / 1 diamond
 attribute float aSeed;
-uniform float uLen; uniform float uWidth;
+uniform float uLen; uniform float uWidth; uniform vec2 uAsp;   // (uAsp: a flat nozzle's flame, its breadth across and up the nozzle)
 varying vec2 vUv; varying float vT; varying float vKind; varying float vSeed;
 void main() {
   bool flame = aInst.w < 0.5;
@@ -42,7 +42,9 @@ void main() {
   float l = length(ax.xy);
   vec2 dx = l > 1e-3 ? ax.xy / l : vec2(1.0, 0.0), dy = vec2(-dx.y, dx.x);
   float w = aInst.y * uWidth * (flame ? 1.0 + aInst.x * 0.4 : 1.0);
-  float hl = mix(w, max(w, aInst.z * (flame ? uLen : 1.0)), l);
+  vec2 X = normalize(mat3(modelViewMatrix)[0]).xy * uAsp.x, Y = normalize(mat3(modelViewMatrix)[1]).xy * uAsp.y;
+  float w0 = w * length(vec2(dot(X, dx), dot(Y, dx))); if (uAsp.x == uAsp.y) w0 = w; else w *= length(vec2(dot(X, dy), dot(Y, dy)));
+  float hl = mix(w0, max(w0, aInst.z * (flame ? uLen : 1.0)), l);
   c.xy += dx * position.x * hl + dy * position.y * w;
   vUv = position.xy; vT = aInst.x; vKind = aInst.w; vSeed = aSeed;
   gl_Position = projectionMatrix * c;
@@ -91,6 +93,8 @@ void main() {
 // (opts.tint 'blue': a hotter, bluer burner than the default lilac-white: the Su-30's)
 const TINTS = {
   lilac: { core: [[1.0, 0.85, 1.0], [0.55, 0.42, 1.0]], liner: [[1.0, 0.82, 1.0], [0.75, 0.45, 0.9]], hot: [1.0, 0.62, 0.36], cool: [0.45, 0.42, 1.0], dia: [1.0, 0.86, 0.72] },
+  // (the F-22's and F-35's: a white-hot core, going to red-orange, never pink)
+  hot: { core: [[1.0, 0.94, 0.88], [1.0, 0.50, 0.24]], liner: [[1.0, 0.90, 0.78], [1.0, 0.42, 0.20]], hot: [1.0, 0.56, 0.28], cool: [0.62, 0.32, 0.72], dia: [1.0, 0.86, 0.72] },
   blue: { core: [[0.82, 0.93, 1.0], [0.22, 0.42, 1.0]], liner: [[0.78, 0.9, 1.0], [0.22, 0.38, 1.0]], hot: [0.42, 0.6, 1.0], cool: [0.3, 0.36, 1.0], dia: [0.78, 0.86, 1.0] },
 };
 export function afterburner(kind, opts = {}) {
@@ -132,7 +136,7 @@ export function afterburner(kind, opts = {}) {
   geo.instanceCount = seeds.length;
   const plume = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     uniforms: {
-      uLen: { value: 1 }, uWidth: { value: PW }, uGain: { value: PG }, uAB: { value: 0 }, uTime: { value: 0 },
+      uLen: { value: 1 }, uWidth: { value: PW }, uAsp: { value: new THREE.Vector2(...(opts.asp || [1, 1])) }, uGain: { value: PG }, uAB: { value: 0 }, uTime: { value: 0 },
       uHot: { value: C3(TI.hot) }, uCool: { value: C3(TI.cool) }, uDia: { value: C3(TI.dia) }, uDiaK: { value: inner ? 0.5 : 1 },
     },
     vertexShader: BB_VS, fragmentShader: BB_FS,

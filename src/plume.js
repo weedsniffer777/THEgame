@@ -54,7 +54,7 @@ void main() {
   float path = (t1 - t0) / (uR.y * 3.4); sum *= pow(max(path, 1.0), -0.72);
   vec3 c3 = 1.0 - exp(-sum * uGain * uAB * flick);
   // (part glow, part veil: against a bright blue sky pure added light would turn every colour to pale blue)
-  gl_FragColor = vec4(c3, max(c3.r, max(c3.g, c3.b)) * 0.72);
+  gl_FragColor = vec4(c3, max(c3.r, max(c3.g, c3.b)) * 0.4);
 }`;
 
 // the glow inside the nozzle: the burner's face (a disc, or a flat nozzle's slot), hottest in its middle
@@ -62,7 +62,7 @@ const CORE_FS = `
 uniform float uAB; uniform float uTime; varying vec2 vUv;
 void main() {
   vec2 q = (vUv - 0.5) * 2.0; float r = dot(q, q);
-  vec3 c = mix(vec3(1.0, 0.86, 0.60), vec3(1.0, 0.36, 0.13), smoothstep(0.05, 1.1, r)) * uAB * (0.95 + 0.05 * sin(uTime * 47.0));
+  vec3 c = mix(vec3(1.7, 1.55, 1.4), vec3(1.0, 0.55, 0.28), smoothstep(0.35, 1.5, r)) * uAB * (0.95 + 0.05 * sin(uTime * 47.0));
   gl_FragColor = vec4(c, 1.0);
 }`;
 const PV = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { loadGltfJson } from './gltf.js';
 import { splitAirframe, REGIONS, classify } from './damage.js';
 import { tagTextures } from './paint.js';
-import { viewerAnim, clipGeometry } from './jet.js';
+import { viewerAnim, clipGeometry, afterburner } from './jet.js';
 import { plume } from './plume.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pieces, subset, pivotOn, ragged } from './rig.js';
@@ -587,7 +587,8 @@ export async function loadF35(url, cfg) {
     for (let i = 0; i < p0.length; i += 3) { const t = Math.min(1, Math.max(0, (PETAL_Z - NOZ.z - p0[i + 2]) / (PETAL_Z - NOZ.z - zb))), q = 1 + (k - 1) * t; pP.array[i] = p0[i] * q; pP.array[i + 1] = p0[i + 1] * q; }
     pP.needsUpdate = true;
   };
-  const flames = [plume({ w: 0.95 * NOZ.r, len: 8, cells: 8, core: { w: 0.95 * NOZ.r, h: 0.95 * NOZ.r, at: 0.24 } })];   // (plume.js)
+  const flames = [afterburner('spray', { width: 2.1, length: 1.45, gain: 1.7, tint: 'hot' }), plume({ w: 0.85 * NOZ.r, len: 8, cells: 8, gain: 0.8 })], FLAME_R = 0.95 * NOZ.r / 0.198;   // (the burner's glow, faint shock diamonds in it: plume.js)
+  flames[0].group.scale.z = 1.5; flames[0].group.children[0].position.z = 0.15;
   // (the glowing disc and the flame as wide as the nozzle's exit, widening and narrowing with the petals: animate)
   for (const f of flames) { f.group.position.copy(NOZP); f.group.position.z = zb + NOZ.z + 0.02; model.add(f.group); model.updateMatrixWorld(true); partObj('tail')?.attach(f.group); }
   model.traverse(o => { if (o.isMesh && !o.material.transparent) o.material.side = THREE.DoubleSide; });
@@ -718,7 +719,7 @@ export async function loadF35(url, cfg) {
       const want = ab > 0 ? 0.82 + 0.46 * ab : 1.28 - 0.46 * THREE.MathUtils.smoothstep(mil, 0.15, 1);
       petalK += (want - petalK) * Math.min(1, 0.06);
       dilate(petalK);
-      for (const f of flames) { f.update(mil, ab, time, petalK); for (const c of f.group.children.slice(1)) c.scale.set(petalK, petalK, 1); }
+      { flames[0].update(mil, ab, time); flames[0].group.scale.x = flames[0].group.scale.y = FLAME_R * petalK; flames[1].update(mil, ab, time, petalK); }
     },
   };
   return jet;

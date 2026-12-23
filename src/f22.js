@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { loadGltfJson } from './gltf.js';
 import { splitAirframe, REGIONS, classify } from './damage.js';
 import { tagTextures } from './paint.js';
-import { viewerAnim } from './jet.js';
+import { viewerAnim, clipGeometry, afterburner } from './jet.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { plume } from './plume.js';
 import { pivotOn, ragged, pieces, subset } from './rig.js';
 import { addPilots } from './pilot.js';
@@ -35,47 +36,60 @@ const NOSE = { y: 1.442, z: 3.579, fold: -85.9, slide: 0.112, top: [0, 1.59, 3.6
 
 const std = (color, metalness, roughness, more) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...more });
 
-// The 20 mm rotary cannon in the right shoulder: our own, in a trough deepened under the source's door (its own trough
-// is a few centimetres deep, its gun a plain pipe): six barrels in a turning cluster with a clamp at the muzzle and one
-// half way, the drum they turn in behind, a ramp ahead of the muzzle for the rounds to leave by. The door, given a
-// thickness, ribs and two arms, flips up on its inboard edge.
-const GUN = { x: -1.555, y: 2.335, z: 1.0, x0: -1.665, x1: -1.445, z0: 0.3, z1: 1.2, y0: 2.2 };
+// The 20 mm rotary cannon in the right shoulder: our own, in a long trough under the source's door and a strip of skin
+// ahead of it (cut out of the hull, riding the door): six barrels in a turning cluster with a clamp at the muzzle and
+// one half way, the drum they turn in behind, tilted 5 deg up and just under the skin, so the rounds pass out over a
+// ramp that climbs to the surface ahead of the muzzle. The door, with a thickness, ribs and two arms, flips up on its
+// inboard edge.
+const GUN = { x: -1.555, y: 2.352, z: 1.02, tilt: 5, x0: -1.69, x1: -1.41, z0: 0.29, z1: 1.16, z2: 2.0, y0: 2.2, hx: -1.4, hy: 2.505 };
+const skinAt = (x, z) => 2.366 + (x - GUN.x0) * 0.475 - Math.max(0, z - 1.25) * 0.034;   // (the shoulder's skin, measured)
 function cannon(model, M, mats) {
-  const steel = std(0x3c3e42, 0.85, 0.34), dark = std(0x17181a, 0.3, 0.8), wall = std(0x8d9191, 0.15, 0.6, { side: THREE.DoubleSide });
+  const steel = std(0x44464a, 0.85, 0.34), dark = std(0x17181a, 0.3, 0.8), wall = std(0x8d9191, 0.15, 0.6, { side: THREE.DoubleSide });
   for (const n of ['Gun_metal', 'GunBay_dark']) if (M[n]) { M[n].removeFromParent(); delete M[n]; }
   const add = (geo, mat, p, to) => { const m = new THREE.Mesh(geo, mat); m.position.set(...p); m.userData.noSplit = true; to.add(m); return m; };
   const bay = new THREE.Group(); bay.name = 'gunBay'; model.add(bay);
-  const w = GUN.x1 - GUN.x0, l = GUN.z1 - GUN.z0, cx = (GUN.x0 + GUN.x1) / 2, top = (x) => 2.36 + (x + 1.69) * 0.26;
-  // (the trough: a floor, two sides up to just under the skin, a back wall, the ramp at the front)
-  add(new THREE.PlaneGeometry(w, l - 0.2).rotateX(-Math.PI / 2), dark, [cx, GUN.y0, GUN.z0 + (l - 0.2) / 2], bay);
-  for (const x of [GUN.x0, GUN.x1]) { const h = top(x) - 0.01 - GUN.y0; add(new THREE.PlaneGeometry(l, h).rotateY(Math.PI / 2), wall, [x, GUN.y0 + h / 2, GUN.z0 + l / 2], bay); }
-  add(new THREE.PlaneGeometry(w, 0.17), wall, [cx, GUN.y0 + 0.085, GUN.z0], bay);
-  { const g = new THREE.PlaneGeometry(w, Math.hypot(0.2, 0.15)); g.rotateX(-Math.PI / 2 + Math.atan2(0.15, 0.2) * -1); add(g, wall, [cx, GUN.y0 + 0.075, GUN.z1 - 0.1], bay); }
-  for (const z of [0.52, 0.74, 0.96]) for (const x of [GUN.x0 + 0.004, GUN.x1 - 0.004]) { const h = top(x) - 0.02 - GUN.y0; add(new THREE.BoxGeometry(0.012, h, 0.018), wall, [x, GUN.y0 + h / 2, z], bay); }
-  // the barrels
-  const spin = new THREE.Group(); spin.position.set(GUN.x, GUN.y, 0); bay.add(spin);
-  const L = GUN.z - GUN.z0 - 0.14, R = 0.036, tube = (r0, r1, len, seg = 12, open = false) => new THREE.CylinderGeometry(r1, r0, len, seg, 1, open).rotateX(Math.PI / 2);
+  // the skin over the ramp, out of the hull
+  const pl = (x, y, z, d) => new THREE.Plane(new THREE.Vector3(x, y, z), d); let lid = M.Hull.geometry.index ? M.Hull.geometry.toNonIndexed() : M.Hull.geometry; const rest = [];
+  for (const q of [pl(1, 0, 0, -GUN.x0), pl(-1, 0, 0, GUN.x1), pl(0, 0, 1, -GUN.z1), pl(0, 0, -1, GUN.z2), pl(0, 1, 0, -2.3)]) { rest.push(clipGeometry(lid, q.clone().negate())); lid = clipGeometry(lid, q); }
+  M.Hull.geometry = mergeGeometries(rest.filter(g => g.attributes.position.count));
+  // (the trough: floor and ramp, two sides up to just under the skin, a back wall)
+  const ramp = (z) => { const t = Math.min(1, Math.max(0, (z - 1.12) / (GUN.z2 - 1.12))); return GUN.y0 + (skinAt(GUN.x, GUN.z2) - 0.004 - GUN.y0) * t * (1.5 - 0.5 * t); };
+  const quads = (list, mat) => { const P = []; for (const [a, b, c, d] of list) P.push(...a, ...b, ...c, ...a, ...c, ...d); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return add(g, mat, [0, 0, 0], bay); };
+  const zs = [GUN.z0, 0.7, 1.12, 1.24, 1.36, 1.48, 1.6, 1.72, 1.84, GUN.z2], fl = [], sd = [], { x0, x1 } = GUN;
+  for (let k = 0; k + 1 < zs.length; k++) {
+    const a = zs[k], b = zs[k + 1]; fl.push([[x0, ramp(a), a], [x0, ramp(b), b], [x1, ramp(b), b], [x1, ramp(a), a]]);
+    for (const x of [x0, x1]) sd.push([[x, Math.min(ramp(a), skinAt(x, a)), a], [x, Math.min(ramp(b), skinAt(x, b)), b], [x, skinAt(x, b) - 0.002, b], [x, skinAt(x, a) - 0.002, a]]);
+  }
+  sd.push([[x0, GUN.y0, GUN.z0], [x1, GUN.y0, GUN.z0], [x1, skinAt(x1, GUN.z0), GUN.z0], [x0, skinAt(x0, GUN.z0), GUN.z0]]);
+  quads(fl.slice(0, 2), dark); quads(fl.slice(2), std(0x6d6a66, 0.4, 0.55, { side: THREE.DoubleSide })); quads(sd, wall);   // (the ramp bare metal, browned by the blast)
+  for (const z of [0.52, 0.74, 0.96]) for (const x of [x0 + 0.004, x1 - 0.004]) { const h = skinAt(x, z) - 0.02 - GUN.y0; add(new THREE.BoxGeometry(0.012, h, 0.018), wall, [x, GUN.y0 + h / 2, z], bay); }
+  // the barrels, from the muzzle back
+  const aim = new THREE.Group(); aim.position.set(GUN.x, GUN.y, GUN.z); aim.rotation.x = -GUN.tilt * DEG; bay.add(aim);
+  const spin = new THREE.Group(); aim.add(spin);
+  const L = GUN.z - GUN.z0 - 0.14, R = 0.036, tube = (r0, r1, len, seg = 12) => new THREE.CylinderGeometry(r1, r0, len, seg, 1).rotateX(Math.PI / 2);
   for (let k = 0; k < 6; k++) {
     const a = k * Math.PI / 3, x = Math.cos(a) * R, y = Math.sin(a) * R;
-    add(tube(0.0145, 0.0125, L), steel, [x, y, GUN.z - L / 2], spin); add(new THREE.CircleGeometry(0.0085, 12), dark, [x, y, GUN.z + 0.0008], spin);
+    add(tube(0.0145, 0.0125, L), steel, [x, y, -L / 2], spin); add(new THREE.CircleGeometry(0.0085, 12), dark, [x, y, 0.0008], spin);
   }
-  add(tube(0.057, 0.057, 0.03, 24), steel, [0, 0, GUN.z - 0.05], spin); add(tube(0.055, 0.055, 0.025, 24), steel, [0, 0, GUN.z - 0.36], spin);
-  add(tube(0.068, 0.062, 0.1, 24), steel, [0, 0, GUN.z0 + 0.13], spin); add(tube(0.075, 0.075, 0.09, 24), dark, [GUN.x, GUN.y, GUN.z0 + 0.045], bay);
-  // (shut, a plate of the skin's grey just under the door fills the slivers round it)
-  const plate = add(new THREE.PlaneGeometry(0.31, 1.0).rotateX(-Math.PI / 2).rotateZ(Math.atan2(0.08, 0.271)), std(0x696d70, 0.6, 0.46, { side: THREE.DoubleSide }), [-1.553, 2.382, 0.745], model);
-  // the door, on its inboard edge
-  const D = M.GunDoor, door = new THREE.Object3D(); door.position.set(-1.42, 2.427, 0); model.add(door); model.updateMatrixWorld(true); door.attach(D); if (M.GunDoor_bay) door.attach(M.GunDoor_bay);
-  { const g = D.geometry.clone(), P = g.attributes.position = g.attributes.position.clone(), c = new THREE.Box3().setFromBufferAttribute(P).getCenter(new THREE.Vector3());
-    for (let i = 0; i < P.count; i++) P.setXYZ(i, c.x + (P.getX(i) - c.x) * 0.95, P.getY(i) - 0.016, c.z + (P.getZ(i) - c.z) * 0.985);
-    const m = new THREE.Mesh(g, wall); m.userData.noSplit = true; model.add(m); model.updateMatrixWorld(true); door.attach(m); }
-  for (const z of [0.42, 0.75, 1.08]) add(new THREE.BoxGeometry(0.22, 0.014, 0.02).rotateZ(Math.atan2(0.08, 0.27)), wall, [-0.135, -0.062, z], door);
-  const arms = [0.36, 1.14].map(z => { const a = new THREE.Group(); a.position.set(GUN.x1 - 0.015, GUN.y0 + 0.08, z); add(new THREE.CylinderGeometry(0.008, 0.008, 1, 8).translate(0, 0.5, 0), steel, [0, 0, 0], a); bay.add(a); return a; });
+  add(tube(0.057, 0.057, 0.03, 24), steel, [0, 0, -0.05], spin); add(tube(0.055, 0.055, 0.025, 24), steel, [0, 0, -0.34], spin);
+  add(tube(0.066, 0.061, 0.09, 24), steel, [0, 0, -L + 0.02], spin); add(tube(0.07, 0.07, 0.1, 24), dark, [0, 0, -L - 0.07], aim);
+  // the door, on its inboard edge: the source's own, sunk 3-4 cm into the skin, its corners moved out to lie flush over
+  // the whole opening (its paint with them); the strip ahead rides it
+  const D = M.GunDoor, door = new THREE.Object3D(); door.position.set(GUN.hx, GUN.hy, 0); model.add(door); model.updateMatrixWorld(true);
+  { const g = D.geometry = D.geometry.clone(), P = g.attributes.position = g.attributes.position.clone(), N = g.attributes.normal = g.attributes.normal.clone(), up = new THREE.Vector3(-0.475, 1, 0).normalize();
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i) < -1.555 ? -1.705 : GUN.hx, z = P.getZ(i) < 0.75 ? 0.265 : 1.235; P.setXYZ(i, x, skinAt(x, z) + 0.005, z); N.setXYZ(i, up.x, up.y, up.z); } }
+  door.attach(D); if (M.GunDoor_bay) M.GunDoor_bay.removeFromParent();
+  const lm = new THREE.Mesh(lid, M.Hull.material); lm.userData.noSplit = true; model.add(lm); model.updateMatrixWorld(true); door.attach(lm);
+  { const P = [], q = (x, z) => [x - GUN.hx, skinAt(x, z) - 0.016 - GUN.hy, z], a = GUN.x0 + 0.004, b = GUN.x1 - 0.004; for (const [z, w] of [[0.32, 1.2], [1.2, GUN.z2 - 0.02]]) P.push(...q(a, z), ...q(b, z), ...q(b, w), ...q(a, z), ...q(b, w), ...q(a, w));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); add(g, wall, [0, 0, 0], door); }
+  for (const z of [0.42, 0.75, 1.08, 1.45, 1.85]) add(new THREE.BoxGeometry(0.2, 0.014, 0.02).rotateZ(Math.atan(0.475)), wall, [-1.555 - GUN.hx, skinAt(-1.555, z) - 0.024 - GUN.hy, z], door);
+  const arms = [0.36, 1.14].map(z => { const a = new THREE.Group(); a.position.set(x1 - 0.015, GUN.y0 + 0.08, z); add(new THREE.CylinderGeometry(0.008, 0.008, 1, 8).translate(0, 0.5, 0), steel, [0, 0, 0], a); bay.add(a); return a; });
   const _p = new THREE.Vector3(); let sp = 0, an = 0;
-  return { bay, door, turn(k, dt, fire) {
-    const e = k * k * (3 - 2 * k); door.rotation.z = -e * 104 * Math.PI / 180; bay.visible = k > 0.002; plate.visible = !bay.visible;
+  return { turn(k, dt, fire) {
+    const e = k * k * (3 - 2 * k); door.rotation.z = -e * 112 * DEG; bay.visible = k > 0.002;
     if (dt > 0) { sp += Math.max(-60 * dt, Math.min(260 * dt, (fire ? 55 : 0) - sp)); an += sp * dt; spin.rotation.z = an; }
     // (each arm from the trough's edge to a lug on the door)
-    for (const a of arms) { const c = Math.cos(door.rotation.z), s = Math.sin(door.rotation.z), lx = -0.09, ly = -0.045; _p.set(-1.42 + lx * c - ly * s - a.position.x, 2.427 + lx * s + ly * c - a.position.y, 0); a.scale.y = _p.length(); a.rotation.z = Math.atan2(-_p.x, _p.y); }
+    for (const a of arms) { const c = Math.cos(door.rotation.z), s = Math.sin(door.rotation.z), lx = -0.09, ly = -0.06; _p.set(GUN.hx + lx * c - ly * s - a.position.x, GUN.hy + lx * s + ly * c - a.position.y, 0); a.scale.y = _p.length(); a.rotation.z = Math.atan2(-_p.x, _p.y); }
   } };
 }
 
@@ -166,8 +180,9 @@ export async function loadF22(url, cfg) {
     n.up = new THREE.Object3D(); n.up.position.set(0, NOZ.up, NOZ.hz); n.lo = new THREE.Object3D(); n.lo.position.set(0, NOZ.lo, NOZ.hz); n.all.add(n.up, n.lo); model.updateMatrixWorld(true);
     for (const x of ['', '_hot']) { n.up.attach(M['NozUp' + sd + x]); n.lo.attach(M['NozLo' + sd + x]); }
     n.pv = new THREE.Object3D(); n.pv.position.set(0, NOZ.y, NOZ.z); n.all.add(n.pv);
-    // (the flame, a flat sheet as the nozzle's slot is: plume.js)
-    n.f = plume({ w: 0.47, h: 0.17, len: 7.5, cells: 7, flat: 1, core: { w: 0.445, h: 0.2, at: 0.74 } }); n.f.group.position.z = -0.98; n.pv.add(n.f.group);
+    // (the flame: the burner's glow, flattened as the nozzle's slot is, with faint shock diamonds in it: plume.js)
+    n.ab = afterburner('spray', { width: 1.9, length: 1.45, gain: 1.7, tint: 'hot', asp: [1, 0.5] }); for (const c of n.ab.group.children.slice(0, 2)) c.visible = false; n.ab.group.position.z = -0.42; n.pv.add(n.ab.group);
+    n.f = plume({ w: 0.47, h: 0.17, len: 7.5, cells: 7, flat: 1, gain: 0.8, core: { w: 0.445, h: 0.2, at: 0.74 } }); n.f.group.position.z = -0.98; n.pv.add(n.f.group);
     n.exit = new THREE.Object3D(); n.exit.position.z = -0.9; n.pv.add(n.exit);
     nozzles.push(n);
   }
@@ -225,7 +240,7 @@ export async function loadF22(url, cfg) {
     onLaunch(r) { const b = bays[r.bay]; if (b) { b.want = 1; b.until = clockT + 1.95; } },   // (its doors open for each launch, shutting 1.5 s after it)
     bayOpen(i) { return bays[i]?.k > 0.02; },
     bayReady(i) { return !bays[i] || bays[i].k > 0.9; },
-    muzzles: [body(GUN.x, 2.42, 1.3), body(GUN.x, 2.42, 1.3)],
+    muzzles: [0, 1].map(() => body(GUN.x, GUN.y + 0.02, GUN.z + 0.12)),
     contacts: {
       wheels: [body(1.58, 0.02, -2.2), body(-1.58, 0.02, -2.2), body(0, 0.02, 3.83)],
       airframe: [[body(0, 1.95, 9.4), 'nose'], [body(0, 1.2, 3.0)], [body(0, 1.12, 0.5)], [body(0, 1.35, -4.0)], [body(0.64, 1.6, -7.0), 'tail'], [body(-0.64, 1.6, -7.0), 'tail'], [body(0, 3.3, 5.5), 'canopy'],
@@ -271,7 +286,7 @@ export async function loadF22(url, cfg) {
       for (const n of nozzles) {
         n.d = ease('n' + n.sx, C(sp * SF.vector - n.sx * i.roll * SF.vectorRoll, -SF.vector, SF.vector), dt, SF.vectorW, SF.vectorRate);
         n.up.rotation.x = (n.d + open) * DEG; n.lo.rotation.x = (n.d - open) * DEG; n.pv.rotation.x = n.d * 0.9 * DEG;
-        n.f.update(mil, ab, time, 0.85 + open * 0.035);
+        n.ab.update(mil, ab, time); n.f.update(mil, ab, time, 0.85 + open * 0.035);
       }
       // gear: the doors open first, then the legs come down (the reverse going up)
       const gk = V.active ? (V.gear ?? 1) : (acReal.gear || 0), doorK = SS(gk, 0, 0.18), up = 1 - SS(gk, 0.16, 0.88);
