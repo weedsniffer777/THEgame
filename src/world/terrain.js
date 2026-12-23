@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createNightLights } from './nightLights.js';
 import { FOG_GLSL, fogUniforms } from './sky.js';
 import { WORLD } from '../config.js';
 import { uncountedFetch } from '../ui/loading.js';
@@ -34,7 +35,13 @@ export async function loadTerrain(base) {
   const url = URL.createObjectURL(cBlob);
   const [heights, color] = await Promise.all([loadHeights(hBlob), new THREE.TextureLoader().loadAsync(url)]);
   URL.revokeObjectURL(url);
-  return new Terrain(meta, heights, color);
+  const t = new Terrain(meta, heights, color);
+  // (night in this run: where the towns are, for their lights)
+  if (fogUniforms.uNight.value > 0.01) {
+    const L = await new THREE.TextureLoader().loadAsync(base + 'lights.webp').catch(() => null);
+    if (L) { L.flipY = false; L.wrapS = L.wrapT = THREE.MirroredRepeatWrapping; t.uniforms.uLights.value = L; t.group.add(t.lights = createNightLights(t, L.image)); }
+  }
+  return t;
 }
 // a map's files, fetched once per page and kept (the last few maps): the lobby fetches free flight's picked map in the
 // background (prefetchTerrain), so START finds it already in, as the Engadin the lobby stands on always is; a run
@@ -158,6 +165,7 @@ function rippleTexture() {
   return t;
 }
 
+const NONE = new THREE.DataTexture(new Uint8Array(4), 1, 1); NONE.needsUpdate = true;
 export class Terrain {
   constructor(meta, heights, color) {
     this.w = meta.size[0]; this.h = meta.size[1]; this.s = meta.spacing;
@@ -193,6 +201,8 @@ export class Terrain {
     color.anisotropy = 8;
     color.needsUpdate = true;
 
+    // (the general level of its valleys: a tenth of the land lies below it)
+    { const a = []; for (let i = 0; i < heights.length; i += 97) a.push(heights[i]); a.sort((p, q) => p - q); this.valley = this.hMin + a[Math.floor(a.length * 0.1)] * this.hScale; }
     this.morph = Array.from({ length: 12 }, () => new THREE.Vector2());
     this.uniforms = {
       ...fogUniforms,
@@ -202,6 +212,7 @@ export class Terrain {
       uHMin: { value: this.hMin }, uHScale: { value: this.hScale },
       uMorph: { value: this.morph },
       uBright: { value: WORLD.terrainBrightness }, uRelief: { value: WORLD.terrainRelief }, uSat: { value: WORLD.saturation },
+      uLights: { value: NONE }, uValley: { value: this.valley }, uFlash: { value: new THREE.Vector4(0, 0, 0, 1) }, uFlashK: { value: 0 },   // (night: the towns' glow, the mist's level, the last big blast's light on the ground)
       uTime: { value: 0 }, uRipple: { value: rippleTexture() },
       uShadow: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowPos: { value: new THREE.Vector3() }, uShadowK: { value: 0 }, uShadowSoft: { value: 0.004 },
     };
@@ -237,6 +248,7 @@ export class Terrain {
         uniform ivec2 uSize; uniform float uSpacing; uniform vec2 uOrigin;
         uniform float uBright; uniform float uRelief; uniform float uSat; uniform float uTime; uniform sampler2D uRipple;
         uniform sampler2D uShadow; uniform mat4 uShadowMat; uniform vec3 uShadowPos; uniform float uShadowK; uniform float uShadowSoft;
+        uniform sampler2D uLights; uniform float uValley; uniform vec4 uFlash; uniform float uFlashK;
         in vec3 vWorld;
         layout(location = 0) out highp vec4 outColor;
         #define gl_FragColor outColor
@@ -256,6 +268,16 @@ export class Terrain {
           albedo = pow(albedo, vec3(1.12));   // a little more contrast in the photo
           vec3 col = albedo * uBright * mix(vec3(1.0), shade, uRelief);
           col = max(mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, uSat), 0.0);
+          // night: the eye sees almost no colour by the moon: the photo in cold greys, the moon's side of every slope clearly
+          // lit and the other sunk in the dark, forests black, snow and rock pale
+          float town = 0.0;
+          if (uNight > 0.01) {
+            float lm = dot(albedo, vec3(0.25, 0.55, 0.2));
+            float moonlit = 0.16 + 0.24 * n.y + 1.9 * pow(ndl, 1.25);
+            vec3 nc = mix(vec3(lm), albedo, 0.22) * vec3(0.98, 1.0, 1.02) * (0.7 + 1.2 * smoothstep(0.03, 0.55, lm)) * moonlit * 1.35;
+            col = mix(col, nc, uNight);
+            town = texture(uLights, g / size).r;
+          }
           // water: slightly reflective (sky at grazing angles, a soft sun glint) over the lake's own colour
           if (water > 0.0) {
             vec3 v = normalize(cameraPosition - vWorld);
@@ -267,15 +289,15 @@ export class Terrain {
             float fres = 0.04 + 0.96 * pow(1.0 - max(dot(v, wn), 0.0), 5.0);
             // (the sky it mirrors is the sky of the hour: its horizon and zenith, the glow on the sun's side at dawn and dusk;
             // the haze later tints everything by uTint, so the reflection is divided by it to come out as the sky's own colour)
-            vec3 sky = mix(uSkyH, mix(uSkyH, uSkyZ, 0.5), clamp(r.y * 2.0, 0.0, 1.0)) * (vec3(0.62, 0.72, 0.86) / vec3(0.48, 0.69, 0.87));   // (at noon: as it was tuned)
+            vec3 sky = mix(uSkyH, mix(uSkyH, uSkyZ, mix(0.5, 0.95, uNight)), clamp(r.y * 2.0, 0.0, 1.0)) * (vec3(0.62, 0.72, 0.86) / vec3(0.48, 0.69, 0.87));   // (at noon: as it was tuned)
             sky += uSunGlow * pow(max(dot(r, uSkySun), 0.0), 6.0) * 0.8 * uTwilight;
             sky /= max(uTint, vec3(0.08));
             vec3 wcol = mix(col * 0.9, sky, min(fres * 0.5 + 0.04, 0.55));          // slightly reflective, not a mirror
             // the sun's reflection (the moon's at night): a tight patch of glitter (twinkling cells), not a soft white blob;
             // warm and on the drawn sun at dawn and dusk, cool and fainter under the moon
             float glit = step(0.8, fract(sin(dot(floor(vWorld.xz * 0.9), vec2(12.9898, 78.233)) + floor(uTime * 6.0) * 7.31) * 43758.5453));
-            vec3 gc = mix(mix(vec3(1.0, 0.95, 0.85), vec3(1.0, 0.62, 0.32), uTwilight), vec3(0.7, 0.78, 1.0) * 0.5, uNight) / max(uTint, vec3(0.08));
-            wcol += gc * pow(max(dot(r, normalize(mix(uSunDir, uSkySun, uTwilight))), 0.0), 2500.0) * (0.25 + 1.6 * glit);
+            vec3 gc = mix(mix(vec3(1.0, 0.95, 0.85), vec3(1.0, 0.62, 0.32), uTwilight), vec3(0.8, 0.88, 1.0) * 0.55, uNight) / max(uTint, vec3(0.08));
+            wcol += gc * pow(max(dot(r, normalize(mix(uSunDir, uSkySun, uTwilight))), 0.0), mix(2500.0, 420.0, uNight)) * (0.25 + 1.6 * glit);   // (the moon's path: longer, broader)
             col = mix(col, wcol, water);
           }
           // the player's shadow: their silhouette seen from the sun, on ground beyond them from the sun
@@ -291,6 +313,20 @@ export class Terrain {
             }
           }
           col = applyFog(col, cameraPosition, vWorld);
+          if (uNight > 0.01) {
+            vec3 dv = vWorld - cameraPosition; float dl = length(dv); vec3 rv = dv / dl;
+            vec3 tr = exp(-fogDepth(cameraPosition, rv, dl) * RAYLEIGH);
+            // the towns' own light on their streets and roofs, warm (the points themselves: nightLights.js)
+            col += albedo * vec3(1.0, 0.62, 0.3) * town * 0.36 * tr * uNight;
+            // a big blast lights the ground round it for a moment
+            if (uFlashK > 0.0) { vec3 fd = uFlash.xyz - vWorld; float d2 = dot(fd, fd); col += albedo * vec3(1.0, 0.6, 0.28) * uFlashK * (0.25 + 0.75 * max(dot(n, fd) / sqrt(d2 + 1.0), 0.0)) / (1.0 + d2 / (uFlash.w * uFlash.w)) * tr; }
+            // mist lying in the valleys, pale under the moon, glowing a little over the towns
+            float b2 = 1.0 / 95.0, a2 = 0.0007 * exp(-(cameraPosition.y - uValley - 40.0) * b2);
+            float D = abs(rv.y) < 1e-4 ? a2 * dl : a2 * (1.0 - exp(clamp(-dl * rv.y * b2, -60.0, 60.0))) / (rv.y * b2);
+            float m = (1.0 - exp(-clamp(D, 0.0, 6.0))) * 0.6 * uNight;
+            float glow = textureLod(uLights, g / size, 4.0).r;
+            col = mix(col, vec3(0.040, 0.053, 0.080) + uSunGlow * 0.05 * pow(max(dot(rv, uSunDir), 0.0), 4.0) + vec3(0.09, 0.052, 0.022) * glow, m);
+          }
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -311,6 +347,14 @@ export class Terrain {
       this.morph[i].set(prev + (r - prev) * 0.6, r * 0.95);
     }
   }
+
+  // a blast at night: it lights the ground round it, dying away in half a second or so (tick: every frame); a bigger one, or
+  // one after the last has faded, takes over
+  flash(p, size) {
+    const U = this.uniforms, k = Math.min(size, 6) * 1.1; if (k < U.uFlashK.value) return;
+    U.uFlash.value.set(p.x, p.y + 25, p.z, 60 + 45 * Math.min(size, 6)); U.uFlashK.value = k;
+  }
+  tick(dt) { const k = this.uniforms.uFlashK; if (k.value > 0) k.value = k.value < 0.02 ? 0 : k.value * Math.exp(-dt * 5); }
 
   raw(i, j) { return this.heights[mirror(j, this.h) * this.w + mirror(i, this.w)]; }
 

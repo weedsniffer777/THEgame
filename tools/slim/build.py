@@ -128,6 +128,7 @@ if __name__ == '__main__':
         o = OUT + f[len(IN):]; os.makedirs(os.path.dirname(o), exist_ok=True)
         if f.endswith('.gltf.json'): continue
         if f.endswith('height.png'): jobs.append(('heights', (f, o[:-4] + '.webp')))
+        elif f.endswith('lights.png') and '/terrain/' in f: Image.open(f).convert('L').convert('RGB').save(o[:-4] + '.webp', 'WEBP', quality=70, method=6)   # (where the towns are, for the lights at night)
         elif f.endswith('color.jpg') and '/terrain/' in f: jobs.append(('photo', (f, o[:-4] + '.webp')))
         elif f.endswith('.png'): jobs.append(('texture', (f, o, role.get(f, 'col'))))
         else: copies.append((f, o))

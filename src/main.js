@@ -15,7 +15,7 @@ import { lodClear, lodWorks, lodStep, lodStats, lodSwitch, shadowCopies } from '
 import { Aircraft, postStallFree } from './flight/aircraft.js';
 import { instruct } from './flight/instructor.js';
 import { CameraRig } from './camera.js';
-import { createSky, setSun, setTimeOfDay } from './world/sky.js';
+import { fogUniforms, createSky, setSun, setTimeOfDay } from './world/sky.js';
 import { loadTerrain, prefetchTerrain } from './world/terrain.js';
 import { loadJet, viewerAnim , NOZZLES } from './jet.js';
 import { createHeatHaze } from './heatHaze.js';
@@ -548,7 +548,7 @@ let runT0 = 0;
 // (once the banner is gone, Space, a click or a tap skips the rest of the ending's shots straight to the results)
 const SKIP_AFTER = 2.9;
 function skipEnding(e) {
-  if (!ending.on || ending.card || ending.t < SKIP_AFTER || halt.on) return;
+  if (!ending.on || ending.card || ending.t < SKIP_AFTER + (ending.bs?.at ? 2.7 : 0) || halt.on) return;
   if (e.type === 'keydown' && e.code !== 'Space') return;
   ending.skip = true;
 }
@@ -556,9 +556,9 @@ addEventListener('keydown', skipEnding);
 addEventListener('pointerdown', skipEnding);
 function endingStep(dt) {
   ending.t += dt;
-  if (ending.t > (ending.bs?.at ? 3 : ending.win ? 0.3 : 0.1) && !ending.banner) { ending.banner = true; if (!FREE) showBanner(ending.win ? 'Mission complete' : 'Mission failed', ending.win ? 'win' : 'fail', 2.4); }   // (free flight: no banner over its shots, only the results read Free flight)
+  if (ending.t > (ending.bs?.at ? 3 : ending.win ? 0.3 : 0.1) && !ending.banner && !ending.card) { ending.banner = true; if (!FREE) showBanner(ending.win ? 'Mission complete' : 'Mission failed', ending.win ? 'win' : 'fail', 2.4); }   // (free flight: no banner over its shots, only the results read Free flight)
   if ((ending.skip || ending.t > (ending.win ? 3.8 + (ending.kill ? END_HOLD - 1 : 0.5) + (ending.bs ? ending.bs.T : 0) : 3.4 + (ending.bs ? ending.bs.T : 0))) && !ending.card) {   // the results (or retry), over a softened picture (after the last kill's shot: as long after its hold as ever)
-    ending.card = true; missionEnded = true;
+    ending.card = true; missionEnded = true; hideBanner();
     document.body.classList.add('ending-blur');
     // (won for good by now: kept, so the lobby opens on the next mission not yet beaten)
     const won = BASIC ? 'basic' : BASIC2 ? 'basic2' : BASIC3 ? 'basic3' : TVT ? 'basic4' : MODE;
@@ -777,6 +777,7 @@ weapons.S.onTear = (p) => audio.tear(p);
 let sndStart = true;
 let shake = 0, shakeT = 0, machSide = null, buffet = 0;   // (screen shake: how much, its clock; which side of Mach 1 the jet was)
 weapons.S.onBoom = (p, size) => {             // an explosion: shakes the view, more the bigger and nearer it is
+  if (fogUniforms.uNight.value > 0.01) terrain.flash(p, size);   // (at night it lights the ground round it)
   audio.boom(p, size);
   const d = p.distanceTo(camera.position), reach = 260 + 220 * size;
   if (d < reach) shake = Math.min(1, shake + size * 0.45 * (1 - d / reach) ** 2);
@@ -1849,6 +1850,7 @@ const _shadowM = new THREE.Matrix4(), _clr = new THREE.Color();
 function playerShadow(time) {
   const U = terrain.uniforms;
   U.uTime.value = time;
+  terrain.tick(Math.min(0.1, Math.max(0, time - (terrain.t0 ?? time)))); terrain.t0 = time;
   const h = drawPos.y - terrain.heightAt(drawPos.x, drawPos.z);
   const k = jet.object.visible && !viewer.on ? 0.55 * (1 - THREE.MathUtils.smoothstep(h, 150, 900)) : 0;
   U.uShadowK.value = k;

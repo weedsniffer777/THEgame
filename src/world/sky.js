@@ -31,7 +31,7 @@ export const fogUniforms = {
 export const FOG_GLSL = /* glsl */`
 uniform vec3 uSunDir; uniform vec3 uSkySun; uniform float uTwilight; uniform vec3 uFogColor; uniform vec3 uSunGlow;
 uniform float uFogDensity; uniform float uFogFalloff; uniform vec3 uTint; uniform float uNight; uniform vec3 uSkyH; uniform vec3 uSkyZ;
-const vec3 RAYLEIGH = vec3(0.38, 0.62, 1.0);
+#define RAYLEIGH mix(vec3(0.38, 0.62, 1.0), vec3(0.62, 0.66, 0.72), uNight)   // (by night hardly any colour to it: far ridges stay grey-blue, never brown)
 vec3 fogTint(vec3 rd) { return mix(uFogColor, uSunGlow, pow(max(dot(rd, uSkySun), 0.0), 6.0) * (0.5 + 0.4 * uTwilight)); }
 float fogDepth(vec3 ro, vec3 rd, float dist) {
   float b = uFogFalloff, a = uFogDensity * exp(-ro.y * b);
@@ -58,8 +58,8 @@ export function setSun() {
 // from the sky as it is then). 12 is the noon the game was tuned at.
 // (each key: the colours, the light, `anti` the horizon opposite the sun and `tw` how much of a twilight it is; `low` /
 // `lowEl`: how far the DRAWN sun is pulled down toward `lowEl` degrees, 0 = where the light really is)
-const night = { zenith: [4, 8, 22], horizon: [16, 26, 52], haze: [14, 22, 44], glow: [110, 130, 190], anti: [16, 26, 52], tint: [0.11, 0.16, 0.3],
-  sunCol: [150, 175, 255], sunK: 0.2, hemiSky: [60, 80, 140], hemiGround: [20, 24, 40], hemiK: 0.4, exposure: 1.7, night: 1, tw: 0, low: 0, lowEl: 4 };
+const night = { zenith: [3, 5, 14], horizon: [27, 38, 60], haze: [22, 31, 49], glow: [120, 138, 176], anti: [27, 38, 60], tint: [0.125, 0.15, 0.2],
+  sunCol: [186, 204, 255], sunK: 0.26, hemiSky: [56, 72, 108], hemiGround: [20, 23, 32], hemiK: 0.38, exposure: 1.7, night: 1, tw: 0, low: 0, lowEl: 4 };
 const predawn = { zenith: [14, 22, 62], horizon: [120, 96, 128], haze: [74, 72, 112], glow: [255, 120, 80], anti: [58, 70, 130], tint: [0.5, 0.5, 0.62],
   sunCol: [255, 150, 110], sunK: 0.35, hemiSky: [90, 100, 160], hemiGround: [50, 45, 60], hemiK: 0.55, exposure: 1.5, night: 0.4, tw: 0.85, low: 1, lowEl: -5 };
 const dawn = { zenith: [54, 92, 172], horizon: [255, 196, 150], haze: [232, 178, 154], glow: [255, 150, 80], anti: [176, 150, 198], tint: [1.0, 0.86, 0.76],
@@ -105,7 +105,7 @@ function loadNight() {
   if (nightLoading) return; nightLoading = true;
   const L = new THREE.TextureLoader(); let n = 0;
   const done = () => { if (++n === 2) NIGHT_TEX.has.value = 1; };
-  L.load('textures/sky/milkyway.jpg', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; NIGHT_TEX.milky.value = t; done(); });
+  L.load('textures/sky/milkyway.jpg', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.wrapS = THREE.RepeatWrapping; NIGHT_TEX.milky.value = t; done(); });
   L.load('textures/sky/moon.jpg', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; NIGHT_TEX.moon.value = t; done(); });
 }
 // faint high cloud (wispy cirrus, day and dusk): a tileable value-noise texture made once in code, sampled stretched
@@ -214,30 +214,41 @@ export function createSky() {
         // night: stars (sparse points that twinkle, none near or below the horizon) and the moon where the sun stands
         float moon = 0.0;
         if (uNight > 0.01) {
-          vec3 sp = rd * 140.0, ic = floor(sp), fc = fract(sp) - 0.5;
-          vec3 hs = fract(sin(vec3(dot(ic, vec3(12.9898, 78.233, 37.719)), dot(ic, vec3(63.7264, 10.873, 98.133)), dot(ic, vec3(94.673, 45.164, 7.331)))) * 43758.5453);
-          float star = step(0.982, hs.x) * smoothstep(0.22, 0.0, length(fc + (hs - 0.5) * 0.6)) * (0.3 + 0.7 * hs.y);   // (a round point in 3D: never streaked)
-          vec3 sp2 = rd * 52.0, ic2 = floor(sp2), fc2 = fract(sp2) - 0.5;
-          vec3 h2 = fract(sin(vec3(dot(ic2, vec3(12.9898, 78.233, 37.719)), dot(ic2, vec3(63.7264, 10.873, 98.133)), dot(ic2, vec3(94.673, 45.164, 7.331)))) * 43758.5453);
-          float big = step(0.99, h2.x) * smoothstep(0.2, 0.0, length(fc2 + (h2 - 0.5) * 0.5));
-          float vis = smoothstep(0.02, 0.2, rd.y - dip) * (1.0 - smoothstep(0.0, 1.2, exp(-ang * 2.2)));
-          // the Milky Way: the real sky's panorama (galactic coordinates), turned so its band arcs across ours
+          // stars: a round point in some cells of a grid over the sky, most of them faint, a few bright, each its own
+          // tint from ember to ice; fading into the haze near the horizon and washed out round the moon
+          vec3 st = vec3(0.0);
+          for (int k = 0; k < 2; k++) {
+            float gs = k == 0 ? 120.0 : 42.0;
+            vec3 sp = rd * gs, ic = floor(sp), fc = fract(sp) - 0.5;
+            vec3 hs = fract(sin(vec3(dot(ic, vec3(12.9898, 78.233, 37.719)), dot(ic, vec3(63.7264, 10.873, 98.133)), dot(ic, vec3(94.673, 45.164, 7.331))) + float(k) * 17.0) * 43758.5453);
+            float dd = length(fc + (hs - 0.5) * 0.5) / gs * 1000.0;                            // (thousandths of a radian off it)
+            float mag = pow(hs.y, 5.0);
+            float lit = step(k == 0 ? 0.90 : 0.955, hs.x) * (k == 0 ? 0.2 + 0.9 * mag : 0.55 + 1.8 * mag);
+            st += mix(vec3(1.0, 0.86, 0.72), vec3(0.78, 0.87, 1.0), smoothstep(0.1, 0.6, hs.z)) * lit * smoothstep(k == 0 ? 1.7 : 2.4, 0.3, dd);
+          }
+          float vis = smoothstep(0.015, 0.3, rd.y - dip);
+          float ang0 = acos(clamp(dot(rd, uSunDir), -1.0, 1.0)), full = smoothstep(0.6, 0.95, uNight);
+          float wash = 1.0 - 0.9 * exp(-ang0 * 3.2) * full;
+          // the Milky Way: the real sky's panorama (galactic coordinates), turned so its band arcs across ours; soft and
+          // nearly colourless, as the eye sees it, never a photograph
           vec3 g = mat3(-0.382, 0.032, 0.924, -0.882, 0.287, -0.375, -0.277, -0.958, -0.081) * rd;   // (its bright core low in the west, the band arcing high over the south)
           vec2 guv = vec2(atan(g.x, abs(g.z) < 1e-5 ? -1e-5 : -g.z) / 6.2831853 + 0.5, asin(clamp(g.y, -1.0, 1.0)) / 3.1415927 + 0.5);
-          vec3 mw = texture2D(uMilky, guv).rgb * uHasNight;
-          col += (vec3(0.8, 0.88, 1.0) * (star * 0.55 + big * 1.1) + mw * 1.1) * vis * uNight;
-          // the moon: a real moon's face (full: it stands where the light comes from) on a sphere, darkening a little
-          // to its edge, with a cool halo round it
-          float md = degrees(ang), MR = 1.7;
+          vec3 mw = max(min(textureLod(uMilky, guv, 2.2).rgb, textureLod(uMilky, guv, 5.0).rgb * 1.7) - 0.012, 0.0) * uHasNight;   // (the min: its own bright stars, blurred to blobs, taken out)
+          mw = mix(vec3(dot(mw, vec3(0.3, 0.5, 0.2))), mw, 0.3) * vec3(0.86, 0.95, 1.15);
+          col += (st * 0.75 + mw * 0.24) * vis * wash * uNight;
+          // the moon: a real moon's face (full: it stands where the light comes from), brilliant, its seas only just
+          // showing; round it a tight bright ring of light, then a glow so wide and faint it has no edge
+          float md = degrees(ang0), MR = 0.95;
           vec3 ax = normalize(cross(uSunDir, vec3(0.0, 1.0, 0.0))), ay = cross(ax, uSunDir);
           vec2 mp = vec2(dot(rd, ax), dot(rd, ay)) / sin(radians(MR));
           float mr2 = dot(mp, mp), mz = sqrt(max(1.0 - mr2, 0.0));
           vec2 muv = vec2(atan(mp.x, max(mz, 1e-4)) / 6.2831853 + 0.5, asin(clamp(mp.y, -1.0, 1.0)) / 3.1415927 + 0.5);
-          vec3 face = mix(vec3(0.75), texture2D(uMoon, muv).rgb, uHasNight) * (0.7 + 0.3 * mz);
-          moon = (1.0 - smoothstep(MR - 0.06, MR + 0.04, md)) * smoothstep(0.6, 0.95, uNight);
-          float ang0 = acos(clamp(dot(rd, uSunDir), -1.0, 1.0));
-          col += vec3(0.45, 0.55, 0.85) * (exp(-ang0 * 9.0) * 0.55 + exp(-ang0 * 2.5) * 0.07) * smoothstep(0.6, 0.95, uNight);
-          col = mix(col, face * vec3(1.0, 1.0, 1.04) * 1.9, moon);
+          vec3 face = mix(vec3(0.8), textureLod(uMoon, muv, 0.0).rgb, uHasNight);
+          face = mix(vec3(0.62), face, 0.75) * (0.82 + 0.18 * mz);
+          moon = (1.0 - smoothstep(MR - 0.05, MR + 0.03, md)) * full;
+          float off = max(md - MR, 0.0);
+          col += (vec3(0.62, 0.72, 0.95) * (0.30 * exp(-off * 1.5) + 0.055 * exp(-off * 0.32)) + vec3(0.30, 0.40, 0.62) * 0.05 * exp(-off * 0.055)) * full * (1.0 - moon);
+          col = mix(col, face * vec3(1.0, 0.985, 0.95) * 2.6, moon);
         }
         // (never a NaN: one bad pixel captured into the shelter's reflection map spreads through all of it and turns
         // every shiny surface black)
