@@ -370,7 +370,8 @@ export const F22 = {
 };
 F22.surfaces = { ...SU30.surfaces, aileron: 25, rudder: 28, stabUp: 25, stabDown: 20, stabRoll: 8, leFlap: 25, teFlap: 25, vector: 17, vectorRoll: 5, vectorYaw: 0, vectorRate: 60, vectorW: 9 };
 // its rotary 20 mm, 6 long-range missiles in the main bays, a heat seeker in each side bay
-export const F22_WEAPONS = { flares: 36, gunRate: 100, gunDamage: 0.95, gunSpread: 0.001, missiles: 8, tracerEvery: 2, tracerWidthPx: 3.0 };
+// (its heavy missiles, AIM-260 style: as far as the Su-30's, quicker to lock and much better turning, with a smaller warhead)
+export const F22_WEAPONS = { heavy: { lockRange: 40000, thrust: 430, motorTime: 8, drag: 0.8e-5, life: 50, seekerFov: 10, lockTime: 1.8, reloadTime: 22, maxG: 24, warhead: 280, blast: 50, proximity: 16 }, flares: 36, gunRate: 100, gunDamage: 0.95, gunSpread: 0.001, missiles: 8, tracerEvery: 2, tracerWidthPx: 3.0 };
 
 // The lobby's aircraft cards, in order: the picture (public/ui/jets/, rendered by probe_thumb.html) and what it carries:
 // its fixed weapons (always: the gun and its heat seekers) and the specials it can take on its other stations instead
@@ -389,11 +390,11 @@ export const HANGAR = [
   { id: 'f35', img: 'ui/jets/f35.png', top: 'ui/jets/top/f35.png', fixed: { ir: 2 }, gun: { n: 1, mm: 25 }, special: 'long',
     specials: [['none', 0], ['long', 6], ['gbomb', 2], ['agm', 8]] },
   { id: 'f22', img: 'ui/jets/f22.png', top: 'ui/jets/top/f22.png', fixed: { ir: 2 }, gun: { n: 1, mm: 20 }, special: 'long',
-    specials: [['none', 0], ['long', 6], ['gbomb', 2]] },
+    specials: [['none', 0], ['long', 6], ['heavy', 6]] },
 ];
 // the specials that must be bought with XP in the hangar ('jet:special'); every other one (each jet's default, bare
 // pylons) is the jet's from the start
-export const PRICES = { 'f5:gunpod-rotary': 1500, 'su25:gunpod-twin': 2000, 'su25:bomb250': 3000, 'f16:bomb': 3000, 'su30:heavy': 4500, 'f35:gbomb': 3000, 'f35:agm': 4500, 'f22:gbomb': 4000 };
+export const PRICES = { 'f5:gunpod-rotary': 1500, 'su25:gunpod-twin': 2000, 'su25:bomb250': 3000, 'f16:bomb': 3000, 'su30:heavy': 4500, 'f35:gbomb': 3000, 'f35:agm': 4500, 'f22:heavy': 4500 };
 // the same for jets flown only from the dev kit (no card yet)
 export const DEV_LOADOUTS = [];
 // The specials' stores (each jet's config mass and drag are with its fixed weapons and the special stations bare):
@@ -404,6 +405,7 @@ export const DEV_LOADOUTS = [];
 export const STORES = {
   long: { mass: 152, drag: 0.016, name: 'Long Range Missiles', desc: '' },
   heavy: { mass: 560, drag: 0.04, name: 'Heavy Missiles', desc: '' },   // (an R-37-style missile, 510 kg, with its share of the launchers)
+  'f22:heavy': { mass: 180, drag: 0.016, name: 'Heavy Missiles', desc: '' },   // (a jet's own version of a special: loadout.js storeOf)
   rocket: { mass: 250, drag: 0.04, rockets: 5, name: 'Rockets', desc: '' },
   'gunpod-rotary': { mass: 780, drag: 0.04, gun: { rate: 50, damage: 0.9, tracerEvery: 2 }, mm: 20, name: 'Gun Pods', desc: '' },
   bomb: { mass: 925, drag: 0.05, name: 'Bombs', desc: '' },

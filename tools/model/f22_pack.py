@@ -1,20 +1,25 @@
-"""The F-22 from "F22 Raptor" by Aleksander Kähler (CC-BY 4.0, https://sketchfab.com/3d-models/f22-raptor-e765eb495f0546d7a94fcf48db53ee3b) into the game's form.
+"""The F-22 out of "FREE - Fighter Jet Collection - Low Poly" by bohmerang (CC-BY 4.0) into the game's form.
 
-  python3 -I tools/model/f22_pack.py <f22.glb> originals/models/jets/
+  python3 -I tools/model/f22_pack.py <collection.glb> originals/models/jets/      (needs embreex and scipy's numpy)
 
-The source is already modelled in pieces (fuselage, canopy, flaps, tailplanes, rudders, each gear leg, wheel and door),
-at about its real size, nose +Z, left wing +X. Its transforms are baked, it's scaled x 1.045 (18.9 m long), stood with its
-wheels on y = 0, and the pieces named for src/f22.js. The painted pieces (material 'skin') share a texture layout made
-here (unwrap.py): f22_paint.jpg, f22_normal.png, f22_mr.jpg (tools/paint/f22_paint.py); the others get their materials in
-src/f22.js, by mesh name. The ground disc under the source and its wheels' 10,000-triangle rims are left out (the
-rims are built in code). Writes f22.gltf.json.
+Takes the pack's F-22 meshes (Airframe, Canopy, Cockpit, InstrGlass, LandingOn: the gear down with its doors open;
+LandingOff, the doors shut, only to measure them by), in the game's frame: metres (the source's units x 0.0995: 18.9 m
+long, 13.5 m span), +Z nose, +Y up, +X left wing, the wheels on y = 0. The source models every moving thing as a piece
+of its own between real seams (flaps, tailplanes, rudders, bay doors with their insides, the nozzles' petals, the gun
+in its trough): each is told by its size and place and named for src/f22.js. What can be seen from outside with
+everything shut (rays, embree) is the painted skin, sharing one texture layout (unwrap.py): f22_paint.jpg,
+f22_normal.png, f22_mr.jpg (tools/paint/f22_paint.py); the rest gets plain materials in src/f22.js by mesh name. The
+source is flat-shaded: its normals are smoothed within a crease. Writes f22.gltf.json.
 """
 import base64, json, os, struct, sys
 import numpy as np
+from embreex.rtcore_scene import EmbreeScene
+from embreex.mesh_construction import TriangleMesh
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from unwrap import unwrap
+from unwrap import smooth, unwrap
 
-SC = 1.045
+SC = 0.0995
+SIZE, REACH, CONE = 3072, float(os.environ.get('REACH', 1.2)), float(os.environ.get('CONE', 60))   # (the texture's side; how the layout is cut up: tried out for the tightest fit)
 src, outdir = sys.argv[1], sys.argv[2].rstrip('/') + '/'
 f = open(src, 'rb').read()
 n = struct.unpack('<I', f[12:16])[0]
@@ -46,45 +51,6 @@ def acc(k):
     if st and st != dt.itemsize * nc: r = np.stack([np.frombuffer(BIN, dt, nc, o + st * i) for i in range(a['count'])])
     else: r = np.frombuffer(BIN, dt, a['count'] * nc, o)
     return r.reshape(a['count'], nc) if nc > 1 else r
-
-
-# the source's nodes -> our pieces (its materials: Camoflage the painted skin, Fuselage_Black the insides and undersides)
-GROUPS = [('Left_Outer_Flap', 'AileronL'), ('Right_Outer_Flap', 'AileronR'), ('Left_Inner_Flap', 'FlapL'), ('Right_Inner_Flap', 'FlapR'),
-          ('Left_Elevator', 'StabL'), ('Right_Elevator', 'StabR'), ('Left_Yaw', 'RudderL'), ('Right_Yaw', 'RudderR'),
-          ('Left_Front_Landing_Gear_Fuselage', 'NoseDoorL'), ('Right_Front_Landing_Gear_Fuselage', 'NoseDoorR'),
-          ('Left_Upper_Fuselage', 'MainDoorL'), ('Right_Upper_Fuselage', 'MainDoorR'),
-          ('Front_Landing_Wheel', 'NoseWheel'), ('Landing_Light', 'NoseLight'), ('Front_Landing_Gear', 'NoseLeg'),
-          ('Left_Landing_Gear_Wheel', 'MainWheelL'), ('Right_Landing_Gear_Wheel', 'MainWheelR'), ('Left_Hinge', 'MainHingeL'), ('Right_Hinge', 'MainHingeR'),
-          ('Left_Landing_Gear', 'MainLegL'), ('Right_Landing_Gear', 'MainLegR'), ('Fuselage', 'Hull')]
-MATN = {'Camoflage': 'skin', 'Fuselage_Black': 'dark', 'Engine_black': 'black', 'Cockpit': 'canopy', 'Glossy_white': 'white', 'Metal': 'metal', 'Rubber': 'rubber', 'Default': 'metal', 'Glass': 'glass'}
-geo = {}
-for i, nd in enumerate(nodes):
-    if 'mesh' not in nd: continue
-    chain, k = [], i
-    while k in par: chain.append(nodes[k].get('name', '')); k = par[k]
-    path = '/'.join(chain)
-    if 'Ground' in path: continue
-    piece = next(p for key, p in GROUPS if key in path)
-    W = world(i)
-    for p in J['meshes'][nd['mesh']]['primitives']:
-        mt = J['materials'][p['material']]['name']; mt = next(v for q, v in MATN.items() if q in mt)
-        P = acc(p['attributes']['POSITION']).astype(float); P = (np.c_[P, np.ones(len(P))] @ W.T)[:, :3]
-        Nn = acc(p['attributes']['NORMAL']).astype(float) @ np.linalg.inv(W[:3, :3]); Nn /= np.linalg.norm(Nn, axis=1, keepdims=True) + 1e-12
-        I = acc(p['indices']).astype(np.int64).reshape(-1, 3)
-        if np.linalg.det(W[:3, :3]) < 0: I = I[:, ::-1]
-        if piece.startswith('MainWheel') and mt == 'white': continue   # (the rims: built in code)
-        geo.setdefault((piece, mt), []).append((P, Nn, I))
-meshes = {}
-for k, l in geo.items():
-    b, Ps, Ns, Is = 0, [], [], []
-    for P, Nn, I in l: Ps.append(P); Ns.append(Nn); Is.append(I + b); b += len(P)
-    meshes[k] = [np.concatenate(Ps), np.concatenate(Ns), np.concatenate(Is)]
-ymin = min(m[0][:, 1].min() for k, m in meshes.items() if 'Wheel' in k[0])
-for m in meshes.values(): m[0] = (m[0] - [0, ymin, 0]) * SC
-
-# ---- cuts the source doesn't have: the weapon bays' doors (two under the belly, one in each side's slope) and the wings'
-# leading-edge flaps, taken out of the skin along straight planes. Triangle soups: (n, 3, 6) position and normal.
-soup = lambda m: np.concatenate([m[0][m[2]], m[1][m[2]]], axis=2)
 
 
 def clip(T, nv, d):
@@ -122,92 +88,144 @@ def weld(T):
 def fnorm(T): n_ = np.cross(T[:, 1, :3] - T[:, 0, :3], T[:, 2, :3] - T[:, 0, :3]); return n_ / (np.linalg.norm(n_, axis=1, keepdims=True) + 1e-12)
 
 
-def quads(L):
-    """flat quads (4 corners each, counter-clockwise from outside) as a soup"""
-    T = []
-    for q in L:
-        q = np.array(q, float); n_ = np.cross(q[1] - q[0], q[2] - q[0]); n_ = n_ + np.cross(q[2] - q[0], q[3] - q[0]); n_ /= np.linalg.norm(n_) + 1e-12
-        for a, b, c in ((0, 1, 2), (0, 2, 3)): T.append(np.c_[q[[a, b, c]], np.tile(n_, (3, 1))])
-    return np.array(T)
+# ---- the source's six meshes as triangle soups (n, 3, 3), in the game's frame
+raw = {}
+for i, nd in enumerate(nodes):
+    if 'mesh' not in nd or not nodes[par[i]].get('name', '').startswith('F-22'): continue
+    key = nodes[par[i]]['name'].split('_')[0][4:]; W = world(i)
+    for p in J['meshes'][nd['mesh']]['primitives']:
+        P = acc(p['attributes']['POSITION']).astype(float); P = (np.c_[P, np.ones(len(P))] @ W.T)[:, :3]
+        raw.setdefault(key, []).append(P[acc(p['indices']).ravel().astype(int)].reshape(-1, 3, 3))
+raw = {k: np.concatenate(v) for k, v in raw.items()}
+ymin = raw['LandingOn'][..., 1].min(); xm = (raw['Airframe'][..., 0].min() + raw['Airframe'][..., 0].max()) / 2
+raw = {k: np.stack([-v[..., 2], v[..., 1] - ymin, v[..., 0] - xm], -1) * SC for k, v in raw.items()}
 
 
-# the cockpit's tub: its walls down from the canopy's rim, drawn in a little, to a floor
-P, N_, I = meshes[('Hull', 'canopy')]; key = np.unique(np.round(P / 1e-3).astype(int), axis=0, return_inverse=True)[1].ravel()
-E = np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]]); _, inv, cnt = np.unique(np.sort(key[E], 1), axis=0, return_inverse=True, return_counts=True); rim = E[cnt[inv.ravel()] == 1]
-C0 = np.array([0, 0, P[rim.ravel()][:, 2].mean()]); FL = 1.92
-low = lambda p: np.array([p[0] * 0.8, FL, C0[2] + (p[2] - C0[2]) * 0.86])
-T_ = quads([[P[a_], P[b_], low(P[b_]), low(P[a_])] for a_, b_ in rim]); fl = np.array([[np.r_[low(P[a_]), 0, 1, 0], np.r_[0, FL, C0[2], 0, 1, 0], np.r_[low(P[b_]), 0, 1, 0]] for a_, b_ in rim])
-meshes[('Hull', 'tub')] = weld(np.concatenate([T_, fl]))
+def comps(T, seams=True):
+    """a number per triangle, the same through a connected piece; seams: joined only across edges just two faces share"""
+    I = np.unique(np.round(T.reshape(-1, 3) / 1e-4).astype(np.int64), axis=0, return_inverse=True)[1].reshape(-1, 3)
+    E = np.sort(np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]]), 1); d = {}
+    for e, k in zip(map(tuple, E), np.tile(np.arange(len(T)), 3)): d.setdefault(e, []).append(k)
+    p = list(range(len(T)))
 
-# (the intakes' black ends brought forward, to leave the weapon bays their room)
-m = meshes[('Hull', 'black')]; m[0][:, 2] = np.where(m[0][:, 2] < 3.2, 3.72, m[0][:, 2])
-hull = soup(meshes[('Hull', 'skin')])
-TH = 0.03   # (the doors' thickness)
-
-
-def door(name, u, w, o, u0, u1, z0, z1):
-    """a door in the skin: the plane through o with u across it and w out of it, from u0 to u1 and z0 to z1. Its outside is
-    the skin's own; its inside a flat panel TH in, with a rim."""
-    global hull
-    u, w, o = (np.array(v, float) for v in (u, w, o)); u /= np.linalg.norm(u); w /= np.linalg.norm(w)
-    fn = fnorm(hull); near = (fn @ w > 0.6) & (np.abs((hull[:, :, :3] - o) @ w).min(1) < 0.25)
-    got, rest = prism(hull[near], [(u, u @ o + u0), (-u, -(u @ o + u1)), ((0, 0, 1), z0), ((0, 0, -1), -z1)])
-    hull = np.concatenate([hull[~near], rest]); meshes[(name, 'skin')] = weld(got)
-    # (inside: the outside moved in by TH and turned over; the rim between the two along the open edges)
-    P, N_, I = meshes[(name, 'skin')]; inn = got.copy(); inn[:, :, :3] -= w * TH; inn[:, :, 3:] *= -1; inn = inn[:, ::-1]
-    key = np.unique(np.round(P / 1e-4).astype(int), axis=0, return_inverse=True)[1].ravel(); E = np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]]); Ek = np.sort(key[E], 1)
-    _, inv, cnt = np.unique(Ek, axis=0, return_inverse=True, return_counts=True); rim = E[cnt[inv.ravel()] == 1]
-    meshes[(name, 'bay')] = weld(inn); meshes[(name, 'edge')] = weld(quads([[P[b_], P[a_], P[a_] - w * TH, P[b_] - w * TH] for a_, b_ in rim]))
-    print(name, 'door', len(got), 'tris', P.min(0).round(3), P.max(0).round(3))
+    def r(a):
+        while p[a] != a: p[a] = p[p[a]]; a = p[a]
+        return a
+    for fs in d.values():
+        if seams and len(fs) != 2: continue
+        for g in fs[1:]: p[r(g)] = r(fs[0])
+    return np.array([r(i) for i in range(len(T))])
 
 
-for sx, sd in ((1, 'L'), (-1, 'R')):
-    # (the belly: two doors a bay, meeting in its middle; the slope beside it, from (1.12, 1.1) to (2.0, 2.0): the same)
-    door('BayIn' + sd, (sx, 0, 0), (0, -1, 0), (0, 1.1, 0), 0.07, 0.55, -0.42, 3.5)
-    door('BayOut' + sd, (sx, 0, 0), (0, -1, 0), (0, 1.1, 0), 0.55, 1.03, -0.42, 3.5)
-    door('SideLo' + sd, (sx, 1, 0), (sx, -1, 0), (sx * 1.56, 1.45, 0), -0.27, 0, 0.35, 3.5)
-    door('SideHi' + sd, (sx, 1, 0), (sx, -1, 0), (sx * 1.56, 1.45, 0), 0, 0.27, 0.35, 3.5)
+# ---- which piece is which: (lo, hi) its box, k its triangles; x mirrored to the left
+def airframe(lo, hi, k, sx):
+    sd = 'L' if sx > 0 else 'R'; X0, X1 = (lo[0], hi[0]) if sx > 0 else (-hi[0], -lo[0]); (_, Y0, Z0), (_, Y1, Z1) = lo, hi
+    if k > 2000: return 'Hull'
+    if k > 100 and Z0 < -9: return 'Stab' + sd
+    if k > 100 and X0 > 4.4 and Z1 < -4.2: return 'Aileron' + sd
+    if k > 100 and 1.9 < X0 < 2.1 and 4.4 < X1 < 4.6 and Z1 < -4.2: return 'Flap' + sd
+    if k > 100 and X1 > 6.7: return 'LeFlap' + sd
+    if k > 100 and Y0 > 2.45 and Z1 < -5.2: return 'Rudder' + sd
+    if 30 < k < 40 and Z0 < -7.1 and X0 > 0.1: return ('NozUp' if Y0 > 2 else 'NozLo') + sd
+    if X0 > 1.4 and X1 < 1.7 and 0.27 < Z0 and Z1 < 1.23 and Y0 > 2.3 and sx < 0: return 'GunDoor' if k == 2 else 'Gun' if k == 50 else 'GunBay'
+    if Z0 > -1.8 and Z1 < 2.95 and Y1 < 1.245 and X0 > -0.01:   # (the main bays: two doors each)
+        if X1 < 0.36 and Y0 < 1.2: return 'BayIn' + sd
+        if X0 > 0.3 and (X1 < 0.93 or k == 59 or (k == 6 and X1 > 1.05)): return 'BayOut' + sd
+    if k == 168 and Y0 > 1.2 and Y1 < 1.4: return None   # (the inner doors' links, which would hang across the open bay)
+    return 'Rest'
 
 
-# the leading-edge flaps: the wing's front 0.5 m from x = 2.85 to 6.15 (the leading edge runs (2.7, 1.03) to (6.75, -2.54))
-def ys(T, x, z):
-    """the skin's heights over a plan point"""
-    a, b, c = T[:, 0, :3], T[:, 1, :3], T[:, 2, :3]; d = (b[:, 2] - c[:, 2]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 2] - c[:, 2]); ok = np.abs(d) > 1e-9; dd = np.where(ok, d, 1)
-    l1 = ((b[:, 2] - c[:, 2]) * (x - c[:, 0]) + (c[:, 0] - b[:, 0]) * (z - c[:, 2])) / dd; l2 = ((c[:, 2] - a[:, 2]) * (x - c[:, 0]) + (a[:, 0] - c[:, 0]) * (z - c[:, 2])) / dd
-    m_ = ok & (l1 >= -1e-6) & (l2 >= -1e-6) & (1 - l1 - l2 >= -1e-6); y = (l1 * a[:, 1] + l2 * b[:, 1] + (1 - l1 - l2) * c[:, 1])[m_]
-    return y.min(), y.max()
+pieces = {}
+T = raw['Airframe']; c = comps(T); SN, SU = np.array([0.825, -0.565, 0]), np.array([0.565, 0.825, 0])   # (the side bays' slope: out of it, up along it)
+for x in np.unique(c):
+    t = T[c == x]; lo, hi = t.min((0, 1)), t.max((0, 1)); sx = 1 if lo[0] + hi[0] >= 0 else -1; m = t * [sx, 1, 1]
+    nm = airframe(lo, hi, len(t), sx)
+    if nm == 'Rest' and lo[2] > -1 and hi[2] < 2.7 and (m @ SN).min() > 0.31 and (m @ SN).max() < 0.39 and (m @ SU).min() > 1.78 and (m @ SU).max() < 2.51:
+        nm = ('SideLo' if (m @ SU).mean() < 2.145 else 'SideHi') + ('L' if sx > 0 else 'R')
+    if nm == 'Rest' and lo[2] > -1.8 and hi[2] < 2.95 and hi[1] < 2.1 and not (hi[1] < 1.2 and len(t) < 5): nm = 'WpnBay'   # (the bays' insides and all their fittings)
+    if nm: pieces.setdefault('Hull' if nm == 'Rest' else nm, []).append(t)
+T = raw['LandingOn']; c = comps(T, False)
+for x in np.unique(c):
+    t = T[c == x]; lo, hi = t.min((0, 1)), t.max((0, 1)); sx = 1 if lo[0] + hi[0] >= 0 else -1; sd = 'L' if sx > 0 else 'R'
+    X0, X1 = (lo[0], hi[0]) if sx > 0 else (-hi[0], -lo[0]); k = len(t)
+    if lo[2] > 3: nm = 'NoseDoor' + sd if X0 > 0.12 and hi[1] - lo[1] < 0.35 and (hi[2] - lo[2] > 1.4 or X0 > 0.128) else 'NoseWheel' if k == 716 else 'NoseLeg'
+    elif X0 > 2.2: nm = 'MainDoor' + sd
+    elif k in (76, 83) and hi[1] < 1.2: nm = 'StrutDoor' + sd
+    else: nm = ('MainWheel' if k == 468 else 'MainLeg') + sd
+    pieces.setdefault(nm, []).append(t)
+T = raw['Cockpit']; c = comps(T, False)
+for x in np.unique(c):
+    t = T[c == x]; lo, hi = t.min((0, 1)), t.max((0, 1)); k = len(t)
+    nm = 'CanFrame' if k == 78 else 'Seat' if k == 234 else 'Sight' if lo[1] > 3.02 and lo[2] > 5.8 else 'Screens' if k == 2 else 'Pit'
+    pieces.setdefault(nm, []).append(t)
+pieces = {k: np.concatenate(v) for k, v in pieces.items()}
+pieces['Canopy'] = raw['Canopy']; g = raw['InstrGlass']; pieces['Sight'] = np.concatenate([pieces['Sight'], g[g[..., 2].min(1) > 0]]); pieces['Lights'] = g[g[..., 2].min(1) < 0]
+
+# ---- the skin: what a ray can leave from with everything shut. The gear's doors laid shut (fitted onto LandingOff to
+# ~1 cm; src/f22.js GEAR has the same numbers): a point, the axis (nearly z) and the angle
+SHUT = {'MainDoor': ((2.505, 2.067, -2.22), (-0.0025, 0.0359), -75.0), 'StrutDoor': ((1.039, 1.203, -2.15), (0.0028, -0.0288), 110.4), 'NoseDoor': ((0.193, 1.408, 4.13), (0.0038, 0.0119), -39.6)}
 
 
-CH = 0.5
-for sx, sd, X0, X1 in ((1, 'InL', 2.85, 4.53), (1, 'OutL', 4.53, 6.15), (-1, 'InR', 2.85, 4.53), (-1, 'OutR', 4.53, 6.15)):
-    le = np.array([sx * 4.05, 0, -3.57]); le /= np.linalg.norm(le); nf = np.array([sx * 3.57, 0, 4.05]); nf /= np.linalg.norm(nf)   # (along the edge outward; forward out of it)
-    d = nf @ np.array([sx * 2.7, 0, 1.03]) - CH
-    wing = (np.abs(hull[:, :, 1] - 2.0).max(1) < 0.45) & ((sx * hull[:, :, 0]).max(1) > 2.0)
-    got, rest = prism(hull[wing], [(nf, d), ((sx, 0, 0), X0), ((-sx, 0, 0), -X1)])
-    whole = hull[wing]; hull = np.concatenate([hull[~wing], rest]); meshes[('LeFlap' + sd, 'skin')] = weld(got)
-    zh = lambda x: (d - nf[0] * sx * x) / nf[2]   # (the cut's z at |x|)
-    caps = []; xs = np.linspace(X0, X1, 5)
-    # its back: a half-round nose about the hinge (half way up), so no gap opens as it droops
-    ring = []
-    for x in xs:
-        z = zh(x); y0, y1 = ys(whole, sx * x, z + 1e-4); r, yc = (y1 - y0) / 2, (y0 + y1) / 2
-        ring.append([np.array([sx * x, yc + r * np.cos(a), z]) - nf * r * np.sin(a) for a in np.linspace(0, np.pi, 7)])
-    for i in range(len(xs) - 1):
-        for j in range(6):
-            q = [ring[i][j], ring[i][j + 1], ring[i + 1][j + 1], ring[i + 1][j]]; caps.append(q if sx < 0 else q[::-1])
-    cap = quads(caps)
-    # its ends, and the wing's faces against them (the two flaps a side meet at the line the wing breaks along)
-    ends = []
-    for x, o_ in ((X0, -sx), (X1, sx)):
-        zb = zh(x); zf = zb + CH / nf[2] - 0.03; col = [(z, *ys(whole, sx * x, z)) for z in np.linspace(zb, zf, 6)]
-        for (za, a0, a1), (zc, c0, c1) in zip(col, col[1:]):
-            q = [[sx * x, a0, za], [sx * x, c0, zc], [sx * x, c1, zc], [sx * x, a1, za]]; ends.append(q if o_ > 0 else q[::-1])
-    e = quads(ends); meshes[('LeFlap' + sd, 'edge')] = weld(np.concatenate([cap, e])); back = e[:, ::-1].copy(); back[:, :, 3:] *= -1
-    meshes[('LeWall' + sd, 'edge')] = weld(back)
-    print('LeFlap' + sd, len(got), 'tris; hinge', [round(v, 3) for v in (sx * X0, (ring[0][0][1] + ring[0][-1][1]) / 2, zh(X0), sx * X1, (ring[-1][0][1] + ring[-1][-1][1]) / 2, zh(X1))])
-# the gun's door, on the right shoulder
-door('GunDoor', (1, 0.2, 0), (-0.2, 1, 0), (-1.42, 2.45, 0), -0.12, 0.12, 1.1, 1.85)
-meshes[('Hull', 'skin')] = weld(hull)
+def shut(nm, Q):
+    if nm[:-1] not in SHUT: return Q
+    o, (tx, ty), a = SHUT[nm[:-1]]; sx = 1 if nm[-1] == 'L' else -1; ax = np.array([tx, ty, 1.0]); ax /= np.linalg.norm(ax); a = np.radians(a); q = Q * [sx, 1, 1] - o
+    return (q * np.cos(a) + np.cross(ax, q) * np.sin(a) + (q @ ax)[..., None] * ax * (1 - np.cos(a)) + o) * [sx, 1, 1]
+
+
+SKIN = [k for k in pieces if k == 'Hull' or k[:-1] in ('Stab', 'Aileron', 'Flap', 'LeFlap', 'Rudder', 'NozUp', 'NozLo', 'BayIn', 'BayOut', 'SideLo', 'SideHi', 'MainDoor', 'StrutDoor', 'NoseDoor') or k == 'GunDoor']
+allT = np.concatenate([shut(k, pieces[k]) for k in SKIN] + [pieces['Canopy']]); sc = EmbreeScene(); TriangleMesh(sc, allT.astype(np.float32))
+rng = np.random.default_rng(3)
+
+
+def seen(T_, rays=48):
+    fn = fnorm(T_); esc = np.zeros(len(T_))
+    for w in ((1/3, 1/3, 1/3), (0.6, 0.2, 0.2), (0.2, 0.6, 0.2), (0.2, 0.2, 0.6)):
+        o = np.einsum('i,nij->nj', np.array(w), T_) + fn * 0.002
+        for _ in range(rays // 4):
+            d = rng.normal(size=o.shape); d /= np.linalg.norm(d, axis=1, keepdims=True); d += fn * 1.001; d /= np.linalg.norm(d, axis=1, keepdims=True)
+            esc += sc.run(o.astype(np.float32), d.astype(np.float32)) < 0
+    return esc / rays
+
+
+meshes = {}
+
+
+def put_piece(nm, mt, T_):
+    if not len(T_): return
+    a = np.linalg.norm(np.cross(T_[:, 1] - T_[:, 0], T_[:, 2] - T_[:, 0]), axis=1); T_ = T_[a > 1e-8]
+    V = T_.reshape(-1, 3); Nn = smooth(V, np.arange(len(V)), 50 if mt == 'skin' else 40)
+    meshes[(nm, mt)] = weld(np.concatenate([V, Nn], 1).reshape(-1, 3, 6))
+
+
+for k in SKIN:
+    T_ = pieces[k]; e = seen(shut(k, T_)); zc, yc = T_[..., 2].mean(1), T_[..., 1].mean(1); xc = np.abs(T_[..., 0].mean(1))
+    if k == 'Hull':   # (the intakes' ducts: inside the hexagon their mouths make, back to the wall they end on)
+        sk = (e > 0.03) | (((xc > 2.0) | (yc > 2.55)) & ~((zc < -1.3) & (zc > -3.3) & (xc < 2.85) & (yc < 2.4)) & (zc < 1.5)); inner = ~sk; hot = inner & (zc < -4.6);   # (the coves the flaps and rudders sit in are skin too: they go with a wing that breaks off)
+        pit = inner & (zc > 3.85) & (yc > 2.2)
+        du = inner & (zc > 0.85) & (zc < 3.6) & (yc > 1.62) & (xc > 0.55) & ~pit
+        for mt, m in (('skin', sk), ('hot', hot)): put_piece(k, mt, T_[m])
+        c_ = T_.mean(1); g_ = ((np.abs(c_[:, 0]) < 0.33) & (c_[:, 2] > 3) & (c_[:, 2] < 5.3) & (c_[:, 1] < 1.95)) | ((np.abs(c_[:, 0]) > 0.85) & (np.abs(c_[:, 0]) < 2.85) & (c_[:, 2] > -3.3) & (c_[:, 2] < -1.56) & (c_[:, 1] < 2.4))   # (the wheels' bays: only there white)
+        put_piece('GearBay', 'bay', T_[inner & ~hot & ~du & g_]); put_piece(k, 'duct', T_[du | (inner & ~hot & ~g_)])
+    elif k.startswith('Noz'): put_piece(k, 'skin', T_[e > 0]) ; put_piece(k, 'hot', T_[e <= 0])
+    else:
+        sk = e > 0.03; put_piece(k, 'skin', T_[sk]); put_piece(k, 'bay' if k[:3] in ('Bay', 'Sid', 'Mai', 'Str', 'Nos', 'Gun') else 'edge', T_[~sk])
+# (the leading-edge flaps: cut in two where the wing breaks, between the flaperon and the aileron)
+FOLD = 4.49
+for sd, sx in (('L', 1), ('R', -1)):
+    for mt in ('skin', 'edge'):
+        m = meshes.pop(('LeFlap' + sd, mt), None)
+        if m is None: continue
+        S = np.concatenate([m[0][m[2]], m[1][m[2]]], axis=2); inn, out_ = clip(S, (-sx, 0, 0), -FOLD)
+        for io, q in (('In', inn), ('Out', out_)):
+            if len(q): meshes[('LeFlap' + io + sd, mt)] = weld(q)
+lt = pieces.pop('Lights')
+for sd, sx in (('L', 1), ('R', -1)): pieces['Light' + sd] = lt[lt[..., 0].mean(1) * sx > 0]
+for k, mt in (('WpnBay', 'bay'), ('Gun', 'metal'), ('GunBay', 'dark'), ('Canopy', 'canopy'), ('CanFrame', 'dark'), ('Seat', 'seat'), ('Pit', 'pit'), ('Screens', 'screen'), ('Sight', 'glass'), ('LightL', 'glass'), ('LightR', 'glass'), ('NoseLeg', 'white'), ('MainLegL', 'white'), ('MainLegR', 'white')):
+    if k in pieces: put_piece(k, mt, pieces[k])
+# (the wheels: the tyre, and the hub inside its rim)
+for k, r in (('NoseWheel', 0.165), ('MainWheelL', 0.27), ('MainWheelR', 0.27)):
+    T_ = pieces[k]; mid = (T_.min((0, 1)) + T_.max((0, 1))) / 2; q = T_ - mid; hub = np.hypot(q[..., 1], q[..., 2]).max(1) < r
+    put_piece(k, 'rubber', T_[~hub]); put_piece(k, 'white', T_[hub])
 
 # one layout for every painted piece
 keys = [k for k in meshes if k[1] == 'skin']; b = 0; Q, M, T, own = [], [], [], []
@@ -217,7 +235,7 @@ for k in keys:
     Q.append(P); M.append(Nn); T.append(I + b); own += [k] * len(I); b += len(P)
 Q, M, T = np.concatenate(Q), np.concatenate(M), np.concatenate(T)
 vown = np.concatenate([[i] * len(meshes[k][0]) for i, k in enumerate(keys)])
-s_, UV, NI = unwrap(Q + vown[:, None] * np.array([0, 100.0, 0]), T.ravel(), reach=2.2)
+s_, UV, NI = unwrap(Q + vown[:, None] * np.array([0, 100.0, 0]), T.ravel(), size=SIZE, reach=REACH, cone=CONE)
 NI = NI.reshape(-1, 3)
 for i, k in enumerate(keys):
     t = NI[[o == k for o in own]]; vs, inv = np.unique(t, return_inverse=True)
@@ -226,7 +244,7 @@ for i, k in enumerate(keys):
 out = {'asset': {'version': '2.0', 'generator': 'f22_pack.py'}, 'scene': 0, 'scenes': [{'nodes': []}], 'nodes': [], 'meshes': [],
        'materials': [{'name': 'skin', 'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicRoughnessTexture': {'index': 2}, 'metallicFactor': 1, 'roughnessFactor': 1}, 'normalTexture': {'index': 1}}] +
                     [{'name': m, 'pbrMetallicRoughness': {'baseColorFactor': c + [1], 'metallicFactor': mm, 'roughnessFactor': r}} for m, c, mm, r in
-                     (('dark', [.05, .05, .055], 0, .8), ('black', [.01, .01, .01], 0, 1), ('canopy', [.6, .45, .2], .3, .1), ('white', [.75, .76, .77], .1, .45), ('metal', [.45, .46, .47], .7, .35), ('bay', [.62, .63, .63], .1, .6), ('edge', [.3, .31, .33], .3, .55), ('tub', [.2, .21, .22], .05, .8), ('rubber', [.02, .02, .02], 0, .85), ('glass', [.9, .9, .9], .1, .1))],
+                     (('dark', [.05, .05, .055], 0, .8), ('hot', [.06, .055, .05], .4, .7), ('duct', [.1, .1, .105], 0, .8), ('canopy', [.6, .45, .2], .3, .1), ('white', [.75, .76, .77], .1, .45), ('metal', [.45, .46, .47], .7, .35), ('bay', [.62, .63, .63], .1, .6), ('edge', [.3, .31, .33], .3, .55), ('pit', [.2, .21, .22], .05, .8), ('seat', [.05, .05, .05], 0, .9), ('screen', [.02, .05, .04], 0, .2), ('rubber', [.02, .02, .02], 0, .85), ("glass", [.9, .9, .9], .1, .1))],
        'textures': [{'source': i, 'sampler': 0} for i in range(3)], 'images': [{'uri': 'f22_paint.jpg'}, {'uri': 'f22_normal.png'}, {'uri': 'f22_mr.jpg'}],
        'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 10497, 'wrapT': 10497}], 'accessors': [], 'bufferViews': [], 'buffers': []}
 mi = {m['name']: i for i, m in enumerate(out['materials'])}

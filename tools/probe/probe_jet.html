@@ -28,5 +28,12 @@ window.shot = ({ p, t = [0, 2, 0], fov = 30, pose = {}, w = 960, h = 640, ortho 
   jet.object.traverse(o => { if (/^part:/.test(o.name)) o.visible = !(pose.off || []).includes(o.name.slice(5)); });
   r.render(s, c); return r.domElement.toDataURL('image/png');
 };
+// a weapon side on, nose to the right, 200 px a metre with an 8 px margin (public/ui/weapons/): window.weapon('aim260') -> { url, w }
+window.weapon = async (type, flat) => {
+  const { makeMissile, MISSILE } = await import('/src/missiles.js'), o = makeMissile(type); o.rotation.y = Math.PI / 2; const q = new THREE.Group().add(o); q.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(q), W = b.max.x - b.min.x + 0.08, H = b.max.y - b.min.y + 0.08, w = Math.round(W * 200), h = Math.round(H * 200), s2 = new THREE.Scene(); s2.environment = s.environment; s2.environmentIntensity = 0.42;
+  const l = new THREE.DirectionalLight('#ffffff', 1.9); l.position.set(-1, 5, 4); s2.add(l, new THREE.HemisphereLight('#ffffff', '#555555', 0.25), q); if (flat) o.traverse(m => { if (m.isMesh) m.material = new THREE.MeshBasicMaterial({ color: 0xffffff, side: 2 }); });
+  const c = new THREE.OrthographicCamera(-W / 2, W / 2, H / 2, -H / 2, 0.1, 20), m = b.getCenter(new THREE.Vector3()); c.position.set(m.x, m.y, 10); c.lookAt(m.x, m.y, 0); r.setSize(w, h); r.setClearAlpha(0); s2.background = null; r.render(s2, c); return { url: r.domElement.toDataURL('image/png'), w: W };
+};
 window.ready = 1;
 </script>

@@ -1,10 +1,12 @@
 """The F-22's skin (its painted pieces share one layout, tools/model/f22_pack.py): a light grey-blue and a darker grey in big
-soft-edged fields, lighter grey edges all round the wings, tailplanes and fins, a low sheen. No markings at all.
+soft-edged fields, so close to each other that they only show in some lights (as on the real one: no camouflage), lighter grey edges all round the wings, tailplanes and fins, a worn metallic sheen. No markings at all.
 
-Each texel knows its place on the airframe (the gear doors taken as shut, so the paint runs on across them) and which
-way it faces: what faces up or down takes the plan view's paint, the fins their own side view's. Panels and doors with
-sawtoothed front and back edges as fine dark lines with a slight groove (the normal map comes from the same lines), a
-strip of lighter tape round the weapon bays' doors, a soft mottle and grain.
+Each texel knows its place on the airframe (the doors taken as shut, so the paint runs on across them) and which way it
+faces: what faces up or down takes the plan view's paint, the fins their own side view's. Panels and doors with
+sawtoothed front and back edges as fine dark lines with a slight groove (the normal map comes from the same lines), each
+panel a shade of its own and its own finish; strips of lighter tape round the weapon bays', side bays' and gear doors;
+touched-up patches, streaks running aft, a soft mottle, grime underneath, CC0 photo smudges (tools/paint/tex/); the
+nozzles' petals and the plates ahead of them burnt bare metal.
 
   python3 tools/paint/f22_paint.py originals/models/jets/
 """
@@ -14,7 +16,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 
 out = sys.argv[1].rstrip('/') + '/'
-N = 2048
+N = 3072
 rng = np.random.default_rng(22)
 
 
@@ -50,18 +52,21 @@ def load(path, want):
 
 GL = out + 'f22.gltf.json'
 names = [m['name'] for m in json.load(open(GL))['meshes'] if m['primitives'][0]['material'] == 0]
-# (the doors shut: src/f22.js GEAR)
-SHUT = {'MainLegL': (0.998, 1.095, 108), 'MainLegR': (-1.038, 1.078, -108), 'MainDoorL': (2.634, 2.025, -107.5), 'MainDoorR': (-2.661, 2.021, 107.5), 'NoseDoorL': (0.422, 1.335, -124.5), 'NoseDoorR': (-0.412, 1.343, 124.5)}
+# (the doors shut: src/f22.js DOORS: a point, the hinge's lean off z, degrees; the left ones, the right mirrored)
+SHUT = {'MainDoor': ((2.505, 2.067, -2.22), (-0.0025, 0.0359), -75), 'StrutDoor': ((1.039, 1.203, -2.15), (0.0028, -0.0288), 110.4), 'NoseDoor': ((0.193, 1.408, 4.13), (0.0038, 0.0119), -39.6)}
+def shut(nm):
+    at, (lx, ly), a = SHUT[nm[:-1]]; sx = 1 if nm[-1] == 'L' else -1; k = np.array([lx * sx, ly, 1]); k /= np.linalg.norm(k); a = np.radians(a * sx)
+    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]]); return np.array([at[0] * sx, at[1], at[2]]), np.eye(3) + np.sin(a) * K + (1 - np.cos(a)) * K @ K
 P, NV, UV, I, G = [], [], [], [], []; b = 0
 for k, nm in enumerate(names):
     p, nv, uv, i = load(GL, nm)
-    if nm in SHUT:
-        x, y, a = SHUT[nm]; c, s_ = np.cos(np.radians(a)), np.sin(np.radians(a)); q = p - [x, y, 0]; p = np.c_[x + q[:, 0] * c - q[:, 1] * s_, y + q[:, 0] * s_ + q[:, 1] * c, p[:, 2]]; nv = np.c_[nv[:, 0] * c - nv[:, 1] * s_, nv[:, 0] * s_ + nv[:, 1] * c, nv[:, 2]]
+    if nm[:-1] in SHUT: at, Q = shut(nm); p = (p - at) @ Q.T + at; nv = nv @ Q.T
     P.append(p); NV.append(nv); UV.append(uv); I.append(i + b); G += [k] * len(i); b += len(p)
 P, NV, UV, I, G = np.concatenate(P), np.concatenate(NV), np.concatenate(UV), np.concatenate(I), np.array(G)
 fn = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); fa = np.linalg.norm(fn, axis=1); fn /= fa[:, None] + 1e-12
 fc = P[I].mean(1)
-isStab = np.array([names[g].startswith('Stab') for g in G]); isFin = np.array([names[g].startswith('Rudder') for g in G]) | ((np.abs(fc[:, 0]) > 1.35) & (fc[:, 2] < -2.4) & (fc[:, 1] > 2.42) & (np.abs(fn[:, 0]) > 0.55)) | (fc[:, 1] > 2.7) & (np.abs(fc[:, 0]) > 1.3)
+isStab = np.array([names[g].startswith('Stab') for g in G]); isNoz = np.array([names[g].startswith('Noz') for g in G])
+isFin = np.array([names[g].startswith('Rudder') for g in G]) | ((np.abs(fc[:, 0]) > 1.25) & (fc[:, 2] < -3.3) & (fc[:, 1] > 2.45) & (np.abs(fn[:, 0]) > 0.55)) | (fc[:, 1] > 2.75) & (np.abs(fc[:, 0]) > 1.25)
 
 # ---- the layout: per texel its triangle, its place and facing
 tri = -np.ones((N, N), np.int64); pos_ = np.zeros((N, N, 3)); nv_ = np.zeros((N, N, 3))
@@ -97,36 +102,39 @@ def outline(sel, f):
         if r: m[r[0], r[1]] = True
     m = ndi.binary_closing(m, iterations=5); d = ndi.gaussian_filter(ndi.distance_transform_edt(m) * C, 3)   # (smoothed: no comb along a slanting edge)
     return lambda q: ndi.map_coordinates(d, ((f(q) - lo) / C - 0.5)[:, ::-1].T, order=1, mode='nearest')
-plan = lambda q: np.c_[np.abs(q[:, 0]), q[:, 2]]
+plan = lambda q: np.c_[np.abs(q[:, 0]), q[:, 2]]; flat2 = lambda q: q[:, [0, 2]]   # (flat2: the two sides apart)
 fin2 = lambda q: np.c_[q[:, 2], (q[:, 1] - 2.4) * 1.13]
-gearD = np.array([names[g][:8] in ('MainDoor', 'NoseDoor', 'MainLegL', 'MainLegR') for g in G])
 dW = outline(~isFin & ~isStab & (fc[:, 0] > -0.2), plan)(pos); dS = outline(isStab & (fc[:, 0] > 0), plan)(pos); dF = outline(isFin & (fc[:, 0] > 0), fin2)(pos)
-edge = np.where(FIN, dF, np.where(STAB, dS, dW)); lim = np.where(FIN, 0.15, np.where(STAB, 0.13, 0.13))
+edge = np.where(FIN, dF, np.where(STAB, dS, dW)); lim = np.where(FIN, 0.24, np.where(STAB, 0.27, 0.27))
 flat = np.where(FIN, 1, ss(0.3, 0.6, np.abs(nrm[:, 1])))
-trim = np.clip((lim - edge) / 0.012 + 0.5, 0, 1) * flat * np.where(FIN | STAB, 1, ss(1.95, 2.05, ax_))   # (the wings', tailplanes' and fins' light edges)
+trim = np.clip((lim - edge) / 0.012 + 0.5, 0, 1) * flat * np.where(FIN | STAB, 1, ss(2.12, 2.2, ax_) * (pz < 1.0))   # (the wings', tailplanes' and fins' light edges)
 
 # ---- the two greys: big fields, their edges wandering a little and soft
 def noise3(q, scale, seed):
     r = np.random.default_rng(seed).random((48, 48, 48)); return ndi.map_coordinates(r, ((q / scale) + 20).T, order=1, mode='wrap') - 0.5
 wob = (noise3(pos, 0.9, 1) + 0.5 * noise3(pos, 0.4, 2)) * 0.5
-def field(poly, f=plan, soft=0.1):
+def field(poly, f=plan, soft=0.13):
     """how far inside a polygon (metres, soft edged), wandering"""
     q = f(pos); pts = np.array(poly, float); lo = pts.min(0) - 1; sz = ((pts.max(0) + 1 - lo) / C).astype(int); im = Image.new('1', tuple(int(v) for v in sz)); ImageDraw.Draw(im).polygon([tuple((p - lo) / C) for p in pts], fill=1)
-    m = np.asarray(im); d = ndi.gaussian_filter((ndi.distance_transform_edt(m) - ndi.distance_transform_edt(~m)) * C, 4)
+    m = np.asarray(im); d = ndi.gaussian_filter((ndi.distance_transform_edt(m) - ndi.distance_transform_edt(~m)) * C, 16)
     v = ndi.map_coordinates(d, ((q - lo) / C - 0.5)[:, ::-1].T, order=1, mode='constant', cval=-1); return ss(-soft, soft, v + wob * 0.55)
 top = ss(-0.12, 0.2, nv_[ty, tx][:, 1])   # (the smoothed normals: no steps from face to face)
 dark = np.zeros(len(T))
 # (on top: the nose behind the radome to round the canopy, the back between the wings, a field across each wing, the tail's)
-for poly in ([(-1, 8.1), (0.5, 7.9), (0.95, 6.3), (0.75, 5.0), (0.35, 4.3), (-1, 4.2)],
-             [(-1, 3.0), (0.7, 3.3), (1.3, 2.2), (2.1, 0.8), (3.3, -0.9), (3.0, -2.4), (1.7, -2.2), (0.9, -3.3), (-1, -3.0)],
-             [(4.0, -1.0), (5.0, -1.7), (5.7, -3.2), (5.0, -4.4), (3.7, -3.6), (3.6, -2.0)],
-             [(-1, -4.3), (0.7, -4.6), (1.3, -5.2), (1.1, -6.6), (-1, -6.6)]): dark = np.maximum(dark, field(poly) * top * ~STAB)
-dark = np.where(STAB, np.maximum(field([(1.6, -5.6), (2.6, -5.9), (3.7, -6.8), (3.2, -8.0), (1.6, -7.6)]) * top, 0), dark)
-dark = np.where(FIN, np.maximum(field([(-2.4, -0.2), (-4.3, 1.5), (-5.6, 1.7), (-6.2, 0.4), (-5.0, -0.2)], fin2), field([(-4.7, 2.4), (-5.6, 3.2), (-6.6, 3.2), (-6.2, 2.2)], fin2)), dark)
+# (laid out after a plan drawing of the real scheme, not symmetrical; its slight skew taken out)
+def dr(L_): return [(x + (9.4 - z) * 0.0385, z - 0.043 * (x + (9.4 - z) * 0.0385) + 0.018 * (9.4 - z)) for x, z in L_]
+for poly in ([(2.0, -0.9), (2.9, -0.9), (3.6, -1.2), (3.95, -1.9), (4.4, -2.5), (5.1, -2.9), (5.8, -3.0), (5.95, -3.5), (5.7, -4.1), (5.2, -4.3), (4.5, -4.15), (3.6, -4.5), (3.0, -4.9), (2.2, -5.1), (1.8, -4.9), (1.7, -3.6), (2.1, -2.9), (2.3, -2.3), (2.2, -1.7), (1.7, -1.4), (1.1, -1.0), (0.95, -0.6), (1.6, -0.5)],
+             [(1.0, 2.3), (1.25, 2.55), (1.6, 2.5), (1.6, 1.7), (1.65, 1.0), (1.6, 0.0), (1.3, -0.6), (0.9, -0.7), (0.6, 0.2), (0.75, 0.9), (1.1, 1.4)],
+             [(-1.05, 3.6), (-0.7, 3.9), (0.3, 4.0), (0.5, 3.5), (0.6, 2.7), (0.7, 2.2), (0.4, 1.7), (0.05, 1.1), (0.3, 0.4), (0.35, 0.0), (0.0, -0.4), (-0.1, -1.0), (0.4, -1.4), (0.5, -1.8), (0.1, -2.2), (0.1, -2.7), (-0.3, -2.9), (-0.7, -2.6), (-0.85, -2.0), (-0.6, -1.2), (-0.8, -0.2), (-0.95, 0.5), (-0.6, 1.2), (-0.6, 1.7), (-1.0, 1.9), (-1.1, 2.6)],
+             [(-2.2, 1.9), (-1.9, 2.2), (-1.5, 2.1), (-1.3, 1.4), (-1.4, 0.4), (-1.7, -0.4), (-1.7, -1.0), (-1.3, -1.5), (-1.3, -2.0), (-1.9, -2.9), (-1.8, -3.7), (-2.3, -4.2), (-2.9, -4.5), (-3.0, -4.2), (-2.5, -3.7), (-2.9, -3.0), (-3.0, -2.3), (-3.3, -1.6), (-3.0, -1.3), (-2.4, -1.1), (-2.3, 0), (-2.3, 1)],
+             [(-4.3, -1.7), (-4.0, -1.6), (-3.6, -1.9), (-3.7, -2.6), (-3.3, -3.5), (-3.75, -4.1), (-3.4, -4.8), (-2.9, -5.2), (-3.6, -5.1), (-4.6, -4.8), (-5.3, -4.9), (-6.2, -5.2), (-7.0, -4.7), (-6.9, -4.1), (-6.3, -3.7), (-5.5, -3.3), (-4.7, -2.9), (-4.4, -2.2)]): dark = np.maximum(dark, field(dr(poly), flat2) * top * ~STAB)
+for poly in ([(1.7, -7.2), (2.1, -6.8), (2.6, -7.2), (2.7, -7.8), (3.4, -8.1), (3.7, -8.6), (3.3, -8.9), (2.6, -8.85), (2.2, -9.0), (1.9, -8.7), (1.9, -8.1), (1.6, -7.7)],
+             [(-3.4, -7.4), (-3.0, -7.5), (-2.8, -8.3), (-3.2, -8.9), (-3.7, -8.9), (-4.0, -9.4), (-4.6, -9.5), (-4.9, -9.1), (-4.4, -8.8), (-4.8, -8.3), (-4.2, -8.4), (-3.9, -8.0)]): dark = np.where(STAB, np.maximum(dark, field(dr(poly), flat2) * top), dark)
+dark = np.where(FIN, field([(-4.5, 0.5), (-4.8, 1.7), (-5.4, 2.1), (-6.1, 1.8), (-6.1, 1.0), (-5.6, 0.75), (-5.5, 0.3)], fin2), dark)
 dark *= 1 - trim
 
 # ---- lines: panels and doors laid out in plan (right side mirrored), on the skin facing that way
-CX, CZ, X0, Z1, D = 1400, 1960, -7.0, 10.2, 0.01
+CX, CZ, X0, Z1, D = 2800, 3920, -7.0, 10.2, 0.005
 def saw(a, b_, period=0.3, amp=0.1, phase=1):
     a, b_ = np.array(a, float), np.array(b_, float); L_ = np.linalg.norm(b_ - a); n = max(2, int(round(L_ / period)) * 2); d = (b_ - a) / L_; perp = np.array([-d[1], d[0]])
     return [tuple(a + (b_ - a) * k / n + perp * (amp * phase if k % 2 else 0)) for k in range(n + 1)]
@@ -136,53 +144,82 @@ def lines(polys, opens=(), w=1):
     im = Image.new('L', (CX * 2, CZ * 2), 0); d = ImageDraw.Draw(im); f = lambda p: ((p[0] - X0) / D * 2, (Z1 - p[1]) / D * 2)
     for pts in polys: d.line([f(p) for p in pts] + [f(pts[0])], fill=255, width=2 * w, joint='curve')
     for pts in opens: d.line([f(p) for p in pts], fill=255, width=2 * w, joint='curve')
-    return ndi.gaussian_filter(np.asarray(im.resize((CX, CZ), Image.BOX), float) / 255, 0.5)
+    return ndi.gaussian_filter(np.asarray(im.resize((CX, CZ), Image.BOX), float) / 255, 1.3) * 1.7
 both = lambda L_: L_ + [[(-x, z) for x, z in p] for p in L_]
-TOPP = [panel(-0.33, 0.33, 2.2, 3.1), panel(-0.36, 0.36, 0.7, 1.9), panel(-0.36, 0.36, -1.0, 0.4), panel(-0.36, 0.36, -2.6, -1.3)] + both([
-    panel(0.62, 1.15, 2.7, 3.5), panel(0.5, 1.25, 0.6, 2.0), panel(0.5, 1.3, -1.2, 0.3), panel(0.42, 1.25, -3.2, -1.5), panel(0.4, 1.2, -4.9, -3.5),
-    panel(2.5, 3.4, -1.9, -0.9), panel(3.6, 4.4, -2.6, -1.8), panel(4.7, 5.3, -3.3, -2.6), panel(2.4, 3.2, -3.4, -2.4)])
-TOPO = both([saw((0.0, 8.35), (0.75, 7.75)), [(2.12, 1.6), (2.12, -3.8)], [(4.53, -0.9), (4.53, -3.9)], [(1.45, 3.6), (1.5, 1.2), (1.45, -2.4)]])
-BOTP = [panel(-0.5, 0.5, 6.6, 7.4), panel(-0.45, 0.45, -1.9, -0.9), panel(-0.45, 0.45, -3.6, -2.2)] + both([panel(0.6, 0.98, -3.4, -2.4), panel(0.35, 1.0, -5.2, -3.9), panel(2.9, 3.7, -2.9, -1.4), panel(3.9, 4.4, -3.3, -2.2), panel(4.7, 5.3, -3.6, -2.7), panel(0.2, 0.9, 3.7, 4.2)])
-BOTO = both([saw((0.0, 8.35), (0.75, 7.75)), [(4.53, -0.9), (4.53, -3.9)], [(2.12, 0.9), (2.12, -0.5)], [(0.0, 4.6), (0.5, 4.5)]])
+TOPP = [panel(-0.4, 0.4, 2.85, 3.4), panel(-0.27, 0.27, 0.05, 2.7), panel(-0.27, 0.27, -2.65, -1.3), panel(-0.3, 0.3, 7.05, 7.7), panel(-0.37, 0.37, -5.55, -3.2, back=False)] + both([
+    panel(0.45, 0.9, 1.85, 2.35), panel(1.0, 1.4, 1.7, 2.35), panel(1.5, 1.9, 1.1, 2.3), [(1.0, 3.3), (1.35, 3.6), (1.35, 3.25), (1.0, 2.95)], [(2.3, 0.0), (2.95, -0.55), (2.55, -0.95), (1.95, -0.5)],
+    [(2.0, -1.0), (2.42, -1.3), (2.42, -2.85), (2.0, -3.15)], [(1.45, -3.3), (2.0, -3.3), (2.0, -4.7), (1.6, -4.7)], [(4.6, -3.5), (5.2, -3.7), (5.2, -4.0), (4.6, -3.8)]])
+TOPO = both([saw((0.0, 8.05), (0.7, 7.75)), [(1.4, 2.35), (1.4, -2.7), (1.35, -5.6)], [(2.2, 0.9), (2.2, -0.2)], [(0.45, 1.5), (0.45, 0.1)], saw((0.35, 1.55), (1.4, 1.55), 0.2, 0.07), saw((0.0, 0.0), (1.4, 0.0), 0.2, 0.07),
+    saw((0.0, -1.3), (1.4, -1.3), 0.2, 0.07), saw((0.0, -2.72), (1.4, -2.72), 0.2, 0.07), saw((0.0, -2.84), (1.4, -2.84), 0.2, 0.07), saw((1.4, 2.4), (2.05, 2.4), 0.2, 0.07), saw((0.0, -5.62), (1.25, -5.62), 0.4, 0.2), [(1.9, 1.9), (1.75, 0.0), (1.75, -3.2)], [(0.62, 3.9), (0.62, 2.9)], [(4.49, -1.6), (4.49, -4.3)]])
+BOTP = [panel(-0.42, 0.42, 6.3, 7.1), panel(-0.36, 0.36, 5.2, 5.9), panel(-0.42, 0.42, -2.9, -1.95)] + both([panel(0.5, 1.0, -4.2, -3.05), panel(0.3, 1.0, -5.55, -4.4), panel(2.9, 3.7, -2.9, -1.5), panel(4.7, 5.3, -3.6, -2.75), panel(1.35, 1.8, 2.75, 3.5)])
+BOTO = both([saw((0.0, 8.1), (0.75, 7.4)), [(4.49, -1.6), (4.49, -4.3)], [(2.2, 0.6), (2.2, -1.5)], [(2.2, -3.0), (2.2, -4.9)], [(1.15, -3.0), (1.15, -5.7)], [(2.6, -3.4), (4.49, -3.95), (6.2, -4.2)]])
 # (round the bays' doors: the cut itself, and a strip of tape outside it with a sawtoothed front and back)
-BAY = [(0.07, 0.55), (0.55, 1.03)]; doors = both([[(a, -0.42), (a, 3.5), (c, 3.5), (c, -0.42)] for a, c in BAY])
-bayT = both([panel(0.02, 1.08, -0.5, 3.58)])
+# (the doors' own cuts are the model's seams: here only the tape round them)
+ZB = [(0.0, 2.72), (0.17, 2.89), (0.34, 2.78)]
+bayT = both([panel(0.0, 1.1, -1.72, 2.96), panel(0.98, 2.55, -2.95, -1.52)]) + [[(-0.33, 3.25), (0.33, 3.25), (0.33, 5.0), (0, 5.15), (-0.33, 5.0)]]
+def fill(polys, vals):
+    im = Image.new('F', (CX, CZ), 0); d = ImageDraw.Draw(im); f = lambda p: ((p[0] - X0) / D, (Z1 - p[1]) / D)
+    for pts, v in zip(polys, vals): d.polygon([f(p) for p in pts], fill=float(v))
+    return np.asarray(im)
 def look(img, q=None):
     q = pos if q is None else q; return ndi.map_coordinates(img, ((Z1 - q[:, 2]) / D - 0.5, (q[:, 0] - X0) / D - 0.5), order=1, mode='constant')
 up, dn = (nrm[:, 1] > 0.35) & ~FIN & ~STAB, (nrm[:, 1] < -0.35) & ~FIN & ~STAB
-line = look(lines(TOPP, TOPO)) * up + look(lines(BOTP + doors, BOTO)) * dn
-tape = look(ndi.maximum_filter(lines(bayT, w=4), 3)) * dn
+line = look(lines(TOPP, TOPO)) * up + look(lines(BOTP, BOTO)) * dn
+sh = lambda L_, seed: np.random.default_rng(seed).choice([-1, -0.6, -0.25, 0.3, 0.7], len(L_))
+pshade = look(fill(TOPP, sh(TOPP, 4))) * up + look(fill(BOTP, sh(BOTP, 9))) * dn
+tape = look(ndi.maximum_filter(lines(bayT, w=8), 5)) * dn
 # (the side bays' doors, on the slope; the fins' and tailplanes' own lines)
-side = np.abs(nrm[:, 0] * np.sign(px) - 0.707) < 0.25; v = (ax_ - 1.56 + py - 1.45) * 0.7071
-rect = lambda a, b_, lo, hi, w: np.clip(1 - np.abs(np.maximum(np.maximum(lo - a, a - hi) * 0 + np.abs(a - (lo + hi) / 2) - (hi - lo) / 2, b_)) / w, 0, 1)
-inz = np.maximum(0.35 - pz, pz - 3.5); inv_ = np.abs(v) - 0.27
-sd = np.maximum(inz, inv_); line = np.maximum(line, side * (nrm[:, 1] < 0) * (np.clip(1 - np.abs(sd) / 0.009, 0, 1) + np.clip(1 - np.abs(v) / 0.009, 0, 1) * (inz < 0)))
-tape = np.maximum(tape, side * (nrm[:, 1] < 0) * (sd > 0) * np.clip((0.055 - sd) / 0.01, 0, 1))
+side = (np.abs(nrm[:, 0] * np.sign(px) - 0.825) < 0.25) & (nrm[:, 1] < 0); v = ax_ * 0.565 + py * 0.825 - 2.146
+sd = np.maximum(np.maximum(-0.89 - pz, pz - 2.56), np.abs(v) - 0.37)
+tape = np.maximum(tape, side * (sd > 0) * np.clip((0.07 - sd) / 0.01, 0, 1))
 f = fin2(pos)
 line = np.maximum(line, FIN * np.clip(1 - np.abs(f[:, 1] - 0.55 - 0.02 * f[:, 0]) / 0.009, 0, 1) * (edge > 0.1))
 line = np.maximum(line, FIN * np.clip(1 - np.abs(f[:, 1] - 2.35 - 0.02 * f[:, 0]) / 0.009, 0, 1) * (edge > 0.1))
 line = np.clip(line, 0, 1); tape = np.clip(tape, 0, 1)
 # (the radome a shade darker and plain, sealed at the sawtoothed line)
-rad = ss(-0.03, 0.03, pz - (8.35 - 0.8 * ax_))
+rad = ss(-0.03, 0.03, pz - (8.1 - 0.93 * ax_))
 
 # ---- colour, finish
 def noise(scale):
     n = rng.random((N // scale + 2, N // scale + 2)); return np.array(Image.fromarray((n * 255).astype(np.uint8)).resize((N, N), Image.BICUBIC)).astype(float) / 255 - 0.5
 big = noise3(pos, 0.6, 5) + 0.5 * noise3(pos, 0.25, 6); streak = noise3(pos * [1, 1, 0.12], 0.12, 7)
-LIGHT, DARK, TRIM = np.array([118, 123, 130.]), np.array([76, 81, 89.]), np.array([141, 146, 151.])
+def tex(name, tile):   # a CC0 photo of smudges, seen flat on whichever way the surface faces
+    a = np.asarray(Image.open(os.path.dirname(os.path.abspath(__file__)) + '/tex/' + name).convert('L'), float); a = (a - a.mean()) / (a.std() + 1e-6); h_, w_ = a.shape
+    u, w = np.where(np.abs(nrm[:, 1]) > 0.6, px, py) / tile, pz / tile; return ndi.map_coordinates(a, ((w % 1) * h_, (u % 1) * w_), order=1, mode='wrap')
+smudge, grime = np.clip(tex('imperfections008.jpg', 2.6), -2, 2), np.clip(tex('imperfections003.jpg', 1.9), -2, 2)
+longs = noise3(pos * [1, 1, 0.07], 0.07, 8) + 0.6 * noise3(pos * [1, 1, 0.05], 0.16, 12); wide = ss(-0.12, 0.22, noise3(pos, 1.5, 14))   # (streaks running aft; where the wear is: big soft areas)
+# (touched-up patches: whole little rectangles a shade off, on what faces up or down)
+def patches(seed, n):
+    r = np.random.default_rng(seed); L_ = []
+    for _ in range(n): x, z = r.uniform(-6, 6), r.uniform(-6, 7.5); w, l = r.uniform(0.12, 0.42), r.uniform(0.12, 0.5); L_.append(panel(x, x + w, z, z + l, back=r.random() < 0.5) if w > 0.2 else [(x, z), (x + w, z), (x + w, z + l), (x, z + l)])
+    return look(fill(L_, r.uniform(-1, 1, n)))
+pat = patches(31, 150) * up + patches(32, 130) * dn
+# colour and what it's made of: the skin is a metallic topcoat (it takes on the sky above it and the dark ground below, bright
+# at a glancing angle), the edges' strips and the tape round the doors a matt light grey, the radome in between
+LIGHT, DARK, TRIM = np.array([112, 116, 118.]), np.array([98, 102, 106.]), np.array([150, 154, 156.])
 col = LIGHT + (DARK - LIGHT) * dark[:, None]
-col = col + (np.array([96, 101, 108.]) - col) * (rad * 0.8)[:, None] * (1 - trim[:, None])
-col = col + (TRIM - col) * np.maximum(trim, tape * 0.7)[:, None]
+plate = look(fill([panel(-0.37, 0.37, -5.55, -3.2, back=False)], [1])) * up; col = col * (1 + 0.10 * plate)[:, None]   # (the plain lighter plate down the back, and the refuelling door ahead of it)
+col = col * (1 - 0.55 * look(fill([[(0, -2.86), (0.13, -2.95), (0.13, -3.25), (0, -3.36), (-0.13, -3.25), (-0.13, -2.95)]], [1])) * up)[:, None]
+col = col + (np.array([117, 121, 124.]) - col) * (rad * 0.85)[:, None] * (1 - trim[:, None])
+col = col + (TRIM - col) * np.maximum(trim, tape * 0.45)[:, None]
 belly = ss(0.1, 0.5, -nrm[:, 1])
-col *= (1 + 0.05 * big + 0.045 * streak - 0.05 * belly * np.clip(big + streak, 0, 1))[:, None]
-col *= (1 - 0.34 * line)[:, None]
-full = np.zeros((N, N, 3)); full[ty, tx] = col; L1 = np.zeros((N, N)); L1[ty, tx] = line; B1 = np.zeros((N, N)); B1[ty, tx] = big; TR = np.zeros((N, N)); TR[ty, tx] = np.maximum(trim, tape)
+col *= (1 + 0.055 * big + 0.05 * streak + 0.05 * pshade * (1 - trim) + 0.055 * pat * (1 - trim) + wide * (0.10 * longs + 0.022 * smudge - 0.024 * np.clip(grime, 0, None)) - 0.09 * belly * np.clip(longs + big, 0, 1))[:, None]
+col += (np.array([112, 104, 94.]) - col) * (np.clip(wide * (0.10 * np.clip(longs * 2, 0, 1) + 0.05 * belly), 0, 0.16))[:, None]   # (a touch of brown dust)
+# (soot and wear just behind the edges' tape and along the seams)
+col *= (1 - 0.32 * line)[:, None]
+# (bare burnt metal: the nozzles' petals and the plates ahead of them, bluer and browner in bands)
+nz = isNoz[T]; hotk = np.where(nz, 1.0, ss(-5.72, -5.80, pz - 0.0) * (ax_ < 1.12) * (py < 2.75) * (pz > -7.0) * ~FIN); band = noise3(pos * [1, 1, 0.3], 0.22, 21)
+steel = np.array([92, 87, 82.]) * (1 + 0.25 * band[:, None]) + np.array([-10, -3, 12.]) * np.clip(-pz - 6.2 + band, 0, 1)[:, None]
+steel *= (1 - 0.35 * ss(-6.9, -7.2, pz))[:, None]
+col += (steel - col) * hotk[:, None]
+rough = 0.46 + 0.08 * big + 0.12 * line + 0.18 * np.maximum(trim, tape * 0.6) + 0.05 * dark + 0.05 * pshade - 0.07 * pat + wide * (0.05 * smudge + 0.03 * grime) + 0.05 * belly; metal = 0.62 - 0.2 * rad - 0.47 * np.maximum(trim, tape * 0.45); metal += (0.8 - metal) * hotk; rough += (0.42 + 0.1 * band - rough) * hotk
+def spread(v): a = np.zeros((N, N) + v.shape[1:]); a[ty, tx] = v; return a[iy, ix]
 _, (iy, ix) = ndi.distance_transform_edt(~used, return_indices=True)   # (texels nobody owns take their neighbour's)
-full, L1, B1, TR = full[iy, ix], L1[iy, ix], B1[iy, ix], TR[iy, ix]
+full, L1, RG, MT = spread(col), spread(line), spread(rough), spread(metal)
 full += 1.6 * ndi.gaussian_filter(rng.normal(0, 1, (N, N)), 0.7)[..., None]
 Image.fromarray(np.clip(full, 0, 255).astype(np.uint8)).save(out + 'f22_paint.jpg', quality=92)
-mr = np.zeros((N, N, 3)); mr[..., 1] = np.clip(0.47 + 0.09 * B1 + 0.12 * L1 + 0.05 * TR, 0, 1) * 255; mr[..., 2] = 0.38 * 255
+mr = np.zeros((N, N, 3)); mr[..., 1] = np.clip(RG, 0.25, 0.9) * 255; mr[..., 2] = np.clip(MT, 0, 1) * 255
 Image.fromarray(mr.astype(np.uint8)).resize((1024, 1024)).save(out + 'f22_mr.jpg', quality=90)
-h = -ndi.gaussian_filter(L1, 1.0) * 1.3; gy, gx = np.gradient(h); n = np.dstack([-gx, gy, np.ones((N, N))]); n /= np.linalg.norm(n, axis=2, keepdims=True)
+h = -ndi.gaussian_filter(L1, 0.7) * 0.8; gy, gx = np.gradient(h); n = np.dstack([-gx, gy, np.ones((N, N))]); n /= np.linalg.norm(n, axis=2, keepdims=True)
 Image.fromarray(((n * 0.5 + 0.5) * 255).round().astype(np.uint8)).save(out + 'f22_normal.png', optimize=True)
 print('wrote', out)

@@ -11,7 +11,6 @@ export const CREDITS = [
     ['Northrop F-5', 'dimal965', BY, SK('o6FzX')],
     ['[PBR] Sukhoi Su-25', 'Immersive3D', BY, SK('oQMHt')],
     ['FREE - Fighter Jet Collection - Low Poly', 'bohmerang', BY, SK('oOMJr')],
-    ['F22 Raptor', 'Aleksander Kähler', BY, 'https://sketchfab.com/3d-models/f22-raptor-e765eb495f0546d7a94fcf48db53ee3b'],
     ['[PBR] Sukhoi Su-30', 'Immersive3D', BY, SK('oRpUE')],
     ['Mig-15', 'Vermishel', BY, SK('6YWVt')],
     ['Tupolev Tu-95 "Bear"', 'helijah', BY, SK('DITt')],

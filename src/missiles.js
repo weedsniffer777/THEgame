@@ -15,16 +15,19 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 //  - 'r37': the eastern heavy long-range missile (R-37 style: 4.2 m, 380 mm): white with a pale grey ogive radome, four
 //    long low strakes along its rear half, four clipped tail fins; the upper two tail fins fold down 90 deg at a hinge
 //    near their roots (a gull wing, clear of the jet's belly) and swing out after launch (userData.fold: unfoldFins).
+//  - 'aim260': the western heavy long-range missile (AIM-260 style: 3.8 m, 190 mm): a long pointed radome, no wings at
+//    all, only four small clipped tail fins; two little windows a side behind the radome, three hanger lugs on its back.
 // The two families: each jet's missiles come from its own side (jet.mslSet 'east': the Su-25 and Su-30).
 export const MISSILE = {
   aim9: { length: 2.87, radius: 0.0635 },
   aim120: { length: 3.65, radius: 0.089 },
+  aim260: { length: 3.8, radius: 0.095 },
   r60: { length: 2.09, radius: 0.06 },
   r77: { length: 3.6, radius: 0.1 },
   r37: { length: 4.2, radius: 0.19 },
   agm: { length: 1.8, radius: 0.09 },   // (our small air-to-ground missile, the F-35's: eight in its bays)
 };
-export const MSL_SET = { west: { ir: 'aim9', long: 'aim120', heavy: 'aim120' }, east: { ir: 'r60', long: 'r77', heavy: 'r37' } };
+export const MSL_SET = { west: { ir: 'aim9', long: 'aim120', heavy: 'aim260' }, east: { ir: 'r60', long: 'r77', heavy: 'r37' } };
 
 let mats = null;
 const std = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
@@ -127,6 +130,27 @@ export function makeMissile(type = 'aim9') {
     put(M.yellow, band(R, 0.19, 0.225)); put(M.redband, band(R, -0.35, -0.315), band(R, -1.16, -1.125));
     put(M.fin120, fin([[R - 0.002, 0.17], [R + 0.09, -0.04], [R + 0.09, -0.1], [R - 0.002, -0.13]], 0.008));
     put(M.fin120, fin([[R - 0.002, -h + 0.34], [R + 0.12, -h + 0.14], [R + 0.12, -h + 0.03], [R - 0.002, -h + 0.02]], 0.008));
+  } else if (type === 'aim260') {
+    // body a light blue-grey, the long pointed radome white; behind it two dark-rimmed windows a side, a yellow band, a
+    // broad dark grey one, a red-brown one, another ahead of the tail; three lugs along its back
+    const rz = h - 0.62, at = (d) => h - d;
+    M.blue260 ||= std(0x98a3ae, 0.3, 0.48); M.white260 ||= std(0xe9e8e3, 0.05, 0.5);
+    put(M.blue260, lathe([[0.07, -h], [R - 0.004, -h + 0.03], [R, -h + 0.07], [R, rz]], 16));
+    put(M.white260, lathe([[R, rz], ...ogive(R, rz, 0.01, h - 0.01, 8, 1.7).slice(1), [0.001, h]], 16));
+    nozzle(M, put, 0.07, 0.058, -h, 0.12);
+    const b = (z0, z1) => lathe([[R + 0.0012, z0], [R + 0.0012, z1]], 16);
+    put(M.patch, b(rz - 0.012, rz)); put(M.yellow, b(at(1.37), at(1.31))); put(M.fin120, b(at(1.6), at(1.49))); put(M.redband, b(at(1.89), at(1.825)), b(at(3.33), at(3.265)));
+    put(M.line, b(at(1.47), at(1.464)), b(at(1.7), at(1.694)), b(at(1.78), at(1.774)));
+    // (the windows: a dark rounded outline round a pale pane, laid on the body's side)
+    for (const a of [0.2, Math.PI - 0.2]) for (const [d, w] of [[0.76, 0.052], [0.9, 0.036]]) for (const [m, k, up] of [[M.dark, 1, 0.0012], [M.radome120, 0.62, 0.0024]]) {
+      const g = new THREE.CircleGeometry(1, 14).scale(w * k + (k < 1 ? 0.004 : 0), 0.024 * k, 1).rotateY(Math.PI / 2), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const t = a + p.getY(i) / R, z = p.getZ(i); p.setXYZ(i, (R + up) * Math.cos(t), (R + up) * Math.sin(t), z + at(d)); }   // (wrapped round the body)
+      const i = g.index; if (a < 1.6) for (let q = 0; q < i.count; q += 3) { const v = i.getX(q); i.setX(q, i.getX(q + 1)); i.setX(q + 1, v); }
+      g.computeVertexNormals(); put(m, g);
+    }
+    for (const d of [1.86, 2.5, 3.3]) put(M.dark, new THREE.BoxGeometry(0.03, 0.03, 0.055).translate(0, R + 0.012, at(d)));
+    put(M.blue260, fin([[R - 0.002, -h + 0.36], [R + 0.13, -h + 0.19], [R + 0.13, -h + 0.05], [R + 0.105, -h + 0.015], [R - 0.002, -h + 0.04]], 0.01));
+    put(M.fin120, fin([[R + 0.012, -h + 0.352], [R + 0.13, -h + 0.202], [R + 0.13, -h + 0.18], [R + 0.012, -h + 0.33]], 0.012));   // (their dark leading edges)
   } else if (type === 'r60') {
     // white; a red seeker cap with a white ring; two sets of small grey vanes behind the nose; grey hatches; long
     // delta rear fins with black tips (their ailerons)

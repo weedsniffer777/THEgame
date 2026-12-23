@@ -48,9 +48,9 @@ const ICONS = {
 // the mission carousel's arrows (a bit taller than wide)
 const ARROW = (d) => `<svg viewBox="0 0 14 24" aria-hidden="true"><path d="${d < 0 ? 'M11 2 L3 12 L11 22' : 'M3 2 L11 12 L3 22'}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 // the weapon pictures' widths in metres (public/ui/weapons/, all at one scale: probe_weapon.html), so each shows at its real size
-const PIC_M = { bomb: 3.34, gbomb: 3.43, agm: 1.85, bomb250: 2.0, aim9: 2.95, aim120: 3.73, r60: 2.17, r77: 3.68, r37: 4.28, rocket: 2.82, 'gunpod-rotary': 5.19, 'gunpod-twin': 3.34 };
+const PIC_M = { bomb: 3.34, gbomb: 3.43, agm: 1.85, bomb250: 2.0, aim9: 2.95, aim120: 3.73, aim260: 3.88, r60: 2.17, r77: 3.68, r37: 4.28, rocket: 2.82, 'gunpod-rotary': 5.19, 'gunpod-twin': 3.34 };
 // (a jet's heat seeker / long-range missile: its side's, config.js HANGAR msl)
-const MSL = { west: { ir: 'aim9', long: 'aim120', heavy: 'aim120' }, east: { ir: 'r60', long: 'r77', heavy: 'r37' } };
+const MSL = { west: { ir: 'aim9', long: 'aim120', heavy: 'aim260' }, east: { ir: 'r60', long: 'r77', heavy: 'r37' } };
 // bare stations: a pylon seen from the side
 const PYLON = `<svg class="pylon" viewBox="0 0 160 40" aria-hidden="true"><path d="M6 4 H154 L146 22 Q144 26 138 26 H36 Q26 26 20 20 Z" fill="currentColor"/><rect x="40" y="26" width="10" height="6" fill="currentColor"/><rect x="110" y="26" width="10" height="6" fill="currentColor"/></svg>`;
 // a white tag with its words cut out of it (a locked card: the mission that unlocks the jet)

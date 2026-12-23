@@ -16,6 +16,8 @@ export const owns = (save, id, k) => !priceOf(id, k) || (save?.owned || []).incl
 // how many of it (rockets: the rockets; missiles and gun pods: each one)
 export const countOf = (id, kind) => planeOf(id).specials.find(([s]) => s === kind)?.[1] || 0;
 // how many stores hang for it (rockets: a pod per five)
+// (a special's store: the jet's own version of it, else the common one)
+export const storeOf = (id, kind) => STORES[`${id}:${kind}`] || STORES[kind];
 export const storesOf = (kind, n) => kind === 'rocket' ? Math.round(n / STORES.rocket.rockets) : kind === 'none' ? 0 : n;
 
 // the jet's numbers with the special's stores on: their weight and drag on top of its own (seen through its config,
@@ -24,7 +26,7 @@ export const storesOf = (kind, n) => kind === 'rocket' ? Math.round(n / STORES.r
 // and bombs gone once fired or dropped, emptied rocket pods lighter but as draggy); none given: the full load, as the
 // hangar's figures are)
 export function armedCfg(cfg, id, kind, left) {
-  const S = STORES[kind], n = storesOf(kind, countOf(id, kind));
+  const S = storeOf(id, kind), n = storesOf(kind, countOf(id, kind));
   if (!S || !n) return cfg;
   return Object.create(cfg, {
     mass: { get: () => cfg.mass + S.mass * n * (left ? left().m : 1), enumerable: true },

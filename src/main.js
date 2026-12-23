@@ -2,7 +2,7 @@ import './zoomRect.js';
 import { realm, begin, end, onEnd, rawTimeout } from './realm.js';
 import * as THREE from 'three';
 import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, F35, F35_WEAPONS, F22, F22_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, FEATURES, loadTuning, MISSION_TOD } from './config.js';
-import { arm, armedCfg, specialOf, planeOf, countOf, storesOf, showTanks, priceOf, owns } from './loadout.js';
+import { arm, armedCfg, specialOf, planeOf, countOf, storesOf, storeOf, showTanks, priceOf, owns } from './loadout.js';
 import { BOMB_TYPES } from './bomb.js';
 import { loadSu25 } from './su25.js';
 import { loadF16New } from './f16new.js';
@@ -520,8 +520,8 @@ function results(win, firstWin, opened) {
   if (xp > 0) { save.xp = (save.xp || 0) + xp; writeSave(); }
   // (what the win opened: new jets (and the special each comes with), specials given, free flight's maps; never the
   // missions themselves, which the lobby shows)
-  const WPIC = { west: { ir: 'aim9', long: 'aim120' }, east: { ir: 'r60', long: 'r77', heavy: 'r37' } };
-  const wtile = (jet, k) => { const h = HANGAR.find(p => p.id === jet); if (!h || k === 'none') return null; const f = WPIC[h.msl || 'west'][k] || k; return { pic: `ui/weapons/${f}.png`, label: STORES[k]?.name || '', wpn: true }; };
+  const WPIC = { west: { ir: 'aim9', long: 'aim120', heavy: 'aim260' }, east: { ir: 'r60', long: 'r77', heavy: 'r37' } };
+  const wtile = (jet, k) => { const h = HANGAR.find(p => p.id === jet); if (!h || k === 'none') return null; const f = WPIC[h.msl || 'west'][k] || k; return { pic: `ui/weapons/${f}.png`, label: storeOf(jet, k)?.name || '', wpn: true }; };
   const unlocks = [];
   for (const id of opened || []) {
     if (MISSION_NUM[id]) continue;
@@ -1723,7 +1723,7 @@ let areaK = 0, areaLast = 0;   // outside the mission area: the 'plane lost' loo
 const _p = new THREE.Vector3();
 const _n = new THREE.Vector3(), fpvEl = document.getElementById('fpv');
 const seekerEl = document.getElementById('seeker'), lockEl = document.getElementById('lockc'), tgtEl = document.getElementById('tgt'), tgtEls = [], mslEls = [];
-const armsHud = createArmsHud(document.getElementById('arms'), weapons.S.slots.map(t => ({ type: t, count: t === 'rocket' ? weapons.S.rockets : weapons.S.stocks[t] || 0, small: t === 'bomb' && jet.bombType === 'fab250', guided: t === 'bomb' && jet.bombType === 'gbomb' })), (k) => { if (running) pickWeapon(k); });
+const armsHud = createArmsHud(document.getElementById('arms'), weapons.S.slots.map(t => ({ type: t, count: t === 'rocket' ? weapons.S.rockets : weapons.S.stocks[t] || 0, small: t === 'bomb' && jet.bombType === 'fab250', guided: t === 'bomb' && jet.bombType === 'gbomb', slim: t === 'heavy' && jet.mslSet !== 'east' })), (k) => { if (running) pickWeapon(k); });
 const rpipEl = document.getElementById('rpip');
 const gunSvg = document.getElementById('gunsol'), [gunBox, gunLine, gunCirc] = gunSvg.children;
 
@@ -2336,7 +2336,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
     const agl = ac.pos.y - terrain.heightAt(ac.pos.x, ac.pos.z);
     touchUi.setGear(running && !dead && tutAllow.gear && (ac.t.ias * 1.944 < 250 || agl < 300 || ac.gearCmd > 0), ac.gearCmd > 0);
     touchUi.setLocked(msl && W.locked);
-    touchUi.setWeapon(W.selected ? W.sel : 0, jet.bombType);
+    touchUi.setWeapon(W.selected ? W.sel : 0, W.sel === 'heavy' && jet.mslSet !== 'east' ? 'slim' : jet.bombType);
     touchUi.setFlares(W.flaresLeft ?? 0, W.flareFill || 0);
   }
   baseMarks();
@@ -2871,7 +2871,7 @@ if (MODE === 'lobby') {
   // (a long-range missile's top speed: launched at ~250 m/s, its motor against its drag)
   const topOf = (L) => { let v = 250; for (let t = 0; t < L.motorTime; t += 0.01) v += (L.thrust - L.drag * v * v) * 0.01; return v; };
   const bars = (id, k) => {
-    const S = STORES[k]; if (!S) return null;
+    const S = storeOf(id, k); if (!S) return null;
     const n = countOf(id, k), m = storesOf(k, n), W = JCFG[id][1], Rf = ARMS_REF;
     const kg = m * S.mass, load = { label: 'LOAD', k: c01(1 - 0.6 * kg / Rf.kg - 0.4 * m * S.drag / Rf.drag), sub: [`${Math.round(units.mass(kg))} ${units.massLabel()}`] };
     let axes;
@@ -2899,7 +2899,7 @@ if (MODE === 'lobby') {
         { label: 'CAPACITY', k: n / Rf.rockets, sub: [`${n}`] }, load, { label: 'RATE OF\nFIRE', k: rpm / Rf.rocketRpm, sub: [`${rpm} RPM`] }];
     } else {
       // (long-range or heavy: each its own motor, warhead and turn)
-      const L = k === 'heavy' ? WEAPONS.heavy : WEAPONS.longRange, mach = topOf(L) / 340, g = L.maxG ?? WEAPONS.missileMaxG;
+      const L = k === 'heavy' ? JCFG[id][1].heavy : WEAPONS.longRange, mach = topOf(L) / 340, g = L.maxG ?? WEAPONS.missileMaxG;
       axes = [{ label: 'POWER', k: (L.warhead ?? WEAPONS.missileWarhead) / Rf.warhead }, { label: 'RANGE', k: L.lockRange / Rf.lock, sub: [dist(L.lockRange)] },
         { label: 'SPEED', k: mach / Rf.mach, sub: [`MACH ${mach.toFixed(1)}`] }, load, { label: 'AGILITY', k: g / Rf.g, sub: [`${g} G`] }];
     }

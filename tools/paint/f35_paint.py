@@ -1,6 +1,7 @@
 """The F-35's skin (its airframe's own texture layout, tools/model/f35_pack.py): one even medium grey (the coating's
-low-contrast grey, a touch blue), a soft large mottle and a fine grain so it isn't flat plastic; metal / roughness:
-a faint sheen (0.3 metal), roughness 0.5-0.6 varying with the mottle; a flat normal map.
+low-contrast neutral grey), a soft large mottle and a fine grain so it isn't flat plastic; metal / roughness:
+a satin metallic coating (0.55 metal, roughness ~0.47 varying with the mottle and streaks running aft), its tape
+and markings matt (0.2 metal); the panels' cuts a slight groove in the normal map.
 
 Detail after reference top and bottom views (laid out by hand in plan, x across, z along, metres; see PANELS):
 - light-grey markings after the reference top view: bands along the wings' and tailplanes' leading edges, round
@@ -195,22 +196,30 @@ def noise(scale):
     return np.array(Image.fromarray((n * 255).astype(np.uint8)).resize((N, N), Image.BICUBIC)).astype(float) / 255 - 0.5
 mot = ndi.gaussian_filter(noise(64) + 0.5 * noise(16), 4)
 grain = ndi.gaussian_filter(rng.normal(0, 1, (N, N)), 0.7)
-base = np.array([104, 107, 112], float)
+base = np.array([90, 94, 96], float)
+# (wear by place on the airframe: a soft mottle, faint streaks running aft)
+def noise3(q, scale, seed):
+    r = np.random.default_rng(seed).random((48, 48, 48)); return ndi.map_coordinates(r, ((q / scale) + 20).T, order=1, mode='wrap') - 0.5
+P3 = np.c_[px, py, pz]; wv = 0.09 * noise3(P3, 0.7, 5) + 0.05 * noise3(P3, 0.3, 6) + 0.08 * noise3(P3 * [1, 1, 0.08], 0.09, 7) * (noise3(P3, 1.6, 8) > -0.05)
+wear = np.zeros((N, N)); wear[ty, tx] = wv
 col = base[None, None, :] * (1 + 0.06 * mot[..., None]) + 2.0 * grain[..., None]
 img_band = np.zeros((N, N)); img_band[ty, tx] = np.clip(band, 0, 1)
 img_line = np.zeros((N, N)); img_line[ty, tx] = np.clip(line, 0, 1)
 img_mark = np.zeros((N, N)); img_mark[ty, tx] = np.clip(mark, 0, 1)
 # (texels no triangle owns take their nearest neighbour's, so a seam in the layout never shows a stray edge)
 _, (iy, ix) = ndi.distance_transform_edt(~used, return_indices=True)
-img_band, img_line, img_mark = img_band[iy, ix], img_line[iy, ix], img_mark[iy, ix]
+img_band, img_line, img_mark, wear = img_band[iy, ix], img_line[iy, ix], img_mark[iy, ix], wear[iy, ix]
+col = col * (1 + wear)[..., None]
 col = col * (1 - img_band[..., None]) + (base * 1.09 + np.array([0, 1, 2]))[None, None, :] * img_band[..., None]   # (the edge tape: a lighter grey)
 col *= (1 - 0.22 * img_line)[..., None]
 col = col * (1 - img_mark[..., None]) + (base * 1.5)[None, None, :] * img_mark[..., None]   # (the markings: a light grey)
 Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)).save(out + 'f35_paint.jpg', quality=90)
 mr = np.zeros((N, N, 3), np.uint8)
-rough = 0.55 + 0.1 * mot - 0.08 * img_band + 0.1 * img_line
+matt = np.maximum(img_band * 0.6, img_mark)
+rough = 0.47 + 0.08 * mot + 0.6 * wear + 0.14 * matt + 0.1 * img_line
 mr[..., 1] = np.clip(rough * 255, 0, 255).astype(np.uint8)   # roughness (G)
-mr[..., 2] = int(0.3 * 255)                                   # metal (B)
+mr[..., 2] = np.clip((0.55 - 0.35 * matt) * 255, 0, 255).astype(np.uint8)   # metal (B)
 Image.fromarray(mr).resize((1024, 1024)).save(out + 'f35_mr.jpg', quality=90)
-Image.fromarray(np.full((16, 16, 3), (128, 128, 255), np.uint8)).save(out + 'f35_normal.png')
+h = -ndi.gaussian_filter(img_line, 0.7) * 0.7; gy, gx = np.gradient(h); nn = np.dstack([-gx, gy, np.ones((N, N))]); nn /= np.linalg.norm(nn, axis=2, keepdims=True)
+Image.fromarray(((nn * 0.5 + 0.5) * 255).round().astype(np.uint8)).save(out + 'f35_normal.png', optimize=True)
 print('wrote', out, 'texels', len(T))
