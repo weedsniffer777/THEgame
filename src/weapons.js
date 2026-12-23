@@ -3,6 +3,7 @@ import { startCrippled, stepCrippled } from './flight/crippled.js';
 import { Damage, attachToPart, FATAL, PART_HP, BODY_HP } from './damage.js';
 import { lodLevels, lodOf, lodReady } from './lod.js';
 import { FOG_GLSL, fogUniforms } from './world/sky.js';
+import { createContrails, puffShare, PUFF_LIFE } from './contrails.js';
 
 // the renderer's tone mapping and output colour space, as a function (so opacity can be applied after it)
 const ENCODE_GLSL = `
@@ -450,6 +451,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const protoAt = (k) => jet.railKinds?.[k] === 'long' ? longProto : jet.railKinds?.[k] === 'heavy' ? heavyProto : jet.railKinds?.[k] === 'agm' ? agmProto : mproto;
 
   const glow = new Sprites(2500, true), smoke = new Sprites(5000, false), trails = new Trails(), tracers = new Tracers(600, cfg.tracer), vortices = new Vortices();
+  vortices.mesh.name = 'vortices';
   scene.add(glow.mesh, smoke.mesh, trails.mesh, tracers.mesh, vortices.mesh);
   vortices.onAge = (a) => S.fx.push({ kind: 'vapor', p: a.p.clone(), v: new THREE.Vector3(0, 0.3, 0), t: 0, life: 1.0 + Math.random() * 0.6,
     s: 0.25 + Math.random() * 0.12, seed: Math.random(), op: 0.4 * a.k, grow: 3, soft: 1 });
@@ -1050,7 +1052,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     if (S.lead && S.target && S.target.pos.distanceTo(ac.pos) <= cfg.gunRange) return null;
     let best = null, bc = Math.cos(cfg.assistAngle * S.hitScale * Math.PI / 180);
     for (const g of S.ground) {
-      if (!g.alive || g.side !== 'foe') continue;
+      if (!g.alive || g.side !== 'foe' || g.hard) continue;
       const d = g.pos.distanceTo(ac.pos); if (d > cfg.gunRange || d < 30) continue;
       const c = _q2.subVectors(g.pos, ac.pos).dot(fwd) / d; if (c > bc) { bc = c; best = g; }
     }
@@ -1156,7 +1158,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       }
       if (r.t < 1e9 && S.ground.length) {                    // something on the ground (a base's buildings and vehicles)
         const g = groundOnSeg(r.prev, r.p);
-        if (g) { r.t = 1e9; const at = closestOnSeg(r.prev, r.p, g.pos); hitFx(at, _w.set(0, 0, 0)); g.hit(r.dmg ?? cfg.gunDamage ?? 1, at, 'gun'); shellSplash(at, r.dmg ?? cfg.gunDamage ?? 1, g); S.hits++; continue; }
+        if (g) { r.t = 1e9; const at = closestOnSeg(r.prev, r.p, g.pos); hitFx(at, _w.set(0, 0, 0)); g.hit(r.dmg ?? cfg.gunDamage ?? 1, at, 'gun'); shellSplash(at, r.dmg ?? cfg.gunDamage ?? 1, g); if (!g.hard) S.hits++; continue; }
       }
       if (r.t < 1e9 && r.p.y < terrain.heightAt(r.p.x, r.p.z)) {
         r.t = 1e9;
@@ -1479,7 +1481,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // (parked on an airfield, or on the take-off run: the ones with a ground target's box)
   const onGround = (d) => d.alive && !d.falling && !d.hidden && !d.noLock && (d.parked || d.fs?.mode === 'roll');
   function groundMarks() {
-    const L = S.ground.filter(g => g.alive && g.side === 'foe');
+    const L = S.ground.filter(g => g.alive && g.side === 'foe' && !g.hard);
     for (const d of drones) if (onGround(d)) L.push(d);
     return L;
   }
@@ -1606,7 +1608,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     const pip = S.rocketPip, dist = pip.distanceTo(ac.pos); if (dist < 50) return fwd;
     let best = null, bd = ROCKET.assistR;
     for (const g of S.ground) {
-      if (!g.alive || g.side !== 'foe') continue;
+      if (!g.alive || g.side !== 'foe' || g.hard) continue;
       const h = rocketHelped.get(g); if (h && h.filter(t => S.simT - t < 3).length >= ROCKET.perTarget) continue;
       const d = Math.hypot(g.pos.x - pip.x, g.pos.z - pip.z); if (d < bd) { bd = d; best = g; }
     }
@@ -1931,8 +1933,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
 
   // ---------------- contrails: between ~25,000 and ~42,000 ft every engine leaves a white trail (twin engines close together, like
   // the F-5's, make one; set apart, like the Su-25's and Su-30's, one each): puffs of cloud laid in the air every few metres, each invisible at first and fading in a moment
-  // later (so the trail forms well behind the flame and the heat haze, not on the nozzle), swelling and thinning out
-  // over ~20 s. Lines: 0 = us, then each enemy's engines (only to space the puffs).
+  // later (so the trail forms well behind the flame and the heat haze, not on the nozzle), swelling; the older part, and
+  // all of it far off, is a soft ribbon that hangs in the air for over two minutes, slowly thinning (contrails.js). Lines: 0 = us, then each enemy's engines (only to space the puffs).
   const CONTRAIL_ALT = 7620, CONTRAIL_FULL = 8300, CONTRAIL_TOP = 12200, CONTRAIL_OFF = 13400;   // (a band: ~25,000-40,000 ft, gone by ~44,000 ft: the air up there is too dry)
   // (ours: every engine its own trail (jet.nozzles, at the depth jet.fx.contrail gives, else just behind each nozzle)
   // unless they're packed tightly together (jet.fx.packed, or nozzles under 1 m apart: the F-5's), which make one, from
@@ -1953,17 +1955,20 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const lineOf = new Map(); let nLines = 0;
   for (const o of trailOwners) { lineOf.set(o.key, nLines); nLines += o.n; }
   const _ct = new THREE.Vector3(), _cf = new THREE.Vector3();
+  const ribbons = createContrails(scene, smoke.mesh.material.uniforms.tNoise.value, ENCODE_GLSL);
+  let cN = 0;   // (every other puff goes early, once they've swollen into one another)
   const lastC = [], cfx = [];   // (cfx: the contrail puffs, kept apart from S.fx so they don't count as busy smoke)
-  function contrailPoint(l, p, k) {
+  function contrailPoint(l, p, k, gap = 6) {   // (gap: metres between puffs)
+    ribbons.lay(l, p, k);
     const last = lastC[l];
     if (k <= 0.01) { lastC[l] = null; return; }
-    if (last && last.distanceToSquared(p) < 6 * 6) return;        // a puff every ~6 m
+    if (last && last.distanceToSquared(p) < gap * gap) return;
     // (the puffs between this one and the last, so a fast jet's trail stays unbroken)
-    const n = last && last.distanceToSquared(p) < 120 * 120 ? Math.min(8, Math.floor(last.distanceTo(p) / 6)) : 1;
+    const n = last && last.distanceToSquared(p) < 120 * 120 ? Math.min(8, Math.floor(last.distanceTo(p) / gap)) : 1;
     for (let i = 1; i <= n; i++) {
       const q = last && n > 1 ? last.clone().lerp(p, i / n) : p.clone();
       cfx.push({ kind: 'contrail', p: q, v: new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.15, (Math.random() - 0.5) * 0.4), t: -(n - i) * 0.004,
-        life: 18 + Math.random() * 6, s: 2.4 + Math.random() * 0.8, seed: Math.random(), op: 0.55 * k });
+        life: PUFF_LIFE, odd: (cN++ & 1), s: 2.4 + Math.random() * 0.8, seed: Math.random(), op: 0.55 * k });
     }
     lastC[l] = p.clone();
   }
@@ -1971,12 +1976,12 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // have laid on its way there, straight back along its path, each puff as old as it would be by now
   function backfill(l, p, d, k) {
     const sp = d.vel.length(); if (sp < 1) return;
-    _cf.copy(d.vel).multiplyScalar(-1 / sp);
+    _cf.copy(d.vel).multiplyScalar(-1 / sp); ribbons.behind(l, p, _cf, sp, d.prefill * 4, k);   // (far off it's all ribbon: a long one)
     for (let j = 1; ; j++) {
       const age = j * 8 / sp; if (age > d.prefill) break;
-      const life = 18 + Math.random() * 6; if (age >= life) continue;
+      const life = PUFF_LIFE; if (age >= life) break;
       const v = new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.15, (Math.random() - 0.5) * 0.4);
-      cfx.push({ kind: 'contrail', p: p.clone().addScaledVector(_cf, j * 8).addScaledVector(v, age), v, t: age, life, s: 2.4 + Math.random() * 0.8, seed: Math.random(), op: 0.55 * k });
+      cfx.push({ kind: 'contrail', p: p.clone().addScaledVector(_cf, j * 8).addScaledVector(v, age), v, t: age, life, odd: j & 1, s: 2.4 + Math.random() * 0.8, seed: Math.random(), op: 0.55 * k });
     }
     lastC[l] = p.clone();
   }
@@ -1989,7 +1994,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       const l0 = lineOf.get(d), owner = trailOwners.find(o => o.key === d);
       const k = d.alive && !d.falling ? sm2(d.pos.y) : 0;
       if (d.prefill > 0 && !d.hidden && k > 0.01) d.obj.updateMatrixWorld(true);
-      const lay = d.prefill > 0 && !d.hidden && k > 0.01 ? (l, p) => backfill(l, p, d, k) : (l, p) => contrailPoint(l, p, k);
+      const lay = d.prefill > 0 && !d.hidden && k > 0.01 ? (l, p) => backfill(l, p, d, k) : (l, p) => contrailPoint(l, p, k, owner.eng.length > 2 ? 8 : 6);
       if (owner.eng.length) owner.eng.forEach((e, i) => { e.getWorldPosition(_ct); _cf.set(0, 0, -1).applyQuaternion(d.obj.quaternion); _ct.addScaledVector(_cf, 6); lay(l0 + i, _ct); });
       else { _cf.set(0, 0, -1).applyQuaternion(d.obj.quaternion); _ct.copy(d.pos).addScaledVector(_cf, 5); lay(l0, _ct); }
       if (!d.hidden) d.prefill = 0;
@@ -2151,13 +2156,16 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       } else glow.push(e.p, null, 1.0, 0.85, 0.55, 3.0 * (1 - k), e.s, 0.5);
     }
     S.starN = sweep(S.fx);
-    // contrails: cloud that forms a moment after it's laid (well behind the flame and the haze), swells, thins out
+    // contrails: cloud that forms a moment after it's laid (well behind the flame and the haze), swells, and hands over to
+    // the ribbon (contrails.js) as it ages or far off
+    ribbons.step(dt); ribbons.flush();
+    const tw = fogUniforms.uTwilight.value;   // (a low sun's light on them)
     for (const e of cfx) {
       e.t += dt; if (e.t < 0 || e.t >= e.life) continue;
       e.p.addScaledVector(e.v, dt);
-      const k = e.t / e.life, g = 0.9 + 0.06 * e.seed;
-      const env = THREE.MathUtils.smoothstep(e.t, 0.1, 0.45) * (1 - THREE.MathUtils.smoothstep(k, 0.45, 1));
-      smoke.push(e.p, null, g * 0.98, g, g * 1.02, e.op * env, e.s * (1 + 1.6 * (1 - Math.exp(-e.t * 1.5)) + 4 * (1 - Math.exp(-e.t * 0.12))), e.seed);   // (swells quickly at first, then slowly spreads)
+      const share = puffShare(e.t, e.p.distanceTo(cam)) * (e.odd ? 1 - THREE.MathUtils.smoothstep(e.t, 2, 4) : 1); if (share < 0.01) continue;
+      const g = 0.9 + 0.06 * e.seed, env = THREE.MathUtils.smoothstep(e.t, 0.1, 0.45) * share;
+      smoke.push(e.p, null, g * (0.98 + 0.05 * tw), g * (1 - 0.05 * tw), g * (1.02 - 0.1 * tw), e.op * env, e.s * (1 + 1.6 * (1 - Math.exp(-e.t * 1.5)) + 4 * (1 - Math.exp(-e.t * 0.12))), e.seed);   // (swells quickly at first, then slowly spreads)
     }
     sweep(cfx);
     const simNow = S.simT || 0;
@@ -2265,7 +2273,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     },
     // a fresh start (a restart, a replay): nothing left of the last run's explosions, smoke, fires, trails or anything
     // still in the air
-    clearFx() {
+    clearFx() { ribbons.clear();
       S.fx.length = 0; fires.length = 0;
       for (const m of S.missiles) { m.trail.live = false; scene.remove(m.obj); } S.missiles = [];
       for (const r of S.rocketsInFlight) scene.remove(r.obj); S.rocketsInFlight = []; S.rocketSmoke = []; S.podBlasts = [];

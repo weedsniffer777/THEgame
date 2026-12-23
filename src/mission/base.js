@@ -209,7 +209,7 @@ function dryRoute0(T, pts) {
   return R;
 }
 
-export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null, aa = null, aaPick = null, aaTune = null, sams = [], extra = [], keepOut = [], samTune = null, shellAt = null } = {}) {
+export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null, aa = null, aaPick = null, aaTune = null, sams = [], extra = [], keepOut = [], samTune = null, shellAt = null, hard = false } = {}) {
   const AA = { ...AA0, ...aaTune };
   const SAMX = { ...SAM, ...samTune };   // (a mission may make its launchers easier: shorter reach, slower to fire)   // (a mission may make its guns easier: shorter bursts, a worse lead)
   let L0 = typeof layout === 'string' ? LAYOUTS[layout] : layout;
@@ -256,7 +256,8 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     const it = { type, object: o, x: wx, z: wz, hp: BASE_HP[type] || 20, hp0: BASE_HP[type] || 20, alive: true, side,
       pos: new THREE.Vector3(wx, y + Math.min(sz.y * 0.45, 6), wz), r: SIZE[type] || Math.max(sz.x, sz.z) * 0.5 };
     it.core = type !== 'spaag' && type !== 'sam' && k < L0.length;   // (the base's strength: everything of it, supply dump included, but its anti-aircraft guns and its patrols)
-    it.hit = (dmg, at, by) => hitItem(it, dmg, at, by);
+    it.hard = hard;   // (nothing of ours hurts it (Mission 11's: only our bombers bring it down): never boxed, locked or aimed at)
+    it.hit = hard ? () => {} : (dmg, at, by) => hitItem(it, dmg, at, by);
     it.obj = { position: it.pos };   // (what the camera's tracking looks at, as for an aircraft)
     if (o.userData.rig) {
       o.userData.rig.aim((Math.random() - 0.5) * 2, 0.3 + Math.random() * 0.5); o.userData.rig.spin = Math.random() * 7;

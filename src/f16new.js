@@ -1,3 +1,4 @@
+import { canopySeam } from './canopySeam.js';
 import * as THREE from 'three';
 import { loadGltfJson } from './gltf.js';
 import { splitAirframe, REGIONS, classify } from './damage.js';
@@ -372,7 +373,7 @@ export async function loadF16New(url, cfg) {
   hull.geometry = skinGeo;
 
   // ---- canopy: the glass, hinged at its back end, lifting up
-  const canopyGroup = new THREE.Group(); M.Canopy.removeFromParent(); canopyGroup.add(M.Canopy);
+  const canopyGroup = new THREE.Group(); M.Canopy.removeFromParent(); canopyGroup.add(M.Canopy); canopySeam(M.Canopy, { frame: 0x6b7074, metal: 0.4, w: 0.045 });
   const canopy = pivotOn(model, new THREE.Vector3(0, 2.62, 1.38), new THREE.Vector3(-1, 0, 0), canopyGroup);
 
   // ---- gear (modelled down, its doors open; the doors shut are a mesh of their own). Every piece of it is sorted

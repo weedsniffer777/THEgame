@@ -70,8 +70,8 @@ All under the [Pixabay Content License](https://pixabay.com/service/license-summ
 | File | Source sound | Author (Pixabay) | Used as |
 | --- | --- | --- | --- |
 | roar.mp3 | "Jet engine" (6753) | freesound_community | our and the enemy jets' engine roar, and the afterburner rumble under it |
-| whine.mp3, start.mp3, spooldown.mp3 | "Starting of jet engine" (286108) | derrickmckinnon | the turbine whine (its steady run), the ground start's spool-up, the spool-down on a big throttle cut |
-| spoolup.mp3, turbine.mp3 | "Jet engine starting" (303626) | derrickmckinnon | the engine spooling up on a big throttle move; its steady run after (24.5-37.5 s), our turbine's whine |
+| whine.mp3, start.mp3, spooldown.mp3, whinelo.mp3 | "Starting of jet engine" (286108) | derrickmckinnon | the turbine whine (its steady run), the ground start's spool-up, the spool-down on a big throttle cut; whinelo.mp3 the whistles out of it, held steady (tools/sound/whines.py): our turbine at low power |
+| spoolup.mp3, whinehi.mp3 | "Jet engine starting" (303626) | derrickmckinnon | the engine spooling up on a big throttle move; whinehi.mp3 the whistles of its steady run after (24.5-37.5 s; tools/sound/whines.py): our turbine at high power |
 | flyby.mp3 | "Airplane fly by" (26222) | freesound_community | an enemy jet passing close |
 | boom1-4.mp3 | "Breaking the sound barrier" (77353) | freesound_community | sonic booms; the body of every explosion |
 | launch.mp3, flare.mp3 | "Launching anti-tank missiles" (33736) | freesound_community | missile and rocket launches; its first pop alone for flares |

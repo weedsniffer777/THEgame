@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createNightLights } from './nightLights.js';
+import { createAirfieldLights } from './airfields.js';
 import { FOG_GLSL, fogUniforms } from './sky.js';
 import { WORLD } from '../config.js';
 import { uncountedFetch } from '../ui/loading.js';
@@ -40,6 +41,7 @@ export async function loadTerrain(base) {
   if (fogUniforms.uNight.value > 0.01) {
     const L = await new THREE.TextureLoader().loadAsync(base + 'lights.webp').catch(() => null);
     if (L) { L.flipY = false; L.wrapS = L.wrapT = THREE.MirroredRepeatWrapping; t.uniforms.uLights.value = L; t.group.add(t.lights = createNightLights(t, L.image)); }
+    const A = createAirfieldLights(t, base.replace(/\/+$/, '').split('/').pop()); if (A) t.group.add(A);
   }
   return t;
 }
@@ -275,6 +277,9 @@ export class Terrain {
             float lm = dot(albedo, vec3(0.25, 0.55, 0.2));
             float moonlit = 0.16 + 0.24 * n.y + 1.9 * pow(ndl, 1.25);
             vec3 nc = mix(vec3(lm), albedo, 0.22) * vec3(0.98, 1.0, 1.02) * (0.7 + 1.2 * smoothstep(0.03, 0.55, lm)) * moonlit * 1.35;
+            // (snow and pale rock in full moonlight: held down to a dim bluish grey, never white)
+            float nl = dot(nc, vec3(0.25, 0.55, 0.2));
+            nc *= mix(vec3(1.0), vec3(0.86, 0.95, 1.08), smoothstep(0.35, 1.5, nl)) / (1.0 + 0.26 * nl);
             col = mix(col, nc, uNight);
             town = texture(uLights, g / size).r;
           }
@@ -289,7 +294,8 @@ export class Terrain {
             float fres = 0.04 + 0.96 * pow(1.0 - max(dot(v, wn), 0.0), 5.0);
             // (the sky it mirrors is the sky of the hour: its horizon and zenith, the glow on the sun's side at dawn and dusk;
             // the haze later tints everything by uTint, so the reflection is divided by it to come out as the sky's own colour)
-            vec3 sky = mix(uSkyH, mix(uSkyH, uSkyZ, mix(0.5, 0.95, uNight)), clamp(r.y * 2.0, 0.0, 1.0)) * (vec3(0.62, 0.72, 0.86) / vec3(0.48, 0.69, 0.87));   // (at noon: as it was tuned)
+            vec3 skyH = mix(uFogCool * 1.12, uSkyH, warmSide(r));   // (dawn and dusk: cool away from the sun)
+            vec3 sky = mix(skyH, mix(skyH, uSkyZ, mix(0.5, 0.95, uNight)), clamp(r.y * 2.0, 0.0, 1.0)) * (vec3(0.62, 0.72, 0.86) / vec3(0.48, 0.69, 0.87));   // (at noon: as it was tuned)
             sky += uSunGlow * pow(max(dot(r, uSkySun), 0.0), 6.0) * 0.8 * uTwilight;
             sky /= max(uTint, vec3(0.08));
             vec3 wcol = mix(col * 0.9, sky, min(fres * 0.5 + 0.04, 0.55));          // slightly reflective, not a mirror

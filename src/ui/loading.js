@@ -17,7 +17,7 @@ let run = null, shown = 0, anim = false;
 
 // the shots: each load shows the next one (kept over visits), fading in once it's here; the one after is fetched ahead
 // while the game runs, so it's there at once. Not counted by the bar.
-const SHOTS = 10, SHOT_KEY = 'thegame.loadshot', pic = document.createElement('img');
+const SHOTS = 11, SHOT_KEY = 'thegame.loadshot', pic = document.createElement('img');
 pic.alt = ''; pic.draggable = false; pic.onload = () => pic.classList.add('in'); el.prepend(pic);
 let shot = 0, shotUp = false; try { shot = +localStorage.getItem(SHOT_KEY) || 0; } catch { /* */ }
 const shotUrl = (i) => `ui/load/${(i % SHOTS) + 1}.jpg`;

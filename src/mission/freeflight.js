@@ -1,3 +1,4 @@
+import { AIRFIELDS } from '../world/airfields.js';
 import { AIRBATTLE } from './airbattle.js';
 import { MISSION2, convoyRoute } from './mission2.js';
 import { findFlat } from './base.js';
@@ -23,11 +24,7 @@ export const FREE_DEFAULT = () => ({ tod: 12, air: 4, airRespawn: true, types: [
 export const FREE_LIMITS = { air: [0, 20], bases: [0, 3] };
 // the airfields free flight can start on, per map (world metres: each runway's two ends, from the aerial photos; the
 // same runways the missions use): AIRPORT 1, 2... in the lobby; we stand 60 m in from the first end, facing down it
-export const FREE_FIELDS = {
-  engadin: [{ a: [7980, 600], b: [7160, 2220] }],
-  rhone: [{ a: [350, 1655], b: [2450, 1015] }],
-  lucerne: [{ a: [-2962, 7362], b: [-1025, 6450] }],
-};
+export const FREE_FIELDS = AIRFIELDS;   // (world/airfields.js)
 export function fieldStart(F) {
   const dx = F.b[0] - F.a[0], dz = F.b[1] - F.a[1], L = Math.hypot(dx, dz);
   return { x: F.a[0] + dx / L * 60, z: F.a[1] + dz / L * 60, heading: ((Math.atan2(dx, -dz) * 180 / Math.PI) + 360) % 360 };
@@ -89,6 +86,7 @@ export function freeInit(f, map) {
     aaTune: MISSION2.aaTune, fighterTune: { ...AIRBATTLE.fighterTune, spot: 6500 }, lightTune: AIRBATTLE.lightTune, heavyTune: AIRBATTLE.heavyTune,
     attackTune: { ...AIRBATTLE.fighterTune, spot: 6500, vMax: 262, speed: [190, 240], g: 6, g0: 7 }, circleTune: { speed: 170, bank: 0.3 },
     spawn: { cap: s.air, field: -1, first: 4, every: [5, 11], dist: [5500, 9000] }, lost: 0.2, respawnAfter: s.respawn ? 90 : 0,
+    ends: (!s.airRespawn || !s.air) && (!s.respawn || !s.bases),   // (nothing in it comes back: destroying it all wins; a box over nothing doesn't count)
   };
 }
 

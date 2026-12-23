@@ -17,6 +17,7 @@ r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1;
 const s = new THREE.Scene(); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.6;
 const sun = new THREE.DirectionalLight('#fff4e4', 3); s.add(sun, new THREE.HemisphereLight('#cfe0f4', '#6b6a5c', 0.8)); s.add(jet.object);
 Object.assign(viewerAnim, { active: true, cycle: false });
+const up1 = (o, re) => { for (; o; o = o.parent) if (re.test(o.name)) return true; return false; };   // (hide: by its own name or that of anything it hangs on)
 window.shot = ({ p, t = [0, 2, 0], fov = 30, pose = {}, w = 960, h = 640, ortho = 0, bg = '#8796a5', up, sunAt = [6, 14, 5], steps = 160, only, hide }) => {
   Object.assign(viewerAnim, { pitch: 0, roll: 0, yaw: 0, airbrake: 0, gear: 1, flaps: 0, bays: 0, canopy: 0, engine: 0.7, aoa: 0 }, pose);
   jet.gunFiring = !!pose.gun; viewerAnim.gunDoor = pose.gun ? 1 : 0;
@@ -24,7 +25,7 @@ window.shot = ({ p, t = [0, 2, 0], fov = 30, pose = {}, w = 960, h = 640, ortho 
   r.setSize(w, h); s.background = bg ? new THREE.Color(bg) : null; const cg = jet.cg || new THREE.Vector3(0, 1.9, -0.6);
   const c = ortho ? new THREE.OrthographicCamera(-ortho * w / h / 2, ortho * w / h / 2, ortho / 2, -ortho / 2, 0.1, 200) : new THREE.PerspectiveCamera(fov, w / h, 0.03, 300);
   c.position.set(...p).sub(cg); if (up) c.up.set(...up); c.lookAt(new THREE.Vector3(...t).sub(cg)); sun.position.set(...sunAt);
-  jet.object.traverse(o => { if (o.isMesh && (only || hide)) { o.layers.set((only && !new RegExp(only).test(o.name)) || (hide && new RegExp(hide).test(o.name)) ? 5 : 0); } else if (o.isMesh) o.layers.set(0); });
+  jet.object.traverse(o => { if (o.isMesh && (only || hide)) { o.layers.set((only && !new RegExp(only).test(o.name)) || (hide && up1(o, new RegExp(hide))) ? 5 : 0); } else if (o.isMesh) o.layers.set(0); });
   jet.object.traverse(o => { if (/^part:/.test(o.name)) o.visible = !(pose.off || []).includes(o.name.slice(5)); });
   r.render(s, c); return r.domElement.toDataURL('image/png');
 };

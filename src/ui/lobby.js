@@ -91,6 +91,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     <div class="box stats">
       <svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg>
       <div class="flares"></div>
+      <div class="flares tvc" hidden></div>
     </div>
     <div class="box arms"><div class="gun"></div><div class="fixed"></div><div class="specials"></div><div class="sel"><h3></h3><p></p><svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg><button class="buyb" hidden></button></div></div>
     <div class="unlk"><i class="ico">${LOCK}</i><span></span></div>
@@ -255,8 +256,10 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
   function paintStats() {
     const st = stats?.(planes.find(q => q.id === plane), pv || undefined) || { axes: [] };
     jetPenta(st.axes);
-    const f = $('.stats .flares'); f.hidden = !st.flares;
+    const f = $('.stats .flares'), tv = $('.stats .tvc'); f.hidden = !st.flares; tv.hidden = !st.tvc;
     if (st.flares) { f.innerHTML = `${st.flares.key ? '<kbd></kbd>' : ''}<span>Flares</span><b></b>`; if (st.flares.key) f.querySelector('kbd').textContent = st.flares.key; f.querySelector('b').textContent = st.flares.n; }
+    // (a jet that vectors its thrust: the key that brings it in, held: the airbrake's)
+    if (st.tvc) { tv.innerHTML = `${st.tvc.key ? '<kbd></kbd>' : ''}<span>Thrust vectoring</span>`; if (st.tvc.key) tv.querySelector('kbd').textContent = st.tvc.key; }
   }
   // free flight's settings (the box under its name: the hour; how many enemy aircraft and of which kinds; how many enemy
   // bases, what each has, and whether a base that falls comes back): sliders, a number and picture chips, no sentences

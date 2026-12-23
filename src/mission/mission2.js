@@ -144,6 +144,29 @@ export const MISSION10 = {
   lost: 0.2,
 };
 
+// Mission 12 (mode 'mission12'): the night strike, on the PLAINS (terrain/rhone) by moonlight: the enemy base in the dark
+// fields between the lit towns at the valley's western end, ~23 km down it from where we come in, over the biggest
+// town. Missile launchers stand guard along the way, on the valley floor and on two ledges over it: a jet they see from
+// 12 km has to stay low (under 120 m) or flare; a stealthy one is seen from half as far or less, so it can take
+// them out one by one from beyond their sight. Two heavy fighters over the base, never replaced. Won once it's down to `lost`.
+export const MISSION12 = {
+  map: 'rhone',
+  layout: 'plains',
+  heading: 237.8,
+  start: { x: 3800, z: 0, alt: 1100, speed: 220 },
+  bases: [{ x: -15400, z: 12100, aa: 4, aaPick: [0, 1, 2, 4] }],
+  area: { from: -4500, to: 27000, half: 8000, lim: 19600 },
+  route: null, convoys: [],
+  ridgeSams: [[-7280, 5180], [-8620, 8400], [-12640, 8620], [-11440, 13080], [-14340, 14960], [-17700, 12440]],
+  fighters: [
+    { base: 0, out: 1200, a: 0.6, r: 1500, up: 1700, heavy: true },
+    { base: 0, out: 1200, a: 0.6 + Math.PI, r: 1500, up: 2000, heavy: true },
+  ],
+  heavyTune: MISSION4.heavyTune,
+  aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.014 },
+  lost: 0.2,
+};
+
 // where it all is (also the lobby's briefing map, without a terrain: the fighters' heights are then left out): our
 // start, the bases' spots, the area, the fighters' posts, the convoys' route
 export function mission2Layout(M, terrain = null) {
@@ -218,7 +241,7 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
   const aiAttack = M.attackTune ? fighterAI({ ac, terrain, hostile, area, S: weapons.S, tune: M.attackTune }) : ai;
   const aiCircle = M.circleTune ? circleAI(terrain, M.circleTune) : null;
   const aiOf = (P) => P.kind === 'attacker' ? aiAttack : (P.kind === 'bomber' || P.kind === 'awacs') && aiCircle ? aiCircle : P.heavy ? aiHeavy : P.light ? aiLight : ai;
-  const state = { t: 0, done: false, doneT: 0, escaped: false };
+  const state = { t: 0, done: false, doneT: 0, byAir: false, escaped: false };
 
   return {
     area: M.free ? null : area, state, baseSpots, route, bases: [], fighters, start: { x: sx, z: sz }, heading: M.heading, practice,
@@ -246,7 +269,7 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
       weapons.resetStats();
       this.placePlayer();
       for (const b of this.bases) b.reset();
-      Object.assign(state, { t: 0, done: false, doneT: 0, escaped: false, spT: M.spawn?.first ?? 0, spN: 0, scT: M.scramble?.first ?? 0 });
+      Object.assign(state, { t: 0, done: false, doneT: 0, byAir: false, escaped: false, spT: M.spawn?.first ?? 0, spN: 0, scT: M.scramble?.first ?? 0 });
     },
     // our jet where the run starts (free flight's RESPAWN puts it back here, the world left as it is)
     placePlayer() {
@@ -341,12 +364,18 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
           state.spT = M.spots?.length ? 0.25 : (SP.every[0] + Math.random() * (SP.every[1] - SP.every[0])) * (fieldUp ? 1 : 2);   // (free flight's first ones up at once)
         }
       }
-      // (free flight never ends; its fallen bases come back after a while if asked: M.respawnAfter s)
+      // (free flight only ends where nothing comes back (M.ends): won once every aircraft is down and every base has
+      // fallen, if there was anything at all; its fallen bases come back after a while if asked: M.respawnAfter s)
       if (M.free) {
         if (M.respawnAfter) for (const b of this.bases) {
           if (b.frac() <= M.lost) { b._downT = (b._downT || 0) + dt; if (b._downT > M.respawnAfter) { b.reset(); b._downT = 0; } } else b._downT = 0;
         }
-        return false;
+        if (!M.ends || !(fighters.length + this.bases.length)) return false;
+        if (!state.done) {
+          const air = fighters.some(d => d.wait || (d.alive && !d.falling && !d.gone)), base = this.bases.some(b => b.frac() > M.lost);
+          if (state.t > 1 && !air && !base) { state.done = true; state.doneT = 0; } else state.byAir = air;   // (byAir: the last thing standing was an aircraft: its shot ends it)
+        } else state.doneT += dt;
+        return state.done && state.doneT > (state.byAir ? 0 : 2);
       }
       // (an airfield: won once every one of its aircraft is down, parked, flown or on patrol; the base needn't fall)
       if (M.airfield) { const jets = fighters; if (!state.done && state.t > 1 && jets.length && jets.every(d => !d.alive || d.falling || d.gone)) { state.done = true; state.doneT = 0; } }
