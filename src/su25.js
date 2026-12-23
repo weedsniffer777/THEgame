@@ -113,7 +113,9 @@ export async function loadSu25(url, cfg) {
     M.Hull.geometry = ragged(g, 'y', R.fin.y, [['z', -7.2, -3.0, 0.28]]); }
   model.userData.toughness = 2.2;                   // (armoured: parts and fuselage take ~2.2x the hits; collisions and hard
                                                     // landings it can survive scale with it too: weapons.js, ground.js)
-  splitAirframe(model, s, REGIONS.su25);
+  // (each surface goes onto its part with its hinge, the turning piece's parent: hung there by itself it would lose its
+  // axis and swing about the jet's own x: the lower rudder used to)
+  splitAirframe(model, { ...s, ...Object.fromEntries(['flapL', 'flapR', 'aileronL', 'aileronR', 'rudder'].map(k => [k, s[k].parent])) }, REGIONS.su25);
   model.updateMatrixWorld(true);
   const partObj = (n) => model.getObjectByName('part:' + n), on = (n, o) => { if (o) partObj(n)?.attach(o); };
   for (const [n, t] of extra) on(n, t.parent);

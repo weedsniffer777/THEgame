@@ -86,7 +86,7 @@ s = np.where(FIN, at(fields(VL), VL, 358.8 - 45.29 * q[:, 2], 859.2 - 44.45 * q[
 o = np.sort(s, axis=0); w = np.clip((s - np.where(s >= o[-1], o[-2], o[-1])) * 9 + 0.5, 0, 1); w /= w.sum(0) + 1e-9   # (hard edges, a texel or two soft)
 PAINT = np.array([(70, 82, 62), (108, 85, 62), (50, 48, 45), (126, 152, 166)], float); CAP = np.array([44, 84, 60.])
 col = (w[:, :, None] * PAINT[:, None]).sum(0); under = w[3]
-cap = np.maximum.reduce([FIN * ss(4.70, 4.73, py - 0.04 * (pz + 5.5)), (ax_ > 6.44) * ss(-0.92, -0.89, pz), BODY * ss(-7.40, -7.43, pz), (np.hypot((pz + 1.54) / 0.27, px / 0.12) < 1) * (sm[:, 1] > 0.6) * BODY * 1.0])
+cap = np.maximum.reduce([FIN * ss(5.05, 5.08, py - 0.04 * (pz + 5.5)), (ax_ > 6.44) * ss(-0.92, -0.89, pz), BODY * ss(-7.40, -7.43, pz), (np.hypot((pz + 1.54) / 0.27, px / 0.12) < 1) * (sm[:, 1] > 0.6) * BODY * 1.0])
 col += (CAP - col) * cap[:, None]
 
 # (the exhausts' insides: burnt metal)
@@ -187,7 +187,10 @@ soot = np.clip(np.maximum(soot * BODY, 0.5 * ss(-3.2, -4.0, pz) * (ax_ > 0.3) * 
 tk = (1 - under * 0.2) * (1 - 0.7 * mark); col *= (1 + 0.032 * shade * tk)[:, None]; lum = col.mean(1, keepdims=True); col += (lum * np.array([1.012, 1.0, 0.985]) - col) * (np.clip(0.07 + 0.07 * tint, 0, 0.2) * tk)[:, None]   # (panel by panel: a shade up or down, a little colour gone)
 col *= (1 - 0.42 * line - 0.20 * rivet)[:, None] * (1 - 0.62 * ao[:, None])
 col = np.where(burnt[:, None], np.array([44, 40, 37.]) * (0.85 + 0.3 * (big[:, None] + 0.5)), col)
-rough = 0.74 - 0.30 * under * (1 - np.clip(film * 0.9 + soot, 0, 1)) - 0.03 * shade * under + 0.05 * big + 0.03 * smudge * wide - 0.05 * mark + 0.06 * fade + 0.05 * dirt; metal = np.full(len(T), 0.04)
+# (the finish: the green, brown and black a satin coat with some metal in it, so it takes the sun and the sky; the blue
+# underneath a soft sheen, hardly any metal; dirt, soot and what the sun has bleached duller)
+clean = 1 - np.clip(film * 0.9 + soot + dirt, 0, 1); top_ = (1 - under) * (1 - mark) * ~burnt
+rough = 0.74 - 0.30 * top_ * clean - 0.30 * under * (1 - np.clip(film * 0.9 + soot, 0, 1)) - 0.03 * shade * under + 0.05 * big + 0.03 * smudge * wide - 0.05 * mark + 0.06 * fade + 0.05 * dirt; metal = 0.04 + (0.42 * top_ + 0.08 * under) * clean * (1 - 0.35 * fade) * np.clip(1 + 0.35 * big + 0.12 * shade, 0.5, 1.3); col = col * (1 + 0.22 * np.clip(metal - 0.04, 0, 1))[:, None]
 def spread(v): a = np.zeros((N, N) + v.shape[1:]); a[ty, tx] = v; return a[iy, ix]
 _, (iy, ix) = ndi.distance_transform_edt(~used, return_indices=True)
 full = spread(col) + 1.4 * ndi.gaussian_filter(rng.normal(0, 1, (N, N)), 0.7)[..., None]
