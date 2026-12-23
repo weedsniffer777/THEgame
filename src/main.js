@@ -779,6 +779,7 @@ const tutAllow = { throttle: true, brake: true, gear: true, w1: true, w2: true, 
 // tracking is off meanwhile (and on touch its button is hidden for the whole tutorial)
 const TUT_GUNS = ['select1', 'close', 'aim', 'kill'], TUT_MSL = ['spotB', 'lock', 'spotB2', 'fire', 'chase'];
 function tutForced() {
+  if (flt.st === 'wait' && flt.foe && flt.t > FLT_LOOK && mission) return flt.foe;   // (the flare lesson, before the missile: on the fighter that will fire it)
   if ((flt.st === 'msl' || flt.st === 'follow') && flt.m) return { alive: true, pos: flt.st === 'follow' && flt.boom ? flt.boom : flt.m.p };   // (the flare lesson: the view on the missile, zoomed, to its burst)
   if (!mission || tut.step === 'off' || !tutActive()) return null;
   if (AGT) { if (tut.step !== 'ag_select' && tut.step !== 'ag_close') return null; const it = agTarget(); return it && { alive: true, obj: it.obj, pos: it.pos }; }   // (zoomed while they pick rockets and close in)
@@ -790,7 +791,8 @@ function tutForced() {
 // spotlights it and the flare control under 'Flares' with the flare key, the game at its own speed all through (no
 // slow motion: it warped the sound). The first flares take it for sure and the view stays on it for a moment, or until
 // it bursts, then lets go; save.flareDone.
-const flt = { st: FLT ? 'wait' : 'off', m: null, t: 0, endAt: 0 };
+const FLT_LOOK = 1;   // (s into the lesson: the view turns onto the fighter that will fire)
+const flt = { st: FLT ? 'wait' : 'off', m: null, foe: null, t: 0, endAt: 0 };
 const fltLive = () => FLT && flt.st !== 'off';   // (the lesson not through yet: shot down, we're back at its start)
 // (the flare lesson's replay is never won before its lesson is through: the missile flared, gone past, and 2 s more of
 // flying after the lesson ends, whatever has been shot down by then)
@@ -800,7 +802,8 @@ window.__flt = flt;   // (dev hook)
 const fltOn = () => false;
 // (until the lesson's missile is in the air its fighters can't be brought down: they always get their shot off first)
 function fltImmune(on) { for (const d of weapons.drones) if (d.dmg && (d.obj.userData.role === 'light' || !on && d.obj.userData.role === 'awacs')) d.dmg.immune = on; }
-function fltReset() { flt.endAt = 0; flt.win = 0; flt.st = FLT && (BASIC3 || !save.flareDone) ? 'wait' : 'off'; flt.m = null; flt.t = 0; flt.said = false; flt.boom = null; flt.seen = null; }
+function fltReset() { flt.endAt = 0; flt.win = 0; flt.st = FLT && (BASIC3 || !save.flareDone) ? 'wait' : 'off'; flt.m = null; flt.foe = null; flt.lit = false; flt.t = 0; flt.said = false; flt.boom = null; flt.seen = null; }
+const fltFoeSpot = () => { const d = flt.foe; if (!d) return null; const q = screenOf(d.obj.position); return q && [q[0], q[1], 46]; };
 const mslSpot = () => { const m = flt.m; if (!m) return null; const q = screenOf(m.p); return q && [q[0], q[1], 34]; };
 // (until flares go for its missile: no weapon in hand, none to pick, fire or lock with, and the light fighters carry no
 // type or distance; then the weapons come back, missiles picked)
@@ -827,6 +830,8 @@ function flareLesson(rdt) {
   for (const d of weapons.drones) if (d.obj.userData.role === 'awacs' && d.dmg) d.dmg.immune = true;
   if (!running || dead || ending.on) return;
   flt.t += rdt;
+  // (one missile at a time: no fighter fires one of its own while the lesson runs)
+  for (const d of weapons.drones) if (d.fs) d.fs.mslT = Math.max(d.fs.mslT || 0, 3);
   if (flt.st === 'wait') {
     fltImmune(true);
     // a missile already after us, else the nearest light fighter fires one at us (put onto us and aggressive if it wasn't yet: the lesson never waits on a fighter's mood)
@@ -835,15 +840,20 @@ function flareLesson(rdt) {
       let best = null, bd = 1e9;
       for (const d of weapons.drones) {
         if (d.obj.userData.role !== 'light' || !d.alive || d.falling || d.hidden || !d.fs) continue;
-        const dd = d.pos.distanceTo(ac.pos); if (dd < bd) { bd = dd; best = d; }
+        const dd = d.pos.distanceTo(ac.pos); if (d === flt.foe) { bd = dd; best = d; break; } if (dd < bd) { bd = dd; best = d; }   // (one and the same until it has fired)
       }
+      flt.foe = best;
       if (best) {
+        if (flt.t > FLT_LOOK) {   // (the view on it, lightly spotlit, until its missile is in the air)
+          tut.camT = 0.25; tut.camD = best;
+          if (!flt.lit) { flt.lit = true; overlay.spot([{ at: fltFoeSpot }], 0.2); }
+        }
         if (['patrol', 'escort', 'cover', 'defend'].includes(best.fs.mode)) { best.fs.mode = 'attack'; best.fs.t = 0; }
         if (best.fs.mode === 'attack') best.fs.aggro = true;
-        // (it fires from 3-9 km with its nose on us, so the launch is seen; if it can't line up in 12 s it fires anyway)
+        // (it fires from 2.5-11 km with its nose on us; if it can't line up in 5 s it fires anyway)
         const aim = _fv.copy(ac.pos).sub(best.pos).normalize(), nose = _fp.set(0, 0, 1).applyQuaternion(best.obj.quaternion);
-        if (bd < 9000 && bd > 2500) flt.win = (flt.win || 0) + rdt;
-        if (bd > 2500 && bd < 9000 && (nose.dot(aim) > 0.9 || flt.win > 5)) {
+        if (bd < 11000 && bd > 2500) flt.win = (flt.win || 0) + rdt;
+        if (bd > 2500 && bd < 11000 && (nose.dot(aim) > 0.9 || flt.win > 5)) {
           flt.m = hostile.launch(best, 'long'); best.fs.msl = Math.max(0, (best.fs.msl ?? 1) - 1); best.fs.mslT = 20;
           const dir = ac.pos.clone().sub(best.pos).normalize();                    // (straight at us, whatever way the fighter was pointing)
           flt.m.dir.copy(dir); flt.m.v.copy(dir).multiplyScalar(Math.max(best.vel.length(), 200));
@@ -869,9 +879,9 @@ function flareLesson(rdt) {
       if (isTouchDev) { overlay.spot([{ at: mslSpot }, { sel: '.t-flare', round: true, pad: 6 }], 0.35); overlay.point([{ sel: '.t-flare', round: true, pad: 6, from: fromFor('.t-flare') }]); }
       else overlay.spot([{ at: mslSpot }, { sel: '#flarebox', pad: 6 }], 0.35);
     }
-    // flares out (a new one of ours, or one just dropped): the first of ours takes the missile for sure
-    const mine = hostile.flares.filter(f => !f.foe), fresh = mine.filter(f => !flt.seen?.has(f) || f.t < 0.5);
-    if (!weapons.S.missiles.includes(m) || m.t >= 1e9) { flt.st = 'wait'; flt.m = null; flt.t = 0; flt.win = 0; overlay.clear(); return; }   // (gone without a flare, into a hillside: another one)
+    // flares out (dropped since its launch, none from before it): the first of ours takes the missile for sure
+    const mine = hostile.flares.filter(f => !f.foe), fresh = mine.filter(f => !flt.seen?.has(f));
+    if (!weapons.S.missiles.includes(m) || m.t >= 1e9) { flt.st = 'wait'; flt.m = null; flt.lit = false; flt.t = 0; flt.win = 0; overlay.clear(); return; }   // (gone without a flare, into a hillside: another one)
     if (fresh.length) {
       if (weapons.S.missiles.includes(m)) m.target = fresh[fresh.length - 1];
       flt.st = 'follow'; flt.t = 0; flt.boom = null; overlay.done(); overlay.point([]); overlay.spot([]);
@@ -888,7 +898,7 @@ function flareLesson(rdt) {
     } else if (flt.t > 0.4 || flt.boom == null) { flt.st = 'done'; flt.t = 0; }
     return;
   }
-  // done: back up to speed, the view let go, the line (green) gone after a moment
+  // done: the view let go, the lesson over after a moment
   if (flt.t > 1) { overlay.clear(); flt.st = 'off'; flt.endAt = weapons.S.simT || 0; save.flareDone = true; writeSave(); }
 }
 function tutUnlock() { for (const k in tutAllow) tutAllow[k] = true; }

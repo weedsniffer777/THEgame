@@ -274,7 +274,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       if (m.t > M.ignite && m.t < M.ignite + M.motor) m.v.addScaledVector(m.dir, M.thrust * dt);
       if (m.t > M.ignite) { m.v.y -= G * dt * 0.3; m.v.multiplyScalar(1 - M.drag * speed * dt); }
       // a flare burning ahead of it, inside its seeker's view: it may take it instead (each judged once)
-      if (m.target === PLAYER) for (const f of flares) {
+      if (m.target === PLAYER && !M.sure) for (const f of flares) {   // (sure: the flare lesson's: main.js hands it its flare)
         if (f.foe || m.seen.has(f) || !f.alive) continue;
         _a.subVectors(f.pos, m.p); const r = _a.length();
         if (_a.dot(m.dir) < Math.cos(H.flare.view) * r) continue;
@@ -293,6 +293,12 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
         let tv = tg.vel;
         if (M.vLag) { m.tv ??= tg.vel.clone(); m.tv.lerp(tg.vel, 1 - Math.exp(-dt / M.vLag)); tv = m.tv; }
         _a.copy(tg.pos).addScaledVector(tv, (M.lead ?? 1) * r / Math.max(speed, M.leadV ?? 300)).sub(m.p).normalize();   // (a part-lead chase: a target crossing its line is harder to hit than one flying straight at or away from it)
+        // (sure: over any ridge between it and us: aimed no lower than clears the ground on the way by 40 m)
+        if (M.sure) {
+          const h = Math.hypot(_a.x, _a.z) || 1e-6, far = Math.min(r * h, 6000); let up = _a.y / h;
+          for (let k = 1; k <= 24; k++) { const q = far * k / 25; up = Math.max(up, (terrain.heightAt(m.p.x + _a.x / h * q, m.p.z + _a.z / h * q) + 40 - m.p.y) / q); }
+          if (up > _a.y / h) _a.set(_a.x / h, Math.min(up, 6), _a.z / h).normalize();
+        }
         const off = Math.acos(THREE.MathUtils.clamp(m.dir.dot(_a), -1, 1));
         // it keeps its lock unless it truly loses us: we've got past it (well off its nose close in, or behind it), or a
         // ridge has stood between us for a moment (each missile on its own: one being beaten tells the others nothing)
@@ -305,7 +311,10 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
         }
         if (lost) { m.target = null; m.missAt ??= m.flown || 0; }
         else { const turn = M.maxG * G / Math.max(speed, 1) * dt; if (off > 1e-4) m.dir.lerp(_a, Math.min(1, turn / off)).normalize(); }
-        if (m.target && m.t > 0.6 && r < (tg.player ? M.fuse : 5)) {
+        // (sure: how near it comes over this whole step, not only where it is now: at a slow frame rate it could step past us)
+        let near = r;
+        if (M.sure && tg.player) { _b.subVectors(m.v, tg.vel).multiplyScalar(dt); _c.subVectors(tg.pos, m.p); const k = THREE.MathUtils.clamp(_c.dot(_b) / (_b.lengthSq() || 1), 0, 1); near = _c.addScaledVector(_b, -k).length(); }
+        if (m.target && m.t > 0.6 && near < (tg.player ? M.fuse : 5)) {
           m.t = 1e9; weapons.explode(m.p, tg.vel, tg.player ? 0.8 : 0.5);
           // (sure: the flare lesson's missile: it never loses us, and brings the jet down)
           if (tg.player && M.sure) { S.hurt = { by: m.by, t: S.simT || 0 }; S.onSure?.(); return; }
@@ -325,7 +334,8 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
       if (m.t < 1e9 && m.flown > M.reach) m.t = Math.max(m.t, M.life);
       // (a miss: it bursts in the air once it has flown on M.miss m past losing us)
       if (m.t < 1e9 && m.missAt != null && m.flown - m.missAt > (M.miss ?? 3000)) { weapons.explode(m.p, m.v, 0.6); m.t = 1e9; }
-      // (the ground: never just off the rail, where it's lifted clear instead)
+      // (the ground: never just off the rail, where it's lifted clear instead; the flare lesson's skims over any ridge in its way)
+      if (M.sure && m.t < 1e9) { const gy = terrain.heightAt(m.p.x, m.p.z) + 12; if (m.p.y < gy) { m.v.y = Math.max(m.v.y, (gy - m.p.y) / Math.max(dt, 1e-3)); m.v.setLength(Math.max(speed, 200)); m.p.y = gy; } }   // (sliding up the slope, its speed kept)
       if (m.t < 1e9) { const gy = terrain.heightAt(m.p.x, m.p.z); if (m.p.y < gy) { if (m.t < 1.2) { m.p.y = gy + 1; if (m.v.y < 0) m.v.y = 0; } else { weapons.explode(m.p, _b.set(0, 0, 0), 0.6); m.t = 1e9; } } }
       if (m.t > M.ignite && m.t < M.ignite + M.motor) {
         const last = m.trail.pts[m.trail.pts.length - 1], tp = S.exhaustOf ? S.exhaustOf(m, _tp) : m.p;   // (laid from its exhaust)
