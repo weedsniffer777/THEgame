@@ -16,7 +16,7 @@ All licensed under [Creative Commons Attribution 4.0](http://creativecommons.org
 | "MIG-21 Fishbed - cold war era fighter - free" | NETRUNNER_pl | https://skfb.ly/6SoVo | its seated pilot is in every one of our jets' seats (`tools/model/pilot_pack.py`); the jet itself not in the game (tried as a player jet, shelved; `tools/mig21/`) |
 | "MiG 29" | Usman Zia | https://skfb.ly/6XBBu | main enemy fighter |
 | "VPAF Sukhoi Su-57" | Dave Love SketchFab | https://skfb.ly/pLKWt | ace / boss enemy, possible unlock |
-| "[PBR] Sukhoi Su-25" | Immersive3D | https://skfb.ly/oQMHt | second player jet (no markings or pilot in the source; toned down, `tools/paint/su25_tone.py`, then a green and brown camouflage over its top, `tools/paint/su25_camo.py`) |
+| "SU-25" | manilov.ap | https://skfb.ly/YZ6B | second player jet and the enemy's Attacker (taken apart along its own pieces and given a texture layout by `tools/model/su25_pack.py`; paint of our own, `tools/paint/su25_paint.py`) |
 | "FREE - Fighter Jet Collection - Low Poly" (its F-16) | bohmerang | https://skfb.ly/oOMJr | the F-16 (being finished; only its F-16 so far: `tools/model/f16_pack.py`, normals smoothed; repainted in a three-tone grey with our own panel lines, `tools/paint/f16_paint.py`) |
 | "FREE - Fighter Jet Collection - Low Poly" (its F-35) | bohmerang | https://skfb.ly/oOMJr | the F-35 ( `tools/model/f35_pack.py`, normals smoothed; plain grey paint, `tools/paint/f35_paint.py`) |
 | "FREE - Fighter Jet Collection - Low Poly" (its F-22) | bohmerang | https://skfb.ly/oOMJr | the F-22 (CC BY 4.0; `tools/model/f22_pack.py`, normals smoothed; repainted in a metallic grey without markings, `tools/paint/f22_paint.py`) |

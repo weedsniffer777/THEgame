@@ -194,7 +194,7 @@ export const F5_DEFAULT_PAINT = 'grey';
 
 // a stand-in for a mesh holding only its triangles that face direction n (world space), for projecting decals
 const _fa = new THREE.Vector3(), _fb = new THREE.Vector3(), _fc = new THREE.Vector3(), _nm = new THREE.Matrix3();
-function facingPart(mesh, n) {
+export function facingPart(mesh, n) {
   const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
   if (!g.attributes.normal) g.computeVertexNormals();
   const P = g.attributes.position, N = g.attributes.normal, keep = [];

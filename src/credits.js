@@ -9,7 +9,7 @@ export const CREDITS = [
   ]],
   ['AIRCRAFT', [
     ['Northrop F-5', 'dimal965', BY, SK('o6FzX')],
-    ['[PBR] Sukhoi Su-25', 'Immersive3D', BY, SK('oQMHt')],
+    ['SU-25', 'manilov.ap', BY, SK('YZ6B')],
     ['FREE - Fighter Jet Collection - Low Poly', 'bohmerang', BY, SK('oOMJr')],
     ['[PBR] Sukhoi Su-30', 'Immersive3D', BY, SK('oRpUE')],
     ['Mig-15', 'Vermishel', BY, SK('6YWVt')],

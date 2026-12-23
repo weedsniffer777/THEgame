@@ -11,7 +11,7 @@ const q = new URLSearchParams(location.search), id = q.get('jet') || 'f22';
 const L = { f22: ['f22', 'loadF22', 'F22'], f35: ['f35', 'loadF35', 'F35'], su25: ['su25', 'loadSu25', 'SU25'], su30: ['su30', 'loadSu30', 'SU30'], f16: ['f16new', 'loadF16New', 'F16'], f5: ['jet', 'loadJet', 'F5'] }[id];
 const mod = await import(`/src/${L[0]}.js`), fn = mod[L[1]] || Object.values(mod).find(f => typeof f === 'function' && /^load/.test(f.name));
 const file = { f16: 'f16n' }[id] || id;
-const jet = await fn(`/models/jets/${file}.gltf.json`, CFG[L[2]]); window.jet = jet; window.THREE = THREE;
+const jet = await fn(`/models/jets/${file}.gltf.json`, CFG[L[2]], id === 'su30' ? { stars: true } : undefined); window.jet = jet; window.THREE = THREE;
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true }); document.body.append(r.domElement);
 r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1;
 const s = new THREE.Scene(); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.6;

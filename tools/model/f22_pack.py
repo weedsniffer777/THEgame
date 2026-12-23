@@ -224,8 +224,20 @@ for sd, sx in (('L', 1), ('R', -1)): pieces['Light' + sd] = lt[lt[..., 0].mean(1
 for k, mt in (('WpnBay', 'bay'), ('Gun', 'metal'), ('GunBay', 'dark'), ('Canopy', 'canopy'), ('CanFrame', 'dark'), ('Seat', 'seat'), ('Pit', 'pit'), ('Screens', 'screen'), ('Sight', 'glass'), ('LightL', 'glass'), ('LightR', 'glass'), ('NoseLeg', 'white'), ('MainLegL', 'white'), ('MainLegR', 'white')):
     if k in pieces: put_piece(k, mt, pieces[k])
 # (the wheels: the tyre, and the hub inside its rim)
-for k, r in (('NoseWheel', 0.165), ('MainWheelL', 0.27), ('MainWheelR', 0.27)):
+for k, r in (('NoseWheel', 0.165), ('MainWheelL', 0.2), ('MainWheelR', 0.2)):
     T_ = pieces[k]; mid = (T_.min((0, 1)) + T_.max((0, 1))) / 2; q = T_ - mid; hub = np.hypot(q[..., 1], q[..., 2]).max(1) < r
+    if k[0] == 'M':   # (the main wheels' sides are one flat disc in the source: a rim of our own in its place, dished in, with a ring of holes)
+        rr = np.hypot(q[..., 1], q[..., 2]); side = np.abs(q[..., 0]).min(1) > 0.12; face = side & (rr.max(1) < 0.3) & ~hub
+        half = np.abs(q[face][..., 0]).max(); N_ = 32; an = np.linspace(0, 2 * np.pi, N_ + 1); prof = ((0.284, 0.0), (0.262, 0.002), (0.248, 0.034), (0.128, 0.026), (0.112, 0.0), (0.06, 0.0)); R_, D_ = [], []
+        for s_ in (1, -1):
+            ring = lambda r, d: np.stack([np.full(N_ + 1, s_ * (half - d)), r * np.cos(an), r * np.sin(an)], 1)
+            for (r0, d0), (r1, d1) in zip(prof, prof[1:]):
+                A, B_ = ring(r0, d0), ring(r1, d1)
+                for i in range(N_): R_ += [[A[i], A[i + 1], B_[i]][::s_], [A[i + 1], B_[i + 1], B_[i]][::s_]]
+            for h in range(9):
+                t = 2 * np.pi * h / 9; c_ = np.array([s_ * (half - 0.026), 0.188 * np.cos(t), 0.188 * np.sin(t)]); e = [c_ + 0.026 * np.array([0, np.cos(u), np.sin(u)]) for u in np.linspace(0, 2 * np.pi, 13)]
+                D_ += [[c_, e[i], e[i + 1]][::s_] for i in range(12)]
+        put_piece(k, 'rubber', T_[~hub & ~face]); put_piece(k, 'white', np.concatenate([T_[hub], np.array(R_) + mid])); put_piece(k, 'dark', np.array(D_) + mid); continue
     put_piece(k, 'rubber', T_[~hub]); put_piece(k, 'white', T_[hub])
 
 apart(meshes, list(meshes), first=('Flap', 'Ail', 'LeF', 'Rud', 'Stab', 'Noz'))

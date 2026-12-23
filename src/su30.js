@@ -6,6 +6,7 @@ import { viewerAnim, clipGeometry, afterburner } from './jet.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pieces, subset, hingeOf, pivotOn, ragged } from './rig.js';
 import { addPilots } from './pilot.js';
+import { addStars } from './stars.js';
 
 // The Su-30 (dev kit only for now) from "[PBR] Sukhoi Su-30" by Immersive3D (CC-BY 4.0; converted by
 // tools/model/su30_pack.py, its paint toned by tools/paint/su30_tone.py). Same interface as loadJet (jet.js).
@@ -51,7 +52,7 @@ function noseHinge(vs) {
 }
 const merge = (list) => { const l = list.filter(x => x.attributes.position.count).map(x => x.index ? x.toNonIndexed() : x); return l.length > 1 ? mergeGeometries(l) : l[0]; };
 
-export async function loadSu30(url, cfg) {
+export async function loadSu30(url, cfg, { stars = false } = {}) {
   const gltf = await loadGltfJson(url);
   tagTextures(gltf);
   const model = new THREE.Group();
@@ -437,6 +438,14 @@ export async function loadSu30(url, cfg) {
   });
   heavy.push(...wingP.map(c => under(c, R_HEAVY)));   // (and two more on the inner wing pylons)
   const rails = [...lng, ...ir];
+  if (stars) {   // (the player's own wears red stars: on top of and under the wings, on the fins' outer sides)
+    const hull = (names) => { const l = []; for (const k of names) partObj(k)?.traverse(o => { if (o.isMesh && o.material === mat && !o.name.startsWith('bits')) l.push(o); }); return l; };
+    for (const [sd, sx] of [['L', 1], ['R', -1]]) {
+      const w = hull(['wingInner' + sd, 'wingOuter' + sd]);
+      addStars(model, w, [{ at: [4.15 * sx, 2.4, -3.95], n: [0, 1, 0], up: [0, 0, 1], r: 0.56 }, { at: [4.15 * sx, 2.4, -3.95], n: [0, -1, 0], up: [0, 0, 1], r: 0.56 }]);
+      addStars(model, hull(['fin' + sd]), [{ at: [2.45 * sx, 4.0, -6.15], n: [sx, 0, 0], up: [0, 1, 0], r: 0.44 }]);
+    }
+  }
   await addPilots(model, [{ at: [0, 2.75, 4.92] }, { at: [0, 2.89, 3.46] }]);   // (the pilot in the seat: pilot.js)
   return { gearRig, surfaces: s, stores: new THREE.Group(), mslSet: 'east',
     object, model, setPaint: async () => {},

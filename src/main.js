@@ -230,7 +230,7 @@ window.__loadStage = 'terrain and jet';
 // (a test jet that fails to load falls back to the F-5, and the dev kit choice is cleared, so it can't keep failing)
 const loadF5 = () => loadJet('models/jets/f5.gltf.json', F5);
 const TEST_JETS = { su25: ['Su-25', () => loadSu25('models/jets/su25.gltf.json', SU25)], f16: ['F-16', () => loadF16New('models/jets/f16n.gltf.json', F16)],
-  su30: ['Su-30', () => loadSu30('models/jets/su30.gltf.json', SU30)], f35: ['F-35', () => loadF35('models/jets/f35.gltf.json', F35)],
+  su30: ['Su-30', () => loadSu30('models/jets/su30.gltf.json', SU30, { stars: true })], f35: ['F-35', () => loadF35('models/jets/f35.gltf.json', F35)],
   f22: ['F-22', () => loadF22('models/jets/f22.gltf.json', F22)] };
 const loadPlayer = () => TEST_JETS[PLANE] ? TEST_JETS[PLANE][1]().catch(e => {
   console.error(e); window.__bootErr?.(TEST_JETS[PLANE][0] + ' failed to load, flying the F-5: ' + (e?.message || e)); save.plane = 'f5'; writeSave();
@@ -2816,7 +2816,7 @@ if (MODE === 'lobby') {
   };
   // the jets' numbers, flown on their own flight models at the mission's height (flight/perf.js), and the pentagon's five
   // axes, each against the best of the jets on offer: SPEED (top speed, with a little of the acceleration), AGILITY
-  // (turn rate), ARMOR (toughness), AIR-TO-GROUND and AIR-TO-AIR (armament: the gun's damage per second as a baseline, plus
+  // (turn rate, roll rate, thrust vectoring), ARMOR (toughness), AIR-TO-GROUND and AIR-TO-AIR (armament: the gun's damage per second as a baseline, plus
   // rockets for the one, missiles for the other: long-range ones counting 1.5)
   const JCFG = { f5: [F5, WEAPONS, 1], su25: [SU25, { ...WEAPONS, ...SU25_WEAPONS }, 2.2], f16: [F16, { ...WEAPONS, ...F16_WEAPONS }, 1.4], su30: [SU30, { ...WEAPONS, ...SU30_WEAPONS }, 1.8], f35: [F35, { ...WEAPONS, ...F35_WEAPONS }, 1.6], f22: [F22, { ...WEAPONS, ...F22_WEAPONS }, 1.7] };   // (toughness: as su25.js / f16.js set it)
   // (per jet and special: its stores' weight and drag in the flight model, its weapons in the armament: the jet's gun
@@ -2824,7 +2824,7 @@ if (MODE === 'lobby') {
   const perfOf = {};
   for (const p of HANGAR) for (const [k] of p.specials) {
     const [c, w, tough] = JCFG[p.id], n = countOf(p.id, k), G = STORES[k]?.gun;
-    perfOf[`${p.id}:${k}`] = { ...jetPerf(armedCfg(c, p.id, k), { alt: MISSION1.playerAlt, maxG: c.maxG ?? INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
+    perfOf[`${p.id}:${k}`] = { roll: c.rollRate, vec: c.vectorPitch || 0, ...jetPerf(armedCfg(c, p.id, k), { alt: MISSION1.playerAlt, maxG: c.maxG ?? INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
       aam: (p.fixed.ir || 0) + (k === 'long' ? 1.25 * n : k === 'heavy' ? 1.6 * n : 0), stealth: 1 - (c.stealth ?? 1), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.3 * n : k === 'bomb250' ? 0.3 * n : k === 'gbomb' ? 2.2 * n : k === 'agm' ? 0.9 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
   }
   const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;   // (against the best jet and special on offer)
@@ -2838,6 +2838,9 @@ if (MODE === 'lobby') {
   // (air-to-air also counts the airframe (35 %: turn rate, top speed, and stealth, the F-35's: missiles and guns lock on
   // from half as far), so a fighter reads above a ground-attack jet with the same missiles; the missiles themselves count
   // mostly by number (a long-range one 1.25, a heavy one 1.6); the Su-30's long-range load and the F-35's both read full)
+  // (agility: 60 % the turn rate, from 22 deg/s up (the jets all lie between 30 and 44: against 0 they'd read alike), 15 %
+  // the roll rate, 25 % the thrust vectoring: the F-22 and Su-30 ahead of the F-16, the F-35 and F-5 behind it)
+  const mx = (k) => best(k) / 1.05, agil = (q) => 0.6 * Math.max(0, q.turn - 22) / (mx('turn') - 22) + 0.15 * q.roll / mx('roll') + 0.25 * q.vec / mx('vec');
   const frame = (q) => 0.5 * q.turn / best('turn') + 0.3 * q.vmax / best('vmax') + 0.2 * q.stealth / 0.5;
   const rawAA = (q) => 0.15 * q.gun / best('gun') + 0.5 * q.aam / best('aam') + 0.35 * frame(q);
   // (air-to-ground counts the airframe too (25 %: how much it takes to bring down, stealth against the guns and missiles
@@ -2852,7 +2855,7 @@ if (MODE === 'lobby') {
         { label: 'SPEED', k: 0.7 * q.vmax / best('vmax') + 0.3 * q.accel / best('accel') },
         { label: 'AIR-TO\nGROUND', k: ag },
         { label: 'ARMOR', k: q.tough / best('tough') },
-        { label: 'AGILITY', k: q.turn / best('turn') },
+        { label: 'AGILITY', k: agil(q) / 1.03 },
         { label: 'AIR-TO\nAIR', k: aa },
       ],
       // (under it: its flares, and on PC the key that drops them)

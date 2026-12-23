@@ -145,7 +145,7 @@ export const F16_WEAPONS = { flares: 30, gunRate: 100, gunDamage: 0.9, gunSpread
 // The F-35: the F-16's numbers with a stronger engine (+10 % thrust) and more drag (+10 %): quicker to accelerate below
 // the speed of sound, a touch slower at the top; a bigger wing's surfaces. stealth: enemies see it and open fire at half
 // their usual distances (mission/fighters.js, mission/base.js)
-export const F35 = { ...JSON.parse(JSON.stringify(F16)), thrustMil: 78000 * 1.1, thrustAB: 126000 * 1.1, cd0: 0.019 * 1.1, inducedDrag: 0.12 * 1.1, stealth: 0.5 };
+export const F35 = { ...JSON.parse(JSON.stringify(F16)), thrustMil: 78000 * 1.1, thrustAB: 126000 * 1.1, cd0: 0.019 * 1.1, inducedDrag: 0.12 * 1.1, waveDrag: 0.031, rollRate: 220, turnBoost: 1.29, stealth: 0.5 };
 F35.surfaces = { ...F16.surfaces, aileron: 25, rudder: 25, stabUp: 20, stabDown: 20, stabRoll: 6, leFlap: 25, teFlap: 25 };
 // its 25 mm cannon (slower and harder-hitting than the F-16's 20 mm) and its missiles (6 long-range in the bays, 2 heat
 // seekers on the wingtip racks)
