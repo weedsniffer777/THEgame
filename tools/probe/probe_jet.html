@@ -1,0 +1,32 @@
+<!-- A bench for the player jets (dev server: /tools/probe/probe_jet.html?jet=f22): the jet as the game loads it, posed and
+     shot from anywhere; also renders the hangar cards' pictures. window.shot({ p, t, fov, pose, w, h, ortho, bg }) -> PNG data
+     URL (p the camera's place, t what it looks at, in metres of the jet's model space; pose: { pitch, roll, yaw, airbrake,
+     gear, flaps, bays, canopy, engine, aoa, gun, off: [parts gone] }). -->
+<body style="margin:0;background:#8796a5"><script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import * as CFG from '/src/config.js';
+import { viewerAnim } from '/src/jet.js';
+const q = new URLSearchParams(location.search), id = q.get('jet') || 'f22';
+const L = { f22: ['f22', 'loadF22', 'F22'], f35: ['f35', 'loadF35', 'F35'], su25: ['su25', 'loadSu25', 'SU25'], su30: ['su30', 'loadSu30', 'SU30'], f16: ['f16new', 'loadF16New', 'F16'], f5: ['jet', 'loadJet', 'F5'] }[id];
+const mod = await import(`/src/${L[0]}.js`), fn = mod[L[1]] || Object.values(mod).find(f => typeof f === 'function' && /^load/.test(f.name));
+const file = { f16: 'f16n' }[id] || id;
+const jet = await fn(`/models/jets/${file}.gltf.json`, CFG[L[2]]); window.jet = jet; window.THREE = THREE;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true }); document.body.append(r.domElement);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1;
+const s = new THREE.Scene(); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.6;
+const sun = new THREE.DirectionalLight('#fff4e4', 3); s.add(sun, new THREE.HemisphereLight('#cfe0f4', '#6b6a5c', 0.8)); s.add(jet.object);
+Object.assign(viewerAnim, { active: true, cycle: false });
+window.shot = ({ p, t = [0, 2, 0], fov = 30, pose = {}, w = 960, h = 640, ortho = 0, bg = '#8796a5', up, sunAt = [6, 14, 5], steps = 160, only, hide }) => {
+  Object.assign(viewerAnim, { pitch: 0, roll: 0, yaw: 0, airbrake: 0, gear: 1, flaps: 0, bays: 0, canopy: 0, engine: 0.7, aoa: 0 }, pose);
+  jet.gunFiring = !!pose.gun;
+  for (let k = 0; k < steps; k++) jet.animate({ input: {}, gear: 0 }, (window.__t = (window.__t || 0) + 0.03));
+  r.setSize(w, h); s.background = bg ? new THREE.Color(bg) : null; const cg = jet.cg || new THREE.Vector3(0, 1.9, -0.6);
+  const c = ortho ? new THREE.OrthographicCamera(-ortho * w / h / 2, ortho * w / h / 2, ortho / 2, -ortho / 2, 0.1, 200) : new THREE.PerspectiveCamera(fov, w / h, 0.03, 300);
+  c.position.set(...p).sub(cg); if (up) c.up.set(...up); c.lookAt(new THREE.Vector3(...t).sub(cg)); sun.position.set(...sunAt);
+  jet.object.traverse(o => { if (o.isMesh && (only || hide)) { o.layers.set((only && !new RegExp(only).test(o.name)) || (hide && new RegExp(hide).test(o.name)) ? 5 : 0); } else if (o.isMesh) o.layers.set(0); });
+  jet.object.traverse(o => { if (/^part:/.test(o.name)) o.visible = !(pose.off || []).includes(o.name.slice(5)); });
+  r.render(s, c); return r.domElement.toDataURL('image/png');
+};
+window.ready = 1;
+</script>

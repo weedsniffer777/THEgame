@@ -49,7 +49,7 @@ export const UNLOCKS = [
   { by: 'mission10', planes: ['su30'], missions: ['mission6'] },                 // (the Su-30, for the air battle)
   { by: 'mission6', missions: ['mission5'], maps: ['ticino'] },
   { by: 'mission5', planes: ['f35'], missions: ['mission3'], maps: ['jura'] },                     // (the F-35, after the siege)
-  { by: 'mission3', missions: ['mission4'] },
+  { by: 'mission3', planes: ['f22'], missions: ['mission4'] },                    // (the F-22, for the last one)
 ];
 // brings save.unlocked up to date with save.beaten; anything newly opened goes on save.fresh (the lobby marks it until
 // it's been picked) when flag is set; returns what was newly opened, as the lobby's ids (a jet, 'mission2', 'free:<map>')

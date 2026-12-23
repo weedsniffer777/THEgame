@@ -346,6 +346,32 @@ SU30.vectorDamp = 2.5; SU30.vectorMaxRate = 90;   // (1/s of pitch / yaw rate da
 // (its gun: a single-barrel 30 mm, GSh-30-1 style: ~1500 rounds a minute, 860 m/s)
 export const SU30_WEAPONS = { flares: 36, muzzleVelocity: 860, gunSpread: 0.0013, gunRate: 25, gunDamage: 3.0, roundLife: 3.6, missiles: 8, tracerEvery: 1, tracer: TRACER_30, tracerWidthPx: 3.5 };   // (the Su-25's 30 mm tracers)
 
+// The F-22, the last jet unlocked: big, light for its thrust (it cruises past the speed of sound without its burner),
+// a huge wing, the best pure turner; flat nozzles that turn up and down (thrust vectoring in pitch, a little roll, no
+// yaw: post-stall like the Su-30's, but its nose comes round less freely); seen and shot at from the shortest distance
+export const F22 = {
+  ...JSON.parse(JSON.stringify(SU30)),
+  rotateStartIAS: 60, rotateFullIAS: 66,
+  mass: 23000,
+  wingArea: 72,
+  thrustMil: 205000,
+  thrustAB: 312000,       // thrust over weight ~1.38 at sea level
+  clMax: 2.2,
+  cd0: 0.0168,
+  inducedDrag: 0.118,
+  waveDrag: 0.024,
+  rollRate: 235,
+  turnBoost: 1.38,
+  afterburner: 'spray',
+  stealth: 0.4,
+  vectorPitch: 9.5,
+  vectorYaw: 1.2,
+  vectorRollRate: 50,
+};
+F22.surfaces = { ...SU30.surfaces, aileron: 25, rudder: 28, stabUp: 25, stabDown: 20, stabRoll: 8, leFlap: 25, teFlap: 25, vector: 17, vectorRoll: 5, vectorYaw: 0, vectorRate: 60, vectorW: 9 };
+// its rotary 20 mm, 6 long-range missiles in the main bays, a heat seeker in each side bay
+export const F22_WEAPONS = { flares: 36, gunRate: 100, gunDamage: 0.95, gunSpread: 0.001, missiles: 8, tracerEvery: 2, tracerWidthPx: 3.0 };
+
 // The lobby's aircraft cards, in order: the picture (public/ui/jets/, rendered by probe_thumb.html) and what it carries:
 // its fixed weapons (always: the gun and its heat seekers) and the specials it can take on its other stations instead
 // of leaving them bare ([kind, how many]; 'none' bare), the first after 'none' or 'none' itself its default
@@ -362,10 +388,12 @@ export const HANGAR = [
     specials: [['none', 0], ['long', 6], ['heavy', 4]] },
   { id: 'f35', img: 'ui/jets/f35.png', top: 'ui/jets/top/f35.png', fixed: { ir: 2 }, gun: { n: 1, mm: 25 }, special: 'long',
     specials: [['none', 0], ['long', 6], ['gbomb', 2], ['agm', 8]] },
+  { id: 'f22', img: 'ui/jets/f22.png', top: 'ui/jets/top/f22.png', fixed: { ir: 2 }, gun: { n: 1, mm: 20 }, special: 'long',
+    specials: [['none', 0], ['long', 6], ['gbomb', 2]] },
 ];
 // the specials that must be bought with XP in the hangar ('jet:special'); every other one (each jet's default, bare
 // pylons) is the jet's from the start
-export const PRICES = { 'f5:gunpod-rotary': 1500, 'su25:gunpod-twin': 2000, 'su25:bomb250': 3000, 'f16:bomb': 3000, 'su30:heavy': 4500, 'f35:gbomb': 3000, 'f35:agm': 4500 };
+export const PRICES = { 'f5:gunpod-rotary': 1500, 'su25:gunpod-twin': 2000, 'su25:bomb250': 3000, 'f16:bomb': 3000, 'su30:heavy': 4500, 'f35:gbomb': 3000, 'f35:agm': 4500, 'f22:gbomb': 4000 };
 // the same for jets flown only from the dev kit (no card yet)
 export const DEV_LOADOUTS = [];
 // The specials' stores (each jet's config mass and drag are with its fixed weapons and the special stations bare):

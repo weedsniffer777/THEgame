@@ -1,13 +1,14 @@
 import './zoomRect.js';
 import { realm, begin, end, onEnd, rawTimeout } from './realm.js';
 import * as THREE from 'three';
-import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, F35, F35_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, FEATURES, loadTuning, MISSION_TOD } from './config.js';
+import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, F35, F35_WEAPONS, F22, F22_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, FEATURES, loadTuning, MISSION_TOD } from './config.js';
 import { arm, armedCfg, specialOf, planeOf, countOf, storesOf, showTanks, priceOf, owns } from './loadout.js';
 import { BOMB_TYPES } from './bomb.js';
 import { loadSu25 } from './su25.js';
 import { loadF16New } from './f16new.js';
 import { loadSu30 } from './su30.js';
 import { loadF35 } from './f35.js';
+import { loadF22 } from './f22.js';
 import { createHangar, reachInside, watchWalls, SHELTER } from './hangar.js';
 import { bakeRigid } from './bake.js';
 import { lodClear, lodWorks, lodStep, lodStats, lodSwitch, shadowCopies } from './lod.js';
@@ -184,11 +185,11 @@ const SIEGE_M = MODE === 'mission5', DEF = MODE === 'mission3' || SIEGE_M, DM = 
 // (and mode 'mission7': the radar plane over the GLACIER, the same module with its own config, SURVEIL)
 // (and mode 'mission8': the fighter sweep over the SUMMIT, the same module again, SWEEP: plain fighters only)
 const SURV = MODE === 'mission7', SWEEP_M = MODE === 'mission8', AIRB = MODE === 'mission6' || SWEEP_M || SURV, AIRM = SURV ? (BASIC3 ? SURVEIL_BASIC : SURVEIL) : SWEEP_M ? SWEEP : AIRBATTLE;
-const PLANE0 = TVT ? 'su30' : ['su25', 'f16', 'su30', 'f35'].includes(save.plane) ? save.plane : 'f5';
+const PLANE0 = TVT ? 'su30' : ['su25', 'f16', 'su30', 'f35', 'f22'].includes(save.plane) ? save.plane : 'f5';
 // (the lobby never parks a jet not yet unlocked: the F-5, always open, in its place; the dev kit flies anything)
 const PLANE = MODE === 'lobby' && !isUnlocked('planes', PLANE0) ? 'f5' : PLANE0;
 const KIND = PLANE;
-const PCFG = KIND === 'su25' ? SU25 : KIND === 'f16' ? F16 : KIND === 'su30' ? SU30 : KIND === 'f35' ? F35 : F5;
+const PCFG = KIND === 'su25' ? SU25 : KIND === 'f16' ? F16 : KIND === 'su30' ? SU30 : KIND === 'f35' ? F35 : KIND === 'f22' ? F22 : F5;
 const TUT_MODE = WANT === 'tutorial' || WANT === 'basic';
 // the map (public/terrain/<map>/, tools/terrain): Mission 1 and the lobby are on the Engadin, Mission 2 on the Rhone; free flight flies the
 // one picked in the lobby's FREE FLIGHT list (or the dev kit's MAP), kept in the save (save.map)
@@ -221,7 +222,7 @@ const SPECIAL = TUT_MODE ? planeOf(KIND).special : specialOf(save, KIND);
 // (guided ground weapons, the F-35's guided bombs 'gbomb' and air to ground missiles 'agm', lock on first)
 const AGK = !AGT ? null : SPECIAL === 'rocket' ? 'rocket' : /^bomb/.test(SPECIAL) ? 'bomb' : SPECIAL === 'gbomb' ? 'gbomb' : SPECIAL === 'agm' ? 'agm' : 'gun';
 // (its weapons' numbers: a gun pod special's gun on top, seen through them so the tuning panel's changes still show)
-const WCFG0 = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : KIND === 'f16' ? { ...WEAPONS, ...F16_WEAPONS } : KIND === 'su30' ? { ...WEAPONS, ...SU30_WEAPONS } : KIND === 'f35' ? { ...WEAPONS, ...F35_WEAPONS } : WEAPONS;
+const WCFG0 = PLANE === 'su25' ? { ...WEAPONS, ...SU25_WEAPONS } : KIND === 'f16' ? { ...WEAPONS, ...F16_WEAPONS } : KIND === 'su30' ? { ...WEAPONS, ...SU30_WEAPONS } : KIND === 'f35' ? { ...WEAPONS, ...F35_WEAPONS } : KIND === 'f22' ? { ...WEAPONS, ...F22_WEAPONS } : WEAPONS;
 const WCFG = STORES[SPECIAL]?.gun ? Object.create(WCFG0, { gunPod: { value: STORES[SPECIAL].gun } }) : WCFG0;
 // the loading screen's steps (its timings kept per kind of load: mode and jet)
 loading.begin(`${WANT}:${PLANE}`);
@@ -229,7 +230,8 @@ window.__loadStage = 'terrain and jet';
 // (a test jet that fails to load falls back to the F-5, and the dev kit choice is cleared, so it can't keep failing)
 const loadF5 = () => loadJet('models/jets/f5.gltf.json', F5);
 const TEST_JETS = { su25: ['Su-25', () => loadSu25('models/jets/su25.gltf.json', SU25)], f16: ['F-16', () => loadF16New('models/jets/f16n.gltf.json', F16)],
-  su30: ['Su-30', () => loadSu30('models/jets/su30.gltf.json', SU30)], f35: ['F-35', () => loadF35('models/jets/f35.gltf.json', F35)] };
+  su30: ['Su-30', () => loadSu30('models/jets/su30.gltf.json', SU30)], f35: ['F-35', () => loadF35('models/jets/f35.gltf.json', F35)],
+  f22: ['F-22', () => loadF22('models/jets/f22.gltf.json', F22)] };
 const loadPlayer = () => TEST_JETS[PLANE] ? TEST_JETS[PLANE][1]().catch(e => {
   console.error(e); window.__bootErr?.(TEST_JETS[PLANE][0] + ' failed to load, flying the F-5: ' + (e?.message || e)); save.plane = 'f5'; writeSave();
   location.reload(); return new Promise(() => {});
@@ -2623,7 +2625,7 @@ if (MODE === 'lobby') {
     for (const c of [...j.model.children]) if (c.name === 'stores' && c !== g) c.removeFromParent();   // (the stores it had: off once these are ready)
     g.visible = true; showTanks(j); shadowDirty = 3; walls.again();
   };
-  const LOADERS = { f5: loadF5, su25: TEST_JETS.su25[1], f16: TEST_JETS.f16[1], su30: TEST_JETS.su30[1], f35: TEST_JETS.f35[1] };
+  const LOADERS = { f5: loadF5, su25: TEST_JETS.su25[1], f16: TEST_JETS.f16[1], su30: TEST_JETS.su30[1], f35: TEST_JETS.f35[1], f22: TEST_JETS.f22[1] };
   let shown = jet, want = PLANE;
   // a jet made ready to show: loaded, stores hung, parked, its shaders compiled (off the scene, so nothing shows while
   // they compile), then put in the scene hidden. The marks only count while a cover is up for it (showJet)
@@ -2815,7 +2817,7 @@ if (MODE === 'lobby') {
   // axes, each against the best of the jets on offer: SPEED (top speed, with a little of the acceleration), AGILITY
   // (turn rate), ARMOR (toughness), AIR-TO-GROUND and AIR-TO-AIR (armament: the gun's damage per second as a baseline, plus
   // rockets for the one, missiles for the other: long-range ones counting 1.5)
-  const JCFG = { f5: [F5, WEAPONS, 1], su25: [SU25, { ...WEAPONS, ...SU25_WEAPONS }, 2.2], f16: [F16, { ...WEAPONS, ...F16_WEAPONS }, 1.4], su30: [SU30, { ...WEAPONS, ...SU30_WEAPONS }, 1.8], f35: [F35, { ...WEAPONS, ...F35_WEAPONS }, 1.6] };   // (toughness: as su25.js / f16.js set it)
+  const JCFG = { f5: [F5, WEAPONS, 1], su25: [SU25, { ...WEAPONS, ...SU25_WEAPONS }, 2.2], f16: [F16, { ...WEAPONS, ...F16_WEAPONS }, 1.4], su30: [SU30, { ...WEAPONS, ...SU30_WEAPONS }, 1.8], f35: [F35, { ...WEAPONS, ...F35_WEAPONS }, 1.6], f22: [F22, { ...WEAPONS, ...F22_WEAPONS }, 1.7] };   // (toughness: as su25.js / f16.js set it)
   // (per jet and special: its stores' weight and drag in the flight model, its weapons in the armament: the jet's gun
   // and its gun pods', its fixed heat seekers and the special's missiles or rockets)
   const perfOf = {};
@@ -3142,6 +3144,7 @@ const viewerModels = {
   'F-16': PLANE === 'f16' ? liveJet : lazyJet('F-16', TEST_JETS.f16[1]),
   'Su-30': PLANE === 'su30' ? liveJet : lazyJet('Su-30', TEST_JETS.su30[1]),
   'F-35': PLANE === 'f35' ? liveJet : lazyJet('F-35', TEST_JETS.f35[1]),
+  'F-22': PLANE === 'f22' ? liveJet : lazyJet('F-22', TEST_JETS.f22[1]),
   'enemy: fighter': Object.assign((paint) => paint === 'unmarked' ? unmarked.earlyJet || enemyProto : enemyProto, { paints: ['standard', 'unmarked'] }),
   'enemy: bomber': Object.assign((paint) => paint === 'unmarked' ? unmarked.bomber || bomberProto : bomberProto, { paints: ['standard', 'unmarked'] }),
   'enemy: radar plane': lazyJet('enemy: radar plane', () => (awacsProto ? Promise.resolve(awacsProto) : loadEnemy('awacs')).then(object => ({ object }))),
