@@ -24,14 +24,12 @@ export const DEFEND = {
   // after (WAVE_GAP); a wave with `after` comes once that share of the one before is down instead, overlapping it (the
   // first bomber wave), or with `left` once only that many of it are still up (the last two: when its third last and its
   // second last are down). Each from its own direction, all its groups from there: groups of a type, with
-  // escorts (esc: how many F-5s stay with them). Attackers after attackers; the second bomber wave is the last.
+  // escorts (esc: how many F-5s stay with them). Six waves (it was eight, too long); the second bomber wave is the last.
   waves: [
     { from: 'sw', groups: [{ type: 'attacker', n: 2, esc: 1 }] },
     { from: 'nw', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
     { from: 'ne', after: 0.5, groups: [{ type: 'bomber', n: 3, esc: 2 }] },
-    { from: 'se', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
-    { from: 'wnw', groups: [{ type: 'attacker', n: 2, esc: 1 }, { type: 'fighter', n: 2 }] },
-    { from: 'ese', groups: [{ type: 'attacker', n: 3, esc: 1 }] },
+    { from: 'se', groups: [{ type: 'attacker', n: 2, esc: 1 }, { type: 'fighter', n: 2 }] },
     { from: 'wsw', left: 2, groups: [{ type: 'attacker', n: 3, esc: 1 }, { type: 'fighter', n: 2 }] },
     { from: 'ene', left: 1, groups: [{ type: 'bomber', n: 3, esc: 2 }] },
   ],

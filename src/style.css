@@ -458,7 +458,7 @@ body.has-top #warns { top: calc(max(34px, 7%) + 92px); }   /* (clear of the coun
 body.hud-green #warns .wkey b { border-color: var(--hg); color: var(--hg); }
 body.hud-green #warns div.rdy { color: var(--hg); }
 body.hud-green #warns .rdy b { border-color: var(--hg); }
-@media (max-height: 559px) { #warns { top: 96px; } body.has-top #warns { top: 120px; } #warns div.rdy { gap: 5px; margin-top: 0; } #warns .rdy b { width: 28px; height: 28px; font-size: 15px; } body.touch #warns .rdy { padding-top: 2px; } }   /* (short screens: clear of the reticle) */
+@media (max-height: 559px) { #warns { top: 96px; } body.has-top #warns { top: 120px; } body:has(#basehp:not([hidden]), #prog:not([hidden])) #tut .card { top: 122px; } #warns div.rdy { gap: 5px; margin-top: 0; } #warns .rdy b { width: 28px; height: 28px; font-size: 15px; } body.touch #warns .rdy { padding-top: 2px; } }   /* (short screens: clear of the reticle) */
 @keyframes rdy { 0%, 84% { opacity: 1; } 100% { opacity: 0; } }
 
 /* tutorial: darkened screen with a spotlight on one part of the HUD, and a short instruction card */
@@ -467,7 +467,7 @@ body.hud-green #warns .rdy b { border-color: var(--hg); }
 #tut svg.dim { position: absolute; left: 0; top: 0; }
 #tut .shade { fill: #000; transition: opacity 0.25s; }
 #tut .rings > * { fill: none; stroke: rgba(236,246,238,0.9); stroke-width: 1.5; }
-#tut .card { zoom: var(--hk, 1); position: absolute; left: 50%; top: max(96px, 18%); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 12px; color: rgba(240,244,240,0.97); font: 600 17px/1.3 system-ui, sans-serif; text-shadow: 0 1px 3px rgba(0,0,0,0.85); white-space: nowrap; }
+#tut .card { zoom: var(--hk, 1); position: absolute; left: 50%; top: max(96px, 18%); width: max-content; max-width: calc(92vw / var(--hk, 1)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 12px; color: rgba(240,244,240,0.97); font: 600 17px/1.3 system-ui, sans-serif; text-shadow: 0 1px 3px rgba(0,0,0,0.85); white-space: nowrap; }
 #tut .card.notxt .txt, #tut .card.nokeys .keys { display: none; }
 #tut .txt { white-space: pre-line; text-align: center; line-height: 1.45; transition: color 0.2s; }
 #tut .txt.done { color: #8dffb0; }
@@ -518,7 +518,7 @@ body.tut-nozoom .t-zoom { visibility: hidden !important; }   /* (the tutorial fo
 body.tut-noarms #arms, body.tut-noarms #seeker, body.tut-noarms #lockc, body.tut-noarms #gunsol, body.tut-noarms .t-fire { visibility: hidden !important; }
 body.tut-nomap #minimap { visibility: hidden; }
 body.tut-nothr .t-throttle { visibility: hidden !important; }   /* (touch: until the throttle's step) */
-body[data-tut-w="1"] #arms .col:not([data-w="1"]), body[data-tut-w="2"] #arms .col:not([data-w="2"]) { visibility: hidden !important; }   /* (touch: only the weapon being taught) */
+body[data-tut-w="1"] #arms .col:not([data-w="1"]), body[data-tut-w="2"] #arms .col:not([data-w="2"]), body[data-tut-w="3"] #arms .col:not([data-w="3"]), body[data-tut-w="4"] #arms .col:not([data-w="4"]) { visibility: hidden !important; }   /* (touch: only the weapon being taught) */
 /* the ring round the reticle: pointers toward what is outside it */
 #ring { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; pointer-events: none; }
 #ring .circ { position: absolute; overflow: visible; }   /* (placed by hudRing.js from its radius) */

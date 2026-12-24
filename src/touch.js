@@ -8,7 +8,9 @@ import { save } from './save.js';
 //    thumb rests (it shows the selected weapon), the airbrake (hold) with the landing gear above it (only shown when slow or
 //    low), the flares (hold: a pair every 0.35 s; the count under it) above fire, then the weapon panel (tap a weapon to select it);
 //  - right: only the zoom button (hold), in the corner by the aiming thumb.
-export const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+// (a touchscreen laptop or Chromebook, its main pointer a mouse or trackpad, plays with mouse and keys: only a device whose main
+// pointer is a finger, or that has touch and no mouse at all, gets these)
+export const isTouch = matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window && !matchMedia('(any-pointer: fine)').matches);
 
 let MIL = 0.84;   // where the full-dry-power gate sits on the lever's travel (above it: afterburner)
 // icons

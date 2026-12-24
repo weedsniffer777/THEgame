@@ -1026,7 +1026,8 @@ const missileSpots = () => [0, 1, 2].map(k => ({ at: () => { const m = weapons.S
 // touch: no keycaps; the spotlight goes darker and an arrow points at the control to use
 const TDIM = 0.6;
 // (a box in the middle of the screen; a finger drags across it one way, then the other)
-const steerBox = () => [innerWidth * 0.28, innerHeight * 0.3, innerWidth * 0.44, innerHeight * 0.46];
+// (on a short screen it starts below the line, not under it)
+const steerBox = () => { const y = Math.max(innerHeight * 0.3, 132); return [innerWidth * 0.28, y, innerWidth * 0.44, innerHeight * 0.76 - y]; };
 const steerAt = () => { const b = steerBox(); return [b[0] + b[2] / 2, b[1] + b[3] / 2]; };
 const thrRect = () => document.querySelector('.t-throttle')?.getBoundingClientRect();
 // (beside the lever, above and below the arrow pointing at it: up to speed up, down to slow down)
@@ -1294,7 +1295,7 @@ function skipTutorial() {
   if (AGT) { tutGo('ag_base', 0); return; }
   if (TUT_MODE) tutGo('final', 0);
 }
-window.__skipTut = skipTutorial;
+window.__skipTut = skipTutorial; window.__tut = { go: tutGo, get step() { return tut.step; } };   // (dev tests)
 function agStep(dt) {
   // (the lessons reload rockets and bombs twice as fast (weapons.S.agFast); out of them, the weapons are simply put
   // away, the lesson stays where it is: once they're back, pick them again)
@@ -1324,7 +1325,9 @@ function agStep(dt) {
         tutAllow['w' + rs] = true; document.body.classList.remove('tut-noarms'); tutArms(rs);
         overlay.say(`Select ${AG_WORD} to destroy ground targets`);
         const col = { sel: `#arms .col[data-w="${rs}"]`, pad: 6 };
-        if (T) { overlay.spot([groundSpot(), col], TDIM); overlay.point([{ ...col, from: fromFor(col.sel) }]); }
+        // (touch: the weapon panel is low in the middle, where the targets are too: no light on them while they're behind it)
+        const g = groundSpot(), clear = { at: () => { const q = g.at(), a = q && document.getElementById('arms')?.getBoundingClientRect(); return q && a && q[0] > a.left - q[2] && q[0] < a.right + q[2] && q[1] > a.top - q[2] ? null : q; } };
+        if (T) { overlay.spot([clear, col], TDIM); overlay.point([{ ...col, from: fromFor(col.sel) }]); }
         else { showKeys(() => overlay.keys([capOf('Digit' + rs)])); overlay.spot([groundSpot(), col], 0.35); }
       }
       capsStep(dt, (dt) => W.selected === rs ? dt / 0.2 : 0, () => tutGo(far > AG_RANGE ? 'ag_close' : AG_GUIDED ? 'ag_lock' : 'ag_aim', 0.1));
@@ -1384,7 +1387,7 @@ function agStep(dt) {
         const b = bases.find(q => q.side === 'foe' && !q.convoy);
         if (b) { tut.camD = baseTarget(b); tut.camT = 3.5; }
         overlay.say('Destroy the units at the enemy base to destroy it!');
-        overlay.spot(b ? [{ at: () => { const c = screenOf(b.centre); return c && [c[0], c[1] - 20, 70]; } }] : [], 0.3);
+        overlay.spot(b ? [{ at: () => { const c = screenOf(b.centre); return c && (innerHeight < 560 ? [c[0], c[1] - 6, 44] : [c[0], c[1] - 20, 70]); } }] : [], 0.3);
         tut.showT = 4.5; tut.after = () => { tut.step = 'off'; };
       }
       break;
@@ -1928,7 +1931,7 @@ function baseHpStep() {
   // (not while the base itself is on screen and within 1.5 nm: its own marker says it then)
   let near = false;
   if (HPB.centre.distanceTo(ac.pos) < 2778) { _bh.copy(HPB.centre).project(camera); near = _bh.z < 1 && Math.abs(_bh.x) < 1 && Math.abs(_bh.y) < 1; }
-  const show = running && !dead && !ending.on && MODE !== 'lobby' && !near && !(FOE_BASE && lessons());
+  const show = running && !dead && !ending.on && MODE !== 'lobby' && !near && !lessons();   // (nor behind the lessons' lines)
   if (baseHp.hidden !== !show) baseHp.hidden = !show;
   if (!show) return;
   const k = HPB.fallen ? 0 : THREE.MathUtils.clamp(baseShown(HPB), 0, 1), C = 2 * Math.PI * 15;
@@ -2048,7 +2051,7 @@ function baseMarks() {
     const el = baseEls[i]; if (!el) return;
     // (fallen: everything of it left goes up, base.js fall, and its marker goes)
     if (!b.fallen && b.frac() <= baseLost(b)) b.fall();
-    const show = running && !dead && !ending.on && !b.fallen;
+    const show = running && !dead && !ending.on && !b.fallen && !(b.side !== 'foe' && TUT_MODE && tutActive());   // (ours not during Mission 1's lessons, as its pointer)
     // always shown, floating over the base at our own height (so flying low it sits on the horizon, clear of the targets),
     // never lower than BMARK.lo over the base nor higher than BMARK.hi
     _bm.copy(b.centre).setY(b.centre.y + THREE.MathUtils.clamp(ac.pos.y - b.centre.y, BMARK.lo, BMARK.hi));
@@ -3144,6 +3147,10 @@ if (MODE === 'lobby') {
       else if (ui.mode !== 'missions') st = 'missions';
       else { if (ui.mis !== 'mission2') ui.choose('mission2'); st = 'start'; }
     }
+    // (on the PLAY screen the line goes into the empty space under the mode buttons: high in the centre it lay over the mission tiles)
+    const cardEl = document.querySelector('#tut .card'), last = (st === 'missions' || st === 'start') && [...document.querySelectorAll('#lobby .modes .mode')].pop()?.getBoundingClientRect();
+    if (last && last.width) { const k = +getComputedStyle(cardEl).zoom || 1; Object.assign(cardEl.style, { left: `${(last.left + last.width / 2) / k}px`, top: `${(last.bottom + 26) / k}px` }); }
+    else if (cardEl.style.left) cardEl.style.left = cardEl.style.top = '';
     if (st === lt.step) return;
     lt.step = st; overlay.clear();
     if (!st) return;
