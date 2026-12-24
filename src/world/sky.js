@@ -179,7 +179,7 @@ export function createSky() {
           col = mix(col, mix(uHorizon, uSunGlow, 0.55), uTwilight * lowK * 0.92 * ws);   // (the glow: the sun's side only)
           col += uSunGlow * pow(sa, 3.0) * band * 0.45 * uTwilight;     // the burning rim along the sun's side
           // opposite: the sky stays blue, a soft pink band lying low over a grey-blue foot (the Earth's shadow)
-          float pink = exp(-pow((up - 0.10) / 0.055, 2.0));
+          float pk = (up - 0.10) / 0.055, pink = exp(-pk * pk);         // (never pow(x, 2.0): x is negative here, and real cards give NaN for that: a flat orange strip over the horizon)
           col = mix(col, uAnti, uTwilight * pow(1.0 - sa, 1.3) * pink * 0.42);
         }
         // faint high cloud: thin streaky wisps on a high layer (seen flattened toward the horizon), white by day, lit

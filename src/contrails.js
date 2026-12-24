@@ -39,7 +39,7 @@ export function createContrails(scene, noise, ENCODE_GLSL) {
         float shown = max(w, dist * 0.0011);              // (never thinner than about a pixel far off: fainter instead)
         p += sd / max(l, 1e-4) * position.y * shown * 1.5;
         float puffs = (1.0 - smoothstep(${AGE[0].toFixed(1)}, ${AGE[1].toFixed(1)}, t)) * (1.0 - smoothstep(${NEAR[0].toFixed(1)}, ${NEAR[1].toFixed(1)}, dist));
-        vA = mix(iop.x, iop.y, e) * smoothstep(0.1, 0.45, t) * (1.0 - puffs) * pow(1.0 - k, 1.4) / (1.0 + t / 70.0)
+        vA = mix(iop.x, iop.y, e) * smoothstep(0.1, 0.45, t) * (1.0 - puffs) * pow(max(1.0 - k, 0.0), 1.4) / (1.0 + t / 70.0)
            * (w / shown) * smoothstep(0.015, 0.09, l) * smoothstep(20.0, 160.0, dist);
         vAdd = applyFog(vec3(0.0), cameraPosition, p); vMul = mix(0.5 + 0.5 * (applyFog(vec3(1.0), cameraPosition, p) - vAdd), applyFog(vec3(1.0), cameraPosition, p) - vAdd, uNight); vAdd *= mix(0.5, 1.0, uNight);
         gl_Position = t < 0.0 || k >= 1.0 || vA < 0.002 && puffs <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);

@@ -51,7 +51,7 @@ export function createNightLights(terrain, img) {
       varying vec3 vCol;
       void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
-        float k = pow(1.0 - r, 1.6);
+        float k = pow(max(1.0 - r, 0.0), 1.6);
         gl_FragColor = vec4(vCol * (k + 0.6 * smoothstep(0.35, 0.0, r)), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

@@ -38,7 +38,7 @@ void main() {
     float rr = length(q), rb = pow(pow(abs(q.x), 5.0) + pow(abs(q.y), 2.6), 0.32), r = mix(rr, rb, uFlat);
     // the flame: a red-orange heart going out along it, in a violet-blue sheath, soft at its edge
     float heart = smoothstep(1.15, 0.1, r), skin = smoothstep(1.2, 0.7, r) * smoothstep(0.2, 0.8, r);
-    float along = pow(1.0 - u, 1.6) * smoothstep(-0.02, 0.05, s), turb = 0.68 + 0.64 * noise(vec2(s * 3.0 - uTime * 34.0, (q.x + q.y * 1.7) * 2.2 + 9.0));
+    float along = pow(max(1.0 - u, 0.0), 1.6) * smoothstep(-0.02, 0.05, s), turb = 0.68 + 0.64 * noise(vec2(s * 3.0 - uTime * 34.0, (q.x + q.y * 1.7) * 2.2 + 9.0));
     vec3 col = (HOT * heart * (0.22 + 0.55 * exp(-u * 6.0)) + SHEATH * (heart * 0.38 + skin * 0.42) + TAIL * heart * smoothstep(0.3, 0.9, u) * 0.30) * along * mix(1.0, turb, 0.35 + 0.5 * u) * 0.8;
     // the shock pattern: across a flat nozzle mostly the height counts; each cell dimmer and softer than the one before
     float e = mix(rr, abs(q.y), uFlat), ends = mix(1.0, smoothstep(1.08, 0.55, abs(q.x)), uFlat), soft = 1.0 + id * 0.16;

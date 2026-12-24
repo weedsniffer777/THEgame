@@ -418,3 +418,6 @@ npm install, then npm run dev. Press ` in game for the tuning panel.
 - `src/editor/jet.js`: each jet with its own createWeapons (for the game's own stores, vapour, trails) and heat haze, posed through viewerAnim; its air is flown again (J.air): the path worked out backwards from the pose by its pull or roll, then flown forwards with seeded luck, so trails bend as they should and stay the same picture. weapons.S.tips / S.trailGap and contrailsStep's `force` exist for it (undefined in the game).
 - It draws only when something has changed.
 - `src/rawFetch.js`: the browser's own fetch, apart from ui/loading.js, so world/terrain.js can be used without the loading screen; world/terrain.js lightUp(t, base): the night's lights put onto a map already in.
+
+## Shader maths on real cards (latest)
+- Never pow() of anything that can be negative in a shader (pow(x, 2.0) of a signed x: write x * x), nor sqrt / acos / asin out of range: undefined, NaN on real graphics cards, though the headless browser's software renderer gets it right. It drew a flat orange strip ~6 deg high over the horizon at dawn and dusk (sky.js pink; its NaN guard paints uHorizon) that no test picture showed. `tools/probe/strict_gl.js` (a Playwright init script) makes the software renderer give NaN there too and paints any NaN pixel magenta: run it after changing a shader.

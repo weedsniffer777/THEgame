@@ -27,7 +27,7 @@ float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
 void main() {
   float t = vUv.y * 0.5 + 0.5;                                     // 0 at the nozzle, 1 downstream
   float across = 1.0 - vUv.x * vUv.x;
-  float mask = mix(1.0 - smoothstep(0.2, 1.0, length(vUv)), across * smoothstep(0.0, 0.025, t) * pow(1.0 - t, 1.4), vL);
+  float mask = mix(1.0 - smoothstep(0.2, 1.0, length(vUv)), across * smoothstep(0.0, 0.025, t) * pow(max(1.0 - t, 0.0), 1.4), vL);
   if (mask < 0.003) discard;
   vec2 q = vUv * vec2(4.0, 7.0) - vec2(0.0, uTime * 9.0);         // ripples flowing away from the nozzle
   vec2 off = vec2(noise(q) - 0.5, noise(q + 17.3) - 0.5) * 2.0 * 0.010 * uK * mask;

@@ -58,7 +58,7 @@ void main() {
   float soft = (exp(-r2 * 3.0) - 0.05) / 0.95;
   float fl = 0.8 + 0.2 * sin(uTime * 53.0 + vSeed * 11.0) * sin(uTime * 37.0 + vSeed * 5.0);
   vec3 col; float i;
-  if (vKind < 0.5) { col = mix(uHot, uCool, smoothstep(0.0, 0.8, vT)); i = uAB * pow(1.0 - vT, 1.3) * 0.55 * uGain * fl; }
+  if (vKind < 0.5) { col = mix(uHot, uCool, smoothstep(0.0, 0.8, vT)); i = uAB * pow(max(1.0 - vT, 0.0), 1.3) * 0.55 * uGain * fl; }
   else { col = uDia; i = uAB * (1.0 - vT * 0.08) * 0.9 * uDiaK * fl; }
   gl_FragColor = vec4(col * i * soft, 1.0);
 }`;

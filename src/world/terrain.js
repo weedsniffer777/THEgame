@@ -297,7 +297,7 @@ export class Terrain {
           vec3 light = vec3(1.0, 0.93, 0.82) * 1.6 * ndl + vec3(0.36, 0.48, 0.72) * (0.45 + 0.55 * n.y);
           vec3 flat0 = vec3(1.0, 0.93, 0.82) * 1.6 * max(uSunDir.y, 0.1) + vec3(0.36, 0.48, 0.72);
           vec3 shade = light / dot(flat0, vec3(0.3333));
-          albedo = pow(albedo, vec3(1.12));   // a little more contrast in the photo
+          albedo = pow(max(albedo, 0.0), vec3(1.12));   // a little more contrast in the photo
           vec3 col = albedo * uBright * mix(vec3(1.0), shade, uRelief);
           col = max(mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, uSat), 0.0);
           // night: the eye sees almost no colour by the moon: the photo in cold greys, the moon's side of every slope clearly
@@ -321,7 +321,7 @@ export class Terrain {
             vec2 r2 = texture(uRipple, mat2(0.8, -0.6, 0.6, 0.8) * vWorld.xz * 0.0263 - vec2(uTime * 0.011, -uTime * 0.008)).xy * 2.0 - 1.0;
             vec3 wn = normalize(vec3((r1.x + 0.6 * r2.x) * 0.05, 1.0, (r1.y + 0.6 * r2.y) * 0.05));
             vec3 r = reflect(-v, wn);
-            float fres = 0.04 + 0.96 * pow(1.0 - max(dot(v, wn), 0.0), 5.0);
+            float fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(v, wn), 0.0, 1.0), 5.0);
             // (the sky it mirrors is the sky of the hour: its horizon and zenith, the glow on the sun's side at dawn and dusk;
             // the haze later tints everything by uTint, so the reflection is divided by it to come out as the sky's own colour)
             vec3 skyH = mix(uFogCool * 1.12, uSkyH, warmSide(r));   // (dawn and dusk: cool away from the sun)
