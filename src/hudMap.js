@@ -57,11 +57,18 @@ export function drawContours(terrain) {
   g.drawImage(lines, 0, 0);
   // lakes
   const lk = g.getImageData(0, 0, MAP, MAP), ld = lk.data;
-  for (let k = 0; k < MAP * MAP; k++) if (wet[k]) { ld[k * 4] = ld[k * 4] * 0.45; ld[k * 4 + 1] = ld[k * 4 + 1] * 0.5; ld[k * 4 + 2] = ld[k * 4 + 2] * 0.6; }
+  for (let k = 0; k < MAP * MAP; k++) if (wet[k] && terrain.sea && terrain.sea.data[Math.floor(Math.floor(k / MAP) / MAP * terrain.sea.h) * terrain.sea.w + Math.floor((k % MAP) / MAP * terrain.sea.w)] > 2) { ld[k * 4] = 23; ld[k * 4 + 1] = 29; ld[k * 4 + 2] = 38; } else if (wet[k]) { ld[k * 4] = ld[k * 4] * 0.45; ld[k * 4 + 1] = ld[k * 4 + 1] * 0.5; ld[k * 4 + 2] = ld[k * 4 + 2] * 0.6; }
   g.putImageData(lk, 0, 0);
   return c;
 }
 
+// a ship from above: a pointed bow, a square stern (yaw: the model's rotation.y)
+function ship(g, x, y, yaw, k, col) {
+  g.save(); g.translate(x, y); g.rotate(Math.atan2(Math.sin(yaw), -Math.cos(yaw))); g.scale(k, k);
+  g.beginPath(); g.moveTo(0, -6.5); g.quadraticCurveTo(2.1, -3, 2, 0); g.lineTo(1.7, 6); g.lineTo(-1.7, 6); g.lineTo(-2, 0); g.quadraticCurveTo(-2.1, -3, 0, -6.5); g.closePath();
+  g.fillStyle = col; g.fill(); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 0.6; g.stroke(); g.restore();
+}
+const SEA = 'rgb(23,29,38)';
 export function createMap(root, terrain) {
   const src = drawContours(terrain);
   const extent = terrain.w * terrain.s;                       // metres across the whole drawing
@@ -84,6 +91,7 @@ export function createMap(root, terrain) {
       const j0 = Math.floor((cy - sp / 2) / MAP), j1 = Math.floor((cy + sp / 2) / MAP), T = MAP * sc;
       for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
         const mx = i & 1, mz = j & 1;
+        if (terrain.sea && j > 0) { g.fillStyle = SEA; g.fillRect((i * MAP - cx) * sc + px / 2 - 1, (j * MAP - cy) * sc + px / 2 - 1, T + 2, T + 2); continue; }   // (open sea past the south edge)
         g.save();
         g.translate((i * MAP - cx) * sc + px / 2 + (mx ? T : 0), (j * MAP - cy) * sc + px / 2 + (mz ? T : 0));
         g.scale(mx ? -1 : 1, mz ? -1 : 1);
@@ -150,6 +158,13 @@ export function createMap(root, terrain) {
     for (const b of bases) {
       const [bx, by] = P(b.centre.x, b.centre.z); if (!b.convoy && (bx < -20 || by < -20 || bx > px + 20 || by > px + 20)) continue;
       const foe = b.side === 'foe', col = foe ? '#ff4b3e' : '#3d8bff', r = 6.5 * dpr;   // (theirs red, ours blue)
+      // (a ship: its hull seen from above, turned its way; one the mission needs with the ring of its strength round it)
+      if (b.ship) {
+        if (b.fallen || bx < -20 || by < -20 || bx > px + 20 || by > px + 20) continue;
+        ship(g, bx, by, b.ship.pose.yaw, (b.ship.type === 'carrier' ? 1.5 : b.convoy ? 0.85 : 1) * dpr, col);
+        if (!b.convoy) { const k = Math.max(0, Math.min(1, shown ? shown(b) : b.frac())), R = r * (b.ship.type === 'carrier' ? 1.7 : 1.35); g.lineWidth = 1.4 * dpr; g.beginPath(); g.arc(bx, by, R, 0, Math.PI * 2); g.strokeStyle = 'rgba(150,150,150,0.6)'; g.stroke(); g.beginPath(); g.arc(bx, by, R, -Math.PI / 2 + (1 - k) * Math.PI * 2, Math.PI * 1.5); g.strokeStyle = col; g.stroke(); }
+        continue;
+      }
       for (const it of b.items) {
         if (!it.alive || (it.type !== 'spaag' && it.type !== 'sam' && (!foe || !VEH.has(it.type)))) continue;   // (ours: only its anti-aircraft guns)
         const [ix, iy] = b.convoy ? P(it.x, it.z) : spreadOut(bx, by, ...P(it.x, it.z), r), q = 1.6 * dpr;
@@ -249,6 +264,7 @@ export function createMap(root, terrain) {
     };
     // bases: a ring with a star in it (as the flight HUD marks them), theirs red, ours blue
     for (const b of bases) {
+      if (b.ship) { const [u, v] = Q(b.p), [u2, v2] = Q([b.p[0] + b.ship[0] * 100, b.p[1] + b.ship[1] * 100]); ship(g, u, v, Math.atan2(u2 - u, v2 - v), b.size * 1.25 * dpr, '#ff4b3e'); continue; }
       const [u, v] = Q(b.p), col = b.foe ? '#ff4b3e' : '#3d8bff', r = b.noRing ? 0 : 9 * dpr;   // (noRing: vehicles of no base, as a convoy's)
       if (!b.noRing) {
       g.save(); g.translate(u, v); g.shadowColor = b.foe ? 'rgba(255,70,55,0.8)' : 'rgba(61,139,255,0.8)'; g.shadowBlur = 5 * dpr;

@@ -204,6 +204,7 @@ body.clean #devkit, body.clean #devmenu, body.clean .lil-gui, body.clean #hud, b
 #hud .mark .gb[hidden] { display: none; }
 #hud .gbox { position: absolute; left: 0; top: 0; border: 1.2px solid #ff5541; opacity: 0.85; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); pointer-events: none; }
 #hud .gbox[hidden] { display: none; }
+#hud .gbox.vital { border-width: 2.2px; opacity: 1; background: linear-gradient(#ff5541, #ff5541) center / 4px 4px no-repeat; }   /* (a ship's vital parts: heavier, a dot in the middle) */
 #hud .gbox.friend { border-color: #3d8bff; }   /* (our own anti-aircraft guns) */
 /* the gun-solution target: a square around the aircraft itself */
 #selbox { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -12.6px 0 0 -12.6px; border: 1.6px solid #ff5541; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); }
@@ -796,6 +797,9 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 /* (what free flight's settings make, laid over its map: aircraft round our start, bases ahead with their units) */
 #lobby .mpic .ov { position: absolute; inset: 0; pointer-events: none; }
 #lobby .mpic .ov .oa { position: absolute; width: 6%; height: 6%; object-fit: contain; filter: drop-shadow(0 0 2px rgba(0,0,0,0.8)); }
+#lobby .mpic .ov .os { position: absolute; width: 4.4cqmin; height: 4.4cqmin; color: #ff3b30; filter: drop-shadow(0 0 2px rgba(0,0,0,0.85)); }
+#lobby .mpic .ov .os.carrier { width: 6.8cqmin; height: 6.8cqmin; }
+#lobby .mpic .ov .os svg { width: 100%; height: 100%; display: block; }
 #lobby .mpic .ov .ob { position: absolute; width: 0; height: 0; }
 #lobby .mpic .ov .ob i { position: absolute; left: 0; top: 0; width: 7.5cqmin; height: 7.5cqmin; transform: translate(-50%, -50%); color: #ff3b30; filter: drop-shadow(0 0 2px rgba(0,0,0,0.85)); }
 #lobby .mpic .ov .ob svg { width: 100%; height: 100%; display: block; }
@@ -883,6 +887,7 @@ body:has(#lobby.viewlock) #game { filter: brightness(0.55) saturate(0.7); transi
 #lobby .info > :empty { display: none; }
 #lobby .suits { padding-top: 10px; border-top: 1px solid rgba(236,246,238,0.15); }
 #lobby .suits .row { display: flex; align-items: center; gap: 10px; }
+@media (min-height: 560px) { #lobby .foes:has(.foe:nth-of-type(6)), #lobby .foes:has(> :nth-child(7)) { display: grid; grid-template-columns: repeat(2, max-content); column-gap: 34px; align-items: center; } #lobby .foes:has(> :nth-child(7)) .lbl { grid-column: 1 / -1; } }   /* (six kinds or more: two columns, so START stays in view) */
 #lobby .info:has(.foes:empty):has(.suits:empty):has(.fset:empty) { display: none; }
 #lobby .info .lbl { display: block; font-size: 10px; letter-spacing: 0.14em; opacity: 0.6; margin-bottom: 7px; }
 #lobby .foe { display: flex; align-items: center; gap: 8px; }
@@ -1135,6 +1140,8 @@ body.bigmap #basehp { visibility: hidden; }
 
 /* free flight's settings (lobby.js paintFree): the hour, how many enemy aircraft and which kinds, how many bases, what each has */
 #lobby .fset { display: flex; flex-direction: column; gap: 9px; }
+#lobby .fset .fsea { display: flex; flex-direction: column; gap: 9px; }
+#lobby .fset .fsea[hidden] { display: none; }
 #lobby .frow { display: flex; align-items: center; gap: 10px; }
 #lobby .frow .ico { flex: none; width: 22px; height: 22px; color: #fff; opacity: 0.85; display: block; }
 #lobby .frow .ico svg { width: 100%; height: 100%; display: block; }
@@ -1172,7 +1179,7 @@ body.bigmap #basehp { visibility: hidden; }
 #lobby .mpic .fsp button.on { background: #fff; color: #0b0f14; border-color: #fff; }
 #lobby .mpic .mbox .roll[hidden] { display: none; }
 @media (max-height: 559px) {
-  #lobby .fset { gap: 4px; }
+  #lobby .fset, #lobby .fset .fsea { gap: 4px; }
   #lobby .frow { gap: 6px; }
   #lobby .frow .ico { width: 14px; height: 14px; }
   #lobby .frow .v { font-size: 10px; min-width: 30px; }

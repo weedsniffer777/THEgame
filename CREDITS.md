@@ -52,6 +52,11 @@ All CC-BY 4.0, converted by `tools/model/ground_pack.py` (textures shrunk to 102
 | "Ural 4320" | Brout | https://skfb.ly/o8L7U | enemy truck (base and convoys) |
 | "Flakpanzer Gepard — Animated Low Poly" | xFORTUNAx | https://skfb.ly/pPtBG | enemy anti-aircraft gun (its turret, guns and radar turn) |
 | "Leopard 2" | Arthur C. Galuppo | https://skfb.ly/pPL6z | enemy tank (convoys; darkened and grimed) |
+| "Russian Aircraft Carrier(Project 11434.2)" | Art Blender | https://skfb.ly/oFHWG | enemy aircraft carrier (heavily reduced, repainted, its guns and launchers our own) |
+| "Bengaluru Class Destroyer D67" | Pippa | https://skfb.ly/oG8PA | enemy destroyer (repainted) |
+| "Low Poly Frigate Ship with Helicopter" | Duane's Mind | https://skfb.ly/6uYRo | enemy frigate (repainted, its helicopter left out) |
+| "V22" | manilov.ap | https://skfb.ly/ZnuW | enemy tiltrotor (reduced, markings painted out) |
+| "Kamov Ka-27 Soviet Military Helicopter" | MaX3Dd | https://skfb.ly/6SFpJ | enemy helicopter (reduced, markings painted out) |
 | "G6 Howitzer" | DesertFox | https://skfb.ly/o8YZ6 | enemy self-propelled howitzer (convoys; toned olive by `tools/paint/ground_tone.py`) |
 | "SAM S-75 \"Dvina\"" | manyakasia | https://skfb.ly/oQtuJ | enemy surface-to-air missile launcher (its top turns, its rail rises, its missile flies) |
 | "E3d" | manilov.ap | https://skfb.ly/YRON | enemy radar plane (markings painted out, radome spinning) |

@@ -48,12 +48,14 @@ export const UNLOCKS = [
   { by: 'mission8', missions: ['mission7'], maps: ['zermatt'] },                                    // (the radar plane, with the flares lesson)
   { by: 'mission7', missions: ['mission13'], maps: ['jungfrau'] },                                   // (the night intercept)
   { by: 'mission13', missions: ['mission10'] },                                                       // (the base among the missile launchers)
-  { by: 'mission10', planes: ['su30'], missions: ['mission6'] },                 // (the Su-30, for the air battle)
+  { by: 'mission10', planes: ['su30'], missions: ['mission14'] },                 // (the Su-30, and the enemy ships)
+  { by: 'mission14', missions: ['mission6'], maps: ['coast'] },                                      // (the air battle)
   { by: 'mission6', missions: ['mission5'], maps: ['ticino'] },
   { by: 'mission5', planes: ['f35'], missions: ['mission3'], maps: ['jura'] },
-  { by: 'mission3', missions: ['mission4'] },
-  { by: 'mission4', planes: ['f22'], missions: ['mission11'] },                  // (the F-22, for the bombers' escort)
+  { by: 'mission3', missions: ['mission15'] },                                                        // (the carrier)
+  { by: 'mission15', planes: ['f22'], missions: ['mission11'] },                 // (the F-22, for the bombers' escort)
   { by: 'mission11', missions: ['mission12'] },
+  { by: 'mission12', missions: ['mission4'] },                                                        // (the three bases: the last one)
 ];
 // brings save.unlocked up to date with save.beaten; anything newly opened goes on save.fresh (the lobby marks it until
 // it's been picked) when flag is set; returns what was newly opened, as the lobby's ids (a jet, 'mission2', 'free:<map>')

@@ -10,6 +10,7 @@ import { lodLevels, lodReady } from './lod.js';
 import * as THREE from 'three';
 import { loadGltfJson } from './gltf.js';
 import { mergeStatic } from './hangar.js';
+import { makeMissile, unfoldFins } from './missiles.js';
 
 export const GROUND = {
   tower: { kind: 'building', scale: 1.2 },
@@ -31,6 +32,12 @@ export const GROUND = {
   sam: { kind: 'vehicle', len: 13, turn: -Math.PI / 2,
     turret: ['part2', 'detail2 R', 'detail2 L', 'detail3', 'part1', 'part4', 'part5', 'part6', 'part7', 'detail5', 'detail6', 'detail4', 'ruchka1', 'ruchka1.001', 'Cube.001', 'Cube.002', 'nos'],
     gun: ['part1', 'nos'], trunnion: 0.2, missile: 'nos', el: 23.5 * Math.PI / 180 },
+  // the ships (mission/ships.js; tools/model/ship_pack.py): kept in their own frame (raw: bow +Z, y 0 the waterline), their
+  // pieces that can be shot away (P_...) meshes of their own; and what stands on their decks: a close-in gun and a block
+  // of vertical launch cells
+  carrier: { kind: 'ship', raw: true }, destroyer: { kind: 'ship', raw: true }, frigate: { kind: 'ship', raw: true },
+  ciws: { kind: 'vehicle', scale: 1.4, turret: ['turret', 'gun'], gun: ['gun'], trunnion: 0.37 },
+  vls: { kind: 'vehicle', scale: 1 },
   artillery: { kind: 'vehicle', len: 10.2, turn: Math.PI, turret: ['LOD01_g6_turret-1'], gun: ['LOD01_g6_cannon_base-1'], trunnion: 0.12 },
 };
 // (three's loader drops the dots from node names)
@@ -124,8 +131,7 @@ export async function loadGround(type) {
     const wrap = new THREE.Group(); wrap.add(o); wrap.updateMatrixWorld(true);
     if (T.len) { const s0 = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()); o.scale.multiplyScalar(T.len / Math.max(s0.x, s0.z)); wrap.updateMatrixWorld(true); }
     const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3());
-    o.position.set(-c.x, -b.min.y, -c.z);
-    b.translate(new THREE.Vector3(-c.x, -b.min.y, -c.z));
+    if (!T.raw) { o.position.set(-c.x, -b.min.y, -c.z); b.translate(new THREE.Vector3(-c.x, -b.min.y, -c.z)); }
     if (T.grime) grime(wrap);
     if (T.turret) makePivots(o, wrap, T);
     // (a launcher's missile: a pivot of its own (not merged into the rail), and a copy laid nose +Z about its middle for
@@ -145,7 +151,7 @@ export async function loadGround(type) {
     wrap.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
     // fewer draw calls: the meshes merged per material, each under its nearest pivot (the gun's turret, guns and
     // radar still turn), the rest under the model
-    const pivots = [wrap]; wrap.traverse(n => { if (/^PIV_/.test(n.name)) pivots.push(n); });
+    const pivots = [wrap]; wrap.traverse(n => { if (/^(PIV|P)_/.test(n.name)) pivots.push(n); });
     const pivotOf = (o) => { for (let n = o.parent; n; n = n.parent) if (pivots.includes(n)) return n; return wrap; };
     for (const P of pivots) mergeStatic(P, { test: o => pivotOf(o) === P });
     wrap.userData.ground = { type, kind: T.kind, size: b.getSize(new THREE.Vector3()) };
@@ -155,12 +161,17 @@ export async function loadGround(type) {
   o.userData = { ...proto.userData };
   if (type === 'spaag') rigSpaag(o);
   if (T.turret) rigCannon(o);
+  if (type === 'ciws') { const cn = o.userData.cannon; o.userData.cannon = null; o.userData.rig = { spin: 0, aim: cn.aim, tick() {} }; }
+  if (type === 'vls') o.userData.launcher = {   // (straight up out of its cells)
+    up: true, aim() {}, loaded() {}, muzzle: (v) => o.localToWorld(v.set((Math.random() - 0.5) * 4, 3, (Math.random() - 0.5) * 3)),
+    fly() { const f = makeMissile('r37'); unfoldFins(f, 1); f.scale.setScalar(1.35); return f; },
+  };
   if (T.missile) rigLauncher(o, T);
   return o;
 }
 
 // its low-detail levels (lod.js), with its turning parts; made once a type
-export async function groundLod(type) { await lodReady(); return lodLevels(await cache[type], (n) => /^PIV_/.test(n.name), true); }
+export async function groundLod(type) { await lodReady(); return lodLevels(await cache[type], (n) => /^(PIV|P)_/.test(n.name), true); }
 
 // the anti-aircraft gun's moving parts (the source's own pivots): turret (yaw about its up axis), guns (pitch: + raises
 // them), radar (spins)

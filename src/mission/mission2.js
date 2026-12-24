@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { bandArea, edgeDistance } from './area.js';
 import { fighterAI } from './fighters.js';
-import { circleAI } from './airbattle.js';
+import { circleAI, AIRBATTLE } from './airbattle.js';
+import { rotorAI } from './rotor.js';
+import { SHIPS, formation, sail, routeLength } from './ships.js';
+import { SHIP_ROUTES } from './shipRoutes.js';
 
 // The ground-attack missions (one module, a config each): Mission 2 (MISSION2: one small base on the LAKE's shore,
 // easy) and Mission 4 (MISSION4, below: the PLAINS' three bases, the hardest so far).
@@ -29,6 +32,7 @@ export const MISSION2 = {
     { mid: true, out: 0, a: 2, r: 2600, up: 2600 },                                   // one high over it and the lake
     // more through the mission (spawn): a pool sent in one at a time
     ...Array.from({ length: 10 }, () => ({ late: true, from: 'spawn', up: 1500 })),
+    { kind: 'heli', base: 0, r: 480, a: 1.8, up: 150 },                               // (a helicopter going round it: unarmed, a few extra points)
   ],
   // the fighters sent in: never more than `cap` of ours up at once (the patrols counted), one every `every` s while
   // there's room, turn about off the airfield (its runway) and from beyond the area on a random side; once the base
@@ -81,6 +85,7 @@ export const MISSION4 = {
     { base: 2, out: 1400, a: 0.6 + Math.PI, r: 1500, up: 2250, heavy: true },
     { base: 1, out: 900, a: 2.4, r: 1100, up: 1300, heavy: true },
     { mid: true, out: 600, a: 4.2, r: 2600, up: 3800, heavy: true },                  // high cover over the lot
+    { kind: 'heli', base: 0, r: 480, a: 1.2, up: 150 }, { kind: 'heli', base: 2, r: 480, a: 4, up: 170 },   // (helicopters: unarmed, extra points)
   ],
   heavyTune: { g: 8, g0: 9.5, rollRate: 4.4, accel: 22, vMax: 320, mach: [0.95, 1.5], speed: [230, 300], react: [0.6, 1.1], spot: 18000, dmg: 0.6,
     missileOn: true, anyAspect: true, missiles: 4, mslRange: [2500, 14000], mslKind: 'long', mslCone: 0.3, mslGap: 12 },
@@ -161,10 +166,47 @@ export const MISSION12 = {
   fighters: [
     { base: 0, out: 1200, a: 0.6, r: 1500, up: 1700, heavy: true },
     { base: 0, out: 1200, a: 0.6 + Math.PI, r: 1500, up: 2000, heavy: true },
+    { kind: 'heli', base: 0, r: 460, a: 2, up: 150 },
   ],
   heavyTune: MISSION4.heavyTune,
   aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.014 },
   lost: 0.2,
+};
+
+// ---- the sea (the COAST: the GORGE with its southern end under water, world/sea.js; its ships: ships.js, shipRoutes.js) ----
+// ships: { route (an oval of the map's), at (0..1 how far round it), type, along, side (its place in company), extra: a
+// secondary target, not needed for the win }
+const FLEET = (n, types, at, extra = () => false) => { const route = SHIP_ROUTES.coast[n]; return formation(route, types.length, types[0] === 'carrier').map(([along, side], i) => ({ route, at, type: types[i], along, side, speed: types[0] === 'carrier' ? 8.5 : 9.5, extra: extra(types[i]) })); };
+// Mission 8 (mode 'mission14'): sink the enemy ships: a destroyer leading two frigates, and a pair of frigates further east.
+// We come down the fjord out of the mountains. A tiltrotor circles the destroyer, two fighters over the bay.
+export const MISSION14 = {
+  map: 'coast', heading: 187, start: { x: -7300, z: 1200, alt: 1500, speed: 220 }, bases: [], layout: [], route: null, convoys: [],
+  areaPoly: [[-19000, -1500], [9500, -1500], [9500, 19000], [-19000, 19000]],
+  ships: [...FLEET(4, ['destroyer', 'frigate', 'frigate'], 0.02), ...FLEET(0, ['frigate', 'frigate'], 0.55)],
+  fighters: [
+    { over: [-6500, 12500], out: 1500, a: 0.4, r: 1800, up: 1500 }, { over: [-6500, 12500], out: 1500, a: 0.4 + Math.PI, r: 1800, up: 1900 },
+    { kind: 'tilt', ship: 0, r: 650, a: 1, up: 260 },
+    ...[0, 1, 2, 3, 4].map(k => ({ kind: 'heli', ship: k, r: 420, a: k * 1.9, up: 130 + k * 12, own: 2 })),   // (own: a ship's own helicopter, one up at a time, this many more after it)
+  ],
+  aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.014 }, samTune: { reach: 8000, lock: 4, reload: 32, first: [10, 26] },
+  fighterTune: MISSION2.fighterTune, lost: 0.2,
+};
+// Mission 12 (mode 'mission15'): sink the carrier. Its escort (a destroyer, two frigates) needn't go down; its jets stand on
+// the deck and take off over the bow as we come near. We come in from the open sea.
+export const MISSION15 = {
+  map: 'coast', heading: 283, start: { x: 5200, z: 17200, alt: 1300, speed: 220 }, bases: [], layout: [], route: null, convoys: [],
+  areaPoly: [[-19200, 2500], [9500, 2500], [9500, 19200], [-19200, 19200]],
+  ships: FLEET(4, ['carrier', 'destroyer', 'frigate', 'frigate'], 0.32, t => t !== 'carrier'),
+  fighters: [
+    { over: [-8900, 14000], out: 1200, a: 0.5, r: 1800, up: 1700, light: true }, { over: [-8900, 14000], out: 1200, a: 0.5 + Math.PI, r: 1800, up: 2100, light: true },
+    { deck: 0, ship: 0, light: true }, { deck: 1, ship: 0, light: true }, { deck: 4, ship: 0, light: true },
+    { deck: 2, ship: 0, heavy: true }, { deck: 3, ship: 0, heavy: true }, { deck: 5, ship: 0, heavy: true },
+    { kind: 'tilt', ship: 0, r: 800, a: 0, up: 300 }, { kind: 'tilt', ship: 0, r: 800, a: Math.PI, up: 240 },
+    ...[1, 2, 3].map(k => ({ kind: 'heli', ship: k, r: 420, a: k * 1.9, up: 130 + k * 12, own: 2 })),
+  ],
+  scramble: { range: 11500, first: 3, every: [11, 17], cap: 4 },
+  aaTune: { burst: [0.7, 1.2], pause: [1.8, 3.2], lead: [0.35, 0.75], spread: 0.013 }, samTune: { reach: 9000, lock: 4, reload: 30, first: [12, 28] },
+  lightTune: AIRBATTLE.lightTune, heavyTune: MISSION4.heavyTune, fighterTune: MISSION2.fighterTune, lost: 0.2,
 };
 
 // where it all is (also the lobby's briefing map, without a terrain: the fighters' heights are then left out): our
@@ -179,7 +221,16 @@ export function mission2Layout(M, terrain = null) {
   // grows), late, after, by } and where each faces at the start (dir: [x, z]; the late ones toward where we start)
   const mid = baseSpots.length ? [baseSpots.reduce((n, b) => n + b.x, 0) / baseSpots.length, baseSpots.reduce((n, b) => n + b.z, 0) / baseSpots.length] : [sx, sz];
   const RW = M.runway;
+  // (the ships as they start: where each is on its route)
+  const ships = (M.ships || []).map(s => { const p = sail(s.route, s.at * routeLength(s.route) + s.along, s.side); return { ...s, x: p.x, z: p.z, yaw: p.yaw, dir: [Math.sin(p.yaw), Math.cos(p.yaw)] }; });
   const posts = M.fighters.map(F => {
+    // (standing on a carrier's deck, carried along with it; a rotor craft circling a ship, a base or a spot, low)
+    if (F.deck != null) { const s = ships[F.ship]; return { x: s.x, y: 0, z: s.z, parked: true, deck: F.deck, ship: F.ship, fwd: s.dir, at: null, dir: s.dir, light: F.light, heavy: F.heavy, kind: F.kind, own: F.own }; }
+    if (F.kind === 'tilt' || F.kind === 'heli') {
+      if (F.late) return { x: sx, z: sz, y: 12000, late: true, spawn: true, at: null, kind: F.kind, r: 600, rotor: true };
+      const c = F.ship != null ? ships[F.ship] : F.base != null ? baseSpots[F.base] : { x: F.over[0], z: F.over[1] };
+      return { x: c.x, z: c.z, y: 0, r: F.r, a: F.a, up: F.up, kind: F.kind, rotor: true, ship: F.ship, own: F.own, at: [c.x + Math.cos(F.a) * F.r, c.z + Math.sin(F.a) * F.r], dir: [-Math.sin(F.a), Math.cos(F.a)] };
+    }
     // (parked on an airfield's apron: local metres from its base's middle, nose toward the base's front)
     if (F.parked) {
       const B = baseSpots[F.base], hb = B.heading * Math.PI / 180, c = Math.cos(hb), sn = Math.sin(hb), x = B.x + F.lx * c + F.lz * sn, z = B.z - F.lx * sn + F.lz * c;
@@ -197,11 +248,11 @@ export function mission2Layout(M, terrain = null) {
       const x = sx + f[0] * F.along + r[0] * F.side, z = sz + f[1] * F.along + r[1] * F.side, L = Math.hypot(sx - x, sz - z) || 1;
       return { x, z, y: H(x, z) + F.up, late: true, after: F.after, by: F.by, at: [x, z], dir: [(sx - x) / L, (sz - z) / L] };
     }
-    const c = F.mid ? mid : [baseSpots[F.base].x, baseSpots[F.base].z], x = c[0] + Math.cos(F.a) * F.out, z = c[1] + Math.sin(F.a) * F.out;
+    const c = F.over || (F.mid) ? F.over || mid : [baseSpots[F.base].x, baseSpots[F.base].z], x = c[0] + Math.cos(F.a) * F.out, z = c[1] + Math.sin(F.a) * F.out;
     const a0 = F.a + 1.2;   // (where on its circle it starts)
-    return { x, z, y: H(c[0], c[1]) + F.up, r: F.r, a: a0, at: [x + Math.cos(a0) * F.r, z + Math.sin(a0) * F.r], dir: [-Math.sin(a0), Math.cos(a0)] };
+    return { x, z, y: H(c[0], c[1]) + F.up, r: F.r, a: a0, at: [x + Math.cos(a0) * F.r, z + Math.sin(a0) * F.r], dir: [-Math.sin(a0), Math.cos(a0)], light: F.light, heavy: F.heavy };
   });
-  return { start: [sx, sz], baseSpot, baseSpots, area, posts, route: M.route };
+  return { start: [sx, sz], ships, baseSpot, baseSpots, area, posts, route: M.route };
 }
 
 // the convoys' loop: base to base and back to the first, each leg kept to the low ground (every ~600 m along it, the
@@ -225,8 +276,9 @@ export function convoyRoute(terrain, spots) {
   return P;
 }
 
+const _dq = new THREE.Quaternion(), _dy = new THREE.Vector3(0, 1, 0);
 export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = false }) {
-  const { start: [sx, sz], baseSpots, area, posts, route } = mission2Layout(M, terrain);
+  const { start: [sx, sz], baseSpots, area, posts, route, ships } = mission2Layout(M, terrain);
   // (the tutorial: its own start further in, and its targets, in world metres)
   const hd = M.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)], r = [Math.cos(hd), Math.sin(hd)];
   const at = (a, s) => [sx + f[0] * a + r[0] * s, sz + f[1] * a + r[1] * s];
@@ -240,25 +292,29 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
   // (free flight's other kinds: attackers flown as fighters; bombers and radar planes circling where they are)
   const aiAttack = M.attackTune ? fighterAI({ ac, terrain, hostile, area, S: weapons.S, tune: M.attackTune }) : ai;
   const aiCircle = M.circleTune ? circleAI(terrain, M.circleTune) : null;
-  const aiOf = (P) => P.kind === 'attacker' ? aiAttack : (P.kind === 'bomber' || P.kind === 'awacs') && aiCircle ? aiCircle : P.heavy ? aiHeavy : P.light ? aiLight : ai;
+  const aiRotor = rotorAI({ ac, terrain, hostile, weapons });
+  const aiOf = (P) => P.rotor ? aiRotor : P.kind === 'attacker' ? aiAttack : (P.kind === 'bomber' || P.kind === 'awacs') && aiCircle ? aiCircle : P.heavy ? aiHeavy : P.light ? aiLight : ai;
   const state = { t: 0, done: false, doneT: 0, byAir: false, escaped: false };
 
   return {
-    area: M.free ? null : area, state, baseSpots, route, bases: [], fighters, start: { x: sx, z: sz }, heading: M.heading, practice,
+    area: M.free ? null : area, state, baseSpots, ships, fleet: [], route, bases: [],   // (ships: where they start; fleet: the ships themselves, in the same order, bases of their own)
+    fighters, start: { x: sx, z: sz }, heading: M.heading, practice,
     // held (the tutorial's lessons): the clock stands, nothing is sent in, the patrols circle without turning on us
     hold: false,
     setHold(on) { this.hold = on; for (const d of fighters) d.calm = on; },
     start() {
+      for (const b of this.fleet) b.reset();   // (first: their jets stand on their decks)
       if (M.spots0) M.spots = M.spots0.slice();   // (free flight: the first ones on their spots again)
       fighters.forEach((d, i) => {
         const P = posts[i % posts.length];
-        d.ai = aiOf(P); d.post = P; d.sent = false; d.wait = !!P.late || tut; d.calm = this.hold;   // (the tutorial: no fighters at all, every one kept parked out of sight)
+        d.ai = aiOf(P); d.post = P; if (P.rotor && P.ship != null) P.of = () => this.fleet[P.ship]?.ship.pose; P.left = P.own ?? 0; P.back = 0; d.sent = false; d.wait = !!P.late || tut; d.calm = this.hold;   // (the tutorial: no fighters at all, every one kept parked out of sight)
         d.hidden = d.noLock = d.wait; d.parked = false;
       });
       weapons.placeDrones();
       // (an airfield's jets stand on its apron, nose out, until hit or sent up)
       fighters.forEach((d, i) => {
         const P = posts[i % posts.length]; if (!P.parked) return;
+        if (P.deck != null) { d.parked = true; d.wait = false; d.hidden = d.noLock = false; d.obj.visible = true; this.onDeck(d); return; }
         d.parked = true; d.wait = false; d.hidden = d.noLock = false; d.obj.visible = true;
         d.pos.set(P.x, P.y, P.z); d.vel.set(0, 0, 0);
         const fwd = new THREE.Vector3(P.fwd[0], 0, P.fwd[1]);
@@ -268,8 +324,14 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
       for (const d of fighters) if (d.wait) { d.obj.visible = false; if (tut) { d.pos.y = 12000 + Math.random() * 500; d.obj.position.copy(d.pos); } }   // (the tutorial's parked high out of the way)
       weapons.resetStats();
       this.placePlayer();
-      for (const b of this.bases) b.reset();
+      for (const b of this.bases) if (!b.ship) b.reset();
       Object.assign(state, { t: 0, done: false, doneT: 0, byAir: false, escaped: false, spT: M.spawn?.first ?? 0, spN: 0, scT: M.scramble?.first ?? 0 });
+    },
+    // a jet standing on its carrier's deck: carried along with it
+    onDeck(d) {
+      const b = this.fleet[d.post.ship]; if (!b) return; const SH = b.ship, [x, z] = SH.T.park[d.post.deck];
+      SH.toWorld(x, 14.7 + 1.15, z, d.pos); d.vel.copy(SH.vel);
+      d.obj.quaternion.copy(SH.hull.quaternion).multiply(_dq.setFromAxisAngle(_dy, x < 0 ? 0.35 : -0.35)); d.obj.position.copy(d.pos);
     },
     // our jet where the run starts (free flight's RESPAWN puts it back here, the world left as it is)
     placePlayer() {
@@ -288,7 +350,7 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
     send(d, from) {
       d.wait = false; d.sent = true; d.hidden = d.noLock = false; d.obj.visible = true;
       const P = d.post; from ||= P.from;
-      if (aiCircle && d.ai === aiCircle) d.fs = null;   // (a circling one has no fighter's state to set up)
+      if ((aiCircle && d.ai === aiCircle) || P.rotor) d.fs = null;   // (a circling one has no fighter's state to set up)
       if (from === 'field') {   // (beside a base with no runway: lifting off from just outside it, any way)
         const B = baseSpots[M.spawn.field], th = Math.random() * Math.PI * 2, fx = Math.cos(th), fz = Math.sin(th), x = B.x + fx * 350, z = B.z + fz * 350;
         d.pos.set(x, terrain.heightAt(x, z) + 15, z);
@@ -321,11 +383,21 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
         P.x = d.pos.x; P.z = d.pos.z; P.y = d.pos.y + (P.kind === 'bomber' ? 2500 : 1500); P.r = 2500 + Math.random() * 1500; P.a = Math.random() * Math.PI * 2;
         d.fs = null; d.ai.place(d);
       }
+      if (P.rotor) {   // (a tiltrotor or helicopter: round a ship or a base if there is one, else round where it came in, low)
+        const up = this.bases.filter(b => b.frac() > M.lost), land = up.filter(b => !b.ship), about = land.length ? land : up, b = about.length ? about[Math.floor(Math.random() * about.length)] : null;   // (the bases first, the ships where there are none)
+        const fx = d.pos.x, fz = d.pos.z; P.x = d.pos.x; P.z = d.pos.z; P.r = 450 + Math.random() * 350; P.a = Math.random() * Math.PI * 2; P.up = d.def.up * (0.8 + Math.random() * 0.5); P.of = b ? () => b.centre : null; d.ai.place(d);
+        if (b && from === 'edge' && state.t > 6) d.ai.from(d, fx, terrain.heightAt(fx, fz) + P.up, fz);   // (one that comes later flies in)
+      }
       d.obj.position.copy(d.pos);
     },
     // a parked jet takes off: up off the apron, nose out, climbing (the runway take-off's 'climb' mode)
     lift(d) {
-      const P = d.post; d.parked = false; d.wait = false; d.sent = true; d.hidden = d.noLock = false;
+      const P = d.post;
+      if (P.deck != null) {   // (off a carrier: from the back of its take-off run, down the deck and over the bow, at the ship's own speed to begin with)
+        const SH = this.fleet[P.ship].ship; d.parked = false; d.sent = true; d.fs.rw = SH.lane; d.fs.deck = true; d.fs.mode = 'roll'; d.fs.t = 0; d.fs.speed = SH.v; d.fs.pit = 0;
+        d.fs.fwd.set(SH.lane.u[0], 0, SH.lane.u[1]); SH.toWorld(SH.T.lane.x, 14.7 + 1.15, SH.T.lane.from, d.pos); d.vel.copy(SH.vel); d.obj.position.copy(d.pos); return;
+      }
+      d.parked = false; d.wait = false; d.sent = true; d.hidden = d.noLock = false;
       if (d.fs && M.runway) {   // (an airfield with a runway: a take-off run, joining it and rolling down its length)
         const [a, b] = [M.runway.a, M.runway.b], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
         d.pos.set(P.x, P.y, P.z); d.fs.rw = { a, u: [(b[0] - a[0]) / L, (b[1] - a[1]) / L] };
@@ -336,15 +408,34 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
       if (d.fs) { d.fs.mode = 'climb'; d.fs.t = 0; d.fs.speed = 95; d.fs.fwd.set(P.fwd[0], 0.18, P.fwd[1]).normalize(); d.vel.copy(d.fs.fwd).multiplyScalar(d.fs.speed); }
       d.obj.position.copy(d.pos);
     },
+    // the ships' own aircraft (posts with `own`: how many more after the first): a helicopter or tiltrotor lost, another
+    // lifts off its deck a while later, as long as the ship floats; a carrier's jets in free flight take off one at a
+    // time once we're near (two up at most), a fresh one brought up on deck for one lost
+    ownStep(dt) {
+      state.deckT = (state.deckT ?? 3) - dt; const go = state.deckT <= 0; if (go) state.deckT = 9 + Math.random() * 6;
+      const seen = new Set();
+      for (const d of fighters) {
+        const P = d.post; if (P?.own == null) continue; const b = this.fleet[P.ship]; if (!b || b.ship.sunkT >= 0) { P.back = 0; continue; }
+        const up = d.alive && !d.falling && !d.gone;
+        if (!up) {
+          if (P.left <= 0 || (P.back += dt) < 50) continue;
+          P.back = 0; P.left--; weapons.revive(d);
+          if (P.rotor) { d.ai.place(d); const v = b.ship.toWorld(0, 0, -b.ship.T.len * 0.4, new THREE.Vector3()); v.y = terrain.heightAt(v.x, v.z) + 6; d.ai.from(d, v.x, v.y, v.z, true); }
+          else { d.parked = true; this.onDeck(d); }
+        } else if (go && d.parked && !seen.has(b) && Math.hypot(ac.pos.x - b.centre.x, ac.pos.z - b.centre.z) < 10000
+          && fighters.filter(q => q.post.own != null && q.post.deck != null && q.post.ship === P.ship && !q.parked && q.alive && !q.falling && !q.gone).length < 2) { seen.add(b); this.lift(d); }
+      }
+    },
     update(dt) {
+      for (const d of fighters) if (d.parked && d.post?.deck != null) { if (this.fleet[d.post.ship]?.ship.sunkT > 1.5) weapons.down(d); else this.onDeck(d); }   // (its ship going down: they go with it)
       if (this.hold) return false;
-      state.t += dt;
+      state.t += dt; if (!tut) this.ownStep(dt);
       // (the airfield: once we're near, its jets take off one after another, a few at a time)
       if (M.scramble) {
-        const SC = M.scramble, B0 = baseSpots[0];
+        const SC = M.scramble, B0 = this.fleet[0]?.ship.pose || baseSpots[0], sunk = this.fleet[0]?.ship.sunkT >= 0;
         if ((state.scT -= dt) <= 0) {
           state.scT = SC.every[0] + Math.random() * (SC.every[1] - SC.every[0]);
-          if (Math.hypot(ac.pos.x - B0.x, ac.pos.z - B0.z) < SC.range) {
+          if (!sunk && Math.hypot(ac.pos.x - B0.x, ac.pos.z - B0.z) < SC.range) {
             const up = fighters.filter(d => d.post?.parked && !d.parked && d.alive && !d.falling && !d.gone).length;
             const cand = fighters.filter(d => d.parked && d.alive && !d.falling && !d.gone).sort((a, b) => a.pos.distanceToSquared(ac.pos) - b.pos.distanceToSquared(ac.pos))[0];
             if (cand && up < SC.cap) this.lift(cand);
@@ -358,7 +449,7 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
         const SP = M.spawn, field = this.bases[SP.field], fieldUp = !!field && field.frac() > M.lost;
         if ((state.spT -= dt) <= 0) {
           // (plain and heavy fighters in turn, while both are left)
-          const up = fighters.filter(d => !d.wait && d.alive && !d.falling && !d.gone).length, hv = !!(state.spH = !state.spH);
+          const up = fighters.filter(d => !d.wait && !(d.post.rotor && !M.free) && d.post.own == null && d.alive && !d.falling && !d.gone).length, hv = !!(state.spH = !state.spH);
           const d = fighters.find(d => d.wait && d.post.spawn && !!d.post.heavy === hv) || fighters.find(d => d.wait && d.post.spawn);
           if (d && up < SP.cap) this.send(d, fieldUp && state.spN++ % 2 === 0 ? (M.runway ? 'runway' : 'field') : 'edge');
           state.spT = M.spots?.length ? 0.25 : (SP.every[0] + Math.random() * (SP.every[1] - SP.every[0])) * (fieldUp ? 1 : 2);   // (free flight's first ones up at once)
@@ -367,8 +458,9 @@ export function createMission2({ weapons, ac, rig, terrain, hostile, M, tut = fa
       // (free flight only ends where nothing comes back (M.ends): won once every aircraft is down and every base has
       // fallen, if there was anything at all; its fallen bases come back after a while if asked: M.respawnAfter s)
       if (M.free) {
-        if (M.respawnAfter) for (const b of this.bases) {
-          if (b.frac() <= M.lost) { b._downT = (b._downT || 0) + dt; if (b._downT > M.respawnAfter) { b.reset(); b._downT = 0; } } else b._downT = 0;
+        for (const b of this.bases) {
+          const after = b.ship ? M.shipAfter : M.respawnAfter; if (!after) continue;
+          if (b.frac() <= M.lost) { b._downT = (b._downT || 0) + dt; if (b._downT > after) { b.reset(); b._downT = 0; } } else b._downT = 0;
         }
         if (!M.ends || !(fighters.length + this.bases.length)) return false;
         if (!state.done) {

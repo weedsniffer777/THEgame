@@ -40,7 +40,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       // a take-off run (mission2.js lift): along the ground, joining the runway's line if it has one (s.rw) and rolling down
       // its length, quickening until it rotates and climbs away ('climb' from there)
       if (s.mode === 'roll') {
-        s.speed = Math.min(s.speed + 12 * dt, 76);
+        s.speed = Math.min(s.speed + (s.deck ? 17 : 12) * dt, 76);   // (deck: off a carrier, harder)
         const rot = s.speed >= 72;                                          // (flying speed: the nose comes up and it leaves the ground)
         s.fwd.y = 0; if (s.fwd.lengthSq() < 1e-6) s.fwd.set(1, 0, 0); s.fwd.normalize();
         if (s.rw) {
@@ -55,7 +55,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
         if (rot) d.pos.y = Math.max(d.pos.y + s.fwd.y * s.speed * dt, gy + 1.15); else d.pos.y += (gy + 1.15 - d.pos.y) * Math.min(1, 6 * dt);
         d.vel.copy(s.fwd).multiplyScalar(s.speed);
         _m.lookAt(_a.set(0, 0, 0), _b.copy(s.fwd).negate(), UP); d.obj.quaternion.setFromRotationMatrix(_m); d.obj.position.copy(d.pos);
-        if (rot && d.pos.y - gy > 14) { s.mode = 'climb'; s.t = 0; s.fwd.y = 0.2; s.fwd.normalize(); d.vel.copy(s.fwd).multiplyScalar(s.speed); }
+        if (rot && d.pos.y - gy > 14) { s.mode = 'climb'; s.t = 0; s.up = 0; s.fwd.y = 0.2; s.fwd.normalize(); d.vel.copy(s.fwd).multiplyScalar(s.speed); }
         return;
       }
       const P = hostile.PLAYER, live = P.alive;
@@ -215,6 +215,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       const target = s.mode === 'escort' ? THREE.MathUtils.clamp(G.vel.length() + (s.gap2 || 0) / 15, 120, F.vMax) : s.mode === 'patrol' ? F.speed[0] + 20 : s.mode === 'raid' ? (s.preyR > 2500 || s.outT > 0 ? F.vMax : prey.vel.length() + 85) : s.mode === 'attack' && dist > 2500 ? F.vMax : s.mode === 'attack' ? Math.min(F.speed[1], Math.max(F.speed[0], ac.vel.length() + 15)) : F.speed[1];   // (running in: fast; closing in: just faster than us, so it turns tight enough to stay on us)
       s.speed += THREE.MathUtils.clamp(target - s.speed, -F.accel * dt, F.accel * dt) - 9.81 * s.fwd.y * dt * 0.5;
       s.minV = s.mode === 'escort' ? 140 : 140 + 60 * (1 - hiK) / 0.35;
+      if (s.up != null) { s.up += dt; const v = 72 + 11 * s.up; if (v < s.minV) s.minV = v; else s.up = null; }   // (just off the ground: gathering speed)
       // (and never past the type's real top speed, a Mach number that rises with height: F.mach [low, high], the speed of
       // sound falling ~4 m/s a km up to 11 km: the early swept-wing fighter never supersonic, the escort only high up)
       const snd = Math.max(295, 340.3 - 0.0041 * d.pos.y), M = F.mach || [0.86, 0.92];

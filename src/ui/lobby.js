@@ -34,6 +34,8 @@ const FICONS = {
   // the base comes back after it falls: two arrows round
   again: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8.5 A8 8 0 0 0 4.6 9.5 M5 15.5 A8 8 0 0 0 19.4 14.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20.5 3.8 V9.6 H14.7 Z M3.5 20.2 V14.4 H9.3 Z" fill="currentColor"/></svg>`,
   // (reroll: a die, three pips)
+  // (a ship from above, as the maps draw it)
+  ship: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5 C15 6 15.6 9 15.5 12 L15 22 H9 L8.5 12 C8.4 9 9 6 12 1.5 Z" fill="currentColor"/></svg>`,
   dice: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.2" cy="8.2" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="15.8" cy="15.8" r="1.7" fill="currentColor"/></svg>`,
   tick: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 L10 17.5 L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 };
@@ -291,6 +293,10 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
       h += `<div class="ob" style="${at(cl(p[0]), Math.min(0.85, cl(p[1])))}"><i>${FICONS.base}${S.respawn ? `<em>${FICONS.again}</em>` : ''}</i>${units.length ? `<span>${units.map(u => `<img src="ui/enemies/${u[2]}.png" alt="" draggable="false">`).join('')}</span>` : ''}</div>`;
     }
     h += `<i class="ost" style="${at(fx, fz)};transform:translate(-50%,-50%) rotate(${(st[2] || 0).toFixed(1)}deg)"><svg viewBox="0 0 20 20"><path d="M10 2 L16.5 17 L10 13.2 L3.5 17 Z" fill="#fff"/></svg></i>`;
+    // (its ships, where they start on their routes, each turned its way; the section itself only on a map with sea enough)
+    const sea = !!free.hasSea?.(mapId), sec = $('.fset .fsea'); if (sec) sec.hidden = !sea;
+    if (sea) for (const q of free.fleet(S, mapId)) h += `<i class="os ${q.type}" style="${at(cl(q.x), cl(q.y))};transform:translate(-50%,-50%) rotate(${q.a.toFixed(1)}deg)">${FICONS.ship}</i>`;
+    const roll = $('.mpic .mbox .roll'); if (roll) roll.hidden = !(S.air || S.bases || (sea && S.ships));
     ov.innerHTML = h;
   }
   // the spawn point, under the picture (only on a map with an airfield): AIR (the map's middle, flying) or AIRPORT n
@@ -326,7 +332,11 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
       <span class="lbl sec">ENEMY BASES</span>
       <div class="frow"><i class="ico">${FICONS.base}</i><input type="range" class="f-bases" min="0" max="3" step="1" aria-label="Bases"><b class="v f-basev"></b></div>
       <div class="picks f-units">${free.units.map(([k, name, img]) => pick(k, name, img, S.units.includes(k))).join('')}</div>
-      ${again('base', S.respawn)}`;
+      ${again('base', S.respawn)}
+      <div class="fsea" hidden><span class="lbl sec">ENEMY SHIPS</span>
+      <div class="frow"><i class="ico">${FICONS.ship}</i><input type="range" class="f-ships" min="0" max="10" step="1" aria-label="Ships"><b class="v f-shipv"></b></div>
+      <div class="picks f-fleet">${(free.ships || []).map(([k, name, img]) => pick(k, name, img, S.shipTypes.includes(k))).join('')}</div>
+      ${again('ship', S.shipRespawn)}</div>`;
     const ov = $('.mpic .mbox');
     let roll = ov.querySelector('.roll');
     if (!roll) { roll = Object.assign(document.createElement('button'), { className: 'roll', innerHTML: `<span>RANDOMIZE</span>${FICONS.dice}` }); roll.setAttribute('aria-label', 'Randomize'); ov.append(roll); }
@@ -335,26 +345,31 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
       el.querySelector('.f-tod').value = S.tod; el.querySelector('.f-todv').textContent = clock(S.tod);
       el.querySelector('.f-air').value = S.air; el.querySelector('.f-airv').textContent = '×' + S.air;
       el.querySelector('.f-bases').value = S.bases; el.querySelector('.f-basev').textContent = '×' + S.bases;
+      el.querySelector('.f-ships').value = S.ships; el.querySelector('.f-shipv').textContent = '×' + S.ships;
+      el.querySelector('.f-fleet').classList.toggle('off', S.ships === 0); el.querySelector('[data-r="ship"]').classList.toggle('off', S.ships === 0);
       el.querySelector('.f-types').classList.toggle('off', S.air === 0); el.querySelector('[data-r="air"]').classList.toggle('off', S.air === 0);
       el.querySelector('.f-units').classList.toggle('off', S.bases === 0); el.querySelector('[data-r="base"]').classList.toggle('off', S.bases === 0);
       const set = (b, o) => { b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); b.querySelector('.cb').classList.toggle('on', o); };
       for (const b of el.querySelectorAll('.f-types .pk')) set(b, S.types.includes(b.dataset.k));
       for (const b of el.querySelectorAll('.f-units .pk')) set(b, S.units.includes(b.dataset.k));
+      for (const b of el.querySelectorAll('.f-fleet .pk')) set(b, S.shipTypes.includes(b.dataset.k));
+      set(el.querySelector('[data-r="ship"]'), S.shipRespawn);
       set(el.querySelector('[data-r="air"]'), S.airRespawn); set(el.querySelector('[data-r="base"]'), S.respawn);
-      roll.hidden = !(S.air || S.bases);
       for (const r of el.querySelectorAll('input[type=range]')) r.style.setProperty('--p', `${(r.value - r.min) / (r.max - r.min) * 100}%`);
       paintOv();
     };
     const put = () => { free.onChange?.(S); sync(); };
     el.querySelector('.f-tod').oninput = (e) => { S.tod = +e.target.value; put(); };
     el.querySelector('.f-air').oninput = (e) => { S.air = +e.target.value; put(); };
+    el.querySelector('.f-ships').oninput = (e) => { S.ships = +e.target.value; put(); };
     el.querySelector('.f-bases').oninput = (e) => { S.bases = +e.target.value; put(); };
     const flip = (arr, k) => { const i = arr.indexOf(k); if (i >= 0) arr.splice(i, 1); else arr.push(k); };
     el.onclick = (e) => {
       const r = e.target.closest('.rsp');
-      if (r) { if (r.dataset.r === 'air') S.airRespawn = !S.airRespawn; else S.respawn = !S.respawn; put(); return; }
+      if (r) { if (r.dataset.r === 'air') S.airRespawn = !S.airRespawn; else if (r.dataset.r === 'ship') S.shipRespawn = !S.shipRespawn; else S.respawn = !S.respawn; put(); return; }
       const b = e.target.closest('.pk'); if (!b) return;
       if (b.parentElement.classList.contains('f-types')) { if (!(S.types.length === 1 && S.types.includes(b.dataset.k))) flip(S.types, b.dataset.k); }   // (at least one kind stays on)
+      else if (b.parentElement.classList.contains('f-fleet')) { if (!(S.shipTypes.length === 1 && S.shipTypes.includes(b.dataset.k))) flip(S.shipTypes, b.dataset.k); }
       else flip(S.units, b.dataset.k);
       put();
     };

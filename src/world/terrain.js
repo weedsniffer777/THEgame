@@ -4,6 +4,7 @@ import { createAirfieldLights } from './airfields.js';
 import { FOG_GLSL, fogUniforms } from './sky.js';
 import { WORLD } from '../config.js';
 import { uncountedFetch } from '../ui/loading.js';
+import { SEAS, flood } from './sea.js';
 
 // Real terrain from a heightmap, drawn as a quadtree of instanced grid patches (CDLOD):
 // full detail near the camera, coarser with distance, vertices morph between levels so there are no cracks or pops.
@@ -36,12 +37,14 @@ export async function loadTerrain(base) {
   const url = URL.createObjectURL(cBlob);
   const [heights, color] = await Promise.all([loadHeights(hBlob), new THREE.TextureLoader().loadAsync(url)]);
   URL.revokeObjectURL(url);
+  const name = mapName(base), sea = SEAS[name]?.spec;
+  if (sea) heights.sea = flood(heights, meta, sea);   // (COAST: the GORGE's southern end sunk under a sea)
   const t = new Terrain(meta, heights, color);
   // (night in this run: where the towns are, for their lights)
   if (fogUniforms.uNight.value > 0.01) {
-    const L = await new THREE.TextureLoader().loadAsync(base + 'lights.webp').catch(() => null);
+    const L = await new THREE.TextureLoader().loadAsync(filesOf(base) + 'lights.webp').catch(() => null);
     if (L) { L.flipY = false; L.wrapS = L.wrapT = THREE.MirroredRepeatWrapping; t.uniforms.uLights.value = L; t.group.add(t.lights = createNightLights(t, L.image)); }
-    const A = createAirfieldLights(t, base.replace(/\/+$/, '').split('/').pop()); if (A) t.group.add(A);
+    const A = createAirfieldLights(t, name); if (A) t.group.add(A);
   }
   return t;
 }
@@ -49,7 +52,10 @@ export async function loadTerrain(base) {
 // background (prefetchTerrain), so START finds it already in, as the Engadin the lobby stands on always is; a run
 // switching maps never downloads one again
 const FETCHED = new Map(), KEEP = 3;
-function fetchTerrain(base, quiet = false) {
+const mapName = (base) => base.replace(/\/+$/, '').split('/').pop();
+const filesOf = (base) => { const s = SEAS[mapName(base)]; return s ? base.replace(/[^/]+\/*$/, s.from + '/') : base; };   // (a map made from another's files: world/sea.js)
+function fetchTerrain(base0, quiet = false) {
+  const base = filesOf(base0);
   let p = FETCHED.get(base);
   if (!p) {
     const get = (f) => (quiet ? uncountedFetch : fetch)(base + f).then(r => { if (!r.ok) throw new Error(`${base}${f}: ${r.status}`); return r; });
@@ -173,7 +179,7 @@ export class Terrain {
     this.w = meta.size[0]; this.h = meta.size[1]; this.s = meta.spacing;
     this.hMin = meta.heightMin; this.hMax = meta.heightMax;
     this.hScale = (meta.heightMax - meta.heightMin) / 65535;
-    this.heights = heights;
+    this.heights = heights; this.sea = heights.sea || null; this.solids = [];
     this.ox = -this.w * this.s / 2; this.oz = -this.h * this.s / 2;
 
     const hTex = new THREE.DataTexture(heights, this.w, this.h, THREE.RedIntegerFormat, THREE.UnsignedShortType);
@@ -215,20 +221,27 @@ export class Terrain {
       uMorph: { value: this.morph },
       uBright: { value: WORLD.terrainBrightness }, uRelief: { value: WORLD.terrainRelief }, uSat: { value: WORLD.saturation },
       uLights: { value: NONE }, uValley: { value: this.valley }, uFlash: { value: new THREE.Vector4(0, 0, 0, 1) }, uFlashK: { value: 0 },   // (night: the towns' glow, the mist's level, the last big blast's light on the ground)
+      uSea: { value: NONE }, uSeaOn: { value: 0 }, uSeaY: { value: 0 },
       uTime: { value: 0 }, uRipple: { value: rippleTexture() },
       uShadow: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowPos: { value: new THREE.Vector3() }, uShadowK: { value: 0 }, uShadowSoft: { value: 0.004 },
     };
+    // (the sea: how much of it lies over each spot, 0 land .. 1 open water; on for ever past the south edge)
+    if (this.sea) {
+      const q = this.sea, d = new Uint8Array(q.w * q.h * 4); for (let i = 0; i < q.data.length; i++) d[i * 4] = q.data[i];
+      const t = new THREE.DataTexture(d, q.w, q.h); t.wrapS = THREE.MirroredRepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+      this.uniforms.uSea.value = t; this.uniforms.uSeaOn.value = 1; this.uniforms.uSeaY.value = q.level;
+    }
     const mat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       uniforms: this.uniforms,
       vertexShader: /* glsl */`
         uniform highp usampler2D uHeight;
         uniform ivec2 uSize; uniform float uSpacing; uniform vec2 uOrigin; uniform float uHMin; uniform float uHScale;
-        uniform vec2 uMorph[12];
+        uniform vec2 uMorph[12]; uniform float uSeaOn;
         in vec4 aNode;
         out vec3 vWorld;
         int mirrorI(int i, int n) { int p = 2 * n; int m = i % p; if (m < 0) m += p; return m < n ? m : p - 1 - m; }
-        float fetchH(int x, int y) { return float(texelFetch(uHeight, ivec2(mirrorI(x, uSize.x), mirrorI(y, uSize.y)), 0).r); }
+        float fetchH(int x, int y) { if (uSeaOn > 0.5) y = min(y, uSize.y - 1); return float(texelFetch(uHeight, ivec2(mirrorI(x, uSize.x), mirrorI(y, uSize.y)), 0).r); }
         float heightAt(vec2 p) {
           vec2 g = (p - uOrigin) / uSpacing; vec2 f = floor(g); vec2 t = g - f; ivec2 i = ivec2(f);
           float a = fetchH(i.x, i.y), b = fetchH(i.x + 1, i.y), c = fetchH(i.x, i.y + 1), d = fetchH(i.x + 1, i.y + 1);
@@ -251,6 +264,7 @@ export class Terrain {
         uniform float uBright; uniform float uRelief; uniform float uSat; uniform float uTime; uniform sampler2D uRipple;
         uniform sampler2D uShadow; uniform mat4 uShadowMat; uniform vec3 uShadowPos; uniform float uShadowK; uniform float uShadowSoft;
         uniform sampler2D uLights; uniform float uValley; uniform vec4 uFlash; uniform float uFlashK;
+        uniform sampler2D uSea; uniform float uSeaOn; uniform float uSeaY;
         in vec3 vWorld;
         layout(location = 0) out highp vec4 outColor;
         #define gl_FragColor outColor
@@ -258,10 +272,21 @@ export class Terrain {
         void main() {
           vec2 g = (vWorld.xz - uOrigin) / uSpacing;
           vec2 size = vec2(uSize);
+          float open = uSeaOn > 0.5 ? step(size.y - 2.0, g.y) : 0.0; if (uSeaOn > 0.5) g.y = min(g.y, size.y - 2.0);   // (past the south edge: open sea)
+          float sea = uSeaOn > 0.5 ? texture(uSea, g / size).r : 0.0;
           vec3 albedo = texture(uColor, g / size).rgb;
           vec4 nw = texture(uNormal, (g + 0.5) / size);
           vec3 n = normalize(nw.xyz * 2.0 - 1.0);
           float water = smoothstep(0.35, 0.75, nw.a);
+          water = max(water, open);
+          if (sea > 0.004) {
+            // the sea's own colour instead of the photo's fields: green-blue over the shallows, deep blue further out; and a
+            // strip of pale sand just above it
+            float up = vWorld.y - uSeaY;
+            albedo = mix(albedo, vec3(0.44, 0.38, 0.27) * (0.8 + 0.4 * dot(albedo, vec3(0.6))), (1.0 - smoothstep(3.0, 13.0, up)) * smoothstep(0.004, 0.02, sea) * smoothstep(0.80, 0.95, n.y) * 0.85);
+            albedo = mix(albedo, mix(vec3(0.045, 0.125, 0.135), vec3(0.016, 0.052, 0.092), smoothstep(0.05, 0.6, sea)), water * smoothstep(0.004, 0.03, sea));
+            n = normalize(mix(n, vec3(0.0, 1.0, 0.0), water));
+          }
           // warm direct sun + cool sky light, normalised so flat ground keeps the photo's brightness
           float ndl = max(dot(n, uSunDir), 0.0);
           vec3 light = vec3(1.0, 0.93, 0.82) * 1.6 * ndl + vec3(0.36, 0.48, 0.72) * (0.45 + 0.55 * n.y);
@@ -281,7 +306,7 @@ export class Terrain {
             float nl = dot(nc, vec3(0.25, 0.55, 0.2));
             nc *= mix(vec3(1.0), vec3(0.86, 0.95, 1.08), smoothstep(0.35, 1.5, nl)) / (1.0 + 0.26 * nl);
             col = mix(col, nc, uNight);
-            town = texture(uLights, g / size).r;
+            town = texture(uLights, g / size).r * (1.0 - water * step(0.004, sea));
           }
           // water: slightly reflective (sky at grazing angles, a soft sun glint) over the lake's own colour
           if (water > 0.0) {
@@ -362,9 +387,24 @@ export class Terrain {
   }
   tick(dt) { const k = this.uniforms.uFlashK; if (k.value > 0) k.value = k.value < 0.02 ? 0 : k.value * Math.exp(-dt * 5); }
 
-  raw(i, j) { return this.heights[mirror(j, this.h) * this.w + mirror(i, this.w)]; }
+  // (a map with a sea: open water for ever past its south edge)
+  row(j) { return this.sea && j >= this.h ? this.h - 1 : mirror(j, this.h); }
+  raw(i, j) { return this.heights[this.row(j) * this.w + mirror(i, this.w)]; }
 
-  heightAt(x, z) {
+  // what stands on it that can be flown into and stood on (mission/ships.js: a hull and its deck): each { x, y, z, s, c (its
+  // heading's sine and cosine), r (its reach), x0, z0, nx, nz, cell, H (its top over its own waterline, by cell; -99 nothing) }
+  solidAt(x, z) {
+    let h = -1e9;
+    for (const q of this.solids) {
+      const dx = x - q.x, dz = z - q.z; if (dx * dx + dz * dz > q.r * q.r) continue;
+      const i = Math.floor((dx * q.c - dz * q.s - q.x0) / q.cell), j = Math.floor((dx * q.s + dz * q.c - q.z0) / q.cell);
+      if (i < 0 || j < 0 || i >= q.nx || j >= q.nz) continue;
+      const t = q.H[j * q.nx + i]; if (t > -50) h = Math.max(h, q.y + t);
+    }
+    return h;
+  }
+  heightAt(x, z) { const h = this.landAt(x, z); return this.solids.length ? Math.max(h, this.solidAt(x, z)) : h; }
+  landAt(x, z) {
     const gx = (x - this.ox) / this.s, gz = (z - this.oz) / this.s;
     const i = Math.floor(gx), j = Math.floor(gz), tx = gx - i, tz = gz - j;
     const a = this.raw(i, j), b = this.raw(i + 1, j), c = this.raw(i, j + 1), d = this.raw(i + 1, j + 1);
@@ -373,8 +413,9 @@ export class Terrain {
 
   // true over a lake (nearest height sample)
   isWater(x, z) {
+    if (this.solids.length && this.solidAt(x, z) > -1e8) return false;
     const i = Math.round((x - this.ox) / this.s), j = Math.round((z - this.oz) / this.s);
-    return this.water[mirror(j, this.h) * this.w + mirror(i, this.w)] > 127;
+    return this.water[this.row(j) * this.w + mirror(i, this.w)] > 127;
   }
 
   update(camera) {

@@ -27,6 +27,11 @@ export const CREDITS = [
     ['Flakpanzer Gepard — Animated Low Poly', 'xFORTUNAx', BY, SK('pPtBG')],
     ['Leopard 2', 'Arthur C. Galuppo', BY, SK('pPL6z')],
     ['G6 Howitzer', 'DesertFox', BY, SK('o8YZ6')],
+    ['Russian Aircraft Carrier(Project 11434.2)', 'Art Blender', BY, SK('oFHWG')],
+    ['Bengaluru Class Destroyer D67', 'Pippa', BY, SK('oG8PA')],
+    ['Low Poly Frigate Ship with Helicopter', "Duane's Mind", BY, SK('6uYRo')],
+    ['V22', 'manilov.ap', BY, SK('ZnuW')],
+    ['Kamov Ka-27 Soviet Military Helicopter', 'MaX3Dd', BY, SK('6SFpJ')],
     ['SAM S-75 "Dvina"', 'manyakasia', BY, SK('oQtuJ')],
   ]],
   ['SKY', [

@@ -1472,7 +1472,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     const d = a.distanceTo(b), n = Math.max(2, Math.ceil(d / 60));
     for (let i = 1; i < n; i++) {
       const t = i / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
-      if (y < terrain.heightAt(x, z) + 5) return false;
+      if (y < terrain.landAt(x, z) + 5) return false;
     }
     return true;
   }
@@ -1493,7 +1493,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     for (let i = 1; i < n; i++) {
       const t = i / n; if (t > end) break;
       const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
-      if (y < terrain.heightAt(x, z) + 2) return false;
+      if (y < terrain.landAt(x, z) + 2) return false;
     }
     return true;
   }
@@ -2253,6 +2253,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     select(k) { S.selected = k; S.sel = SLOTS[k - 1] || null; S.lock = 0; },
     breakOff, toLoop,
     clearLine: (a, b) => clearLine(a, b),
+    revive(d) { d.gone = false; placeDrone(d); d.wait = d.hidden = d.noLock = false; d.obj.visible = true; },   // (one that went down, whole again: a ship's next one)
+    down(d) { d.parked = false; d.lastHit ||= 'player'; killDrone(d); },   // (brought down with what it stood on)
     placeDrones() { flying.forEach((d, k) => placeDrone(d, k)); },
     // a kill that doesn't count (the tutorial: rammed as the player died): off the tally, whole again and back on its way
     unkill(d) { const i = S.kills.findIndex(k => k.d === d); if (i >= 0) S.kills.splice(i, 1); placeDrone(d); },   // around wherever the player is now (or on their tracks)

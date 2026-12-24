@@ -2,6 +2,8 @@ import { AIRFIELDS } from '../world/airfields.js';
 import { AIRBATTLE } from './airbattle.js';
 import { MISSION2, convoyRoute } from './mission2.js';
 import { findFlat } from './base.js';
+import { formation, routeLength } from './ships.js';
+import { SHIP_ROUTES } from './shipRoutes.js';
 
 // Free flight's settings (save.free, set in the lobby's FREE FLIGHT screen) turned into a config for the ground-attack
 // module (mission2.js createMission2, M.free: it never ends, nothing counts as won or failed, no mission area):
@@ -18,10 +20,12 @@ import { findFlat } from './base.js';
 //            vehicles driving between them (or out and back from the one))
 //   respawn  a base that has fallen is back whole 90 s later
 
-export const FREE_TYPES = [['fighter', 'Fighter', 'fighter'], ['light', 'Light fighter', 'escort'], ['heavy', 'Heavy fighter', 'heavy'], ['attacker', 'Attacker', 'attacker'], ['bomber', 'Bomber', 'bomber'], ['awacs', 'Radar plane', 'awacs']];   // [id, the plain words, picture]
+export const FREE_TYPES = [['fighter', 'Fighter', 'fighter'], ['light', 'Light fighter', 'escort'], ['heavy', 'Heavy fighter', 'heavy'], ['attacker', 'Attacker', 'attacker'], ['bomber', 'Bomber', 'bomber'], ['awacs', 'Radar plane', 'awacs'], ['tilt', 'Tiltrotor', 'tiltrotor'], ['heli', 'Helicopter', 'helicopter']];   // [id, the plain words, picture]
 export const FREE_UNITS = [['aa', 'AA gun', 'aagun'], ['sam', 'Missile launcher', 'sam'], ['tank', 'Tank', 'tank'], ['artillery', 'Artillery', 'artillery'], ['convoy', 'Truck', 'truck']];
-export const FREE_DEFAULT = () => ({ tod: 12, air: 4, airRespawn: true, types: ['fighter'], bases: 0, units: ['aa'], respawn: true, seed: 1 });
-export const FREE_LIMITS = { air: [0, 20], bases: [0, 3] };
+export const FREE_SHIPS = [['frigate', 'Frigate', 'frigate'], ['destroyer', 'Destroyer', 'destroyer'], ['carrier', 'Carrier', 'carrier']];
+export const FREE_DEFAULT = () => ({ ships: 0, shipRespawn: true, shipTypes: ['frigate', 'destroyer'], tod: 12, air: 4, airRespawn: true, types: ['fighter'], bases: 0, units: ['aa'], respawn: true, seed: 1 });
+export const FREE_LIMITS = { air: [0, 20], bases: [0, 3], ships: [0, 10] };
+export const hasSea = (map) => !!SHIP_ROUTES[map];   // (a map with water enough for ships)
 // the airfields free flight can start on, per map (world metres: each runway's two ends, from the aerial photos; the
 // same runways the missions use): AIRPORT 1, 2... in the lobby; we stand 60 m in from the first end, facing down it
 export const FREE_FIELDS = AIRFIELDS;   // (world/airfields.js)
@@ -55,6 +59,22 @@ export function freeSpots(s, start) {
   const air = pick(s.air, 0.08, 0.92, 0.11, 0.045);
   return { bases, air };
 }
+// the enemy ships (maps with water enough: shipRoutes.js): up to 10, in groups of 2 to 4 (a lone one if it's the only one),
+// each group on a route of its own, by the seed too: { route, at, type, along, side } as ships.js makeShip takes them.
+// A carrier leads its group, on a route with room for its turns
+export function freeShips(s, map) {
+  const R = SHIP_ROUTES[map]; let n = R && s.shipTypes.length ? s.ships : 0; if (!n) return [];
+  let t = ((s.seed >>> 0) * 7 + 11) >>> 0; const rnd = () => { t = (t + 0x6D2B79F5) >>> 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
+  const groups = []; while (n > 0) { let g = Math.min(n, 2 + Math.floor(rnd() * 3)); if (n - g === 1) g += g < 4 ? 1 : -1; groups.push(g); n -= g; }
+  while (groups.length > R.length) groups[groups.length - 2] = Math.min(4, groups[groups.length - 2] + groups.pop());
+  const left = R.map((r, i) => [rnd() + (r[5] ? 0 : 0.5), i]).sort((a, b) => a[0] - b[0]).map(q => q[1]), out = [], small = s.shipTypes.filter(k => k !== 'carrier');
+  let k = Math.floor(rnd() * 9), big = s.shipTypes.includes('carrier') ? (small.length ? Math.ceil(s.ships / 5) : s.ships) : 0;
+  for (const g of groups) {
+    const wide = left.findIndex(i => R[i][5] >= 200), lead = big > 0 && wide >= 0, route = R[left.splice(lead ? wide : 0, 1)[0]], at = rnd();
+    formation(route, g, lead).forEach(([along, side], i) => { const c = lead && (i === 0 || !small.length); if (c) big--; if (!c && !small.length) return; out.push({ route, at, along, side, speed: lead ? 8.5 : 9.5, type: c ? 'carrier' : small[k++ % small.length] }); });
+  }
+  return out;
+}
 
 // the settings as the save holds them (anything missing or out of range put right)
 export function freeSettings(f) {
@@ -62,9 +82,11 @@ export function freeSettings(f) {
   const num = (v, lo, hi, d) => Number.isFinite(+v) ? Math.min(hi, Math.max(lo, Math.round(+v))) : d;
   s.tod = Number.isFinite(+s.tod) ? Math.min(24, Math.max(0, +s.tod)) : 12;
   s.air = num(s.air, ...FREE_LIMITS.air, D.air); s.bases = num(s.bases, ...FREE_LIMITS.bases, D.bases);
+  s.ships = num(s.ships, ...FREE_LIMITS.ships, D.ships);
+  s.shipTypes = (Array.isArray(s.shipTypes) ? s.shipTypes : D.shipTypes).filter(t => FREE_SHIPS.some(x => x[0] === t)); if (!s.shipTypes.length) s.shipTypes = D.shipTypes;
   s.types = (Array.isArray(s.types) ? s.types : D.types).filter(t => FREE_TYPES.some(x => x[0] === t));
   s.units = (Array.isArray(s.units) ? s.units : D.units).filter(u => FREE_UNITS.some(x => x[0] === u));
-  s.respawn = s.respawn !== false; s.airRespawn = s.airRespawn !== false;
+  s.shipRespawn = s.shipRespawn !== false; s.respawn = s.respawn !== false; s.airRespawn = s.airRespawn !== false;
   s.seed = Number.isFinite(+s.seed) ? (+s.seed >>> 0) || 1 : 1;
   s.spawn = s.spawn && typeof s.spawn === 'object' && !Array.isArray(s.spawn) ? { ...s.spawn } : {};
   if (!s.types.length) s.types = ['fighter'];
@@ -73,20 +95,29 @@ export function freeSettings(f) {
 
 // what's known before the terrain is in: the fighters' pool (plain ones first, then light, then heavy: the order the
 // roster is built in), the layout, the tunes. freeFill puts the bases and the start in once the map is loaded.
+const ORDER = FREE_TYPES.map(t => t[0]), AIR_MAX = 30;
 export function freeInit(f, map) {
-  const s = freeSettings(f), kinds = s.air > 0 ? FREE_TYPES.map(t => t[0]).filter(t => s.types.includes(t)) : [];
+  const s = freeSettings(f), ships = freeShips(s, map), kinds = s.air > 0 ? FREE_TYPES.map(t => t[0]).filter(t => s.types.includes(t)) : [];
   // (respawning: a pool of each kind to draw from, the one that fell back in the pool; not: just the ones up at the start,
   // shared out between the kinds)
-  const fighters = [], add = (k) => fighters.push({ late: true, from: 'spawn', up: 1500, kind: k, light: k === 'light', heavy: k === 'heavy' });
+  const fighters = [], add = (k) => fighters.push({ late: true, from: 'spawn', up: k === 'tilt' ? 260 : k === 'heli' ? 150 : 1500, kind: k, light: k === 'light', heavy: k === 'heavy' });
   if (kinds.length && s.airRespawn) { const each = Math.ceil(Math.min(36, Math.max(12, s.air * 2)) / kinds.length); for (const k of kinds) for (let i = 0; i < each; i++) add(k); }
   else if (kinds.length) { const n = kinds.map((k, i) => Math.floor(s.air / kinds.length) + (i < s.air % kinds.length ? 1 : 0)); kinds.forEach((k, i) => { for (let j = 0; j < n[i]; j++) add(k); }); }
+  // (the ships' own aircraft, on top of the ones asked for, never more than 30 in all: a helicopter for each destroyer and
+  // frigate, a tiltrotor and a helicopter for each carrier, then up to four jets on its deck)
+  let room = AIR_MAX - s.air; const own = s.airRespawn ? 99 : 0, put = (F) => { if (room > 0) { room--; fighters.push({ ...F, own }); } }, decks = ships.map((q, i) => i).filter(i => ships[i].type === 'carrier');
+  ships.forEach((q, i) => put({ kind: 'heli', ship: i, r: q.type === 'carrier' ? 620 : 420, a: i * 1.9, up: 130 + (i % 4) * 14 }));
+  for (const i of decks) put({ kind: 'tilt', ship: i, r: 800, a: i, up: 270 });
+  for (let j = 0; j < 4; j++) for (const i of decks) { const k = j % 2 ? 'heavy' : 'light'; put({ kind: k, light: k === 'light', heavy: k === 'heavy', deck: [0, 2, 4, 3][j], ship: i }); }
+  fighters.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));   // (in FREE_TYPES order, as the roster is built)
   return {
     free: true, s, map, field: fieldOf(s, map), layout: 'free', heading: 0, start: { x: 0, z: 0, alt: 3000, speed: 230 },
+    ships, samTune: { reach: 9000, lock: 4, reload: 34, first: [8, 30] },   // (the ships' launchers)
     bases: [], area: { from: 0, to: 0, half: 0, lim: 0 }, route: null, convoys: [], fighters,
     aaTune: MISSION2.aaTune, fighterTune: { ...AIRBATTLE.fighterTune, spot: 6500 }, lightTune: AIRBATTLE.lightTune, heavyTune: AIRBATTLE.heavyTune,
     attackTune: { ...AIRBATTLE.fighterTune, spot: 6500, vMax: 262, speed: [190, 240], g: 6, g0: 7 }, circleTune: { speed: 170, bank: 0.3 },
-    spawn: { cap: s.air, field: -1, first: 4, every: [5, 11], dist: [5500, 9000] }, lost: 0.2, respawnAfter: s.respawn ? 90 : 0,
-    ends: (!s.airRespawn || !s.air) && (!s.respawn || !s.bases),   // (nothing in it comes back: destroying it all wins; a box over nothing doesn't count)
+    spawn: { cap: s.air, field: -1, first: 4, every: [5, 11], dist: [5500, 9000] }, lost: 0.2, respawnAfter: s.respawn ? 90 : 0, shipAfter: s.shipRespawn ? 120 : 0,   // (a fallen base, a sunk ship: back after so long)
+    ends: (!s.airRespawn || !s.air) && (!s.respawn || !s.bases) && (!s.shipRespawn || !ships.length),   // (nothing in it comes back: destroying it all wins; a box over nothing doesn't count)
   };
 }
 
