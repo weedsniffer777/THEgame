@@ -53,6 +53,25 @@ export const SWEEP = {
   lightTune: AIRBATTLE.lightTune, heavyTune: AIRBATTLE.heavyTune,
 };
 
+// Mission 15 (mode 'mission16'): the two stealth fighters over the COAST's open sea at dawn (the F-35 first, the F-22
+// further out), dark, quick and full of flares. Past `stealth` metres from us (config of their type, main.js) they're only
+// a faint mark that can't be locked (weapons.js d.faint): get close. Won once both are down. The air battle's module again
+export const STEALTH = {
+  map: 'coast',
+  heading: 170,                                            // (out from the shore, to sea)
+  start: { x: -3500, z: 2500, alt: 3400, speed: 230 },
+  areaPoly: [[-17000, -4000], [15000, -4000], [15000, 28000], [-17000, 28000]],
+  wave1: [
+    ['stealth', 1, -3500, 13500, 4000, 2000],
+    ['stealth', 1, 3500, 20500, 4800, 2400],
+  ],
+  wave2: null,
+  slot: AIRBATTLE.slot,
+  fighterTune: AIRBATTLE.fighterTune, lightTune: AIRBATTLE.lightTune, heavyTune: AIRBATTLE.heavyTune,
+  stealthTune: { g: 8.5, g0: 10, rollRate: 5, accel: 26, vMax: 330, mach: [0.98, 1.6], speed: [225, 300], react: [0.4, 0.8], loopChance: 0.12, spot: 11000, dmg: 0.6, evadeRange: 3600,
+    missileOn: true, anyAspect: true, missiles: 3, mslRange: [2000, 9000], mslKind: 'long', mslCone: 0.3, mslGap: 16 },
+};
+
 // Mission 3 (mode 'mission7'): the radar plane over the GLACIER (terrain/jungfrau). It circles high over the
 // middle of the map (contrails from all four engines) with two light fighters (the F-16, in its grey, with heat
 // seekers it fires at us, and flares) in their slots beside it; they turn on us as we close in. Won once the
@@ -81,7 +100,7 @@ export const SURVEIL_BASIC = { ...SURVEIL, wave1: [['light', 2, 5000, 1000, 9200
 
 // how many of each it needs (main.js: the roster)
 export function airRoster(M) {
-  const n = { fighter: 0, light: 0, heavy: 0, awacs: 0 };
+  const n = { fighter: 0, light: 0, heavy: 0, awacs: 0, stealth: 0 };
   for (const [t, k, , , , , E] of M.wave1) { n[t] += k; if (E) n[E[0]] += E[1] * k; }
   for (const [t, k] of M.wave2?.groups || []) n[t] += k;
   if (M.respawn) n[M.respawn.type] += M.respawn.spares;   // (kept hidden: the reinforcements, not on the briefing)
@@ -113,14 +132,14 @@ export function circleAI(terrain, T) {
 }
 
 export function airLayout(M) {
-  const area = bandArea([M.start.x, M.start.z], M.heading, M.area.from, M.area.to, M.area.half, M.area.lim);
+  const area = M.areaPoly || bandArea([M.start.x, M.start.z], M.heading, M.area.from, M.area.to, M.area.half, M.area.lim);
   return { area, start: [M.start.x, M.start.z] };
 }
 
 export function createAirBattle({ weapons, ac, rig, terrain, hostile, M }) {
   const { area } = airLayout(M), S = weapons.S, drones = weapons.drones;
   const ais = { fighter: fighterAI({ ac, terrain, hostile, area, S, tune: M.fighterTune }), light: fighterAI({ ac, terrain, hostile, area, S, tune: M.lightTune }), heavy: fighterAI({ ac, terrain, hostile, area, S, tune: M.heavyTune }),
-    awacs: M.awacsTune ? circleAI(terrain, M.awacsTune) : null };
+    stealth: M.stealthTune ? fighterAI({ ac, terrain, hostile, area, S, tune: M.stealthTune }) : null, awacs: M.awacsTune ? circleAI(terrain, M.awacsTune) : null };
   const state = { t: 0, sent: false, ready: 0, done: false, doneT: 0, escaped: false };
   const down = (d) => !d.alive || d.falling || d.gone;
   const role = (d) => d.obj.userData.role;
@@ -137,7 +156,7 @@ export function createAirBattle({ weapons, ac, rig, terrain, hostile, M }) {
   return {
     area, state, bases: [], start: { x: M.start.x, z: M.start.z }, heading: M.heading,
     start() {
-      const pool = { fighter: [], light: [], heavy: [], awacs: [] };
+      const pool = { fighter: [], light: [], heavy: [], awacs: [], stealth: [] };
       for (const d of drones) { const r = role(d); d.ai = ais[r] || ais.fighter; d.guard = null; d.slot = null; d.pickGuard = null; d.sent = false; d.gone = false; d.fs = null; d.wait = false; d.calm = false; (pool[r] || pool.fighter).push(d); }
       first = []; second = [];
       const forms = [];

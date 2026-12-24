@@ -1209,6 +1209,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     }
     // seeker and lock
     // (the seeker of the selected kind: the long-range missile's is narrower and slower to lock)
+    // (a stealth fighter (def.stealth, m): nearer than that it's like any other; further off only a faint mark, no lock)
+    for (const d of drones) if (d.def.stealth) { const r = d.pos.distanceTo(ac.pos); d.faint = r > d.def.stealth * (d.faint ? 1 : 1.12); }
     S.seekerFov = MK(S.sel)?.seekerFov ?? cfg.seekerFov; S.lockTime = S.lockOverride ?? MK(S.sel)?.lockTime ?? cfg.lockTime;   // (lockOverride: the tutorial's)
     // (a helmet sight (jet.helmet: the F-35): the seeker looks where the player aims, up to helmetMax deg off the nose,
     // for every weapon that locks; otherwise it looks along the nose)
@@ -1269,6 +1271,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       const chased = (d) => S.missiles.some(m => m.owner === 'player' && m.target === d);
       let best = null, bestAng = 1e9;
       for (const d of drones) {
+        if (d.faint) continue;   // (a stealth fighter too far off to lock)
         if (!d.alive || d.falling || d.hidden || d.noLock || !clearLine(ac.pos, d.pos)) continue;   // no locks through terrain, on aircraft going down (missiles in flight keep after them) or on ones the mission hides
         const to = _w.subVectors(d.pos, ac.pos), dist = to.length();
         const ang = Math.acos(THREE.MathUtils.clamp(to.dot(sdir) / dist, -1, 1)) * 180 / Math.PI;
@@ -1436,10 +1439,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
           S.fx.push({ pri: 1, kind: 'fire', p: m.p.clone(), v: m.target.vel.clone().multiplyScalar(0.3), t: 0, life: 0.3, s: 12 });   // warhead flash
           // the warhead's blast does the damage (what it kills, it kills by that: no automatic kill); a missile that took an
           // enemy's flare bursts there, its blast hurting only what is near
-          if (m.target.flare) { for (const d of drones) if (d.alive && !d.hidden && d.pos.distanceTo(m.p) < (m.blast ?? (cfg.missileBlast || 30)) + (d.def.hitRadius || 7)) warheadBlast(d, m.p, m.warhead ?? (cfg.missileWarhead || 220), m.blast ?? (cfg.missileBlast || 30), 'missile', m.kind === 'heavy'); }
+          if (m.target.flare) { for (const d of drones) if (d.alive && !d.hidden && !d.def.stealth && d.pos.distanceTo(m.p) < (m.blast ?? (cfg.missileBlast || 30)) + (d.def.hitRadius || 7)) warheadBlast(d, m.p, m.warhead ?? (cfg.missileWarhead || 220), m.blast ?? (cfg.missileBlast || 30), 'missile', m.kind === 'heavy'); }
           else warheadBlast(m.target, m.p, m.warhead ?? (cfg.missileWarhead || 220), m.blast ?? (cfg.missileBlast || 30), 'missile', m.kind === 'heavy');
           // (a heavy warhead's blast reaches every other aircraft near: a tight formation loses more than one)
-          if (m.blast) for (const d of drones) if (d !== m.target && d.alive && !d.hidden && d.pos.distanceTo(m.p) < m.blast) warheadBlast(d, m.p, m.warhead, m.blast, 'missile', m.kind === 'heavy');
+          if (m.blast) for (const d of drones) if (d !== m.target && d.alive && !d.hidden && !(m.target.flare && d.def.stealth) && d.pos.distanceTo(m.p) < m.blast) warheadBlast(d, m.p, m.warhead, m.blast, 'missile', m.kind === 'heavy');
           if (m.blast) explode(m.p, m.target.vel, 2.6);
         }
       } else { if (m.t > 1) m.missAt ??= m.flown || 0; if (m.v.dot(m.dir) > 30) m.dir.lerp(_w.copy(m.v).normalize(), Math.min(1, dt * 2)).normalize(); }   // (unguided: weathercocks into its path, once the air flows from its nose)
@@ -1657,7 +1660,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // airframe already missing a piece, does all it would)
     const P = d.dmg.parts, model = d.dmg.model;
     // (a type that takes several missiles (def.missileHits: the radar plane): every missile short of that many is spared, whatever it has lost)
-    const many = by === 'missile' && !sure && d.def.missileHits > 1 && (d.mHits = (d.mHits || 0) + 1) < d.def.missileHits;
+    const many = by === 'missile' && (!sure || d.def.stealth) && d.def.missileHits > 1 && (d.mHits = (d.mHits || 0) + (sure ? 2 : 1)) < d.def.missileHits;   // (a stealth fighter: a heavy missile counts as two, and one that took its flare not at all)
     const save = many || (by === 'missile' && !sure && !d.spared && !Object.values(P).some(q => q.broken) && Math.random() < (d.def.missileSave || 0));
     let spared = false;
     const fatal = save ? new Set([...FATAL, 'wingOuterL', 'wingOuterR', ...(model.userData.regions?.fatal || [])]) : null;   // (an enemy goes down on losing any wing section: flyDrone)

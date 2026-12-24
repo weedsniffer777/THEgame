@@ -139,8 +139,8 @@ export function createMap(root, terrain) {
       if (!d.alive || d.falling || d.hidden) continue;
       const [x, y] = P(d.pos.x, d.pos.z); if (x < -8 || y < -8 || x > px + 8 || y > px + 8) continue;
       const hd = Math.atan2(d.vel.x, -d.vel.z), L = 5.5 * dpr;
-      G.save(); G.translate(x, y); G.rotate(hd); G.beginPath(); G.moveTo(0, -L * 1.15); G.lineTo(L * 0.75, L * 0.8); G.lineTo(-L * 0.75, L * 0.8); G.closePath(); G.fillStyle = d.friend ? '#2f7dff' : '#ff4637'; G.fill(); G.restore();
-      cores.push([x, y, hd, L, d.priority, d.friend]);   // (friend: our own bombers, Mission 11, blue)
+      if (!d.faint) { G.save(); G.translate(x, y); G.rotate(hd); G.beginPath(); G.moveTo(0, -L * 1.15); G.lineTo(L * 0.75, L * 0.8); G.lineTo(-L * 0.75, L * 0.8); G.closePath(); G.fillStyle = d.friend ? '#2f7dff' : '#ff4637'; G.fill(); G.restore(); }
+      cores.push([x, y, hd, L, d.priority, d.friend, d.faint]);   // (friend: our own bombers, Mission 11, blue)
     }
     for (const m of missiles) {
       const [x, y] = P(m.p.x, m.p.z); if (x < -8 || y < -8 || x > px + 8 || y > px + 8) continue;
@@ -154,8 +154,8 @@ export function createMap(root, terrain) {
       else { g.globalAlpha = 0.45; g.drawImage(G.canvas, 0, 0); }
       g.restore();
     }
-    for (const [x, y, hd, L, pri, ours] of cores) {
-      g.save(); g.translate(x, y); g.rotate(hd); dart(L); g.fillStyle = ours ? '#5a9dff' : '#ff4b3e'; g.fill();
+    for (const [x, y, hd, L, pri, ours, faint] of cores) {   // (faint: a stealth fighter far off, weapons.js)
+      g.save(); if (faint) g.globalAlpha = 0.45; g.translate(x, y); g.rotate(hd); dart(L); g.fillStyle = ours ? '#5a9dff' : '#ff4b3e'; g.fill();
       if (pri) { g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 0.9 * dpr; g.lineJoin = 'round'; g.stroke(); }   // (white rim: priority targets only)
       g.restore();
     }

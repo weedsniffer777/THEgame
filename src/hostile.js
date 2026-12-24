@@ -174,11 +174,11 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg, flares: f
   }
 
   // ---- the enemy's flares
-  const FF = H.foeFlare, roleOf = (d) => d.obj?.userData?.role || ({ Bomber: 'bomber', Attacker: 'attacker', 'Escort fighter': 'escort', 'Light fighter': 'light', 'Heavy fighter': 'heavy' })[d.def?.label] || null;
+  const FF = H.foeFlare, roleOf = (d) => d.obj?.userData?.role || ({ Bomber: 'bomber', Attacker: 'attacker', 'Escort fighter': 'escort', 'Light fighter': 'light', 'Heavy fighter': 'heavy', 'Stealth fighter': 'stealth' })[d.def?.label] || null;
   // (the first tutorial (tutorial / basic): half the flares, half the chance to pop them, half their pull; its two
   // lesson bombers (d.noFlare) none at all)
   let tutK = 1;
-  const flarer = (d) => { if (d.noFlare) return false; const r = roleOf(d); return r === 'bomber' || r === 'attacker' || r === 'escort' || r === 'light' || r === 'heavy' || r === 'awacs'; };
+  const flarer = (d) => { if (d.noFlare) return false; const r = roleOf(d); return r === 'bomber' || r === 'attacker' || r === 'escort' || r === 'light' || r === 'heavy' || r === 'awacs' || r === 'stealth'; };
   const up = (d) => d.alive && !d.falling && !d.hidden && !d.gone;
   function foePair(d) {
     const right = _a.set(1, 0, 0).applyQuaternion(d.obj.quaternion);

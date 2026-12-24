@@ -53,7 +53,7 @@ export function createRing(root) {
         if (String(it.kind).startsWith('msl') && !behind && Math.hypot(scr[0], scr[1]) < RM + 6) continue;
         const p = ptr(n++);
         p.style.display = '';
-        p.className = 'ptr ' + (it.kind || 'foe');
+        p.className = 'ptr ' + (it.kind || 'foe') + (it.faint ? ' faint' : '');
         const inner = String(it.kind).startsWith('msl'), r = inner ? RM : R;   // (missile warnings sit on the small ring round the reticle)
         const x = Math.sin(ang) * r, y = -Math.cos(ang) * r;
         p.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
