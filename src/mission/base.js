@@ -104,7 +104,9 @@ export const AA0 = { reach: 2800, rate: 16, burst: [1.0, 1.8], pause: [1.4, 2.6]
 // one missile of a base's in the air at a time, its rail reloaded every reload s
 // (minEl: it can't fire at anything more than this far below its own level, rad: a launcher on a ridge can't shoot
 // down into the valley under it)
-export const SAM = { reach: 12000, low: 120, minEl: -10 * Math.PI / 180, yaw: 0.6, pitch: 0.4, lock: 3.4, reload: 22, first: [8, 18] };
+// (min: a mission's launchers can't fire at anything nearer than this; battery: { gap, up } launchers that share it, a
+// whole fleet's, take turns: at least gap s between two launches, at most up missiles of theirs in the air)
+export const SAM = { reach: 12000, min: 0, low: 120, minEl: -10 * Math.PI / 180, yaw: 0.6, pitch: 0.4, lock: 3.4, reload: 22, first: [8, 18] };
 // how far the enemy layout's core reaches from its middle (for findFlat)
 export const BASE_SIZE = { x0: -120, x1: 175, z0: -120, z1: 80 };   // (its core: the guns and dump outside may stand on slopes)
 const SIZE = { 0: 26, sam: 12, hangar: 26, tower: 9, tent: 10, truck: 11, car: 10, spaag: 11, tank: 11, artillery: 12 };   // (a target's reach: its sphere's radius; generous, so hits count)
@@ -210,7 +212,7 @@ function dryRoute0(T, pts) {
   return R;
 }
 
-export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null, aa = null, aaPick = null, aaTune = null, sams = [], extra = [], keepOut = [], samTune = null, shellAt = null, hard = false, ship = null } = {}) {
+export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, layout = 'enemy', side = 'foe', weapons = null, hostile = null, patrols = null, aa = null, aaPick = null, aaTune = null, sams = [], extra = [], keepOut = [], samTune = null, battery = null, shellAt = null, hard = false, ship = null } = {}) {
   // (ship: a ship under way, mission/ships.js: its parts are the items, placed on it and carried along)
   const SH = ship ? await makeShip(ship, terrain) : null; if (SH) { x = SH.pose.x; z = SH.pose.z; layout = SH.parts.map(p => [p.kind, p.x, p.z, p.turn]); }
   const AA = { ...AA0, ...aaTune };
@@ -466,12 +468,19 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
   }
   // the surface-to-air missile launchers (SAM): swing onto us, hold us, fire; one of this base's missiles up at a time
   const _l = new THREE.Vector3(), _ld = new THREE.Vector3();
+  let batN = 0, batT = 0;
   function samStep(dt) {
     const P0 = hostile?.PLAYER;
     // (a missile spent: burst, or burnt out and gone from the sky (its clock left at its life, never 1e9))
     for (const l of launchers) if (l.msl && (l.msl.t >= (l.msl.life ?? 1e9) || !weapons?.S.missiles.includes(l.msl))) l.msl = null;
     // (one in the air per launcher, the base's launchers taking turns: never two let go at once)
     let up = launchers.some(l => l.msl && l.msl.t < 0.8);
+    // (sharing a battery with other ships: its last launch long enough ago, by this one's own clock, and few enough still in the air)
+    if (battery) {
+      battery.live = (battery.live || []).filter(m => m.t < (m.life ?? 1e9) && weapons?.S.missiles.includes(m));
+      if (batN !== (battery.n || 0)) { batN = battery.n || 0; batT = 0; } else batT += dt;
+      if (battery.live.length >= battery.up || (batN && batT < battery.gap)) up = true;
+    }
     for (const l of launchers) {
       if (!l.it.alive) { l.L.loaded(false); continue; }
       if (l.wait > 0) { l.wait -= dt; if (l.wait <= 0 && !l.ready) { l.ready = true; l.L.loaded(true); } }
@@ -480,7 +489,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       const dist = _l.distanceTo(P0.pos), agl = P0.pos.y - (terrain ? terrain.heightAt(P0.pos.x, P0.pos.z) : 0);
       // (sees us: in reach, not hugging the ground, in its line of sight; checked again every ~0.5 s)
       if ((l.look = (l.look ?? 0) - dt) <= 0) { l.look = 0.4 + Math.random() * 0.2; l.sees = dist < SAMX.reach * (P0.stealth ?? 1) && agl > SAMX.low && Math.asin(THREE.MathUtils.clamp((P0.pos.y - _l.y) / Math.max(dist, 1), -1, 1)) > SAMX.minEl && (!weapons || weapons.clearLine(_l, P0.pos)); }
-      if (!l.sees) { l.held = Math.max(0, l.held - dt); continue; }
+      if (!l.sees || dist < SAMX.min) { l.held = Math.max(0, l.held - dt); continue; }
       _ld.subVectors(P0.pos, _l).normalize();
       if (Math.asin(THREE.MathUtils.clamp(_ld.y, -1, 1)) < SAMX.minEl) { l.held = Math.max(0, l.held - dt); continue; }   // (dropped below its level since the last look)
       const want = Math.atan2(_ld.x, _ld.z) - o.rotation.y, wp = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(_ld.y, -1, 1)) + 0.12, 0.15, 1.2);
@@ -492,6 +501,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       if (l.ready && !up && !l.msl && l.held > SAMX.lock) {
         const ay = o.rotation.y + l.yaw, cp = Math.cos(l.pitch), dir = l.L.up ? new THREE.Vector3(_ld.x * 0.3, 1, _ld.z * 0.3).normalize() : new THREE.Vector3(Math.sin(ay) * cp, Math.sin(l.pitch), Math.cos(ay) * cp);
         l.msl = hostile.launchFrom(l.L.muzzle(new THREE.Vector3()), dir, l.L.fly(), SAMX.msl || undefined);
+        if (battery) { battery.live.push(l.msl); battery.n = (battery.n || 0) + 1; }
         l.L.loaded(false); l.ready = false; l.wait = SAMX.reload; l.held = 0; up = true;
         weapons?.S.fx?.push({ kind: 'smoke', p: o.position.clone().setY(o.position.y + 2), v: new THREE.Vector3(0, 2, 0), t: 0, life: 3, s: 6, seed: Math.random(), spread: 4, fade: 0.6 });
         break;
@@ -569,6 +579,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
     }
     if (SH) { SH.hull.traverse(o => { if (o.isMesh && o.userData.mat0) { o.material = o.userData.mat0; delete o.userData.mat0; } }); SH.reset(); seat(); centre.set(SH.pose.x, SH.sea, SH.pose.z); }
     for (const g of guns) { g.on = false; g.t = Math.random() * 2; }
+    if (battery) { battery.n = 0; battery.live = []; }
     for (const l of launchers) { l.msl = null; l.ready = false; l.held = 0; l.wait = SAMX.first[0] + Math.random() * (SAMX.first[1] - SAMX.first[0]); l.L.loaded(false); }
     for (const m of movers) { m.a = m.a0; m.d = m.d0; m.done = false; m.tgt = null; m.t = undefined; m.yaw = m.pitch = 0; m.it.object.userData.cannon?.aim(0, 0); drive(m, 0); }
   }

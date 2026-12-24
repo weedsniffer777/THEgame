@@ -205,7 +205,7 @@ export const MISSION15 = {
     ...[1, 2, 3].map(k => ({ kind: 'heli', ship: k, r: 420, a: k * 1.9, up: 130 + k * 12, own: 2 })),
   ],
   scramble: { range: 11500, first: 3, every: [11, 17], cap: 4 },
-  aaTune: { burst: [0.7, 1.2], pause: [1.8, 3.2], lead: [0.35, 0.75], spread: 0.013 }, samTune: { reach: 9000, lock: 4, reload: 30, first: [12, 28] },
+  aaTune: { burst: [0.7, 1.2], pause: [1.8, 3.2], lead: [0.35, 0.75], spread: 0.013 }, samTune: { reach: 9000, min: 3000, lock: 4, reload: 40, first: [12, 28] }, battery: { gap: 14, up: 2 },   // (the whole fleet's six launchers together: a missile every 14 s at most, two in the air, none at anything inside 3 km)
   lightTune: AIRBATTLE.lightTune, heavyTune: MISSION4.heavyTune, fighterTune: MISSION2.fighterTune, lost: 0.2,
 };
 

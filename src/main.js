@@ -387,8 +387,9 @@ if (mission && !BASIC && !BASIC2) for (const spot of mission.baseSpots || (missi
 }
 // the enemy's ships (mission/ships.js): each a base of its own that moves; the ones that needn't go down (extra) are boxed
 // and on the maps, with no ring
+const battery = GM?.battery && { ...GM.battery };   // (the fleet's launchers take turns: base.js SAM)
 if (GM?.ships && mission && !BASIC2) for (const s of GM.ships) {
-  const b = await createBase({ terrain, side: 'foe', weapons, hostile, patrols: [], aaTune: GM.aaTune, samTune: GM.samTune, ship: s });
+  const b = await createBase({ terrain, side: 'foe', weapons, hostile, patrols: [], aaTune: GM.aaTune, samTune: GM.samTune, battery, ship: s });
   if (gone()) return;
   if (s.extra) b.convoy = b.marked = true; else mission.bases.push(b);
   scene.add(b.group); bases.push(b); mission.fleet.push(b);
