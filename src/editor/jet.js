@@ -32,6 +32,8 @@ export const MOVES = { straight: { name: 'Straight' }, left: { name: 'Turn left'
 export const pullOf = (d) => d.move === 'straight' ? 1 : 1 + 8 * d.hard;   // (G)
 export const bankOf = (d) => (MOVES[d.move].turn || 0) * Math.acos(1 / Math.max(pullOf(d), 1.02)) * 180 / Math.PI;
 
+// how strong the wingtip trails are: with the maneuver, stronger the harder (ticked on a jet flying straight: in full)
+export const tipsOf = (d) => d.move === 'straight' ? 1 : Math.min(0.15 + 1.4 * d.hard, 1);
 export const newJet = (type) => ({ type, special: type === 'su25' ? 'rocket' : 'none', p: [0, 0, 0], q: [0, 0, 0, 1], move: 'straight', hard: 0.6, vapour: 0, engine: burns(type) ? 1.1 : 1, tips: false, contrail: false, cone: false, gear: false, brake: false, bays: false, seed: 1 + Math.floor(Math.random() * 1e6) });
 
 const G = 9.81, V = 240, X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -81,7 +83,7 @@ export async function buildJet(d, scene, terrain, renderer) {
     air(camera) {
       const rand = Math.random; Math.random = rng(d.seed);
       try {
-        weapons.clearFx(); weapons.S.simT = (weapons.S.simT || 0) + 100; weapons.S.tips = d.tips ? 1 : 0; weapons.S.trailGap = 2.5;
+        weapons.clearFx(); weapons.S.simT = (weapons.S.simT || 0) + 100; weapons.S.tips = d.tips ? tipsOf(d) : 0; weapons.S.trailGap = 2.5;
         const T1 = d.contrail ? 60 : 2.4, hard = d.move === 'straight' ? 0 : d.hard, roll = (MOVES[d.move].roll || 0) * hard * 3.2, g0 = pullOf(d);
         // backwards from the pose: the pull holds for the last 5 s, easing in over the 4 before that
         const way = [], p = pos.clone(), q = quat.clone(), up = new THREE.Vector3(), nose = new THREE.Vector3(), v = new THREE.Vector3(), w = new THREE.Vector3(), a = new THREE.Vector3(), dq = new THREE.Quaternion();

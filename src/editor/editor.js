@@ -332,13 +332,13 @@ const hint = (html) => { $('#hint').innerHTML = html; };   // (our own words onl
 function jetPanel(j) {
   const d = j.d, T = TYPES[d.type], redo = () => { j.settle(); touch(j, true); }, nudge = () => { j.settle(); touch(j, true); };
   const lean = () => { const [h, c] = angles(d); setAngles(d, h, c, bankOf(d)); };
-  const move = (k) => { const old = MOVES[d.move].turn; d.move = k; if (k !== 'straight' && d.hard < 0.1) d.hard = 0.6; if (!d.ownVapour) d.vapour = k === 'straight' || MOVES[k].roll ? 0 : d.hard * 0.8; if (MOVES[k].turn || old) lean(); redo(); panel(); keep(); };
+  const move = (k) => { const old = MOVES[d.move].turn; d.move = k; if (k !== 'straight' && d.hard < 0.1) d.hard = 0.6; if (!d.ownVapour) d.vapour = k === 'straight' || MOVES[k].roll ? 0 : d.hard; if (!d.ownTips) d.tips = k !== 'straight'; if (MOVES[k].turn || old) lean(); redo(); panel(); keep(); };
   const ang = (i) => [() => angles(d)[i], v => { const a = angles(d); a[i] = v; setAngles(d, ...a); touch(j); }];
   const out = [
     el('div', { className: 'head' }, el('img', { src: `ui/jets/top/${d.type}.png`, alt: '' }), el('b', { textContent: T.name }), press('Done', () => select(null))),
     h2('Maneuvering action'),
     choice('', Object.entries(MOVES).map(([k, m]) => [k, m.name]), () => d.move, move)];
-  if (d.move !== 'straight') out.push(slider('How hard', () => d.hard, v => { d.hard = v; if (!d.ownVapour && !MOVES[d.move].roll) d.vapour = v * 0.8; if (MOVES[d.move].turn) lean(); nudge(); }, { min: 0.05 }));
+  if (d.move !== 'straight') out.push(slider('How hard', () => d.hard, v => { d.hard = v; if (!d.ownVapour && !MOVES[d.move].roll) d.vapour = v; if (MOVES[d.move].turn) lean(); nudge(); }, { min: 0.05 }));
   out.push(
     h2('Where it points'),
     slider('Heading', ...ang(0), { max: 360, step: 1, text: deg }), slider('Climb', ...ang(1), { min: -89, max: 89, step: 1, text: deg }), slider('Bank', ...ang(2), { min: -180, max: 180, step: 1, text: deg }),
@@ -346,7 +346,7 @@ function jetPanel(j) {
     h2('Engine and air'),
     slider('Power', () => d.engine, v => { d.engine = v; nudge(); }, { max: burns(d.type) ? 1.1 : 1, text: v => v > 1.005 ? `Afterburner ${Math.round((v - 1) * 1000)}%` : Math.round(v * 100) + '%' }),
     slider('Wing vapor', () => d.vapour, v => { d.vapour = v; d.ownVapour = true; touch(j); }),
-    el('div', { className: 'grid two' }, tick('Wingtip trails', () => d.tips, v => { d.tips = v; touch(j); }), tick('Contrails', () => d.contrail, v => { d.contrail = v; touch(j); }),
+    el('div', { className: 'grid two' }, tick('Wingtip trails', () => d.tips, v => { d.tips = v; d.ownTips = true; touch(j); }), tick('Contrails', () => d.contrail, v => { d.contrail = v; touch(j); }),
       tick('Vapor cone', () => d.cone, v => { d.cone = v; redo(); }), tick('Landing gear', () => d.gear, v => { d.gear = v; redo(); }), tick('Airbrake', () => d.brake, v => { d.brake = v; redo(); }), ...(T.bays ? [tick('Weapon bays open', () => d.bays, v => { d.bays = v; redo(); })] : [])),
     h2('Weapons'));
   const s = el('select', { ariaLabel: 'Weapons' }, ...specialsOf(d.type).map(([k, n]) => el('option', { value: k, textContent: n, selected: k === d.special }))); s.addEventListener('change', () => rearm(s.value)); out.push(s);
@@ -431,7 +431,7 @@ function pasteScene() {
 function sane(s) {
   const f = fresh(), n = (v, d, a = -1e6, b = 1e6) => Number.isFinite(v) ? clamp(v, a, b) : d, arr = (v, d) => Array.isArray(v) && v.length === d.length ? v.map((q, i) => n(q, d[i])) : d;
   return { v: 1, map: PLACES[s.map] ? s.map : f.map, tod: n(s.tod, 12, 0, 24), studio: n(s.studio, 0.5, 0, 1), shape: SHAPES[s.shape] ? s.shape : 'wide', cam: { p: arr(s.cam.p, f.cam.p), az: n(s.cam.az, 0), el: n(s.cam.el, 0, -89, 89), roll: n(s.cam.roll, 0, -180, 180), fov: n(s.cam.fov, 40, 5, 90) },
-    jets: s.jets.slice(0, 12).filter(d => Object.hasOwn(TYPES, d?.type)).map(d => { const o = newJet(d.type); for (const k of ['tips', 'contrail', 'cone', 'gear', 'brake', 'bays', 'ownVapour']) o[k] = !!d[k]; return { ...o, special: specialsOf(d.type).some(([k]) => k === d.special) ? d.special : 'none', p: arr(d.p, o.p), q: arr(d.q, o.q), move: Object.hasOwn(MOVES, d.move) ? d.move : 'straight', hard: n(d.hard, 0.6, 0, 1), vapour: n(d.vapour, 0, 0, 1), engine: n(d.engine, 1, 0, burns(d.type) ? 1.1 : 1), seed: n(d.seed, 1, 1, 1e6) }; }) };
+    jets: s.jets.slice(0, 12).filter(d => Object.hasOwn(TYPES, d?.type)).map(d => { const o = newJet(d.type); for (const k of ['tips', 'contrail', 'cone', 'gear', 'brake', 'bays', 'ownVapour', 'ownTips']) o[k] = !!d[k]; return { ...o, special: specialsOf(d.type).some(([k]) => k === d.special) ? d.special : 'none', p: arr(d.p, o.p), q: arr(d.q, o.q), move: Object.hasOwn(MOVES, d.move) ? d.move : 'straight', hard: n(d.hard, 0.6, 0, 1), vapour: n(d.vapour, 0, 0, 1), engine: n(d.engine, 1, 0, burns(d.type) ? 1.1 : 1), seed: n(d.seed, 1, 1, 1e6) }; }) };
 }
 
 $('#undo').addEventListener('click', () => walk(-1)); $('#redo').addEventListener('click', () => walk(1)); $('#hide').addEventListener('click', () => clean(true));
