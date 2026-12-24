@@ -463,7 +463,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       const up = _up.crossVectors(shoot, lat).normalize();
       shoot.addScaledVector(lat, (g.bias.x * g.walk * AA.walk) + (Math.random() - 0.5) * 2 * AA.spread).addScaledVector(up, (g.bias.y * g.walk * AA.walk) + (Math.random() - 0.5) * 2 * AA.spread).normalize();
       g.acc += dt * AA.rate;
-      while (g.acc >= 1) { g.acc -= 1; hostile.fire(_m.clone().addScaledVector(shoot, 3), shoot, new THREE.Vector3(), side === 'foe' ? AA.dmg : AA.friendDmg, AA.speed, side !== 'foe', 'AA gun'); }
+      while (g.acc >= 1) { g.acc -= 1; hostile.fire(_m.clone().addScaledVector(shoot, 3), shoot, new THREE.Vector3(), side === 'foe' ? AA.dmg : AA.friendDmg, AA.speed, side !== 'foe', SH ? `${SH.T.word} AA gun` : 'AA gun'); }
     }
   }
   // the surface-to-air missile launchers (SAM): swing onto us, hold us, fire; one of this base's missiles up at a time
@@ -500,7 +500,7 @@ export async function createBase({ terrain = null, x = 0, z = 0, heading = 0, la
       l.held = on ? l.held + dt : Math.max(0, l.held - dt);
       if (l.ready && !up && !l.msl && l.held > SAMX.lock) {
         const ay = o.rotation.y + l.yaw, cp = Math.cos(l.pitch), dir = l.L.up ? new THREE.Vector3(_ld.x * 0.3, 1, _ld.z * 0.3).normalize() : new THREE.Vector3(Math.sin(ay) * cp, Math.sin(l.pitch), Math.cos(ay) * cp);
-        l.msl = hostile.launchFrom(l.L.muzzle(new THREE.Vector3()), dir, l.L.fly(), SAMX.msl || undefined);
+        l.msl = hostile.launchFrom(l.L.muzzle(new THREE.Vector3()), dir, l.L.fly(), SAMX.msl || undefined, SH ? `${SH.T.word} missile launcher` : undefined);
         if (battery) { battery.live.push(l.msl); battery.n = (battery.n || 0) + 1; }
         l.L.loaded(false); l.ready = false; l.wait = SAMX.reload; l.held = 0; up = true;
         weapons?.S.fx?.push({ kind: 'smoke', p: o.position.clone().setY(o.position.y + 2), v: new THREE.Vector3(0, 2, 0), t: 0, life: 3, s: 6, seed: Math.random(), spread: 4, fade: 0.6 });

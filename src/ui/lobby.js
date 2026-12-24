@@ -65,7 +65,7 @@ const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5 V7.
 //   foes: [{ img (red silhouette), name, n }], need: { aa, ag } (the recommended loadout: 0..1 on the pentagon's scale) }] }]
 // bars(plane, special): { name, desc, axes: [5 x { label, k (0..1), sub: [figures] }] } for the weapons box (null: bare)
 // onChoose(id): a mission or map picked (free flight's map starts downloading then)
-export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap, special, onSpecial, bars, onChoose, fresh = [], onSeen, price, onBuy }) {
+export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, onPick, onScreen, onPlay, onSettings, drawMap, special, onSpecial, bars, onChoose, fresh = [], onSeen, price, onBuy, onFlares }) {
   // (what's just been unlocked, save.fresh: marked until it's picked, then onSeen)
   const isNew = (id) => fresh.includes(id);
   // (a jet is new while it is, or while a weapon given for it hasn't been looked at: 'w:<jet>:<special>')
@@ -101,7 +101,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     <div class="modes">${modes.map(m => `<button class="mode${m.locked ? ' locked' : ''}" data-mode="${m.id}"${m.locked ? ' disabled' : ''}>${m.name}${m.locked ? tag(`MISSION ${m.by}`) : ''}</button>`).join('')}</div>
     <div class="box detail">
       <div class="carousel"><button class="arr" data-step="-1" aria-label="Previous">${ARROW(-1)}</button><div class="tiles"></div><button class="arr" data-step="1" aria-label="Next">${ARROW(1)}</button></div>
-      <div class="head"><h2></h2><p></p></div>
+      <div class="head"><h2></h2><p></p><span class="best" hidden></span></div>
       <div class="map"><canvas></canvas></div>
       <div class="list"></div>
       <div class="info"><div class="foes"></div><div class="suits"></div><div class="fset"></div></div>
@@ -165,6 +165,14 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     const B = bars?.(plane, k);
     confirmBox({ title: B?.name || '', warn: false, extra: `<div class="buyx">${pic(k, p)}<span class="cost"><b>${c}</b><em>XP</em></span></div>`, buttons: [
       { label: 'BUY', main: true, act: () => { if (onBuy?.(plane, k)) { pv = null; setXp(xpNow - c); onSpecial?.(plane, k); paintArms(); paintStats(); paintWarn(); } } },
+      { label: 'CANCEL' }] });
+  }
+  // (more flares for the jet: the same way)
+  function buyFlares(el) {
+    const F = stats?.(planes.find(q => q.id === plane))?.flares, c = F?.price; if (!c) return;
+    if (c > xpNow) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); return; }
+    confirmBox({ title: 'Flares', warn: false, extra: `<div class="buyx"><b class="more">+${F.add}</b><span class="cost"><b>${c}</b><em>XP</em></span></div>`, buttons: [
+      { label: 'BUY', main: true, act: () => { if (onFlares?.(plane, c)) { setXp(xpNow - c); paintArms(); paintStats(); } } },
       { label: 'CANCEL' }] });
   }
   // (a locked jet can be picked to look at: parked in a darkened shelter, its weapons all shown, no pentagons, and
@@ -259,7 +267,10 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     const st = stats?.(planes.find(q => q.id === plane), pv || undefined) || { axes: [] };
     jetPenta(st.axes);
     const f = $('.stats .flares'), tv = $('.stats .tvc'); f.hidden = !st.flares; tv.hidden = !st.tvc;
-    if (st.flares) { f.innerHTML = `${st.flares.key ? '<kbd></kbd>' : ''}<span>Flares</span><b></b>`; if (st.flares.key) f.querySelector('kbd').textContent = st.flares.key; f.querySelector('b').textContent = st.flares.n; }
+    if (st.flares) { f.innerHTML = `${st.flares.key ? '<kbd></kbd>' : ''}<span>Flares</span><b></b>`; if (st.flares.key) f.querySelector('kbd').textContent = st.flares.key; f.querySelector('b').textContent = st.flares.n;
+      // (more of them, a step at a time: a tall bar each, white once bought, and what the next one costs)
+      const F = st.flares;
+      if (F.of && !planes.find(q => q.id === plane)?.locked) f.insertAdjacentHTML('beforeend', `<i class="ups">${Array.from({ length: F.of }, (_, i) => `<s class="${i < F.up ? 'on' : ''}"></s>`).join('')}</i>${F.price ? `<button class="fup${F.price > xpNow ? ' poor' : ''}" aria-label="More flares">+<span class="cost"><b>${F.price}</b><em>XP</em></span></button>` : ''}`); }
     // (a jet that vectors its thrust: the key that brings it in, held: the airbrake's)
     if (st.tvc) { tv.innerHTML = `${st.tvc.key ? '<kbd></kbd>' : ''}<span>Thrust vectoring</span>`; if (st.tvc.key) tv.querySelector('kbd').textContent = st.tvc.key; }
   }
@@ -325,18 +336,15 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     el.innerHTML = `
       <span class="lbl">TIME OF DAY</span>
       <div class="frow"><i class="ico">${FICONS.time}</i><input type="range" class="f-tod" min="0" max="24" step="0.25" aria-label="Time"><b class="v f-todv"></b></div>
-      <span class="lbl sec">ENEMY AIRCRAFT</span>
+      <div class="sh"><span class="lbl">ENEMY AIRCRAFT</span>${again('air', S.airRespawn)}</div>
       <div class="frow"><i class="ico">${FICONS.jet}</i><input type="range" class="f-air" min="0" max="20" step="1" aria-label="Aircraft"><b class="v f-airv"></b></div>
       <div class="picks f-types">${free.types.map(([k, name, img]) => pick(k, name, img, S.types.includes(k))).join('')}</div>
-      ${again('air', S.airRespawn)}
-      <span class="lbl sec">ENEMY BASES</span>
+      <div class="sh"><span class="lbl">ENEMY BASES</span>${again('base', S.respawn)}</div>
       <div class="frow"><i class="ico">${FICONS.base}</i><input type="range" class="f-bases" min="0" max="3" step="1" aria-label="Bases"><b class="v f-basev"></b></div>
       <div class="picks f-units">${free.units.map(([k, name, img]) => pick(k, name, img, S.units.includes(k))).join('')}</div>
-      ${again('base', S.respawn)}
-      <div class="fsea" hidden><span class="lbl sec">ENEMY SHIPS</span>
+      <div class="fsea" hidden><div class="sh"><span class="lbl">ENEMY SHIPS</span>${again('ship', S.shipRespawn)}</div>
       <div class="frow"><i class="ico">${FICONS.ship}</i><input type="range" class="f-ships" min="0" max="10" step="1" aria-label="Ships"><b class="v f-shipv"></b></div>
-      <div class="picks f-fleet">${(free.ships || []).map(([k, name, img]) => pick(k, name, img, S.shipTypes.includes(k))).join('')}</div>
-      ${again('ship', S.shipRespawn)}</div>`;
+      <div class="picks f-fleet">${(free.ships || []).map(([k, name, img]) => pick(k, name, img, S.shipTypes.includes(k))).join('')}</div></div>`;
     const ov = $('.mpic .mbox');
     let roll = ov.querySelector('.roll');
     if (!roll) { roll = Object.assign(document.createElement('button'), { className: 'roll', innerHTML: `<span>RANDOMIZE</span>${FICONS.dice}` }); roll.setAttribute('aria-label', 'Randomize'); ov.append(roll); }
@@ -382,7 +390,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     $$('.mode[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === id));
     $('.tiles').innerHTML = M.tiles ? M.missions.map(q => q.locked
       ? `<div class="tile locked"><b>${q.num}</b><i class="ico">${LOCK}</i></div>`
-      : `<button class="tile${isNew(q.id) ? ' new' : ''}" data-mis="${q.id}"><b>${q.num}</b></button>`).join('') : '';
+      : `<button class="tile${isNew(q.id) ? ' new' : ''}${q.done ? ' done' : ''}" data-mis="${q.id}"><b>${q.num}</b></button>`).join('') : '';
     $('.tiles').scrollLeft = 0;
     // (a mode whose entries are a list: one bar each, in place of the map; the ones to come dim with a lock)
     $('.detail').dataset.kind = M.list ? 'list' : 'map';
@@ -438,6 +446,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     $$('.tile[data-mis], .bar[data-mis]').forEach(b => b.classList.toggle('on', b.dataset.mis === id));
     const m = misOf(id);
     $('.detail h2').textContent = m.title; $('.detail .head p').textContent = m.brief || '';
+    { const t = m.best, b = $('.detail .best'); b.hidden = !t; b.innerHTML = t ? `Best: <b>${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}</b>` : ''; }
     $('.foes').innerHTML = m.foes?.length ? `<span class="lbl">ENEMIES</span>${m.foes.map(f => `<div class="foe"><img src="${f.img}" alt="" draggable="false"><span>${f.name}</span><b>×${f.n}</b></div>`).join('')}` : '';
     fitFoes();
     // (a list entry with a picture of its own: free flight's maps, the whole map with where we start)
@@ -476,6 +485,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.jet) { if (b.dataset.jet !== plane) pick(b.dataset.jet); }
     else if (b.classList.contains('buyb')) { if (pv) buy(pv, b); }
+    else if (b.classList.contains('fup')) buyFlares(b);
     if (b.dataset.sp && isNew(`w:${plane}:${b.dataset.sp}`)) { markSeen(`w:${plane}:${b.dataset.sp}`); b.querySelector('.npt')?.remove(); }   // (a given weapon looked at: no longer new)
     if (b.dataset.sp && b.classList.contains('buy')) { if (pv !== b.dataset.sp) { pv = b.dataset.sp; paintArms(); paintStats(); } }
     else if (b.dataset.sp) { if (!b.classList.contains('on') || pv) { pv = null; onSpecial?.(plane, b.dataset.sp); paintArms(); paintStats(); paintWarn(); } }

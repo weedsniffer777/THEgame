@@ -251,10 +251,13 @@ body.hud-green #hud .mtag.bm b { color: var(--hg); }
 body.hud-green #flarebox kbd, body.hud-green #flarebox .bx { border-color: var(--hg); }
 #guide .g, #guide .h { display: flex; align-items: center; gap: 8px; }
 #guide .g[hidden] { display: none; }
-#guide kbd { min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; display: grid; place-items: center; border: 1.5px solid rgba(255,255,255,0.85); border-bottom-width: 3px; border-radius: 5px; background: rgba(12,16,22,0.55); font: 700 12px/1 system-ui, sans-serif; text-shadow: none; }
+#guide kbd, #minimap .mk kbd { min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; display: grid; place-items: center; border: 1.5px solid rgba(255,255,255,0.85); border-bottom-width: 3px; border-radius: 5px; background: rgba(12,16,22,0.55); font: 700 12px/1 system-ui, sans-serif; text-shadow: none; }
 #guide .h { margin-top: 2px; color: rgba(210,214,220,0.7); font: italic 500 11px/1 system-ui, sans-serif; }
 #guide .h kbd { min-width: 17px; height: 17px; border-width: 1px; border-bottom-width: 2px; border-radius: 4px; font-size: 10px; color: rgba(220,224,230,0.8); border-color: rgba(200,205,212,0.6); font-style: normal; }
 #guide.off .h { margin-top: 0; }
+/* (PC: the big map's key under the minimap, as the guide's rows; gone with the guide) */
+#minimap .mk { position: absolute; left: 0; top: calc(100% + 8px); display: flex; align-items: center; gap: 8px; color: #fff; font: 600 13px/1 system-ui, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,0.8); pointer-events: none; white-space: nowrap; }
+#minimap .mk[hidden] { display: none; }
 #hud .mmark { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; --mc: #ffffff; }
 #hud .mmark.foe { --mc: #ff6a5a; }
 /* MSL on each missile, in its own colour with a soft glow (like the map) */
@@ -681,6 +684,23 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .stats .flares[hidden] { display: none; }
 #lobby .stats .flares kbd { min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; display: grid; place-items: center; border: 1.5px solid rgba(255,255,255,0.85); border-bottom-width: 3px; border-radius: 5px; font: 700 12px/1 system-ui, sans-serif; background: rgba(12,16,22,0.5); }
 #lobby .stats .flares b { font-variant-numeric: tabular-nums; }
+/* (more flares to buy: a tall bar a step, white once bought, then + and the price) */
+#lobby .stats .flares .ups { display: flex; gap: 3px; margin-left: 2px; }
+#lobby .stats .flares .ups s { width: 5px; height: 17px; box-sizing: border-box; background: rgba(8,12,18,0.6); border: 1px solid rgba(236,246,238,0.35); }
+#lobby .stats .flares .ups s.on { background: #fff; border-color: #fff; }
+#lobby .stats .flares .fup { all: unset; cursor: pointer; display: flex; align-items: center; gap: 4px; padding: 4px 6px; border: 1.5px solid rgba(236,246,238,0.6); font: 700 13px/1 system-ui, sans-serif; color: #fff; white-space: nowrap; }
+#lobby .stats .flares .fup:hover, #lobby .stats .flares .fup:focus-visible { border-color: #fff; background: rgba(236,246,238,0.12); }
+#lobby .stats .flares .fup .cost { display: flex; align-items: baseline; gap: 3px; font-size: 11px; }
+#lobby .stats .flares .fup em { font-style: normal; font-size: 0.8em; color: #8dffb0; }
+#lobby .stats .flares .fup.poor .cost b { color: #ff6a58; }
+#lobby .stats .flares .fup.shake { animation: spShake 0.35s; }
+@media (max-height: 559px) {
+  #lobby .stats .flares { font-size: 10px; gap: 5px; margin-bottom: 5px; }
+  #lobby .stats .flares .ups { gap: 2px; margin-left: 0; }
+  #lobby .stats .flares .ups s { width: 4px; height: 13px; }
+  #lobby .stats .flares .fup { padding: 4px 5px; gap: 3px; border-width: 1px; font-size: 11px; }
+  #lobby .stats .flares .fup .cost { font-size: 9px; gap: 2px; }
+}
 #lobby .stat { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 5px 10px; margin: 0 0 6px; font-size: 10px; letter-spacing: 0.12em; }
 #lobby .stat span { opacity: 0.75; white-space: nowrap; }
 #lobby .stat em { font-style: normal; font-size: 13px; letter-spacing: 0.04em; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -743,6 +763,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .arms .sel .buyb.shake { animation: spShake 0.35s; }
 @keyframes spShake { 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
 .confirm .buyx { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 6px 0 4px; }
+.confirm .buyx .more { font-size: 26px; color: #fff; }
 .confirm .buyx img { height: 30px; width: auto; display: block; }
 .confirm .buyx .cost { display: flex; align-items: baseline; gap: 6px; font-size: 22px; font-weight: 700; color: #fff; }
 #lobby .cards { position: absolute; left: var(--pad); right: var(--pad); bottom: 20px; display: flex; justify-content: center; gap: 12px; }
@@ -819,7 +840,8 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .detail[data-mode="free"] .ours .pic { min-width: 0; flex: 0 1 auto; }
 #lobby .detail[data-mode="free"] .ours .small { flex: none; padding: 8px 10px; font-size: 12px; }
 #lobby .fset .lbl { margin-bottom: 0 !important; }
-#lobby .fset .lbl.sec { margin-top: 8px; padding-top: 12px; border-top: 1px solid rgba(236,246,238,0.15); }
+#lobby .fset .sh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 10px; border-top: 1px solid rgba(236,246,238,0.15); }   /* (a section's name, its RESPAWNS on the right) */
+#lobby .fset .sh .rsp { align-self: auto; font-size: 10px; }
 @media (max-height: 559px) {
   #lobby .detail[data-mode="free"] { bottom: 10px; grid-template-columns: minmax(0, 0.25fr) minmax(0, 0.4fr) minmax(0, 0.35fr); }
   #lobby .detail[data-mode="free"] .ours { --ppm: 8px; height: 30px; gap: 4px; }
@@ -827,7 +849,8 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
   #lobby .detail[data-mode="free"] .ours .carry { display: none; }   /* (no room beside the picture: what it carries is in the hangar) */
   #lobby .detail[data-mode="free"] .mpic { min-height: 50px; }
   #lobby .fset .lbl { width: auto !important; white-space: nowrap; }
-  #lobby .fset .lbl.sec { margin-top: 2px; padding-top: 4px; }
+  #lobby .fset .sh { margin-top: 2px; padding-top: 4px; gap: 4px; }
+  #lobby .fset .sh .rsp { font-size: 7.5px; letter-spacing: 0.06em; }
 }
 /* the missions as small numbered squares in a carousel, as many in view as fit (the one picked filled in; the ones to come dim, with a
    lock), white arrows either side; the strip drags */
@@ -842,6 +865,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .tiles.drag { cursor: grabbing; }
 #lobby .tiles.drag .tile { pointer-events: none; }
 #lobby .tile { position: relative; flex: none; width: 58px; height: 58px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 1.5px solid rgba(236,246,238,0.4) !important; transition: border-color 0.12s, background 0.12s; }
+#lobby .tile.done:not(.on) { background: rgba(80,220,130,0.14) !important; }   /* (beaten: a hint of green) */
 #lobby .tile b { font-size: 22px; line-height: 1; }
 #lobby .tile .ico { position: absolute; top: 5px; right: 5px; width: 11px; height: 11px; }   /* (a mission to come: its lock in the corner) */
 #lobby button.tile:hover { border-color: #fff !important; }
@@ -882,6 +906,11 @@ body:has(#lobby.viewlock) #game { filter: brightness(0.55) saturate(0.7); transi
 #lobby .detail h2 { margin: 0; font-size: 20px; letter-spacing: 0.16em; color: #fff; }
 #lobby .detail .head p { margin: 5px 0 0; font-size: 12px; line-height: 1.4; opacity: 0.75; }
 #lobby .detail .head p:empty { display: none; }
+#lobby .detail .head { position: relative; }
+#lobby .detail .best { position: absolute; right: 0; top: 0; font: 600 14px/1.2 system-ui, sans-serif; color: rgba(236,246,238,0.75); white-space: nowrap; }
+#lobby .detail .best b { color: #fff; font-variant-numeric: tabular-nums; }
+#lobby .detail .best[hidden] { display: none; }
+@media (max-height: 559px) { #lobby .detail .best { font-size: 10px; } }
 #lobby .map { flex: 1; min-height: 0; overflow: hidden; position: relative; }
 #lobby .map canvas { display: block; position: absolute; left: 0; top: 0; }   /* (no size of its own: the map is as tall as the column beside it) */
 /* its enemies on their own row, the aircraft recommended on the row below (HANGAR on its right) */
@@ -1186,9 +1215,9 @@ body.bigmap #basehp { visibility: hidden; }
   #lobby .frow .ico { width: 14px; height: 14px; }
   #lobby .frow .v { font-size: 10px; min-width: 30px; }
   #lobby .fset input[type=range] { height: 14px; }
-  #lobby .picks { grid-template-columns: repeat(6, auto); justify-content: start; gap: 2px 3px; }
-  #lobby .pk img { width: 14px; height: 11px; }
-  #lobby .pk .pi { gap: 2px; }
+  #lobby .picks { grid-template-columns: repeat(6, auto); justify-content: start; gap: 2px 2px; }
+  #lobby .pk img { width: 13px; height: 11px; }
+  #lobby .pk .pi { gap: 1px; }
   #lobby .pk .pn { display: none; }   /* (on a short screen just the pictures and their boxes: each row on one line) */
   #lobby .cb { width: 9px; height: 9px; border-width: 1px; }
   #lobby .rsp { font-size: 8px; gap: 4px; }

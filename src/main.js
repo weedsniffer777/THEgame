@@ -1,8 +1,8 @@
 import './zoomRect.js';
 import { realm, begin, end, onEnd, rawTimeout } from './realm.js';
 import * as THREE from 'three';
-import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, F35, F35_WEAPONS, F22, F22_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, FEATURES, loadTuning, MISSION_TOD } from './config.js';
-import { arm, armedCfg, specialOf, planeOf, countOf, storesOf, storeOf, showTanks, priceOf, owns } from './loadout.js';
+import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, F35, F35_WEAPONS, F22, F22_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, FLARE_UP, FEATURES, loadTuning, MISSION_TOD } from './config.js';
+import { arm, armedCfg, specialOf, planeOf, countOf, storesOf, storeOf, showTanks, priceOf, owns, flareUps, flaresOf } from './loadout.js';
 import { BOMB_TYPES } from './bomb.js';
 import { loadSu25 } from './su25.js';
 import { loadF16New } from './f16new.js';
@@ -99,7 +99,15 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, WORLD.pixelRatio));
 renderer.toneMapping = THREE.NeutralToneMapping;   // keeps hues and saturation, so the picked sky colours stay true
 renderer.toneMappingExposure = 1.25;
 const scene = new THREE.Scene();
-onEnd(() => { renderer.dispose(); renderer.forceContextLoss(); });   // (the canvas is swapped for a fresh one)
+let ended = false;
+onEnd(() => { ended = true; renderer.dispose(); renderer.forceContextLoss(); });   // (the canvas is swapped for a fresh one)
+// (the graphics taken away by the device itself, a phone short of memory above all: nothing would ever draw again, the
+// loading screen up for ever; the page starts afresh, in the lobby, at most twice in a row)
+canvas.addEventListener('webglcontextlost', () => {
+  if (ended) return;
+  let n = 0; try { n = +sessionStorage.getItem('thegame.lost') || 0; sessionStorage.setItem('thegame.lost', n + 1); } catch { n = 9; }
+  if (n < 2) location.reload();
+});
 const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, renderer.capabilities.reversedDepthBuffer ? 0.05 : 0.5, 160000);
 
 const sky = createSky();
@@ -343,7 +351,7 @@ if (gone()) return;
 if (!TUT_MODE) for (const d of weapons.drones) if (d.obj.userData.role === 'bomber' || d.def?.label === 'Bomber') d.def = { ...d.def, missileSave: 0.35 };
 loading.mark('weapons'); await loading.frame();
 // what the enemy shoots at us (fighters' cannon and heat seekers, the bases' guns) and our flares
-const hostile = createHostile({ scene, weapons, ac, jet, terrain, cfg: WCFG });
+const hostile = createHostile({ scene, weapons, ac, jet, terrain, cfg: WCFG, flares: flaresOf(save, KIND, WCFG.flares) });
 hostile.PLAYER.stealth = PCFG.stealth ?? 1;   // (the F-35: seen and engaged from half as far)
 // (fewer draw calls: the player's jet, missiles and all, has its rigid pieces baked together; the probe puts it through
 // its animations first so whatever moves, switches or changes shape is left alone)
@@ -501,7 +509,9 @@ const GROUND_NAME = { hangar: 'Hangar', tent: 'Tent', tower: 'Tower', truck: 'Tr
 const PIC_OF = { Fighter: 'fighter', 'Light fighter': 'escort', 'Heavy fighter': 'heavy', Attacker: 'attacker', Bomber: 'bomber', 'Radar plane': 'awacs', Tiltrotor: 'tiltrotor', Helicopter: 'helicopter',
   truck: 'truck', car: 'apc', spaag: 'aagun', sam: 'sam', tank: 'tank', artillery: 'artillery', hangar: 'hangar', tent: 'tent', tower: 'tower' };
 const TYPE_OF = Object.fromEntries(Object.entries(GROUND_NAME).map(([k, w]) => [w, k]));   // (the ground's plain words, as fate.by carries them)
-const picOf = (k) => { const f = PIC_OF[k] || PIC_OF[TYPE_OF[k]]; return f ? `ui/enemies/${f}.png` : null; };
+// (a ship's own weapon, 'Carrier AA gun': the ship's silhouette)
+const SHIP_OF = Object.fromEntries(Object.entries(SHIP_NAME).map(([k, w]) => [w, k]));
+const picOf = (k) => { const f = PIC_OF[k] || PIC_OF[TYPE_OF[k]] || SHIP_OF[String(k).split(' ')[0]]; return f ? `ui/enemies/${f}.png` : null; };
 const MISSION_NUM = { mission1: 1, mission2: 2, mission9: 3, mission8: 4, mission7: 5, mission13: 6, mission10: 7, mission14: 8, mission6: 9, mission5: 10, mission3: 11, mission15: 12, mission11: 13, mission12: 14, mission4: 15 };
 // (how we were lost: set once, when the jet is critically damaged or comes down; the damage view's picture at that moment)
 const fate = { cause: null, by: null, snap: null };
@@ -563,6 +573,8 @@ function results(win, firstWin, opened) {
     unlocks.push({ pic: h.img }); const w = wtile(id, h.special); if (w) unlocks.push(w);
   }
   const t = mission?.stats?.().time ?? ((weapons.S.simT || 0) - runT0);
+  // (a mission's best time, for the lobby)
+  if (win && MISSION_NUM[MODE] && !BASIC && !BASIC2 && !BASIC3 && t > 0 && !(save.best?.[MODE] <= t)) { (save.best ||= {})[MODE] = Math.round(t * 10) / 10; writeSave(); }
   return { free: FREE, win, time: t, cause: win ? null : fate.cause, by: win ? null : fate.by, byPic: fate.by ? picOf(fate.by) : null, rows, saved, xp, unlocks, snap: win ? null : fate.snap, base };
 }
 let runT0 = 0;
@@ -2109,6 +2121,10 @@ function guideDraw() {
   guideEl.innerHTML = (off ? '' : `<div class="g gear">${cap('gear')}<span>Gear</span></div><div class="g">${cap('airbrake')}<span>Airbrake</span></div>`)
     + `<div class="h">${cap('guide')}<span>to ${off ? 'show' : 'hide'} control guide</span></div>`;
   guideGear = guideEl.querySelector('.gear');
+  // (and under the minimap the key that opens the big map)
+  const mm = document.getElementById('minimap'); let mk = mm?.querySelector('.mk');
+  if (mm && !mk && !guideEl.hidden) { mk = Object.assign(document.createElement('div'), { className: 'mk' }); mm.append(mk); }
+  if (mk) { mk.hidden = off; mk.innerHTML = `${cap('map')}<span>Map</span>`; }
 }
 function escapeHtml(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 guideDraw();
@@ -2972,7 +2988,7 @@ if (MODE === 'lobby') {
         { label: 'AIR-TO\nAIR', k: aa },
       ],
       // (under it: its flares, and on PC the key that drops them)
-      flares: FEATURES.flares && { n: JCFG[p.id][1].flares ?? WEAPONS.flares, key: isTouchDev ? null : keyLabel(primary('flare')) },
+      flares: FEATURES.flares && { n: flaresOf(save, p.id, JCFG[p.id][1].flares ?? WEAPONS.flares), up: flareUps(save, p.id), of: FLARE_UP.price.length, price: FLARE_UP.price[flareUps(save, p.id)] || 0, add: FLARE_UP.add, key: isTouchDev ? null : keyLabel(primary('flare')) },
       tvc: JCFG[p.id][0].postStallAoA ? { key: isTouchDev ? null : keyLabel(primary('airbrake')) } : null }; };
   // the hangar's weapons box: a pentagon of the special's own (what each axis means depends on the kind; each against a
   // fixed best, ARMS_REF, so weapons to come fit on the same scale), with its figures under the names, in the player's
@@ -3059,21 +3075,21 @@ if (MODE === 'lobby') {
     // (each mission's recommended loadout, set by hand on the pentagon's scale (window.__roles lists every jet and special's): Missions 1 and 3 want air-to-air, 2 and 4 air-to-ground)
     modes: [
       { id: 'missions', name: 'MISSIONS', tiles: true, missions: [
-        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], need: { aa: 0.55 }, done: save.beaten.includes('mission1'), locked: !isUnlocked('missions', 'mission1') },
-        { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy base', foes: foesOf(MISSION2), need: { ag: 0.19 }, done: save.beaten.includes('mission2'), locked: !isUnlocked('missions', 'mission2') },
-        { id: 'mission9', num: 3, title: 'MISSION 3', brief: 'Destroy all aircraft on the enemy airfield', foes: AIRFIELD_FOES, need: { aa: 0.5, ag: 0.2, any: true }, done: save.beaten.includes('mission9'), locked: !isUnlocked('missions', 'mission9') },
-        { id: 'mission8', num: 4, title: 'MISSION 4', brief: 'Shoot down all enemy aircraft', foes: SWEEP_FOES, need: { aa: 0.55 }, done: save.beaten.includes('mission8'), locked: !isUnlocked('missions', 'mission8') },
-        { id: 'mission7', num: 5, title: 'MISSION 5', brief: 'Destroy the enemy radar plane', foes: SURV_FOES, need: { aa: 0.56 }, done: save.beaten.includes('mission7'), locked: !isUnlocked('missions', 'mission7') },
-        { id: 'mission13', num: 6, title: 'MISSION 6', brief: 'Intercept the attackers before they destroy the airfield', foes: INT_FOES, need: { aa: 0.6 }, done: save.beaten.includes('mission13'), locked: !isUnlocked('missions', 'mission13') },
-        { id: 'mission10', num: 7, title: 'MISSION 7', brief: 'Destroy the enemy base and avoid missile launchers', foes: RIDGE_FOES, need: { ag: 0.3 }, done: save.beaten.includes('mission10'), locked: !isUnlocked('missions', 'mission10') },
-        { id: 'mission14', num: 8, title: 'MISSION 8', brief: 'Sink the enemy ships', foes: FLEET_FOES(MISSION14), need: { ag: 0.35 }, done: save.beaten.includes('mission14'), locked: !isUnlocked('missions', 'mission14') },
-        { id: 'mission6', num: 9, title: 'MISSION 9', brief: 'Destroy all enemy aircraft', foes: AIR_FOES, need: { aa: 0.65 }, done: save.beaten.includes('mission6'), locked: !isUnlocked('missions', 'mission6') },
-        { id: 'mission5', num: 10, title: 'MISSION 10', brief: 'Stop the convoys before they destroy the base', foes: SIEGE_FOES, need: { ag: 0.4, aa: 0.3 }, done: save.beaten.includes('mission5'), locked: !isUnlocked('missions', 'mission5') },
-        { id: 'mission3', num: 11, title: 'MISSION 11', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.75 }, done: save.beaten.includes('mission3'), locked: !isUnlocked('missions', 'mission3') },
-        { id: 'mission15', num: 12, title: 'MISSION 12', brief: 'Sink the enemy aircraft carrier', foes: FLEET_FOES(MISSION15), need: { ag: 0.5, aa: 0.35 }, done: save.beaten.includes('mission15'), locked: !isUnlocked('missions', 'mission15') },
-        { id: 'mission11', num: 13, title: 'MISSION 13', brief: 'Protect bombers until they reach the enemy base', foes: ESC_FOES, need: { aa: 0.75 }, done: save.beaten.includes('mission11'), locked: !isUnlocked('missions', 'mission11') },
-        { id: 'mission12', num: 14, title: 'MISSION 14', brief: 'Get past the missile launchers and destroy the enemy base', foes: NIGHT_FOES, need: { ag: 0.65 }, done: save.beaten.includes('mission12'), locked: !isUnlocked('missions', 'mission12') },
-        { id: 'mission4', num: 15, title: 'MISSION 15', brief: 'Destroy the enemy bases', foes: foesOf(MISSION4), need: { ag: 0.6, aa: 0.4 }, done: save.beaten.includes('mission4'), locked: !isUnlocked('missions', 'mission4') }] },
+        { id: 'mission1', num: 1, title: 'MISSION 1', brief: 'Destroy enemy bombers before they bomb the base', foes: [BOMBERS], need: { aa: 0.55 }, done: save.beaten.includes('mission1'), best: save.best?.mission1, locked: !isUnlocked('missions', 'mission1') },
+        { id: 'mission2', num: 2, title: 'MISSION 2', brief: 'Destroy the enemy base', foes: foesOf(MISSION2), need: { ag: 0.19 }, done: save.beaten.includes('mission2'), best: save.best?.mission2, locked: !isUnlocked('missions', 'mission2') },
+        { id: 'mission9', num: 3, title: 'MISSION 3', brief: 'Destroy all aircraft on the enemy airfield', foes: AIRFIELD_FOES, need: { aa: 0.5, ag: 0.2, any: true }, done: save.beaten.includes('mission9'), best: save.best?.mission9, locked: !isUnlocked('missions', 'mission9') },
+        { id: 'mission8', num: 4, title: 'MISSION 4', brief: 'Shoot down all enemy aircraft', foes: SWEEP_FOES, need: { aa: 0.55 }, done: save.beaten.includes('mission8'), best: save.best?.mission8, locked: !isUnlocked('missions', 'mission8') },
+        { id: 'mission7', num: 5, title: 'MISSION 5', brief: 'Destroy the enemy radar plane', foes: SURV_FOES, need: { aa: 0.56 }, done: save.beaten.includes('mission7'), best: save.best?.mission7, locked: !isUnlocked('missions', 'mission7') },
+        { id: 'mission13', num: 6, title: 'MISSION 6', brief: 'Intercept the attackers before they destroy the airfield', foes: INT_FOES, need: { aa: 0.6 }, done: save.beaten.includes('mission13'), best: save.best?.mission13, locked: !isUnlocked('missions', 'mission13') },
+        { id: 'mission10', num: 7, title: 'MISSION 7', brief: 'Destroy the enemy base and avoid missile launchers', foes: RIDGE_FOES, need: { ag: 0.3 }, done: save.beaten.includes('mission10'), best: save.best?.mission10, locked: !isUnlocked('missions', 'mission10') },
+        { id: 'mission14', num: 8, title: 'MISSION 8', brief: 'Sink the enemy ships', foes: FLEET_FOES(MISSION14), need: { ag: 0.35 }, done: save.beaten.includes('mission14'), best: save.best?.mission14, locked: !isUnlocked('missions', 'mission14') },
+        { id: 'mission6', num: 9, title: 'MISSION 9', brief: 'Destroy all enemy aircraft', foes: AIR_FOES, need: { aa: 0.65 }, done: save.beaten.includes('mission6'), best: save.best?.mission6, locked: !isUnlocked('missions', 'mission6') },
+        { id: 'mission5', num: 10, title: 'MISSION 10', brief: 'Stop the convoys before they destroy the base', foes: SIEGE_FOES, need: { ag: 0.4, aa: 0.3 }, done: save.beaten.includes('mission5'), best: save.best?.mission5, locked: !isUnlocked('missions', 'mission5') },
+        { id: 'mission3', num: 11, title: 'MISSION 11', brief: 'Intercept the enemies before they destroy the airfield', foes: DEF_FOES, need: { aa: 0.75 }, done: save.beaten.includes('mission3'), best: save.best?.mission3, locked: !isUnlocked('missions', 'mission3') },
+        { id: 'mission15', num: 12, title: 'MISSION 12', brief: 'Sink the enemy aircraft carrier', foes: FLEET_FOES(MISSION15), need: { ag: 0.5, aa: 0.35 }, done: save.beaten.includes('mission15'), best: save.best?.mission15, locked: !isUnlocked('missions', 'mission15') },
+        { id: 'mission11', num: 13, title: 'MISSION 13', brief: 'Protect bombers until they reach the enemy base', foes: ESC_FOES, need: { aa: 0.75 }, done: save.beaten.includes('mission11'), best: save.best?.mission11, locked: !isUnlocked('missions', 'mission11') },
+        { id: 'mission12', num: 14, title: 'MISSION 14', brief: 'Get past the missile launchers and destroy the enemy base', foes: NIGHT_FOES, need: { ag: 0.65 }, done: save.beaten.includes('mission12'), best: save.best?.mission12, locked: !isUnlocked('missions', 'mission12') },
+        { id: 'mission4', num: 15, title: 'MISSION 15', brief: 'Destroy the enemy bases', foes: foesOf(MISSION4), need: { ag: 0.6, aa: 0.4 }, done: save.beaten.includes('mission4'), best: save.best?.mission4, locked: !isUnlocked('missions', 'mission4') }] },
       // (free flight: its maps as a list, as the tutorials are; it opens on the one last flown)
       { id: 'free', name: 'FREE FLIGHT', list: true, locked: !isUnlocked('missions', 'mission9'), by: MISSION_NUM.mission2,   // (shut until Mission 2 is beaten, which opens Mission 3 with it)
         current: `free:${MAPS.includes(save.map) && isUnlocked('maps', save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m], pic: `ui/maps/${m}.jpg`, start: [0.5, 0.5, 0], locked: !isUnlocked('maps', m), named: true })) },
@@ -3089,6 +3105,7 @@ if (MODE === 'lobby') {
     special: (id) => specialOf(save, id), onSpecial: setSpecial, bars,
     // (the specials bought with XP: config.js PRICES, save.owned)
     price: (id, k) => owns(save, id, k) ? 0 : priceOf(id, k),
+    onFlares: (id, c) => { if ((save.xp || 0) < c) return false; save.xp -= c; audio.buy(); (save.flareUp ||= {})[id] = flareUps(save, id) + 1; writeSave(); return true; },
     onBuy: (id, k) => { const c = priceOf(id, k); if (owns(save, id, k) || (save.xp || 0) < c) return false; save.xp -= c; audio.buy(); (save.owned ||= []).push(`${id}:${k}`); writeSave(); const pk = popKind(k); if (pk) setTimeout(() => acquired(pk), 0); return true; },
     // (free flight's map picked and left picked for a moment: its files start downloading, so START finds them in, as
     // it does the Engadin's; not every map clicked past while browsing)
@@ -3341,7 +3358,7 @@ const kitBtn = document.getElementById('devkit'), kitMenu = document.getElementB
   // won (Mission complete, no XP); the ones at the start of a mission (Mission 1, 2, 5) hand over to the mission itself)
   document.getElementById('kit-skiptut').addEventListener('click', (e) => { e.stopPropagation(); skipTutorial(); });
   document.getElementById('kit-notut').addEventListener('click', (e) => { e.stopPropagation(); save.flareDone = false; save.beaten = save.beaten.filter(m => !/^basic($|[34])/.test(m)); if (save.pops) delete save.pops.tv; writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
-  document.getElementById('kit-noweap').addEventListener('click', (e) => { e.stopPropagation(); save.owned = []; save.specials = {}; if (save.pops) for (const k of ['bomb', 'gbomb', 'agm']) delete save.pops[k]; writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
+  document.getElementById('kit-noweap').addEventListener('click', (e) => { e.stopPropagation(); save.owned = []; save.specials = {}; save.flareUp = {}; if (save.pops) for (const k of ['bomb', 'gbomb', 'agm']) delete save.pops[k]; writeSave(); if (MODE === 'lobby') relaunch('lobby'); });
   // (UNLOCK EVERYTHING: every jet, mission, free flight map and special open and owned, quietly (no NEW tags or popups);
   // RE-LOCK EVERYTHING: back to a fresh save's unlocks (the F-5, Mission 1, the VALLEY; no mission beaten, no special
   // owned, each jet on its default; XP and the tutorials as they were), the unlock popups to show again)
@@ -3356,7 +3373,7 @@ const kitBtn = document.getElementById('devkit'), kitMenu = document.getElementB
     e.stopPropagation();
     const U0 = UNLOCKS.find(u => !u.by);
     save.unlocked = { planes: [...U0.planes], missions: [...U0.missions], maps: [...U0.maps] };
-    save.beaten = []; save.owned = []; save.specials = {}; save.fresh = []; save.plane = 'f5'; save.map = 'engadin';
+    save.beaten = []; save.best = {}; save.owned = []; save.specials = {}; save.flareUp = {}; save.fresh = []; save.plane = 'f5'; save.map = 'engadin';
     if (save.pops) { delete save.pops.free; for (const k of Object.keys(save.pops)) if (k.startsWith('plane:')) delete save.pops[k]; }
     writeSave(); if (MODE === 'lobby') relaunch('lobby');
   });
@@ -3433,5 +3450,6 @@ if (fly) resume();
 await frames(4); if (gone()) return;
 loading.mark('frames');
 loading.end();
-lobby?.preload();
+setTimeout(() => { try { sessionStorage.removeItem('thegame.lost'); } catch { /* */ } }, 20000);
+if (!isTouch) lobby?.preload();   // (phones: a jet comes in when it's picked, never all six in memory at once)
 }

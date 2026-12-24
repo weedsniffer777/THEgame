@@ -1156,6 +1156,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         if (d.dmg.dead) killDrone(d); else S.onHit?.(d);   // (hit but flying: the mission's AI may react)
         break;
       }
+      // (one of our own bombers in the way: it stops the round, sparks and all, and is none the worse for it)
+      if (r.t < 1e9) for (const d of friends) if (d.alive && !d.hidden && segDist(r.prev, r.p, d.pos) < (d.def.hitRadius || cfg.hitRadius) * 0.55) { r.t = 1e9; hitFx(closestOnSeg(r.prev, r.p, d.pos), d.vel); break; }
       if (r.t < 1e9 && S.ground.length) {                    // something on the ground (a base's buildings and vehicles)
         const g = groundOnSeg(r.prev, r.p);
         if (g) { r.t = 1e9; const at = closestOnSeg(r.prev, r.p, g.pos); hitFx(at, _w.set(0, 0, 0)); g.hit(r.dmg ?? cfg.gunDamage ?? 1, at, 'gun'); shellSplash(at, r.dmg ?? cfg.gunDamage ?? 1, g); if (!g.hard) S.hits++; continue; }

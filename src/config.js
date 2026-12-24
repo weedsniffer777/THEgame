@@ -186,9 +186,7 @@ export const CAMERA = {
   height: 4.2,
   sensitivity: 0.0022,    // rad per pixel
   levelRate: 2.2,         // how fast the camera rolls itself upright
-  levelMax: 110,          // deg/s: never faster than this (over the top of a loop it used to whip round)
-  levelEase: 260,         // deg/s per s: how quickly that roll builds up and dies away
-  trackMax: 240,          // deg/s: the most the view turns by itself toward a tracked target
+  trackMax: 720,          // deg/s: the most the view turns by itself toward a tracked target (never felt: only a jump is caught)
   closeFactor: 0.68,      // camera distance when slow, as a share of the normal distance
   closeIAS: 80,           // m/s IAS (~155 kt) at or below which the camera is fully in close
   farIAS: 200,            // m/s IAS (~390 kt) at or above which it is at the normal distance
@@ -399,6 +397,8 @@ export const HANGAR = [
 ];
 // the specials that must be bought with XP in the hangar ('jet:special'); every other one (each jet's default, bare
 // pylons) is the jet's from the start
+// more flares for a jet, bought in the hangar a step at a time: how many each adds, and each step's price in XP
+export const FLARE_UP = { add: 6, price: [400, 700, 1100, 1600, 2200] };
 export const PRICES = { 'f5:gunpod-rotary': 1500, 'su25:gunpod-twin': 2000, 'su25:bomb250': 3000, 'f16:bomb': 3000, 'su30:heavy': 4500, 'f35:gbomb': 3000, 'f35:agm': 4500, 'f22:heavy': 4500 };
 // the same for jets flown only from the dev kit (no card yet)
 export const DEV_LOADOUTS = [];

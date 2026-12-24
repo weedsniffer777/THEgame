@@ -4,6 +4,7 @@
 // here) all die with it. Ending it (end()) also puts the page's own elements back as they were, removes those it
 // added and swaps the canvas for a fresh one (the old GL context, and everything it held, is let go).
 // Persistent elements (data-persist: the loading screen, the error box) are left alone.
+let keys = null;   // (the page's own globals)
 let gen = 0, ctl = new AbortController(), live = false, snap = null;
 const ends = [], intervals = new Set();
 export const realm = { get gen() { return gen; }, get live() { return live; } };
@@ -15,7 +16,7 @@ window.setTimeout = (f, ...a) => rawTimeout(live && typeof f === 'function' ? gu
 window.setInterval = (f, ...a) => { const id = rawInterval(live && typeof f === 'function' ? guard(f) : f, ...a); if (live) intervals.add(id); return id; };
 const add = EventTarget.prototype.addEventListener;
 EventTarget.prototype.addEventListener = function (type, f, o) {
-  if (live && f) {
+  if (live && f && !(this instanceof HTMLImageElement)) {   // (a picture coming in may be for a cache every run shares: its load is always heard)
     const sig = ctl.signal;
     if (o == null || typeof o === 'boolean') o = { capture: !!o, signal: sig };
     else o = { ...o, signal: o.signal ? (AbortSignal.any ? AbortSignal.any([o.signal, sig]) : o.signal) : sig };
@@ -26,6 +27,7 @@ const attrs = (el) => [...el.attributes].map(a => [a.name, a.value]);
 const setAttrs = (el, list) => { for (const a of [...el.attributes]) el.removeAttribute(a.name); for (const [k, v] of list) el.setAttribute(k, v); };
 // a run starts (the first one notes down the page as it is)
 export function begin() {
+  if (!keys) keys = new Set(Object.keys(window));
   if (!snap) snap = { body: attrs(document.body), els: [...document.body.children].filter(el => el.tagName !== 'SCRIPT').map(el => ({ el, html: el.innerHTML, attrs: attrs(el) })) };
   live = true;
 }
@@ -37,11 +39,13 @@ export function end() {
   gen++; ctl.abort(); ctl = new AbortController();
   for (const id of intervals) clearInterval(id);
   intervals.clear(); live = false;
+  // (the run's dev hooks on window: each held the whole run, its world and models, in memory while the next one loaded)
+  for (const k of Object.keys(window)) if (k.startsWith('__') && !keys.has(k)) try { delete window[k]; } catch { /* */ }
   const keep = new Set(snap.els.map(s => s.el));
   for (const el of [...document.body.children]) if (!keep.has(el) && el.tagName !== 'SCRIPT') el.remove();
   for (const s of snap.els) {
     if (s.el.hasAttribute('data-persist')) continue;
-    if (s.el.tagName === 'CANVAS') { const c = document.createElement('canvas'); setAttrs(c, s.attrs); s.el.replaceWith(c); s.el = c; continue; }
+    if (s.el.tagName === 'CANVAS') { const c = document.createElement('canvas'); setAttrs(c, s.attrs); s.el.replaceWith(c); s.el.width = s.el.height = 1; s.el = c; continue; }   // (shrunk: iPhones keep a dropped canvas's memory for a while)
     setAttrs(s.el, s.attrs); s.el.innerHTML = s.html;
   }
   setAttrs(document.body, snap.body);

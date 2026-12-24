@@ -40,7 +40,7 @@ export const HOSTILE = {
 // the flare lesson's missile (main.js flareLesson): turns with anything, never loses us, and is a kill: only flares beat it
 HOSTILE.lesson = { ...HOSTILE.long, maxG: 70, lead: 1, life: 90, reach: 1e9, motor: 60, sure: true };
 
-export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
+export function createHostile({ scene, weapons, ac, jet, terrain, cfg, flares: flares0 }) {
   const S = weapons.S, H = HOSTILE;
   const tracers = new Tracers(500, { core: [0.82, 1.0, 0.72], halo: [0.12, 0.62, 0.16] });   // (theirs green)
   tracers.mesh.frustumCulled = false;
@@ -57,7 +57,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg }) {
   // our jet as a missile's target
   const PLAYER = { player: true, get pos() { return ac.pos; }, get vel() { return ac.vel; }, get alive() { return !!jet.damage && !jet.damage.burning; }, def: { hitRadius: 10 }, stealth: 1 };   // (stealth: how far, as a share, enemies see us and their guns engage: main.js sets it from the jet's config)
   const flares = [];
-  S.flaresLeft = cfg.flares ?? 30; S.flaresMax = S.flaresLeft; S.flareFill = 0;   // (fill: the reload's progress, 0..1)
+  S.flaresLeft = flares0 ?? cfg.flares ?? 30; S.flaresMax = S.flaresLeft; S.flareFill = 0;   // (fill: the reload's progress, 0..1)
   let flareT = 0, flareIdle = 0;
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion();
 
