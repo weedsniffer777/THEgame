@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { startCrippled, stepCrippled } from './flight/crippled.js';
 import { Damage, attachToPart, FATAL, PART_HP, BODY_HP } from './damage.js';
+import { bakeRigid } from './bake.js';
 import { lodLevels, lodOf, lodReady } from './lod.js';
 import { FOG_GLSL, fogUniforms } from './world/sky.js';
 import { createContrails, puffShare, PUFF_LIFE } from './contrails.js';
@@ -448,6 +449,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   const RAILS = jet.rails || RAILS_F5, MUZZLES = jet.muzzles || MUZZLES_F5, JCG = jet.cg || CG, mproto = jet.missileProto || proto;
   // what each station carries: the jet's missile, or per station ('ir' / 'long': jet.railKinds)
   const agmProto = jet.railKinds?.includes('agm') ? makeMissile('agm') : null;
+  for (const m of new Set([proto, longProto, heavyProto, mproto, agmProto])) if (m) bakeRigid(m, { palette: true });   // (each missile one mesh or two, not eight)
   const protoAt = (k) => jet.railKinds?.[k] === 'long' ? longProto : jet.railKinds?.[k] === 'heavy' ? heavyProto : jet.railKinds?.[k] === 'agm' ? agmProto : mproto;
 
   const glow = new Sprites(2500, true), smoke = new Sprites(5000, false), trails = new Trails(), tracers = new Tracers(600, cfg.tracer), vortices = new Vortices();

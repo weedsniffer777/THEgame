@@ -747,7 +747,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .sp .cost { display: flex; align-items: center; gap: 5px; font-size: 13px; color: #fff; white-space: nowrap; }
 #lobby .sp .cost .ico { width: 13px; height: 13px; display: block; opacity: 0.8; }
 #lobby .sp .cost .ico svg { width: 100%; height: 100%; display: block; }
-#lobby .sp .cost em, .confirm .buyx .cost em { font-style: normal; font-size: 0.8em; letter-spacing: 0.12em; color: #8dffb0; }
+#lobby .sp .cost em { font-style: normal; font-size: 0.8em; letter-spacing: 0.12em; color: #8dffb0; }
 #lobby .sp.poor .cost b { color: #ff6a58; }
 #lobby .sp.shake { animation: spShake 0.35s; }
 #lobby .sp.pv { border: 1.5px dashed #fff !important; background: rgba(40,48,58,0.7) !important; }
@@ -762,10 +762,6 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .arms .sel .buyb.poor .cost b { color: #d23a2a; }
 #lobby .arms .sel .buyb.shake { animation: spShake 0.35s; }
 @keyframes spShake { 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
-.confirm .buyx { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 6px 0 4px; }
-.confirm .buyx .more { font-size: 26px; color: #fff; }
-.confirm .buyx img { height: 30px; width: auto; display: block; }
-.confirm .buyx .cost { display: flex; align-items: baseline; gap: 6px; font-size: 22px; font-weight: 700; color: #fff; }
 #lobby .cards { position: absolute; left: var(--pad); right: var(--pad); bottom: 20px; display: flex; justify-content: center; gap: 12px; }
 #lobby .card { position: relative; width: 210px; flex: 0 1 auto; min-width: 0; aspect-ratio: 480 / 220; background: rgba(8,12,18,0.72) !important; border: 1.5px solid rgba(236,246,238,0.3) !important; overflow: hidden; transition: border-color 0.15s, background 0.15s, transform 0.12s; }
 #lobby .card img { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; opacity: 0.6; transition: opacity 0.15s, transform 0.2s; }

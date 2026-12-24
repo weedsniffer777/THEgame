@@ -156,24 +156,20 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     const n = p.specials.find(([k]) => k === cur)?.[1];
     $('.ours .carry').innerHTML = [...Object.entries(p.fixed), ...(cur !== 'none' && n ? [[cur, n]] : [])].map(([k, c]) => `<span class="w">${pic(k, p)}<b>×${many(k, c)}</b></span>`).join('');
   }
-  // buying a special with XP: not enough, the row shakes; else a box with its name, picture and price, BUY or CANCEL
-  let xpNow = xp;
+  // buying with XP: at once, on the click (not enough: it shakes). (A double click never buys twice)
+  let xpNow = xp, bought = 0;
   const setXp = (v) => { xpNow = v; $('.top .xp b').textContent = v; };
+  const canPay = (c, el) => {
+    if (c > xpNow) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); return false; }
+    const t = performance.now(); if (t - bought < 350) return false; bought = t; return true;
+  };
   function buy(k, el) {
-    const p = planes.find(q => q.id === plane), c = price?.(plane, k) || 0;
-    if (c > xpNow) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); return; }
-    const B = bars?.(plane, k);
-    confirmBox({ title: B?.name || '', warn: false, extra: `<div class="buyx">${pic(k, p)}<span class="cost"><b>${c}</b><em>XP</em></span></div>`, buttons: [
-      { label: 'BUY', main: true, act: () => { if (onBuy?.(plane, k)) { pv = null; setXp(xpNow - c); onSpecial?.(plane, k); paintArms(); paintStats(); paintWarn(); } } },
-      { label: 'CANCEL' }] });
+    const c = price?.(plane, k) || 0;
+    if (canPay(c, el) && onBuy?.(plane, k)) { pv = null; setXp(xpNow - c); onSpecial?.(plane, k); paintArms(); paintStats(); paintWarn(); }
   }
-  // (more flares for the jet: the same way)
-  function buyFlares(el) {
-    const F = stats?.(planes.find(q => q.id === plane))?.flares, c = F?.price; if (!c) return;
-    if (c > xpNow) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); return; }
-    confirmBox({ title: 'Flares', warn: false, extra: `<div class="buyx"><b class="more">+${F.add}</b><span class="cost"><b>${c}</b><em>XP</em></span></div>`, buttons: [
-      { label: 'BUY', main: true, act: () => { if (onFlares?.(plane, c)) { setXp(xpNow - c); paintArms(); paintStats(); } } },
-      { label: 'CANCEL' }] });
+  function buyFlares(el) {   // (more flares for the jet)
+    const c = stats?.(planes.find(q => q.id === plane))?.flares?.price;
+    if (c && canPay(c, el) && onFlares?.(plane, c)) { setXp(xpNow - c); paintArms(); paintStats(); }
   }
   // (a locked jet can be picked to look at: parked in a darkened shelter, its weapons all shown, no pentagons, and
   // which mission unlocks it; it is never the jet to fly: PLAY goes back to the last one that can be flown)

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { paletteKey, paletteGeo, paletteMat } from './palette.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Low-detail versions of the enemy's aircraft and ground things, made from the models themselves at load (nothing more to
@@ -38,7 +39,7 @@ function plain(o, M) {
   return out;
 }
 // the same vertices made one (the baked models list every triangle's corners on their own)
-function weld(g) {
+export function weld(g) {
   const names = Object.keys(g.attributes), at = names.map(k => g.attributes[k]), n = at[0].count, size = Math.max(16, 2 ** Math.ceil(Math.log2(n * 2)));
   const bits = at.map(a => new Uint32Array(a.array.buffer, a.array.byteOffset, a.array.length)), table = new Int32Array(size).fill(-1), to = new Uint32Array(n), keep = [];
   for (let i = 0; i < n; i++) {
@@ -153,6 +154,17 @@ export function shadowCopies(o, layer) {
   return (fn) => { for (const [m, g, l] of list) if (m.geometry === g) m.geometry = l; fn(); for (const [m, g, l] of list) if (m.geometry === l) m.geometry = g; };
 }
 
+// a finished level's plain-coloured pieces (each its own material) as one mesh (palette.js)
+function joined(list) {
+  const by = new Map(), out = [];
+  for (const q of list) { const k = q.geo.attributes.normal ? paletteKey(q.mat) : null; if (k === null) { out.push(q); continue; } const id = [q.at, q.order, k].join('|'); by.has(id) ? by.get(id).push(q) : by.set(id, [q]); }
+  for (const l of by.values()) {
+    if (l.length < 2) { out.push(...l); continue; }
+    const geo = paletteGeo(l.map(q => ({ geo: q.geo, mat: q.mat }))); geo.computeBoundingSphere(); out.push({ ...l[0], geo, mat: paletteMat(l[0].mat) });
+  }
+  return out;
+}
+
 // the levels of a model as it stands (hidden things left out): per level a list of { geo, mat, at }, `at` the turning node
 // (turn(o): a turret, a radar dish, a propeller) it rides, counted in the order they come in the model, -1 the model
 // itself. At the smallest level nothing turns: all one. Made once for a model
@@ -188,7 +200,7 @@ export function lodLevels(proto, turn = () => false, flat = false) {   // (flat:
     // (what turns is held closer: guns and launch rails are thin)
     from = from.map(q => ({ ...q, geo: reduce(q.geo, OFF * (q.at < 0 ? 1 : 0.4) * big / px, last) })).filter(q => q.geo.index.count);
     for (const q of from) q.geo.computeBoundingSphere();
-    levels.push(from);
+    levels.push(joined(from));
   });
   const tris = [base, ...levels].map(l => l.reduce((n, q) => n + q.geo.index.count / 3, 0));
   if (!flat) { proto.updateMatrixWorld(true); proto.traverse(m => { if (okMesh(m)) bit(m.geometry, scaleOf(m), big, 0); }); }

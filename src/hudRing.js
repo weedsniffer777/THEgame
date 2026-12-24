@@ -1,9 +1,10 @@
+import { view } from './view.js';
 import * as THREE from 'three';
 
 // A thin ring around the reticle. Each item (for now: the nearest enemy) is a pointer on the ring toward something
 // outside it or off screen: a red triangle with the aircraft type and distance just outside. Items are generic
 // ({ pos, kind, label }) so friendlies and missile warnings can live on the same ring later.
-const R = typeof innerHeight !== 'undefined' && innerHeight < 560 ? 104 : 132;   // ring radius (px; short screens keep the smaller one)
+const R = view.h < 560 ? 104 : 132;   // ring radius (px; short screens keep the smaller one)
 const RM = 40;                         // the missile warnings' own ring (px): just round the reticle, never drawn
 const _v = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _f = new THREE.Vector3(), _u = new THREE.Vector3();
 // which way a missile is as seen from above, turned to where the view faces: 0 ahead (up on the ring), clockwise, pi
@@ -44,8 +45,8 @@ export function createRing(root) {
       for (const it of items) {
         _v.subVectors(it.pos, camera.position).applyQuaternion(_q);          // camera space: x right, y up, -z ahead
         const s = _s.copy(_v).applyMatrix4(camera.projectionMatrix);
-        const sx = (s.x * 0.5) * innerWidth, sy = -(s.y * 0.5) * innerHeight;
-        const behind = _v.z > 0, scr = [innerWidth / 2 + sx - center[0], innerHeight / 2 + sy - center[1]];
+        const sx = (s.x * 0.5) * view.w, sy = -(s.y * 0.5) * view.h;
+        const behind = _v.z > 0, scr = [view.w / 2 + sx - center[0], view.h / 2 + sy - center[1]];
         const ang = String(it.kind).startsWith('msl') ? bearing(it.pos, camera)       // (missiles: the direction seen from above)
           : behind ? Math.atan2(_v.x, _v.y) : Math.atan2(scr[0], -scr[1]);           // 0 = up, clockwise
         // (a missile already inside the small ring needs no pointer to it: it's right there)

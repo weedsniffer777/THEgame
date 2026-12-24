@@ -1,3 +1,4 @@
+import { view, readView } from './view.js';
 import './zoomRect.js';
 import { realm, begin, end, onEnd, rawTimeout } from './realm.js';
 import * as THREE from 'three';
@@ -365,7 +366,7 @@ hostile.PLAYER.stealth = PCFG.stealth ?? 1;   // (the F-35: seen and engaged fro
   states.push({ airbrake: 1 }, { canopy: 1 }, { flaps: 1 }, { mach: 2 }, { aoa: 20 }, { gunDoor: 1 }, { bays: 1 }, { fold: 1 });   // (bays: the F-35's weapon bay doors; fold: its parked wing fold; gunDoor: the F-22's, over its cannon)
   // (left alone: a rocket pod's rocket tips (each hidden as it fires), number decals, damage plates)
   const skip = (o) => { for (let p = o; p; p = p.parent) if (p.userData.tips?.includes(o) || p.userData.decal || p.userData.cap) return true; return false; };
-  bakeRigid(jet.model, { skip, probe: (check) => {
+  bakeRigid(jet.model, { skip, palette: true, probe: (check) => {
     for (const st of states) { Object.assign(V, { active: true, cycle: false, pitch: 0, roll: 0, yaw: 0, airbrake: 0, engine: 1, aoa: 0, gear: 1, canopy: 0, mach: 0, flaps: 0, bays: 0, fold: 0, gunDoor: 0 }, st); for (let k = 0; k < 4; k++) jet.animate(ac, k * 0.1); check(); }
     for (const k of Object.keys(V)) delete V[k];
     Object.assign(V, saved);
@@ -1003,7 +1004,7 @@ const aimSpot = { at: () => { const c = screenOf(tv.copy(camera.position).addSca
 const foeSpot = (d) => ({ at: () => {
   if (!d || !d.alive || d.hidden) return null;
   const c = screenOf(d.obj.position);
-  if (c && c[0] > 40 && c[0] < innerWidth - 40 && c[1] > 50 && c[1] < innerHeight - 40) return [c[0], c[1] - 10, 44];
+  if (c && c[0] > 40 && c[0] < view.w - 40 && c[1] > 50 && c[1] < view.h - 40) return [c[0], c[1] - 10, 44];
   const p = ringPointer(); return p && [p[0], p[1], 36];
 } });
 // one keycap row: every frame `add(dt)` is how much it fills (0..1 a frame); full: the row pulses, then `then`
@@ -1039,12 +1040,12 @@ function tutSpot(d, text, then) {
   tut.showT = 3.4; tut.after = then;                        // (the game never stops)
 }
 // spotlights on our missiles in flight (up to three)
-const missileSpots = () => [0, 1, 2].map(k => ({ at: () => { const m = weapons.S.missiles.filter(m => m.owner === 'player')[k]; const c = m && screenOf(m.p); return c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight ? [c[0], c[1], 26] : null; } }));
+const missileSpots = () => [0, 1, 2].map(k => ({ at: () => { const m = weapons.S.missiles.filter(m => m.owner === 'player')[k]; const c = m && screenOf(m.p); return c && c[0] > 0 && c[0] < view.w && c[1] > 0 && c[1] < view.h ? [c[0], c[1], 26] : null; } }));
 // touch: no keycaps; the spotlight goes darker and an arrow points at the control to use
 const TDIM = 0.6;
 // (a box in the middle of the screen; a finger drags across it one way, then the other)
 // (on a short screen it starts below the line, not under it)
-const steerBox = () => { const y = Math.max(innerHeight * 0.3, 132); return [innerWidth * 0.28, y, innerWidth * 0.44, innerHeight * 0.76 - y]; };
+const steerBox = () => { const y = Math.max(view.h * 0.3, 132); return [view.w * 0.28, y, view.w * 0.44, view.h * 0.76 - y]; };
 const steerAt = () => { const b = steerBox(); return [b[0] + b[2] / 2, b[1] + b[3] / 2]; };
 const thrRect = () => document.querySelector('.t-throttle')?.getBoundingClientRect();
 // (beside the lever, above and below the arrow pointing at it: up to speed up, down to slow down)
@@ -1054,12 +1055,12 @@ const FIRE_KEYS = () => { const c = bindings.fire.filter(Boolean).map(capOf); re
 // touch: which side an arrow comes from, by where the control sits (the layout can be changed in the settings)
 const fromFor = (sel) => () => {
   const r = document.querySelector(sel)?.getBoundingClientRect(); if (!r) return 0;
-  const cx = r.left + r.width / 2, cy = r.top + r.height / 2, W = innerWidth;
-  const low = cy > innerHeight * 0.62;                     // (low in a corner: from above, clear of the buttons beside it)
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2, W = view.w;
+  const low = cy > view.h * 0.62;                     // (low in a corner: from above, clear of the buttons beside it)
   if (cx < W * 0.3) return low ? 315 : 0; if (cx > W * 0.7) return low ? 225 : 180;
-  return cy > innerHeight / 2 ? (cx < W / 2 ? 225 : 315) : (cx < W / 2 ? 135 : 45);
+  return cy > view.h / 2 ? (cx < W / 2 ? 225 : 315) : (cx < W / 2 ? 135 : 45);
 };
-const tutSide = (r) => r.left + r.width / 2 < innerWidth / 2 ? 1 : -1;   // the throttle on the left: arrows come from the right
+const tutSide = (r) => r.left + r.width / 2 < view.w / 2 ? 1 : -1;   // the throttle on the left: arrows come from the right
 function tutorialStep(dt) {
   if (!mission || tut.step === 'off') return;
   if (TVT) { tvStep(dt); return; }
@@ -1211,7 +1212,7 @@ function tutorialStep(dt) {
         weapons.setFiring(false);
         overlay.say('Destroy the remaining enemies!');
         // no spotlight while any of them is in view; if none is, the map and the ring's pointer to the nearest
-        const inView = weapons.drones.some(d => { if (!d.alive || d.falling) return false; const c = screenOf(d.obj.position); return c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight; });
+        const inView = weapons.drones.some(d => { if (!d.alive || d.falling) return false; const c = screenOf(d.obj.position); return c && c[0] > 0 && c[0] < view.w && c[1] > 0 && c[1] < view.h; });
         overlay.spot(inView ? [] : [{ sel: '#minimap', pad: 4 }, { at: () => { const q = ringPointer(); return q && [q[0], q[1], 36]; } }], 0.3);
         tutFinished = true; save.tutorialDone = true; writeSave();   // (done: from here every later load starts in the lobby)
         tut.showT = 3; tut.after = () => { tut.step = 'off'; };
@@ -1244,11 +1245,11 @@ function agDown() { return !!practice && practice.items.every(it => !it.alive); 
 function agHold(on) { mission?.setHold?.(on); for (const b of bases) if (b.side === 'foe' && !b.practice) b.hold = on; }
 // (a spotlight on the nearest target, while it's on screen)
 // (spotlights on our bombs in the air (up to three), as the missiles': the bomb lessons follow them down)
-const bombSpots = () => [0, 1, 2].map(k => ({ at: () => { const b = weapons.S.bombs?.[k], c = b && screenOf(b.obj.position); return c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight ? [c[0], c[1], 22] : null; } }));
+const bombSpots = () => [0, 1, 2].map(k => ({ at: () => { const b = weapons.S.bombs?.[k], c = b && screenOf(b.obj.position); return c && c[0] > 0 && c[0] < view.w && c[1] > 0 && c[1] < view.h ? [c[0], c[1], 22] : null; } }));
 // (off screen: the ring's pointer toward it, as the air-to-air lessons do for a bomber)
 const groundSpot = (r = 34) => ({ at: () => {
   const it = agTarget(), c = it && screenOf(it.pos);
-  if (c && c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight) return [c[0], c[1], r];
+  if (c && c[0] > 0 && c[0] < view.w && c[1] > 0 && c[1] < view.h) return [c[0], c[1], r];
   const p = it && ringPointer(); return p && [p[0], p[1], 36];
 } });
 // The thrust-vectoring lesson (TVT): first the speed to keep under (the speed tape lit, ~2.5 s), then, while too fast,
@@ -1404,7 +1405,7 @@ function agStep(dt) {
         const b = bases.find(q => q.side === 'foe' && !q.convoy);
         if (b) { tut.camD = baseTarget(b); tut.camT = 3.5; }
         overlay.say('Destroy the units at the enemy base to destroy it!');
-        overlay.spot(b ? [{ at: () => { const c = screenOf(b.centre); return c && (innerHeight < 560 ? [c[0], c[1] - 6, 44] : [c[0], c[1] - 20, 70]); } }] : [], 0.3);
+        overlay.spot(b ? [{ at: () => { const c = screenOf(b.centre); return c && (view.h < 560 ? [c[0], c[1] - 6, 44] : [c[0], c[1] - 20, 70]); } }] : [], 0.3);
         tut.showT = 4.5; tut.after = () => { tut.step = 'off'; };
       }
       break;
@@ -1461,8 +1462,8 @@ function trackTarget() {
   // (the gun's target among them, no better than any other) or an enemy base (its middle, the view turning to the base
   // as a whole, a little over it), on an equal footing; none there, a single ground target (a boxed one: in sight), the
   // view on it alone; else the gun's target, else the nearest aircraft
-  let mid = null, mp = innerHeight / 3;
-  const consider = (t, p) => { const q = screenOf(p); if (!q) return; const px = Math.hypot(q[0] - innerWidth / 2, q[1] - innerHeight / 2); if (px < mp) { mp = px; mid = t; } };
+  let mid = null, mp = view.h / 3;
+  const consider = (t, p) => { const q = screenOf(p); if (!q) return; const px = Math.hypot(q[0] - view.w / 2, q[1] - view.h / 2); if (px < mp) { mp = px; mid = t; } };
   for (const d of weapons.drones) if (ok(d)) consider(d, d.obj.position);
   for (const b of bases) if (b.side === 'foe' && !b.convoy) { const t = baseTarget(b); if (t.alive) consider(t, t.pos); }
   if (mid) return mid;
@@ -1520,10 +1521,10 @@ addEventListener('mousemove', e => {
 addEventListener('keydown', e => { if (e.code === 'Escape' && !locked && !over()) setRunning(false); });   // (no pausing once the mission is over)
 function cursorSteer(dt) {
   if (locked || cursorX === null || isTouch) return;   // phones fake mouse moves on taps: never steer from those
-  const s = Math.min(innerWidth, innerHeight) / 2;
+  const s = Math.min(view.w, view.h) / 2;
   const dead = (v) => Math.sign(v) * Math.max(Math.abs(v) - 0.06, 0);
-  mouseDX += dead((cursorX - innerWidth / 2) / s) * 900 * dt;
-  mouseDY += dead((cursorY - innerHeight / 2) / s) * 900 * dt;
+  mouseDX += dead((cursorX - view.w / 2) / s) * 900 * dt;
+  mouseDY += dead((cursorY - view.h / 2) / s) * 900 * dt;
 }
 addEventListener('contextmenu', e => e.preventDefault());
 
@@ -1787,26 +1788,26 @@ function distText(m) {
 // (in front of the camera, tested in its own space: with the reversed depth buffer the projected z no longer says,
 // and points behind it would show mirrored in front)
 const _vs = new THREE.Vector3(), ahead = (p) => _vs.copy(p).applyMatrix4(camera.matrixWorldInverse).z < -camera.near;
-function screenOf(p) { if (!ahead(p)) return null; _p.copy(p).project(camera); return [(_p.x * 0.5 + 0.5) * innerWidth, (-_p.y * 0.5 + 0.5) * innerHeight]; }
+function screenOf(p) { if (!ahead(p)) return null; _p.copy(p).project(camera); return [(_p.x * 0.5 + 0.5) * view.w, (-_p.y * 0.5 + 0.5) * view.h]; }
 // a guided bomb's box as drawn: its middle on the screen and half its side in px (null: its middle is behind us)
 function boxOnScreen(gb) {
   const c = screenOf(gb.p); if (!c) return null;
   const e = screenOf(_p.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(gb.r).add(gb.p));
-  return { x: c[0], y: c[1], r: e ? THREE.MathUtils.clamp(Math.hypot(e[0] - c[0], e[1] - c[1]), 14, innerHeight * 0.45) : 14 };
+  return { x: c[0], y: c[1], r: e ? THREE.MathUtils.clamp(Math.hypot(e[0] - c[0], e[1] - c[1]), 14, view.h * 0.45) : 14 };
 }
 // (the lock uses that very box: how far a point is from its middle, 1 at its edge; undefined with the box out of view)
 weapons.S.boxAt = (gb, pos) => {
-  const b = boxOnScreen(gb); if (!b || b.x + b.r < 0 || b.x - b.r > innerWidth || b.y + b.r < 0 || b.y - b.r > innerHeight) return undefined;
+  const b = boxOnScreen(gb); if (!b || b.x + b.r < 0 || b.x - b.r > view.w || b.y + b.r < 0 || b.y - b.r > view.h) return undefined;
   const q = screenOf(pos); return q ? Math.max(Math.abs(q[0] - b.x), Math.abs(q[1] - b.y)) / b.r : 9;
 };
-function onScreen(p) { const q = screenOf(p); return !!q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight; }
+function onScreen(p) { const q = screenOf(p); return !!q && q[0] >= 0 && q[0] <= view.w && q[1] >= 0 && q[1] <= view.h; }
 const xray = createXray(document.getElementById('xray'), jet.damage, { ...PART_HP, body: BODY_HP }, renderer, jet.model);
 const iasEl = document.getElementById('ias'), gEl = document.getElementById('gload');
 function place(el, worldPoint) {
   const vis = ahead(worldPoint);
   _p.copy(worldPoint).project(camera);
-  el.style.display = vis ? '' : 'none';
-  if (vis) el.style.transform = `translate(${(_p.x * 0.5 + 0.5) * innerWidth}px, ${(-_p.y * 0.5 + 0.5) * innerHeight}px)`;
+  const dis = vis ? '' : 'none'; if (el.style.display !== dis) el.style.display = dis;
+  if (vis) el.style.transform = `translate(${(_p.x * 0.5 + 0.5) * view.w}px, ${(-_p.y * 0.5 + 0.5) * view.h}px)`;
 }
 let gStrain = 0, gTime = 0, breakupT = 0.6;
 // a missile coming at us: the screen's edges go red, deeper the closer it is (main.js ring block); a new one brings up
@@ -2110,7 +2111,7 @@ function flareHud() {
 function flarePlace() {   // (just left of the weapon panel, whatever its width)
   const a = document.getElementById('arms'); if (!a || flareBox.hidden) return;
   const r = a.getBoundingClientRect(), hk = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hk')) || 1;
-  flareBox.style.right = `${(innerWidth - r.left) / hk + 14}px`;
+  flareBox.style.right = `${(view.w - r.left) / hk + 14}px`;
 }
 addEventListener('resize', () => requestAnimationFrame(flarePlace));
 function guideDraw() {
@@ -2161,7 +2162,7 @@ function hud(dt = 1 / 60) {
     const nosePt = gb ? _n.copy(gb.p) : W.seekDir && jet.helmet ? _n.copy(W.seekDir).multiplyScalar(D).add(drawPos) : _n.set(0, 0, 1).applyQuaternion(drawQuat).multiplyScalar(D).add(drawPos);   // (a helmet sight: where the seeker looks, not the nose)
     seekerEl.style.visibility = W.sel === 'bomb' && W.guided && !gb ? 'hidden' : '';
     place(seekerEl, nosePt);
-    let r = Math.tan(W.seekerFov / 2 * Math.PI / 180) / Math.tan(camera.fov / 2 * Math.PI / 180) * innerHeight / 2;
+    let r = Math.tan(W.seekerFov / 2 * Math.PI / 180) / Math.tan(camera.fov / 2 * Math.PI / 180) * view.h / 2;
     if (gb) r = boxOnScreen(gb)?.r ?? 14;
     seekerEl.style.width = seekerEl.style.height = `${2 * r}px`; seekerEl.style.margin = `${-r}px 0 0 ${-r}px`;
     const tracking = W.seeker && !W.locked;
@@ -2184,8 +2185,8 @@ function hud(dt = 1 / 60) {
     if (!d.alive || d.falling || d.hidden || fltHides(d)) continue;
     const m = d.pos.distanceTo(ac.pos); if (m < nearM) { nearM = m; nearD = d; }
     const q = screenOf(d.obj.position);
-    if (q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight) {
-      const px = Math.hypot(q[0] - innerWidth / 2, q[1] - innerHeight / 2); if (px < midPx) { midPx = px; midD = d; }
+    if (q && q[0] >= 0 && q[0] <= view.w && q[1] >= 0 && q[1] <= view.h) {
+      const px = Math.hypot(q[0] - view.w / 2, q[1] - view.h / 2); if (px < midPx) { midPx = px; midD = d; }
     }
   }
   const words = [];   // (the labels up this frame, for declutter below)
@@ -2207,7 +2208,7 @@ function hud(dt = 1 / 60) {
     const txt = el._los && (d === nearD || d === midD || sel) ? distText(d.pos.distanceTo(ac.pos)) : '';
     if (txt !== el._txt) { el._b.innerHTML = txt; el._txt = txt; }
     const quiet = !!d.parked && !(d === nearD || d === midD || sel);
-    { const q = quiet ? null : screenOf(d.obj.position); if (q && q[0] > -60 && q[0] < innerWidth + 60 && q[1] > -20 && q[1] < innerHeight + 40) words.push({ el, x: q[0], y: q[1], w: (d.def.label || 'Fighter').length * 6.8, tag: !!txt, at: (sel ? 0 : d === nearD ? 1e5 : d === midD ? 2e5 : 1e6) + d.pos.distanceTo(ac.pos) }); }
+    { const q = quiet ? null : screenOf(d.obj.position); if (q && q[0] > -60 && q[0] < view.w + 60 && q[1] > -20 && q[1] < view.h + 40) words.push({ el, x: q[0], y: q[1], w: (d.def.label || 'Fighter').length * 6.8, tag: !!txt, at: (sel ? 0 : d === nearD ? 1e5 : d === midD ? 2e5 : 1e6) + d.pos.distanceTo(ac.pos) }); }
     el.classList.toggle('quiet', quiet);   // (an airfield's parked jets: the type word only on the nearest, the one by the middle and the target, not ten in a heap)
     el.classList.toggle('sel', d === W.target);
     // (on the ground (parked, or on its take-off run): the ground targets' red box round it, as big as theirs at that
@@ -2230,7 +2231,7 @@ function hud(dt = 1 / 60) {
   // any distance, unless the ground hides it (looked at again every ~0.3 s each, in turn); bigger the closer
   {
     let n = 0, cNear = null, cMid = null, cNd = Infinity, cMd = Infinity;   // (a convoy's vehicles: the one nearest us and the one nearest the screen's middle carry a distance)
-    const now = performance.now(), cx0 = innerWidth / 2, cy0 = innerHeight / 2;
+    const now = performance.now(), cx0 = view.w / 2, cy0 = view.h / 2;
     if (running && !dead && !ending.on) for (const b of bases) {
       const ours = b.side !== 'foe';   // (ours: only our anti-aircraft guns, boxed in blue)
       // (a ship far off: its boxes would only pile up: just its next vital part's, until we're near)
@@ -2238,7 +2239,7 @@ function hud(dt = 1 / 60) {
       for (const it of b.items) {
         it.seen = false; if (b.ship && (b.fallen || (!clear && it !== farShip))) continue;
         if (!it.alive || it.hard || n >= 150 || ((ours || b.noBox) && it.type !== 'spaag')) continue;   // (noBox: the enemy airfield, only its guns boxed: they shoot at us, but the mission doesn't need them)
-        const q = screenOf(it.pos); if (!q || q[0] < -20 || q[1] < -20 || q[0] > innerWidth + 20 || q[1] > innerHeight + 20) continue;
+        const q = screenOf(it.pos); if (!q || q[0] < -20 || q[1] < -20 || q[0] > view.w + 20 || q[1] > view.h + 20) continue;
         if (!(now < it.losT)) { it.losT = now + 250 + Math.random() * 150; _gb.copy(it.pos).y += Math.min(it.r * 0.5, 4); it.los = weapons.clearLine(_gb, camera.position); }
         if (!it.los) continue;
         it.seen = true;
@@ -2270,7 +2271,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
     if (running && !dead) for (const d of weapons.drones) {
       if (!d.alive || d.falling || d.hidden || fltHides(d)) continue;
       const q = screenOf(d.obj.position);
-      if (q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight) { seen = true; break; }
+      if (q && q[0] >= 0 && q[0] <= view.w && q[1] >= 0 && q[1] <= view.h) { seen = true; break; }
       const dd = d.pos.distanceToSquared(ac.pos); if (dd < nd) { nd = dd; near = d; }
     }
     const items = [];
@@ -2278,7 +2279,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
     const agIt = AGT && !tutFinished && running && !dead ? agTarget() : null;
     if (agIt) {
       const q = screenOf(agIt.pos);
-      if (!(q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight)) items.push({ pos: agIt.pos, kind: 'foe', type: GROUND_WORD[agIt.type] || '', dist: distText(agIt.pos.distanceTo(ac.pos)) });
+      if (!(q && q[0] >= 0 && q[0] <= view.w && q[1] >= 0 && q[1] <= view.h)) items.push({ pos: agIt.pos, kind: 'foe', type: GROUND_WORD[agIt.type] || '', dist: distText(agIt.pos.distanceTo(ac.pos)) });
     }
     // the enemy fighter engaging us (on the attack within 6 km), off screen and nearest us: a pointer with a
     // steady warning triangle; the plain pointer to the nearest enemy then isn't needed for one of them
@@ -2287,7 +2288,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
       if (!d.alive || d.falling || d.hidden || !d.fs || !ENGAGED.has(d.fs.mode) || fltHides(d)) continue;
       const dd = d.pos.distanceTo(ac.pos); if (dd > 6000) continue;
       const q = screenOf(d.obj.position);
-      if (!(q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight)) eng.push([d, dd]);
+      if (!(q && q[0] >= 0 && q[0] <= view.w && q[1] >= 0 && q[1] <= view.h)) eng.push([d, dd]);
     }
     eng.sort((a, b) => a[1] - b[1]).splice(1);   // (only the one nearest us)
     for (const [d, dd] of eng) items.push({ pos: d.obj.position, kind: 'atk', warn: true, type: d.def.label || 'Fighter', dist: distText(dd) });
@@ -2314,7 +2315,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
         if (!b) continue;
         const at = b.centre.clone().setY(b.centre.y + THREE.MathUtils.clamp(ac.pos.y - b.centre.y, BMARK.lo, BMARK.hi));
         const q = screenOf(at);
-        if (q && q[0] >= 0 && q[0] <= innerWidth && q[1] >= 0 && q[1] <= innerHeight) continue;
+        if (q && q[0] >= 0 && q[0] <= view.w && q[1] >= 0 && q[1] <= view.h) continue;
         items.push({ pos: at, kind, star: true, frac: baseShown(b), type: '', dist: distText(at.distanceTo(ac.pos)) });
       }
     }
@@ -2353,7 +2354,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
     mslWarn(mslNear);
     // (round the reticle; with the view turned to a target it stays in the middle of the screen, eased by rig.trackK)
     const rc = screenOf(_n.copy(camera.position).addScaledVector(rig.fwd, D)), tk = rig.trackK || 0;
-    ringHud(rc && tk > 0.001 ? [rc[0] + (innerWidth / 2 - rc[0]) * tk, rc[1] + (innerHeight / 2 - rc[1]) * tk] : tk > 0.5 ? [innerWidth / 2, innerHeight / 2] : rc, items, camera);
+    ringHud(rc && tk > 0.001 ? [rc[0] + (view.w / 2 - rc[0]) * tk, rc[1] + (view.h / 2 - rc[1]) * tk] : tk > 0.5 ? [view.w / 2, view.h / 2] : rc, items, camera);
   }
   // missiles in flight: MSL on each (ours white, or green with the green HUD; the enemy's red), the enemy's with their
   // distance above
@@ -2396,7 +2397,7 @@ const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's 
     const score = (d) => {
       if (!d || !d.alive || d.falling || d.hidden || !weapons.clearLine(ac.pos, d.pos)) return Infinity;
       const q = screenOf(d.obj.position);
-      if (!q || q[0] < 0 || q[0] > innerWidth || q[1] < 0 || q[1] > innerHeight) return Infinity;
+      if (!q || q[0] < 0 || q[0] > view.w || q[1] < 0 || q[1] > view.h) return Infinity;
       const px = Math.hypot(q[0] - c[0], q[1] - c[1]), km = d.pos.distanceTo(ac.pos) / 1000;
       const inGun = km * 1000 <= WEAPONS.gunRange;
       // near the reticle and close by wins; inside gun range counts as twice as near the reticle (a strong
@@ -2509,10 +2510,10 @@ const quality = createQuality((r, d) => { renderer.setPixelRatio(Math.min(fullRa
 onSetting((k) => { if (k === 'quality') quality.mode(); });
 window.__quality = quality;   // (dev)
 function resize() {
-  redraw = 3;
+  redraw = 3; readView();
   document.documentElement.style.setProperty('--hk', hudScale().toFixed(3));   // (the HUD's and the menus' scale: hudFlight.js)
-  renderer.setSize(innerWidth, innerHeight, false);
-  camera.aspect = innerWidth / innerHeight;
+  renderer.setSize(view.w, view.h, false);
+  camera.aspect = view.w / view.h;
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
@@ -2520,6 +2521,7 @@ resize();
 
 let acc = 0, last = performance.now(), gameT = 0;
 function frameBody(now) {
+  readView();
   // halted (halt.js): nothing moves, and nothing is drawn but the frames just after a resize
   if (halt.on && redraw <= 0) { last = now; requestAnimationFrame(frame); return; }
   if (halt.on) redraw--;

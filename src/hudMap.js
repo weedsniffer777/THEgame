@@ -1,3 +1,4 @@
+import { view } from './view.js';
 // Map: the aerial photo in faint greyscale with sparse contour lines (every 250 m, heavier every 1000 m), lakes darker,
 // made once from the terrain data, then a crop of it drawn in a framed square in the top right each frame, north up, with the
 // player as an arrow and enemies as small red ticks. Hold M for the whole region.
@@ -202,13 +203,15 @@ export function createMap(root, terrain) {
   // the big map, while its key is held (main.js: the 'map' binding)
   const setBig = (on) => { held = !!on; big.classList.toggle('on', held); document.body.classList.toggle('bigmap', held); };
   addEventListener('blur', () => setBig(false));
-  let tick = 0;
+  let nextT = 0, forW = 0;
   const update = (ac, drones, missiles) => {
-    if ((tick = (tick + 1) % 2)) return;                      // every other frame is plenty
+    // (~30 times a second, half a beat after the tapes: hudFlight.js)
+    const now = performance.now(), fresh = forW !== view.w * 1e4 + view.h || now > nextT + 100; if (!fresh && now < nextT) return;
+    nextT = fresh ? now + 1000 / 60 : nextT + 1000 / 30; forW = view.w * 1e4 + view.h;
     // (smaller on short phone screens; zoomed with the HUD's scale, --hk, so drawn at that resolution)
     const k = parseFloat(document.documentElement.style.getPropertyValue('--hk')) || 1;
-    resK = k; draw(mc, Math.round(Math.min(210, innerHeight * 0.27 / k)), 9000, ac, drones, missiles); resK = 1;
-    if (held) draw(bc, Math.min(innerWidth, innerHeight) * 0.72, 1e9, ac, drones, missiles);
+    resK = k; draw(mc, Math.round(Math.min(210, view.h * 0.27 / k)), 9000, ac, drones, missiles); resK = 1;
+    if (held) draw(bc, Math.min(view.w, view.h) * 0.72, 1e9, ac, drones, missiles);
   };
   update.setBig = setBig;
   update.setArea = (poly) => { area = poly; };   // the mission area (world [x, z] points), or null

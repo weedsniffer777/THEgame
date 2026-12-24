@@ -12,6 +12,7 @@ const _tp = new THREE.Vector3();
 import { Tracers } from './weapons.js';
 import { PART_HP, BODY_HP, FATAL } from './damage.js';
 import { makeMissile } from './missiles.js';
+import { bakeRigid } from './bake.js';
 import { loadGltfJson } from './gltf.js';
 
 const G = 9.81;
@@ -46,7 +47,7 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg, flares: f
   tracers.mesh.frustumCulled = false;
   scene.add(tracers.mesh);
   const rounds = [];
-  let proto = makeMissile('r60');
+  let proto = makeMissile('r60'); bakeRigid(proto, { palette: true });
   // (the old low-poly heat seeker from the missile pack: far fewer triangles for every enemy missile in the air)
   loadGltfJson('models/weapons/missiles.gltf.json').then(gltf => {
     let src = null; gltf.scene.traverse(o => { if (!src && /Sidewinder/i.test(o.name)) src = o; }); if (!src) return;

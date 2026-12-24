@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { paletteKey, paletteGeo, paletteMat } from './palette.js';
+import { weld } from './lod.js';
 
 // Fewer draw calls, the same picture: meshes that are rigidly attached together (the same parent, nothing moving them
 // on their own) and drawn the same way (the same material, the same vertex attributes and shadow settings) are baked
@@ -7,20 +9,24 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 // its animations (surfaces, gear, doors, engine...) and every mesh whose transform, visibility or vertices change is
 // left alone. Hidden meshes, meshes with children, and anything `skip` says are left alone too.
 // probe(check): put the model through its states, calling check() after each; it must leave the model as it found it.
-export function bakeRigid(root, { probe = null, skip = null } = {}) {
+// palette: plain-coloured pieces of different materials baked together too (palette.js); not for what is simplified later
+// (the enemy's models: lod.js does it to each finished level instead)
+export function bakeRigid(root, { probe = null, skip = null, palette = false } = {}) {
   const nodes = [], meshes = [];
   root.traverse(o => { nodes.push(o); if (o.isMesh) meshes.push(o); });
-  const moving = new Set();
+  const moving = new Set(), look = (m) => [m, m.color?.getHex(), m.emissive?.getHex(), m.emissiveIntensity, m.roughness, m.metalness, m.opacity, m.transparent, m.visible].join(), live = new Set();   // (live: materials the game changes as it goes)
   root.updateMatrixWorld(true);   // (matrices current first: a stale one would look like movement)
   if (probe) {
-    const state = (o) => [o.position.clone(), o.quaternion.clone(), o.scale.clone(), o.visible, o.matrix.clone(), o.geometry?.attributes.position?.version, o.geometry];
+    const state = (o) => [o.position.clone(), o.quaternion.clone(), o.scale.clone(), o.visible, o.matrix.clone(), o.geometry?.attributes.position?.version, o.geometry, o.material];
+    const mats = new Map(); for (const o of meshes) for (const m of [].concat(o.material)) mats.set(m, look(m));
     const snap = new Map(nodes.map(o => [o, state(o)]));
     probe(() => {
+      for (const [m, l] of mats) if (!live.has(m) && look(m) !== l) live.add(m);
       for (const o of nodes) {
         if (moving.has(o)) continue;
         const s = snap.get(o);
         if (!o.position.equals(s[0]) || !o.quaternion.equals(s[1]) || !o.scale.equals(s[2]) || o.visible !== s[3] || !o.matrix.equals(s[4])
-          || o.geometry !== s[6] || o.geometry?.attributes.position?.version !== s[5]) moving.add(o);
+          || o.geometry !== s[6] || o.material !== s[7] || o.geometry?.attributes.position?.version !== s[5]) moving.add(o);
       }
     });
   }
@@ -40,7 +46,8 @@ export function bakeRigid(root, { probe = null, skip = null } = {}) {
     if (!g.attributes.position || g.morphAttributes?.position || g.groups?.length > 1) continue;
     const a = anchorOf(o); if (!a) continue;
     o.userData.__anchor = a;
-    const key = [a.uuid, m.uuid, Object.keys(g.attributes).sort().join(','), o.castShadow, o.receiveShadow, o.renderOrder, o.frustumCulled, o.layers.mask].join('|');
+    const pk = palette && g.attributes.normal && !live.has(m) ? paletteKey(m) : null;   // (plain: with any other plain one)
+    const key = [a.uuid, ...(pk !== null ? [pk] : [m.uuid, Object.keys(g.attributes).sort().join(',')]), o.castShadow, o.receiveShadow, o.renderOrder, o.frustumCulled, o.layers.mask].join('|');
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(o);
   }
@@ -60,9 +67,12 @@ export function bakeRigid(root, { probe = null, skip = null } = {}) {
       }
       return gg;
     });
-    const merged = mergeGeometries(geos);
+    const f = list[0], many = list.some(o => o.material !== f.material);
+    let merged = many ? paletteGeo(geos.map((geo, k) => ({ geo, mat: list[k].material }))) : mergeGeometries(geos);
     if (!merged) continue;
-    const f = list[0], mesh = new THREE.Mesh(merged, f.material);
+    // (every triangle's corners were listed on their own: the ones exactly alike shared again, so the card works each out once)
+    if (Object.values(merged.attributes).every(t => t.array instanceof Float32Array && !t.isInterleavedBufferAttribute)) { merged.setIndex([...Array(merged.attributes.position.count).keys()]); merged = weld(merged); }
+    const mesh = new THREE.Mesh(merged, many ? paletteMat(f.material) : f.material);
     Object.assign(mesh, { castShadow: f.castShadow, receiveShadow: f.receiveShadow, renderOrder: f.renderOrder, frustumCulled: f.frustumCulled, name: 'baked' });
     mesh.layers.mask = f.layers.mask;
     const { __anchor, ...ud } = f.userData; mesh.userData = { ...ud, baked: list.length };

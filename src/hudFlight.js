@@ -1,3 +1,4 @@
+import { view } from './view.js';
 import * as THREE from 'three';
 import '@fontsource/b612-mono/700.css';
 import '@fontsource/rajdhani/700.css';   // (the banners across the screen)
@@ -16,7 +17,7 @@ const DEG = Math.PI / 180;
 
 // the HUD's own scale: drawn for 1280 x 720 and grown with bigger screens (never shrunk: phones keep it as drawn); the
 // flat panels (weapons, X-ray, map, notices, banners) follow it as --hk (style.css), the tapes through their viewBox
-export const hudScale = () => Math.min(1.6, Math.max(1, Math.min(innerWidth / 1280, innerHeight / 720)));
+export const hudScale = () => Math.min(1.6, Math.max(1, Math.min(view.w / 1280, view.h / 720)));
 
 export function createFlightHud(root, { ab = true } = {}) {   // ab: false for a jet without an afterburner (the scale ends at full power)
   const svg = el('svg', { id: 'fhud' }, root);
@@ -66,9 +67,9 @@ export function createFlightHud(root, { ab = true } = {}) {   // ab: false for a
 
   let W = 0, H = 0, L = {}, rawW = 0, rawH = 0;
   function layout() {
-    const k = hudScale(); rawW = innerWidth; rawH = innerHeight;
+    const k = hudScale(); rawW = view.w; rawH = view.h;
     document.documentElement.style.setProperty('--hk', k.toFixed(3));
-    W = innerWidth / k; H = innerHeight / k;   // (in the HUD's own units)
+    W = view.w / k; H = view.h / k;   // (in the HUD's own units)
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     const cx = W / 2, cy = H / 2, off = Math.min(W * 0.25, 330);
     let th = Math.min(250, H * 0.42);
@@ -140,8 +141,12 @@ export function createFlightHud(root, { ab = true } = {}) {   // ab: false for a
   }
 
   const _f = new THREE.Vector3(), _p = new THREE.Vector3(), _r = new THREE.Vector3();
+  let nextT = 0, lastT = 0;
   return function update(ac, camera, rig) {
-    if (rawW !== innerWidth || rawH !== innerHeight) layout();
+    // (~30 times a second is plenty for the tapes and numbers: nothing here is tied to the view)
+    const now = performance.now(), fresh = rawW !== view.w || rawH !== view.h || now > nextT + 100; if (!fresh && now < nextT) return;
+    const since = Math.min(now - lastT, 100) / 1000; lastT = now; nextT = (fresh ? now : nextT) + 1000 / 30;
+    if (rawW !== view.w || rawH !== view.h) layout();
     const metric = settings.units === 'metric';
     const v = units.speed(ac.t.ias), a = units.alt(ac.pos.y);
     if (metric) { tapeTicks(spd, v, 1, 20, 100, 0.65); tapeTicks(alt, a, 1, 50, 250, 0.33); }
@@ -172,7 +177,7 @@ export function createFlightHud(root, { ab = true } = {}) {   // ab: false for a
     // full dry reads 99% (so 100+ means burner); holding for the burner spools it up toward 110, letting go early
     // runs it back down
     const want = !ab ? 20 + 80 * Math.max(0, Math.min(ac.throttle, 1)) : ac.throttle > 1 ? 99 + 11 * Math.min((ac.throttle - 1) / 0.1, 1) : 20 + 79 * Math.max(0, ac.throttle);
-    shownPct = want >= shownPct ? want : Math.max(want, shownPct - 60 * (1 / 60));
+    shownPct = want >= shownPct ? want : Math.max(want, shownPct - 60 * since);
     const pct = Math.round(shownPct);
     thr.txt.textContent = `${pct}%`; thr.txt.classList.toggle('ab', ac.throttle >= 1.1);
     update.pct = pct; update.ab = ac.throttle >= 1.1;      // (touch shows it on its own throttle instead)
