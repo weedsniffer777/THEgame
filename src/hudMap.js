@@ -82,7 +82,12 @@ export function createMap(root, terrain) {
     const g = cv.getContext('2d');
     // the minimap follows the player; the big map (span = whole) shows the entire region
     const whole = span >= extent, [px0, py0] = toPx(ac.pos.x, ac.pos.z);
-    const cx = whole ? MAP / 2 : px0, cy = whole ? MAP / 2 : py0, sp = Math.min(span, extent) / extent * MAP;
+    let cx = whole ? MAP / 2 : px0, cy = whole ? MAP / 2 : py0, sp = Math.min(span, extent) / extent * MAP;
+    // (an area that runs out past the map's edge, over the open sea: the big map frames the area instead)
+    if (whole && area?.some(([x, z]) => { const [a, b] = toPx(x, z); return a < -1 || b < -1 || a > MAP + 1 || b > MAP + 1; })) {
+      const q = area.map(([x, z]) => toPx(x, z)), a = q.map(p => p[0]), b = q.map(p => p[1]), x0 = Math.min(...a), x1 = Math.max(...a), y0 = Math.min(...b), y1 = Math.max(...b);
+      cx = (x0 + x1) / 2; cy = (y0 + y1) / 2; sp = Math.max(x1 - x0, y1 - y0) * 1.06;
+    }
     g.imageSmoothingEnabled = true;
     g.fillStyle = '#2b2e32'; g.fillRect(0, 0, px, px);
     // the map itself, and past its edges mirrored copies of it, the way the terrain continues (no grey void)
@@ -229,7 +234,7 @@ export function createMap(root, terrain) {
     const W = Math.max(1, Math.round((x1 - x0) * k)), H = Math.max(1, Math.round((y1 - y0) * k));
     cv.width = W * dpr; cv.height = H * dpr; cv.style.width = `${W}px`; cv.style.height = `${H}px`;
     const g = cv.getContext('2d'), sc = k * dpr, Q = (p) => { const [u, v] = R(p); return [(u - x0) * sc, (v - y0) * sc]; };
-    g.fillStyle = '#2b2e32'; g.fillRect(0, 0, W * dpr, H * dpr);
+    g.fillStyle = bg?.sea ? SEA : '#2b2e32'; g.fillRect(0, 0, W * dpr, H * dpr);   // (sea: open water past the map's edge)
     g.save(); g.translate(-x0 * sc, -y0 * sc); g.scale(sc, sc); g.rotate(a); g.translate(-start[0], -start[1]);   // (world metres)
     // (bg: another map's plain picture { img, ox, oz, extent }, or 'blank' while it loads; else this map's own)
     if (bg?.img) { g.translate(bg.ox, bg.oz); g.scale(bg.extent / bg.img.naturalWidth, bg.extent / bg.img.naturalHeight); g.imageSmoothingEnabled = true; g.drawImage(bg.img, 0, 0); }

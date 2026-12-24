@@ -631,7 +631,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // how far a point lies outside the map's terrain (0 inside), metres
   const OUT_KM = 6;
   const outside = (p) => { const hx = terrain.w * terrain.s / 2, hz = terrain.h * terrain.s / 2;
-    return Math.max(0, Math.abs(p.x) - hx, Math.abs(p.z) - hz); };
+    return Math.max(0, Math.abs(p.x) - hx, Math.abs(p.z) - hz - (terrain.sea && p.z > 0 ? 8000 : 0)); };   // (the COAST's sea: missions reach 8 km out past its south edge)
   function flyDrone(d, dt) {
     d.dmg.update(dt);
     if (!d.alive) { if ((d.respawn -= dt) <= 0) placeDrone(d); return; }

@@ -182,7 +182,7 @@ const FLEET = (n, types, at, extra = () => false) => { const route = SHIP_ROUTES
 // We come down the fjord out of the mountains. A tiltrotor circles the destroyer, two fighters over the bay.
 export const MISSION14 = {
   map: 'coast', heading: 187, start: { x: -7300, z: 1200, alt: 1500, speed: 220 }, bases: [], layout: [], route: null, convoys: [],
-  areaPoly: [[-19000, -1500], [3500, -1500], [3500, 19000], [-19000, 19000]],
+  areaPoly: [[-24000, -6000], [10000, -6000], [10000, 28000], [-24000, 28000]],   // (well out over the open sea past the map's south edge: at least ~10 km of room round the ships' course)
   ships: [...FLEET(4, ['destroyer', 'frigate', 'frigate'], 0.02), ...FLEET(4, ['frigate'], 0.02).map(s => ({ ...s, along: -3000 }))],
   fighters: [
     { over: [-6500, 12500], out: 1500, a: 0.4, r: 1800, up: 1500 }, { over: [-6500, 12500], out: 1500, a: 0.4 + Math.PI, r: 1800, up: 1900 },
@@ -196,7 +196,7 @@ export const MISSION14 = {
 // the deck and take off over the bow as we come near. We come in from the open sea.
 export const MISSION15 = {
   map: 'coast', heading: 283, start: { x: 5200, z: 17200, alt: 1300, speed: 220 }, bases: [], layout: [], route: null, convoys: [],
-  areaPoly: [[-19200, 2500], [9500, 2500], [9500, 19200], [-19200, 19200]],
+  areaPoly: [[-24000, -1000], [14000, -1000], [14000, 28000], [-24000, 28000]],
   ships: FLEET(4, ['carrier', 'destroyer', 'frigate', 'frigate'], 0.32, t => t !== 'carrier'),
   fighters: [
     { over: [-8900, 14000], out: 1200, a: 0.5, r: 1800, up: 1700, light: true }, { over: [-8900, 14000], out: 1200, a: 0.5 + Math.PI, r: 1800, up: 2100, light: true },

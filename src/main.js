@@ -2901,7 +2901,7 @@ if (MODE === 'lobby') {
         pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], bases: [...L.baseSpots.map(b => ({ p: [b.x, b.z], foe: true, noRing: !!GC.airfield, guns: baseMarkers(b.x, b.z, b.heading, GC.layout, { aa: b.aa, aaPick: b.aaPick, sams: b.sams, patrols: [], extra: b.extra }) })),
           ...L.ships.map((s, i) => ({ p: [s.x, s.z], foe: true, noRing: true, ship: s.dir, wake: s.wake, course: s.course, oval: L.ships.findIndex(q => q.route === s.route) === i ? s.oval : null, size: s.type === 'carrier' ? 1.3 : s.type === 'destroyer' ? 0.95 : 0.75 })),
           ...(GC.ridgeSams || []).map(([x, z]) => ({ p: [x, z], foe: true, noRing: true, guns: [[x, z, false]] }))], foes,
-        fit: L.ships.length ? [L.start, ...L.ships.flatMap(s => s.oval)] : [...L.area, L.start, ...BS, ...foes.map(f => f.slice(0, 2))], pad: 1300, res, bg: m2Pic.complete && m2Pic.naturalWidth ? { img: m2Pic, ox: -20000, oz: -20000, extent: 40000 } : 'blank' });   // (the whole area in view, a margin round it; ships: closer in, us and the course they sail)
+        fit: L.ships.length ? [L.start, ...L.ships.flatMap(s => s.oval)] : [...L.area, L.start, ...BS, ...foes.map(f => f.slice(0, 2))], pad: 1300, res, bg: m2Pic.complete && m2Pic.naturalWidth ? { img: m2Pic, ox: -20000, oz: -20000, extent: 40000, sea: GC.map === 'coast' } : 'blank' });   // (the whole area in view, a margin round it; ships: closer in, us and the course they sail)
       return;
     }
     const S = WORLD.spawn, hd = S.heading * Math.PI / 180;
