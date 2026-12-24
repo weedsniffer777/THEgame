@@ -1901,7 +1901,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     // wingtip vortices: thin ribbons from each intact wingtip at high G, or at a high angle of attack whatever the G (slow,
     // hard pulls, post-stall stunts; a little airflow is enough) (none from a tip that has broken off)
     const aoaV = sm(11, 22, Math.abs(ac.t.aoa || 0)) * sm(45, 100, ac.t.ias || 0);
-    const kv = Math.max(sm(5.5, 8.5, ac.t.g || 0) * fast, aoaV) * humid;
+    const kv = S.tips ?? Math.max(sm(5.5, 8.5, ac.t.g || 0) * fast, aoaV) * humid;   // (S.tips: how strong they are whatever we do: the scene editor)
     [1, -1].forEach((sx, l) => {
       if (kv < 0.05 || gone('wingOuter' + (sx > 0 ? 'L' : 'R'))) { vortices.cut(l); return; }
       const tp = jet.fx?.tips?.[l] || [sx * 4.15, 1.3, -1.75];
@@ -1985,11 +1985,11 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     }
     lastC[l] = p.clone();
   }
-  function contrailsStep(pos, quat, playerAlive) {
+  function contrailsStep(pos, quat, playerAlive, force = null) {   // (force: how strong ours is whatever the height: the scene editor)
     const sm2 = (y) => THREE.MathUtils.smoothstep(y, CONTRAIL_ALT, CONTRAIL_FULL) * (1 - THREE.MathUtils.smoothstep(y, CONTRAIL_TOP, CONTRAIL_OFF));
     // ours: from between the two nozzles, or one from each
     const CGc = jet.cg || CG;
-    CTS.forEach((CT, i) => { _ct.set(CT[0], CT[1], CT[2]).sub(CGc).applyQuaternion(quat).add(pos); contrailPoint(i, _ct, playerAlive ? sm2(pos.y) : 0); });
+    CTS.forEach((CT, i) => { _ct.set(CT[0], CT[1], CT[2]).sub(CGc).applyQuaternion(quat).add(pos); contrailPoint(i, _ct, playerAlive ? force ?? sm2(pos.y) : 0, S.trailGap); });
     for (const d of flying) {
       const l0 = lineOf.get(d), owner = trailOwners.find(o => o.key === d);
       const k = d.alive && !d.falling ? sm2(d.pos.y) : 0;
@@ -2275,7 +2275,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     },
     // a fresh start (a restart, a replay): nothing left of the last run's explosions, smoke, fires, trails or anything
     // still in the air
-    clearFx() { ribbons.clear();
+    clearFx() { ribbons.clear(); cfx.length = 0; lastC.length = 0;
       S.fx.length = 0; fires.length = 0;
       for (const m of S.missiles) { m.trail.live = false; scene.remove(m.obj); } S.missiles = [];
       for (const r of S.rocketsInFlight) scene.remove(r.obj); S.rocketsInFlight = []; S.rocketSmoke = []; S.podBlasts = [];

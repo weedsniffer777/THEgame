@@ -3,7 +3,7 @@ import { createNightLights } from './nightLights.js';
 import { createAirfieldLights } from './airfields.js';
 import { FOG_GLSL, fogUniforms } from './sky.js';
 import { WORLD } from '../config.js';
-import { uncountedFetch } from '../ui/loading.js';
+import { rawFetch as uncountedFetch } from '../rawFetch.js';
 import { SEAS, flood } from './sea.js';
 
 // Real terrain from a heightmap, drawn as a quadtree of instanced grid patches (CDLOD):
@@ -41,12 +41,17 @@ export async function loadTerrain(base) {
   if (sea) heights.sea = flood(heights, meta, sea);   // (COAST: the GORGE's southern end sunk under a sea)
   const t = new Terrain(meta, heights, color);
   // (night in this run: where the towns are, for their lights)
-  if (fogUniforms.uNight.value > 0.01) {
+  if (fogUniforms.uNight.value > 0.01) await lightUp(t, base);
+  return t;
+}
+// the towns' and the airfields' lights, on a map already in
+export async function lightUp(t, base) {
+  const name = mapName(base);
+  {
     const L = await new THREE.TextureLoader().loadAsync(filesOf(base) + 'lights.webp').catch(() => null);
     if (L) { L.flipY = false; L.wrapS = L.wrapT = THREE.MirroredRepeatWrapping; t.uniforms.uLights.value = L; t.group.add(t.lights = createNightLights(t, L.image)); }
     const A = createAirfieldLights(t, name); if (A) t.group.add(A);
   }
-  return t;
 }
 // a map's files, fetched once per page and kept (the last few maps): the lobby fetches free flight's picked map in the
 // background (prefetchTerrain), so START finds it already in, as the Engadin the lobby stands on always is; a run

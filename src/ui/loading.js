@@ -9,6 +9,7 @@
 import { DefaultLoadingManager as M } from 'three';
 import { rawRaf, rawTimeout } from '../realm.js';
 
+import { rawFetch } from '../rawFetch.js';
 const el = document.getElementById('loading'), bar = el.querySelector('i s');
 const KEY = 'thegame.loadtimes';
 // (first time on a device: rough shares from a test machine)
@@ -32,7 +33,6 @@ const net = { pending: new Map(), done: 0, total: 0, last: 0, ops: 0, opsDone: 0
 let nid = 0;
 const start = (w) => { const id = ++nid; net.pending.set(id, w); net.total += w; net.ops++; net.last = performance.now(); return id; };
 const finish = (id) => { const w = net.pending.get(id); if (w == null) return; net.pending.delete(id); net.done += w; net.opsDone++; net.last = performance.now(); };
-const rawFetch = window.fetch.bind(window);
 // (a fetch the loading screen doesn't wait for: free flight's map fetched in the lobby's background)
 export const uncountedFetch = rawFetch;
 // A plain GET (every file the game loads) is fetched whole, body and all, within a time limit, and tried again

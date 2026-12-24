@@ -140,10 +140,11 @@ function cirrus() {
   return cirrusTex;
 }
 
+export const OPEN_SKY = { value: 0 };
 export function createSky() {
   const mat = new THREE.ShaderMaterial({
     uniforms: { ...fogUniforms, uZenith: { value: SKY.zenith }, uHorizon: { value: SKY.horizon }, uGround: { value: new THREE.Vector3(0.166, 0.17, 0.131) }, uAnti: { value: SKY.anti },   // (uGround: the aerial photo's average, linear)
-      uMilky: NIGHT_TEX.milky, uMoon: NIGHT_TEX.moon, uHasNight: NIGHT_TEX.has, uCirrus: { value: cirrus() } },
+      uMilky: NIGHT_TEX.milky, uMoon: NIGHT_TEX.moon, uHasNight: NIGHT_TEX.has, uCirrus: { value: cirrus() }, uOpen: OPEN_SKY },
     vertexShader: /* glsl */`
       varying vec3 vDir;
       void main() {
@@ -153,7 +154,7 @@ export function createSky() {
       }`,
     fragmentShader: /* glsl */`
       uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGround; uniform vec3 uAnti;
-      uniform sampler2D uMilky; uniform sampler2D uMoon; uniform float uHasNight; uniform sampler2D uCirrus;
+      uniform sampler2D uMilky; uniform sampler2D uMoon; uniform float uHasNight; uniform sampler2D uCirrus; uniform float uOpen;
       varying vec3 vDir;
       ${FOG_GLSL}
       void main() {
@@ -163,6 +164,7 @@ export function createSky() {
         const float R = 6371000.0;
         float H = max(cameraPosition.y - 1800.0, 50.0);              // (height above the valleys' general level)
         float dip = -sqrt(max(2.0 * H / R, 0.0));
+        if (uOpen > 0.5) { float q = rd.y - dip; rd.y = dip + 0.02 + 0.5 * (q + sqrt(q * q + 0.01)); }   // (no ground at all, the scene editor's 'Sky only': no horizon line, the haze simply carries on down)
         float up = max((rd.y - dip) / (1.0 - dip), 0.0);
         float ws = warmSide(rd);                                     // (dawn and dusk: 1 on the sun's side, 0 opposite; else 1)
         vec3 col = mix(mix(uFogCool * 1.12, uHorizon, ws), uZenith, pow(up, mix(0.62, mix(0.5, 0.36, uTwilight), ws)));
