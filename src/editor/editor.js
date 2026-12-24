@@ -437,4 +437,4 @@ function sane(s) {
 $('#undo').addEventListener('click', () => walk(-1)); $('#redo').addEventListener('click', () => walk(1)); $('#hide').addEventListener('click', () => clean(true));
 let first = null; try { first = sane(JSON.parse(localStorage.getItem('jet-editor'))); } catch { /* (the first visit) */ }
 window.__editor = { get S() { return S; }, get jets() { return jets; }, camera, renderer, scene, shoot, draw, open, select, SCENES, fromStart, busy: () => busy, panel };   // (dev)
-fit(); panel(); await open(first || fresh()); keep(); requestAnimationFrame(frame); canvas.focus({ preventScroll: true });
+fit(); panel(); open(first || fresh()).then(() => { keep(); requestAnimationFrame(frame); canvas.focus({ preventScroll: true }); });
