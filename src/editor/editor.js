@@ -380,7 +380,7 @@ function picturePanel() {
     choice('', Object.entries(SHAPES).map(([k, s]) => [k, s[0]]), () => S.shape, k => { S.shape = k; fit(); panel(); dirty = true; keep(); })];
   const s = el('select', { ariaLabel: 'Size', style: 'margin-top:6px' }, ...SHAPES[S.shape][2].map(([w, h], i) => el('option', { value: i, textContent: `${w} × ${h} pixels`, selected: i === size }))); s.addEventListener('change', () => { size = +s.value; });
   out.push(s, tick('No backdrop (see-through)', () => noBack, v => { noBack = v; }), press('Save picture', save, { className: 'main' }),
-    h2('Start from'), el('div', { className: 'grid two' }, ...SCENES.map(p => press(p.name, async () => { if (busy) return; await open(fromStart(p)); keep(); })), press('Empty sky', async () => { if (busy) return; await open(fresh()); keep(); })),
+    h2('Scenes'), el('div', { className: 'grid two' }, ...SCENES.map(p => press(p.name, async () => { if (busy) return; await open(fromStart(p)); keep(); })), press('Empty sky', async () => { if (busy) return; await open(fresh()); keep(); })),
     h2('Share the scene'), el('div', { className: 'grid two' }, press('Copy as text', copyScene), press('Open from text', pasteScene), press('Credits', credits)));
   return out;
 }
