@@ -16,9 +16,11 @@ export class CameraRig {
     // target tracking: the view (not the aim the jet follows) turns toward trackPt, blended in by trackK (0..1)
     this.trackPt = null; this.trackK = 0;
     this.view = new THREE.Quaternion(); this._vq = new THREE.Quaternion();
+    this.roll = 0;                                   // rad/s: how fast it is rolling itself upright
+    this.seen = new THREE.Quaternion(); this.aimWas = new THREE.Quaternion(); this.fresh = true;   // (the last frame's view and aim)
   }
 
-  reset(planeQuat) { this.aim.copy(planeQuat).multiply(FLIP); this.axes(); }
+  reset(planeQuat) { this.aim.copy(planeQuat).multiply(FLIP); this.axes(); this.roll = 0; this.fresh = true; }
 
   axes() {
     this.fwd.set(0, 0, -1).applyQuaternion(this.aim);
@@ -29,7 +31,8 @@ export class CameraRig {
   look(dx, dy) {
     const s = this.cfg.sensitivity * (this.camera.fov / this.cfg.fov);
     this.axes();
-    if (Math.abs(this.up.y) > 0.2) _a.set(0, Math.sign(this.up.y), 0); else _a.copy(this.up);
+    // sideways turns about the world's vertical, changing over smoothly to the view's own near straight up or down
+    _a.set(0, this.up.y < 0 ? -1 : 1, 0).lerp(this.up, 1 - THREE.MathUtils.smoothstep(Math.abs(this.up.y), 0.1, 0.5)).normalize();
     this.aim.premultiply(_q.setFromAxisAngle(_a, -dx * s));
     this.aim.multiply(_q.setFromAxisAngle(X, -dy * s)).normalize();
   }
@@ -49,19 +52,34 @@ export class CameraRig {
     const want = THREE.MathUtils.lerp(1, c.closeFactor, near);
     this.distK = this.distK === undefined ? want : this.distK + (want - this.distK) * (1 - Math.exp(-dt / c.distSmooth));
     this.axes();
-    const bank = Math.atan2(this.right.y, this.up.y);
+    let bank = Math.atan2(this.right.y, this.up.y);
+    if (Math.abs(bank) > 2.4 && this.roll * bank < 0) bank += Math.sign(this.roll) * 2 * Math.PI;   // (upside down: on round the way it is already going)
     const w = 1 - THREE.MathUtils.smoothstep(Math.abs(this.fwd.y), 0.85, 0.98);
-    this.aim.premultiply(_q.setFromAxisAngle(this.fwd, bank * Math.min(1, c.levelRate * dt) * w)).normalize();
+    const most = c.levelMax * Math.PI / 180, ease = c.levelEase * Math.PI / 180 * dt;
+    const roll = THREE.MathUtils.clamp(bank * c.levelRate, -most, most) * w;
+    this.roll += THREE.MathUtils.clamp(roll - this.roll, -ease, ease);
+    if (Math.abs(this.roll) > Math.abs(roll) && this.roll * roll >= 0 && Math.abs(bank) < 0.6) this.roll = roll;   // (nearly level: no overshoot)
+    this.aim.premultiply(_q.setFromAxisAngle(this.fwd, this.roll * dt)).normalize();
     this.axes();
     // the view: the aim, turned toward the tracked target by trackK (the jet stays framed between camera and target)
     const q = this.view.copy(this.aim);
     if (this.trackK > 0.001 && this.trackPt) {
       _a.subVectors(this.trackPt, target);
       if (_a.lengthSq() > 1) {
-        _m.lookAt(_o, _a.normalize(), Y);
+        _a.normalize();
+        // (straight overhead 'up' means nothing: there the view keeps its own)
+        _vu.set(0, 1, 0); if (!this.fresh) _vu.lerp(_vf.set(0, 1, 0).applyQuaternion(this.seen), THREE.MathUtils.smoothstep(Math.abs(_a.y), 0.75, 0.96));
+        _m.lookAt(_o, _a, _vu);
         q.slerp(this._vq.setFromRotationMatrix(_m), Math.min(this.trackK, 1));
       }
     }
+    // turned toward a target it never jumps, whatever the target does (overhead, straight behind, another one picked):
+    // it moves with the mouse, and on its own at most trackMax
+    if (this.trackK > 0.001 && !this.fresh) {
+      const goal = this._vq.copy(q), own = this.aimWas.angleTo(this.aim) * (1 - Math.min(this.trackK, 1));
+      q.copy(this.seen).rotateTowards(goal, own + c.trackMax * Math.PI / 180 * dt);
+    }
+    this.seen.copy(q); this.aimWas.copy(this.aim); this.fresh = false;
     _vf.set(0, 0, -1).applyQuaternion(q); _vu.set(0, 1, 0).applyQuaternion(q);
     const sk = this.sizeK || 1;   // (a bigger jet: a little further back, main.js)
     this.camera.position.copy(target).addScaledVector(_vu, c.height * sk * (0.4 + 0.6 * this.distK)).addScaledVector(_vf, -c.distance * sk * this.distK);

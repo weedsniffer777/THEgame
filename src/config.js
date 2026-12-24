@@ -186,6 +186,9 @@ export const CAMERA = {
   height: 4.2,
   sensitivity: 0.0022,    // rad per pixel
   levelRate: 2.2,         // how fast the camera rolls itself upright
+  levelMax: 110,          // deg/s: never faster than this (over the top of a loop it used to whip round)
+  levelEase: 260,         // deg/s per s: how quickly that roll builds up and dies away
+  trackMax: 240,          // deg/s: the most the view turns by itself toward a tracked target
   closeFactor: 0.68,      // camera distance when slow, as a share of the normal distance
   closeIAS: 80,           // m/s IAS (~155 kt) at or below which the camera is fully in close
   farIAS: 200,            // m/s IAS (~390 kt) at or above which it is at the normal distance

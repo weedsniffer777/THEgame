@@ -15,6 +15,7 @@ import { lodClear, lodWorks, lodStep, lodStats, lodSwitch, shadowCopies } from '
 import { Aircraft, postStallFree } from './flight/aircraft.js';
 import { instruct } from './flight/instructor.js';
 import { CameraRig } from './camera.js';
+import { createMouse } from './mouse.js';
 import { fogUniforms, createSky, setSun, setTimeOfDay } from './world/sky.js';
 import { loadTerrain, prefetchTerrain } from './world/terrain.js';
 import { loadJet, viewerAnim , NOZZLES } from './jet.js';
@@ -164,7 +165,7 @@ function togglePause() {                                                 // the 
 }
 document.addEventListener('pointerlockchange', () => {
   const was = locked;
-  locked = !!document.pointerLockElement;
+  locked = !!document.pointerLockElement; mouse.reset();
   if (!ready) return;   // (still loading: at the end it starts if the mouse is still captured, else asks for a click)
   if (was && !locked && !isTouch && !overlay?.open && !overlay?.endOpen && !over()) setRunning(false);   // (the end card frees the mouse without pausing)
 });
@@ -375,7 +376,7 @@ const mission = MODE === 'mission1' ? createMission1({ weapons, ac, rig, terrain
   : AIRB ? createAirBattle({ weapons, ac, rig, terrain, hostile, M: AIRM })
   : DEF ? createDefence({ weapons, ac, rig, terrain, hostile, scene, M: { ...DM, cgY: jet.cg?.y ?? 1.9 } }) : null;
 if (BASIC3 && mission) mission.holdWin = () => fltHold();   // (the flare lesson's replay: no win before its lesson is through)
-window.__ac = ac; window.__mission = mission; window.__drones = weapons.drones; window.__terrain = terrain; window.__weapons = weapons;   // (dev hooks: a headless check moves the jet and reads the roster)
+window.__ac = ac; window.__rig = rig; window.__mission = mission; window.__drones = weapons.drones; window.__terrain = terrain; window.__weapons = weapons;   // (dev hooks: a headless check moves the jet and reads the roster)
 if (TUT_MODE) { hostile.tutK = 0.5; for (const d of mission?.stragglers || []) d.noFlare = true; }   // (the first tutorial: enemy flares at half, its two lesson bombers none)
 // the mission's base (mission/base.js): ours at the valley's far end in Mission 1 (the bombers' target; not in the Basic
 // tutorial), the enemy's in Mission 2; its strength shown by a marker (baseMarks)
@@ -1467,7 +1468,7 @@ spawn();
 // input
 // every key and mouse button goes through the bindings (controls.js, rebindable in the settings); held actions are
 // read every frame (held('airbrake')), pressed ones act here
-let mouseDX = 0, mouseDY = 0, abHold = 0;
+let mouseDX = 0, mouseDY = 0, abHold = 0; const mouse = createMouse();
 function actDown(id) {
   if (id === 'pause') togglePause();
   else if (id === 'gear') toggleGear();
@@ -1502,7 +1503,7 @@ addEventListener('blur', () => { releaseAll(); weapons.setFiring(false); rig.zoo
 let cursorX = null, cursorY = null;
 addEventListener('mousemove', e => {
   cursorX = e.clientX; cursorY = e.clientY;
-  if (running && locked) { const k = settings.mouseSens || 1; mouseDX += e.movementX * k; mouseDY += e.movementY * k; }
+  if (running && locked) { const k = settings.mouseSens || 1, m = mouse.take(e.movementX, e.movementY, e.timeStamp); mouseDX += m.x * k; mouseDY += m.y * k; }
 });
 addEventListener('keydown', e => { if (e.code === 'Escape' && !locked && !over()) setRunning(false); });   // (no pausing once the mission is over)
 function cursorSteer(dt) {
