@@ -58,6 +58,7 @@ import { PART_HP, BODY_HP, attachToPart } from './damage.js';
 import { loading } from './ui/loading.js';
 import { halt, onHalt, portraitQuery } from './halt.js';
 import { audio } from './audio.js';
+import { createQuality } from './quality.js';
 
 // The game is one page: each mode (the lobby, a mission, the tutorial, free flight) is a run of play() below, and
 // switching mode ends the run and starts another in the same page (realm.js), behind the loading screen; no reload,
@@ -379,9 +380,10 @@ if (TUT_MODE) { hostile.tutK = 0.5; for (const d of mission?.stragglers || []) d
 // the mission's base (mission/base.js): ours at the valley's far end in Mission 1 (the bombers' target; not in the Basic
 // tutorial), the enemy's in Mission 2; its strength shown by a marker (baseMarks)
 const bases = [];
+const battery = GM?.battery && { ...GM.battery };   // (a mission's launchers take turns, a fleet's or all its bases': base.js SAM)
 if (mission && !BASIC && !BASIC2) for (const spot of mission.baseSpots || (mission.baseSpot ? [mission.baseSpot] : [])) {
   const foe = !!GM || ESC, b = await createBase({ terrain, x: spot.x, z: spot.z, heading: spot.heading,
-    layout: ESC ? 'lake' : foe ? GM.layout : 'friendly', side: foe ? 'foe' : 'friend', weapons, hostile, aa: spot.aa, aaPick: spot.aaPick, aaTune: GM?.aaTune, sams: spot.sams || [], patrols: foe ? [] : null, extra: spot.extra || [], keepOut: spot.keepOut || [], hard: ESC });
+    layout: ESC ? 'lake' : foe ? GM.layout : 'friendly', side: foe ? 'foe' : 'friend', weapons, hostile, aa: spot.aa, aaPick: spot.aaPick, aaTune: GM?.aaTune, sams: spot.sams || [], patrols: foe ? [] : null, extra: spot.extra || [], keepOut: spot.keepOut || [], hard: ESC, battery });
   if (gone()) return;
   scene.add(b.group); bases.push(b);
   if (foe && GM?.airfield) { b.convoy = true; b.noBox = true; }   // (an airfield: on the maps, no ring, and boxes only on its anti-aircraft guns (its buildings and vehicles are only secondary targets): the win is its aircraft, not the base)
@@ -389,7 +391,6 @@ if (mission && !BASIC && !BASIC2) for (const spot of mission.baseSpots || (missi
 }
 // the enemy's ships (mission/ships.js): each a base of its own that moves; the ones that needn't go down (extra) are boxed
 // and on the maps, with no ring
-const battery = GM?.battery && { ...GM.battery };   // (the fleet's launchers take turns: base.js SAM)
 if (GM?.ships && mission && !BASIC2) for (const s of GM.ships) {
   const b = await createBase({ terrain, side: 'foe', weapons, hostile, patrols: [], aaTune: GM.aaTune, samTune: GM.samTune, battery, ship: s });
   if (gone()) return;
@@ -2170,6 +2171,7 @@ function hud(dt = 1 / 60) {
       const px = Math.hypot(q[0] - innerWidth / 2, q[1] - innerHeight / 2); if (px < midPx) { midPx = px; midD = d; }
     }
   }
+  const words = [];   // (the labels up this frame, for declutter below)
   weapons.drones.forEach((d, k) => {
     let el = tgtEls[k];
     if (!el) {
@@ -2187,7 +2189,9 @@ function hud(dt = 1 / 60) {
     if (!(now < el._losT)) { el._losT = now + 250 + Math.random() * 150; el._los = weapons.clearLine(d.pos, camera.position); }
     const txt = el._los && (d === nearD || d === midD || sel) ? distText(d.pos.distanceTo(ac.pos)) : '';
     if (txt !== el._txt) { el._b.innerHTML = txt; el._txt = txt; }
-    el.classList.toggle('quiet', !!d.parked && !(d === nearD || d === midD || sel));   // (an airfield's parked jets: the type word only on the nearest, the one by the middle and the target, not ten in a heap)
+    const quiet = !!d.parked && !(d === nearD || d === midD || sel);
+    { const q = quiet ? null : screenOf(d.obj.position); if (q && q[0] > -60 && q[0] < innerWidth + 60 && q[1] > -20 && q[1] < innerHeight + 40) words.push({ el, x: q[0], y: q[1], w: (d.def.label || 'Fighter').length * 6.8, tag: !!txt, at: (sel ? 0 : d === nearD ? 1e5 : d === midD ? 2e5 : 1e6) + d.pos.distanceTo(ac.pos) }); }
+    el.classList.toggle('quiet', quiet);   // (an airfield's parked jets: the type word only on the nearest, the one by the middle and the target, not ten in a heap)
     el.classList.toggle('sel', d === W.target);
     // (on the ground (parked, or on its take-off run): the ground targets' red box round it, as big as theirs at that
     // distance; the gun or missile picking it shows the air target's box instead)
@@ -2196,6 +2200,15 @@ function hud(dt = 1 / 60) {
     if (gbOn) { const s2 = Math.round(THREE.MathUtils.clamp(11 * 1400 / Math.max(1, d.pos.distanceTo(camera.position)), 12, 56));
       if (el._gs !== s2) { el._gs = s2; Object.assign(el._gb.style, { width: s2 + 'px', height: s2 + 'px', left: -s2 / 2 + 'px', top: -s2 / 2 + 'px' }); } }
   });
+  // (labels never pile up: the target's, the nearest's and the middle one's first, then nearer before further; one that
+  // would lie over another already up is left out, word and distance; one that was out needs a little more room to come back)
+  words.sort((a, b) => a.at - b.at);
+  for (let i = 0; i < words.length; i++) {
+    const a = words[i], m = a.el._crowd ? 5 : 0, h = 26;
+    a.out = false;
+    for (let j = 0; j < i && !a.out; j++) { const b = words[j]; if (!b.out && Math.abs(a.x - b.x) < Math.max(34, (a.w + b.w) / 2) + 2 + m && Math.abs(a.y - b.y) < (b.tag || a.tag ? h : 13) + m) a.out = true; }
+    if (a.el._crowd !== a.out) { a.el._crowd = a.out; a.el.classList.toggle('crowd', a.out); a.el._tag.classList.toggle('crowd', a.out); }
+  }
   // ground targets (an enemy base's buildings, vehicles and guns, the convoys): a red box on each still standing, at
   // any distance, unless the ground hides it (looked at again every ~0.3 s each, in turn); bigger the closer
   {
@@ -2473,6 +2486,11 @@ function perf(dt) {
 }
 
 let hazeArgs = null;   // (the last frame's heat haze, for the cinematic camera's picture)
+// (the picture's resolution and the ground's detail follow how well the game runs: quality.js)
+const fullRatio = () => Math.min(devicePixelRatio, WORLD.pixelRatio);
+const quality = createQuality((r, d) => { renderer.setPixelRatio(Math.min(fullRatio(), Math.max(fullRatio() * r, 0.6))); terrain.setDetail(WORLD.terrainDetail * d); resize(); });
+onSetting((k) => { if (k === 'quality') quality.mode(); });
+window.__quality = quality;   // (dev)
 function resize() {
   redraw = 3;
   document.documentElement.style.setProperty('--hk', hudScale().toFixed(3));   // (the HUD's and the menus' scale: hudFlight.js)
@@ -2488,6 +2506,7 @@ function frameBody(now) {
   // halted (halt.js): nothing moves, and nothing is drawn but the frames just after a resize
   if (halt.on && redraw <= 0) { last = now; requestAnimationFrame(frame); return; }
   if (halt.on) redraw--;
+  if (halt.on || loading.on || viewer.on || models.on || !(started || lobby)) quality.pause(); else quality.tick((now - last) / 1000);
   const rdt = halt.on ? 0 : Math.min((now - last) / 1000, 0.1); last = now;
   if (!halt.on && !overlay.open && !viewer.on) flareLesson(rdt);
   const dt = rdt * (window.__timeK ?? 1);   // (__timeK: a dev hook for recording clips)

@@ -37,7 +37,7 @@ export const MISSION2 = {
   // the fighters sent in: never more than `cap` of ours up at once (the patrols counted), one every `every` s while
   // there's room, turn about off the airfield (its runway) and from beyond the area on a random side; once the base
   // they fly from (`field`) has fallen, only from beyond the area and half as often
-  spawn: { cap: 5, field: 0, first: 35, every: [30, 50] },
+  spawn: { cap: 3, field: 0, first: 60, every: [45, 70] },
   // the air-to-ground tutorial (main.js agStep: 'tutorial2', the first Mission 2 after Mission 1, and the lobby's
   // AIR-TO-GROUND TUTORIAL, 'basic2'): we start where the mission does; a tight cluster of three trucks and an
   // anti-aircraft gun stands on a ledge of the ridge's near slope, ~6.5 km ahead on our line in (along our heading
@@ -46,7 +46,7 @@ export const MISSION2 = {
   // keep circling and the mission's clock (the late ones) waits
   tut: { along: 0, targets: [['truck', 6470, -60], ['truck', 6505, -35], ['truck', 6440, -95], ['spaag', 6495, -105]] },
   aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.014 },
-  fighterTune: { react: [0.8, 1.4], g: 6, dmg: 0.6, spot: 5000 },   // (slower to decide, softer, and only sees us from 5 km)
+  fighterTune: { react: [0.8, 1.4], g: 6, dmg: 0.45, spot: 5000 },   // (slower to decide, softer, and only sees us from 5 km)
   lost: 0.2,
 };
 
@@ -88,7 +88,8 @@ export const MISSION4 = {
     { kind: 'heli', base: 0, r: 480, a: 1.2, up: 150 }, { kind: 'heli', base: 2, r: 480, a: 4, up: 170 },   // (helicopters: unarmed, extra points)
   ],
   heavyTune: { g: 8, g0: 9.5, rollRate: 4.4, accel: 22, vMax: 320, mach: [0.95, 1.5], speed: [230, 300], react: [0.6, 1.1], spot: 18000, dmg: 0.6,
-    missileOn: true, anyAspect: true, missiles: 4, mslRange: [2500, 14000], mslKind: 'long', mslCone: 0.3, mslGap: 12 },
+    missileOn: true, anyAspect: true, missiles: 4, mslRange: [2500, 14000], mslKind: 'long', mslCone: 0.3, mslGap: 18 },
+  battery: { gap: 10, up: 2 },                    // (its bases' four launchers together: a missile every 10 s at most, two in the air)
   lost: 0.2,                                      // a base counts as destroyed at this share of its strength
 };
 
@@ -205,9 +206,9 @@ export const MISSION15 = {
     { kind: 'tilt', ship: 0, r: 800, a: 0, up: 300 }, { kind: 'tilt', ship: 0, r: 800, a: Math.PI, up: 240 },
     ...[1, 2, 3].map(k => ({ kind: 'heli', ship: k, r: 420, a: k * 1.9, up: 130 + k * 12, own: 2 })),
   ],
-  scramble: { range: 11500, first: 3, every: [11, 17], cap: 4 },
-  aaTune: { burst: [0.7, 1.2], pause: [1.8, 3.2], lead: [0.35, 0.75], spread: 0.013 }, samTune: { reach: 9000, min: 3000, lock: 4, reload: 40, first: [12, 28] }, battery: { gap: 14, up: 2 },   // (the whole fleet's six launchers together: a missile every 14 s at most, two in the air, none at anything inside 3 km)
-  lightTune: AIRBATTLE.lightTune, heavyTune: MISSION4.heavyTune, fighterTune: MISSION2.fighterTune, lost: 0.2,
+  scramble: { range: 11500, first: 12, every: [18, 28], cap: 3 },
+  aaTune: { burst: [0.6, 1.0], pause: [2.6, 4.2], lead: [0.25, 0.6], spread: 0.016 }, samTune: { reach: 9000, min: 3000, lock: 4, reload: 40, first: [12, 28] }, battery: { gap: 14, up: 2 },   // (the whole fleet's six launchers together: a missile every 14 s at most, two in the air, none at anything inside 3 km)
+  lightTune: { ...AIRBATTLE.lightTune, dmg: 0.35, g: 6.5, spot: 3500, missiles: 1, mslRange: [1500, 4500], mslGap: 20, react: [0.9, 1.6] }, heavyTune: { ...MISSION4.heavyTune, dmg: 0.45 }, fighterTune: MISSION2.fighterTune, lost: 0.2,
 };
 
 // where it all is (also the lobby's briefing map, without a terrain: the fighters' heights are then left out): our

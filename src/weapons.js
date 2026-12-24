@@ -1703,7 +1703,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // (owner: an enemy aircraft whose bombs or rockets these are: what it can do to our base in all is capped by its
   // own budget (owner.budget, in shares of the base's strength); once spent its weapons still go off, harmlessly)
   // STRIKE: a hit on a base of ours takes this share of its strength, by what hit it (a bomb, a rocket, a shell)
-  const STRIKE = { bomb: 0.03, rocket: 0.012, shell: 0.003, tank: 0.0022, other: 0.01 };
+  const STRIKE = { bomb: 0.03, rocket: 0.012, shell: 0.0019, tank: 0.0014, other: 0.01 };
   function groundBlast(p, D, R, side, by, owner = null) {
     if (owner && owner.budget != null && owner.budget <= 0) return;
     // our side's bases (base.js, side 'friend') take a set bit of their strength for every enemy hit on them

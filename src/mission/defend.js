@@ -72,6 +72,7 @@ export const SIEGE = {
   entries: { n: [10000, -18500], nw: [2800, -18000], w: [2500, -10500], sw: [3000, -2800], s: [10500, -2500], se: [18500, -2800], e: [18800, -9500] },
   raids: { first: 45, every: [45, 75], n: [1, 2], pool: 12 },
   passes: 1,          // (one rocket pass each, then on out of the area: gone)
+  attackBudget: 0.035,   // (each raider: this share of the base at most)
   attackerAgl: 260, lost: 0.25,
   // the three roads in: each driven by several columns (columns: how far along the road each starts, its line beside the
   // road's (m to the right, each point a little off at random too) and its vehicles, front first); at the road's end each

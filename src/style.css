@@ -195,11 +195,12 @@ body.clean #devkit, body.clean #devmenu, body.clean .lil-gui, body.clean #hud, b
 #leadline { position: absolute; left: 0; top: 0; height: 1.6px; margin-top: -0.8px; background: #ff5541; transform-origin: 0 50%; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); }
 /* enemy markers: what kind of aircraft it is, floating above it, distance in km under that */
 #hud .mark { position: absolute; left: 0; top: 0; will-change: transform; width: 0; height: 0; }
-#hud .mark i { position: absolute; left: -40px; top: -34px; width: 80px; text-align: center; font: 600 9px/1 ui-monospace, monospace; font-style: normal; letter-spacing: 0.02em; color: #ff5a4a; text-shadow: 0 1px 2px rgba(0,0,0,0.85), 0 0 1px rgba(0,0,0,0.9); }
+#hud .mark i { position: absolute; left: -60px; top: -37px; width: 120px; text-align: center; white-space: nowrap; font: 600 11px/1 ui-monospace, monospace; font-style: normal; letter-spacing: 0.02em; color: #ff5a4a; text-shadow: 0 1px 2px rgba(0,0,0,0.85), 0 0 1px rgba(0,0,0,0.9); }
 #hud .mtag { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; pointer-events: none; }   /* (a marker's distance, on a layer over every marker: main.js tagFor) */
-#hud .mtag.m b { position: absolute; left: -30px; top: -24px; opacity: 0.9; width: 60px; text-align: center; font: 700 10px/1 ui-monospace, monospace; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
+#hud .mtag.m b { position: absolute; left: -30px; top: -24px; opacity: 0.9; width: 60px; text-align: center; font: 700 11px/1 ui-monospace, monospace; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
 #hud .mark.sel i { color: #ff7a6c; }
-#hud .mark.quiet i { visibility: hidden; }
+#hud .mark.quiet i, #hud .mark.crowd i { visibility: hidden; }
+#hud .mtag.crowd b { visibility: hidden; }   /* (another label in its place: main.js words) */
 #hud .mark .gb { position: absolute; border: 1.2px solid #ff5541; opacity: 0.85; box-shadow: 0 0 2px rgba(0,0,0,0.5); pointer-events: none; }   /* (an aircraft on the ground: the ground targets' box, main.js) */
 #hud .mark .gb[hidden] { display: none; }
 #hud .gbox { position: absolute; left: 0; top: 0; border: 1.2px solid #ff5541; opacity: 0.85; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); pointer-events: none; }
@@ -208,7 +209,7 @@ body.clean #devkit, body.clean #devmenu, body.clean .lil-gui, body.clean #hud, b
 #hud .gbox.friend { border-color: #3d8bff; }   /* (our own anti-aircraft guns) */
 /* the gun-solution target: a square around the aircraft itself */
 #selbox { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -12.6px 0 0 -12.6px; border: 1.6px solid #ff5541; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); }
-#hud .mtag.m b small { font-size: 8px; margin-left: 2px; opacity: 0.85; }
+#hud .mtag.m b small { font-size: 9px; margin-left: 2px; opacity: 0.85; }
 #gunsol { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 1.5px rgba(0,0,0,0.6)); }
 #gunsol rect, #gunsol circle, #gunsol line { fill: none; stroke: #ff5541; stroke-width: 1.6; }
 #perf { position: fixed; top: 40px; right: 10px; z-index: 20; font: 700 10px/1.35 ui-monospace, monospace; color: #fff; text-align: right; white-space: pre; text-shadow: 0 1px 2px rgba(0,0,0,0.8); pointer-events: none; }
@@ -230,8 +231,8 @@ body.clean #perf { display: none; }
 #hud .bmark .bg { fill: rgba(0,0,0,0.25); stroke: rgba(150,150,150,0.85); stroke-width: 3.2; }
 #hud .bmark .hp { fill: none; stroke: var(--bc); stroke-width: 3.2; }
 #hud .bmark .star { fill: var(--bc); }
-#hud .mtag.bm b { position: absolute; left: -30px; top: calc(19px * var(--hk, 1) * var(--bs, 1)); width: 60px; text-align: center; font: 700 10px/1 ui-monospace, monospace; color: #fff; opacity: 0.9; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
-#hud .mtag.bm b small { font-size: 8px; margin-left: 2px; opacity: 0.85; }
+#hud .mtag.bm b { position: absolute; left: -30px; top: calc(19px * var(--hk, 1) * var(--bs, 1)); width: 60px; text-align: center; font: 700 11px/1 ui-monospace, monospace; color: #fff; opacity: 0.9; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
+#hud .mtag.bm b small { font-size: 9px; margin-left: 2px; opacity: 0.85; }
 body.hud-green #hud .mtag.bm b { color: var(--hg); }
 /* the controls guide (PC): bottom left, a keycap and a word a row; under them, small, grey and slanted, the key that hides it */
 #guide { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: 18px; zoom: var(--hk, 1); display: flex; flex-direction: column; gap: 6px; color: #fff; font: 600 13px/1 system-ui, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,0.8); pointer-events: none; }
@@ -442,6 +443,7 @@ body.dead #hud, body.dead #touch { display: none; }
 
 /* notices: short red lines high in the centre, stacked */
 #notes { position: absolute; left: 0; right: 0; top: calc(50% + 118px); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+@media (max-height: 559px) { #notes { top: auto; bottom: 122px; } }   /* (short screens: clear of the weapon panel) */
 #notes div { font: 600 15px/1 system-ui, sans-serif; color: rgba(255,255,255,0.92); text-shadow: 0 1px 2px rgba(0,0,0,0.9), 0 0 1px rgba(0,0,0,0.9); }
 /* warnings: high in the centre, the old light red, a bit bigger, steady */
 #warns { position: absolute; left: 0; right: 0; top: calc(7% + 84px); display: flex; flex-direction: column; align-items: center; gap: 7px; pointer-events: none; }

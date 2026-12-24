@@ -16,6 +16,22 @@
       });
       im.src = 'ui/load/' + (i % n + 1) + '.jpg'; try { localStorage.setItem(k, (i + 1) % n); } catch (e) { /* */ }
       window.__shot = { n: n, img: im, next: (i + 1) % n, ready: ready };
+      // the game's own script, once the picture is up: fetched whole first and asked for again if the download fails or
+      // stalls (a script tag gets one try, and a dropped one left the loading screen up for ever), then run from the cache
+      window.__boot = function (src) {
+        function get(k) {
+          var c = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (c) c.abort(); }, 20000 + 15000 * k);
+          return fetch(src, { credentials: 'same-origin', cache: k ? 'reload' : 'default', signal: c ? c.signal : undefined }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+            .then(function () { clearTimeout(t); }, function (e) { clearTimeout(t); if (k >= 5) return; return new Promise(function (r) { setTimeout(r, 500 * (k + 1)); }).then(function () { return get(k + 1); }); });
+        }
+        ready.then(function () { return get(0); }).then(function () {
+          var s = document.createElement('script'); s.type = 'module'; s.crossOrigin = ''; s.src = src;
+          // (failed all the same: the page once more, from the start; only once, then the error shows)
+          s.onerror = function () { try { if (!sessionStorage.getItem('thegame.again')) { sessionStorage.setItem('thegame.again', '1'); location.reload(); } } catch (e) { /* */ } };
+          s.onload = function () { try { sessionStorage.removeItem('thegame.again'); } catch (e) { /* */ } };
+          document.body.appendChild(s);
+        });
+      };
     })();
   /*shot end*/</script>
   <link rel="stylesheet" href="/src/style.css" />

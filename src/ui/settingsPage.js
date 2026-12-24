@@ -42,6 +42,7 @@ export function createSettingsPage({ onBack }) {
       <div class="row"><span>HUD COLOR</span><span class="seg" data-set="hudColor"><button data-v="default">DEFAULT</button><button data-v="green">GREEN</button></span></div>
     </div>
     <div class="tab" data-tab="graphics">
+      <div class="row"><span>QUALITY</span><span class="seg" data-set="quality"><button data-v="auto">AUTO</button><button data-v="high">HIGH</button><button data-v="low">LOW</button></span></div>
       <div class="row"><span>SCREEN SHAKE</span><span class="seg" data-set="shake"><button data-v="default">DEFAULT</button><button data-v="less">LESS</button><button data-v="off">OFF</button></span></div>
     </div>
     <div class="tab" data-tab="audio">

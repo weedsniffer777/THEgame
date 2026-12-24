@@ -13,10 +13,10 @@ export const SHIPS = {
     guns: [[-19, 47], [33, 36], [33, -58], [20, -142, 180], [-19, -62], [-10, 110]], vls: [[-9, 72], [-17, -78]],
     vital: [['magazine', -16.6, 18, 37, 14, ['P_magazine']], ['engine', -13.9, 36, -17, 13, ['P_engine']], ['bridge', -13.6, 28, 16.6, 13, ['P_bridge', 'P_radar']]],
     lane: { x: 4, from: -128, to: 121 }, park: [[25, -132], [26, -110], [26, -88], [-13, -140], [-14, -116], [27, -30]] },
-  destroyer: { word: 'Destroyer', speed: 9.5, len: 160, beam: 20, deep: 48, hp: 150,
+  destroyer: { word: 'Destroyer', speed: 9.5, len: 160, beam: 20, deep: 48, hp: 120,
     guns: [[0, 57], [7.5, -38], [-7.5, -38]], vls: [[0, 43], [0, -48]],
     vital: [['magazine', 0, 9, 19, 12], ['engine', 0, 12, -6, 12]] },
-  frigate: { word: 'Frigate', speed: 9.5, len: 120, beam: 14, deep: 44, hp: 90,
+  frigate: { word: 'Frigate', speed: 9.5, len: 120, beam: 14, deep: 44, hp: 70,
     guns: [[0, 47], [0, -30, 180]], vls: [[0, 31]],
     vital: [['magazine', 0, 9, 14, 11], ['engine', 0, 12, -9, 11]] },
 };
