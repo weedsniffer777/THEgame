@@ -4,6 +4,20 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
   <title>THEgame</title>
+  <script>/*shot*/
+    // the loading screen's picture, asked for before anything else on the page: the game's own files wait until it's up
+    // (or failed, or 8 s have gone by), so a slow load never starts on a black screen (ui/loading.js takes over from here)
+    (function () {
+      var n = 11, k = 'thegame.loadshot', i = 0, im = new Image(); try { i = +localStorage.getItem(k) || 0; } catch (e) { /* */ }
+      im.alt = ''; im.draggable = false; im.fetchPriority = 'high';
+      var ready = new Promise(function (r) {
+        im.onload = function () { (im.decode ? im.decode() : Promise.resolve()).catch(function () { /* */ }).then(function () { im.className = 'in'; requestAnimationFrame(function () { r(); }); setTimeout(r, 100); }); };
+        im.onerror = r; setTimeout(r, 8000);
+      });
+      im.src = 'ui/load/' + (i % n + 1) + '.jpg'; try { localStorage.setItem(k, (i + 1) % n); } catch (e) { /* */ }
+      window.__shot = { n: n, img: im, next: (i + 1) % n, ready: ready };
+    })();
+  /*shot end*/</script>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
@@ -36,6 +50,7 @@
   </svg><p>Please rotate device!</p></div></div>
   <div id="start"><span>CLICK TO START</span></div>
   <div id="loading" class="show bar" data-persist><div><b>LOADING</b><i><s></s></i></div></div>
+  <script>document.getElementById('loading').prepend(window.__shot.img);</script>
   <div id="errbox" data-persist></div>
   <script>
     // (dev aid) anything that stops the game loading shows in the error box instead of a start screen that never

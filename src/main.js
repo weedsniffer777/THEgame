@@ -69,10 +69,12 @@ try { sessionStorage.removeItem('thegame.launch'); } catch { /* (the old one-sho
 const BOOT = new URLSearchParams(location.search);
 // fromClick: started by a click (START), so it goes straight into flying with the mouse captured then
 function lockMouse() { try { const l = document.body.requestPointerLock?.(); l?.catch?.(() => {}); } catch { /* no pointer lock here */ } }
+let boots = 0;
 function boot(want, fromClick = false) {
   loading.show();
-  end(); begin();
-  play(want, fromClick).catch(e => { console.error(e); window.__bootErr?.('run: ' + (e?.message || e)); });
+  end();
+  const n = ++boots;
+  loading.picture().then(() => { if (n !== boots) return; begin(); return play(want, fromClick); }).catch(e => { console.error(e); window.__bootErr?.('run: ' + (e?.message || e)); });   // (the picture first, then the load)
 }
 boot(BOOT.get('mode') || (save.tutorialDone ? 'lobby' : 'tutorial'));
 
@@ -2886,7 +2888,7 @@ if (MODE === 'lobby') {
       // (its map isn't the lobby's: drawn over that map's plain picture, redrawn once it's in)
       const m2Pic = gmPic[id] ??= Object.assign(new Image(), { onload: () => lobbyRedraw?.(), src: `ui/maps/${GC.map}_plain.jpg` });
       const L = gmBrief[GMS[id] ? id : 'mission2'] ??= mission2Layout(GC), BS = [...L.baseSpots.map(b => [b.x, b.z]), ...L.ships.map(s => [s.x, s.z])], hd = GC.heading * Math.PI / 180, f = [Math.sin(hd), -Math.cos(hd)];
-      const foes = tutB ? [] : L.posts.filter(p => p.at).map(p => [...p.at, ...p.dir]);
+      const foes = tutB ? [] : L.posts.filter(p => p.at && !(p.rotor && p.ship != null)).map(p => [...p.at, ...p.dir]);
       // (the air-to-ground tutorial: no base, no fighters; we start further in, the targets' vehicles on the ridge ahead)
       if (tutB) {
         const r = [Math.cos(hd), Math.sin(hd)], at = (a, sd) => [L.start[0] + f[0] * a + r[0] * sd, L.start[1] + f[1] * a + r[1] * sd], st = at(GC.tut.along, 0);
@@ -2897,9 +2899,9 @@ if (MODE === 'lobby') {
       }   // (each where it starts, facing its way: circling its post, the late ones toward us or off the runway; those from a random side not shown)
       mapHud.drawBriefing(cv, w, h, { area: L.area, heading: GC.heading, start: L.start,
         pathIn: [[L.start[0] - f[0] * 20000, L.start[1] - f[1] * 20000], L.start], bases: [...L.baseSpots.map(b => ({ p: [b.x, b.z], foe: true, noRing: !!GC.airfield, guns: baseMarkers(b.x, b.z, b.heading, GC.layout, { aa: b.aa, aaPick: b.aaPick, sams: b.sams, patrols: [], extra: b.extra }) })),
-          ...L.ships.map(s => ({ p: [s.x, s.z], foe: true, noRing: true, ship: s.dir, size: s.type === 'carrier' ? 1.5 : s.extra ? 0.85 : 1 })),
+          ...L.ships.map((s, i) => ({ p: [s.x, s.z], foe: true, noRing: true, ship: s.dir, wake: s.wake, course: s.course, oval: L.ships.findIndex(q => q.route === s.route) === i ? s.oval : null, size: s.type === 'carrier' ? 1.3 : s.type === 'destroyer' ? 0.95 : 0.75 })),
           ...(GC.ridgeSams || []).map(([x, z]) => ({ p: [x, z], foe: true, noRing: true, guns: [[x, z, false]] }))], foes,
-        fit: [...L.area, L.start, ...BS, ...foes.map(f => f.slice(0, 2))], pad: 1300, res, bg: m2Pic.complete && m2Pic.naturalWidth ? { img: m2Pic, ox: -20000, oz: -20000, extent: 40000 } : 'blank' });   // (the whole area in view, a margin round it)
+        fit: L.ships.length ? [L.start, ...L.ships.flatMap(s => s.oval)] : [...L.area, L.start, ...BS, ...foes.map(f => f.slice(0, 2))], pad: 1300, res, bg: m2Pic.complete && m2Pic.naturalWidth ? { img: m2Pic, ox: -20000, oz: -20000, extent: 40000 } : 'blank' });   // (the whole area in view, a margin round it; ships: closer in, us and the course they sail)
       return;
     }
     const S = WORLD.spawn, hd = S.heading * Math.PI / 180;

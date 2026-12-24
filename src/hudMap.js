@@ -262,6 +262,10 @@ export function createMap(root, terrain) {
       g.beginPath(); g.moveTo(0, -L); g.lineTo(L * 0.62, L * 0.7); g.lineTo(0, L * 0.35); g.lineTo(-L * 0.62, L * 0.7); g.closePath();
       g.shadowColor = glow; g.shadowBlur = 7 * dpr; g.fillStyle = glow; g.fill(); g.shadowBlur = 0; g.fillStyle = col; g.fill(); g.restore();
     };
+    // ships: the oval they sail (thin, dashed), the wake behind each (white, fading) and a line with an arrowhead the way it's going
+    for (const b of bases) if (b.oval) { path(b.oval); g.setLineDash([3 * dpr, 4 * dpr]); g.strokeStyle = 'rgba(255,75,62,0.5)'; g.lineWidth = dpr; g.stroke(); g.setLineDash([]); }
+    for (const b of bases) if (b.wake) for (let i = 1; i < b.wake.length; i++) { path([b.wake[i - 1], b.wake[i]]); g.strokeStyle = `rgba(255,255,255,${(0.95 * i / b.wake.length).toFixed(2)})`; g.lineWidth = 1.8 * dpr; g.lineCap = 'butt'; g.stroke(); g.lineCap = 'round'; }
+    for (const b of bases) if (b.course) { path(b.course); g.strokeStyle = '#ff4b3e'; g.lineWidth = 1.3 * dpr; g.stroke(); head(b.course[b.course.length - 2], b.course[b.course.length - 1], '#ff4b3e'); }
     // bases: a ring with a star in it (as the flight HUD marks them), theirs red, ours blue
     for (const b of bases) {
       if (b.ship) { const [u, v] = Q(b.p), [u2, v2] = Q([b.p[0] + b.ship[0] * 100, b.p[1] + b.ship[1] * 100]); ship(g, u, v, Math.atan2(u2 - u, v2 - v), b.size * 1.25 * dpr, '#ff4b3e'); continue; }

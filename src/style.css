@@ -887,7 +887,7 @@ body:has(#lobby.viewlock) #game { filter: brightness(0.55) saturate(0.7); transi
 #lobby .info > :empty { display: none; }
 #lobby .suits { padding-top: 10px; border-top: 1px solid rgba(236,246,238,0.15); }
 #lobby .suits .row { display: flex; align-items: center; gap: 10px; }
-@media (min-height: 560px) { #lobby .foes:has(.foe:nth-of-type(6)), #lobby .foes:has(> :nth-child(7)) { display: grid; grid-template-columns: repeat(2, max-content); column-gap: 34px; align-items: center; } #lobby .foes:has(> :nth-child(7)) .lbl { grid-column: 1 / -1; } }   /* (six kinds or more: two columns, so START stays in view) */
+@media (min-height: 560px) { #lobby .foes:has(.foe:nth-of-type(5)), #lobby .foes:has(> :nth-child(6)) { display: grid; grid-template-columns: repeat(2, max-content); column-gap: 34px; align-items: center; } #lobby .foes:has(> :nth-child(6)) .lbl { grid-column: 1 / -1; } #lobby .info .foes:has(.foe:nth-of-type(5)):has(> :nth-child(8)) { grid-template-columns: repeat(3, max-content); column-gap: 24px; } }   /* (five kinds or more: two columns, seven: three, so START stays in view) */
 #lobby .info:has(.foes:empty):has(.suits:empty):has(.fset:empty) { display: none; }
 #lobby .info .lbl { display: block; font-size: 10px; letter-spacing: 0.14em; opacity: 0.6; margin-bottom: 7px; }
 #lobby .foe { display: flex; align-items: center; gap: 8px; }

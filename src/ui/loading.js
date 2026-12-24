@@ -16,16 +16,21 @@ const KEY = 'thegame.loadtimes';
 const DEFAULT = { files: 0.34, enemies: 0.42, weapons: 0.5, build: 0.62, quiet: 0.74, shaders: 0.94, frames: 1 };
 let run = null, shown = 0, anim = false;
 
-// the shots: each load shows the next one (kept over visits), fading in once it's here; the one after is fetched ahead
-// while the game runs, so it's there at once. Not counted by the bar.
-const SHOTS = 11, SHOT_KEY = 'thegame.loadshot', pic = document.createElement('img');
-pic.alt = ''; pic.draggable = false; pic.onload = () => pic.classList.add('in'); el.prepend(pic);
-let shot = 0, shotUp = false; try { shot = +localStorage.getItem(SHOT_KEY) || 0; } catch { /* */ }
-const shotUrl = (i) => `ui/load/${(i % SHOTS) + 1}.jpg`;
+// the shots: each load shows the next one (kept over visits). The page's first is asked for by index.html itself, before
+// the game's script (window.__shot); each later one is fetched as soon as the load before it is over and kept here, so
+// it's up at once. A load only starts once its picture is up (picture()). Not counted by the bar.
+const FIRST = window.__shot, SHOTS = FIRST?.n || 11, SHOT_KEY = 'thegame.loadshot';
+let pic = FIRST?.img || null, up = FIRST?.ready || Promise.resolve(), shot = FIRST?.next || 0, ahead = null, shotUp = !!FIRST;
+const fetchShot = (i) => { const im = new Image(); im.alt = ''; im.draggable = false; im.fetchPriority = 'high'; im.src = `ui/load/${(i % SHOTS) + 1}.jpg`; return im; };
+const lookAhead = () => { ahead ??= fetchShot(shot); };
 function nextShot() {
   if (shotUp) return;   // (this load's is already up)
-  shotUp = true; pic.classList.remove('in'); pic.src = shotUrl(shot); shot = (shot + 1) % SHOTS;
+  shotUp = true; pic?.remove();
+  const im = pic = ahead || fetchShot(shot); ahead = null; shot = (shot + 1) % SHOTS;
   try { localStorage.setItem(SHOT_KEY, shot); } catch { /* */ }
+  if (im.complete && im.naturalWidth) im.classList.add('in');   // (already here: up at once, no fade)
+  el.prepend(im);
+  up = new Promise(r => { rawTimeout(r, 8000); im.decode().then(() => { im.classList.add('in'); rawRaf(() => r()); rawTimeout(r, 100); }, r); });
 }
 
 // every fetch and texture load, counted by size while one is pending
@@ -138,11 +143,13 @@ export const loading = {
       window.__loadTimes = { kind: run.kind, total, share };
     }
     run = null; shown = 1; bar.style.transform = 'scaleX(1)';
-    rawTimeout(() => { anim = false; el.classList.add('fade'); rawTimeout(() => { if (!run) { el.classList.remove('show', 'fade', 'bar', 'quiet', 'blur'); if (shotUp) { shotUp = false; rawTimeout(() => { new Image().src = shotUrl(shot); }, 3000); } } }, 300); }, 60);
+    rawTimeout(() => { anim = false; el.classList.add('fade'); rawTimeout(() => { if (!run) { el.classList.remove('show', 'fade', 'bar', 'quiet', 'blur'); if (shotUp) { shotUp = false; lookAhead(); } } }, 300); }, 60);
   },
   get on() { return el.classList.contains('show') && !el.classList.contains('fade'); },
   // up at once, the bar empty (before a load is under way)
   show() { shown = 0; bar.style.transform = 'scaleX(0)'; el.classList.remove('fade', 'quiet', 'blur'); el.classList.add('show', 'bar'); nextShot(); },
+  // this load's picture is up (or failed, or took over 8 s): nothing else is fetched before that
+  picture: () => up,
   // over the scene instead of black: the picture blurred behind the bar (the hangar's jet swap), timed like any load
   // (end() clears it again); resolves once the blur is up
   blur(kind, order) {
@@ -152,4 +159,4 @@ export const loading = {
   },
 };
 window.__loading = loading;
-nextShot();   // (the first load: the screen is already up, from index.html)
+nextShot();   // (a page without index.html's own)

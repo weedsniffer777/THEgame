@@ -176,19 +176,20 @@ export const MISSION12 = {
 // ---- the sea (the COAST: the GORGE with its southern end under water, world/sea.js; its ships: ships.js, shipRoutes.js) ----
 // ships: { route (an oval of the map's), at (0..1 how far round it), type, along, side (its place in company), extra: a
 // secondary target, not needed for the win }
-const FLEET = (n, types, at, extra = () => false) => { const route = SHIP_ROUTES.coast[n]; return formation(route, types.length, types[0] === 'carrier').map(([along, side], i) => ({ route, at, type: types[i], along, side, speed: types[0] === 'carrier' ? 8.5 : 9.5, extra: extra(types[i]) })); };
-// Mission 8 (mode 'mission14'): sink the enemy ships: a destroyer leading two frigates, and a pair of frigates further east.
+const FLEET = (n, types, at, extra = () => false) => { const route = SHIP_ROUTES.coast[n]; return formation(route, types.length, types[0] === 'carrier').map(([along, side], i) => ({ route, at, type: types[i], lead: i === 0, along, side, speed: types[0] === 'carrier' ? 8.5 : 9.5, extra: extra(types[i]) })); };
+// Mission 8 (mode 'mission14'): sink the enemy ships: a destroyer leading two frigates, and a lone frigate as their picket,
+// 3 km behind them on the same oval (so 2-3 km off, however they turn).
 // We come down the fjord out of the mountains. A tiltrotor circles the destroyer, two fighters over the bay.
 export const MISSION14 = {
   map: 'coast', heading: 187, start: { x: -7300, z: 1200, alt: 1500, speed: 220 }, bases: [], layout: [], route: null, convoys: [],
-  areaPoly: [[-19000, -1500], [9500, -1500], [9500, 19000], [-19000, 19000]],
-  ships: [...FLEET(4, ['destroyer', 'frigate', 'frigate'], 0.02), ...FLEET(0, ['frigate', 'frigate'], 0.55)],
+  areaPoly: [[-19000, -1500], [3500, -1500], [3500, 19000], [-19000, 19000]],
+  ships: [...FLEET(4, ['destroyer', 'frigate', 'frigate'], 0.02), ...FLEET(4, ['frigate'], 0.02).map(s => ({ ...s, along: -3000 }))],
   fighters: [
     { over: [-6500, 12500], out: 1500, a: 0.4, r: 1800, up: 1500 }, { over: [-6500, 12500], out: 1500, a: 0.4 + Math.PI, r: 1800, up: 1900 },
     { kind: 'tilt', ship: 0, r: 650, a: 1, up: 260 },
-    ...[0, 1, 2, 3, 4].map(k => ({ kind: 'heli', ship: k, r: 420, a: k * 1.9, up: 130 + k * 12, own: 2 })),   // (own: a ship's own helicopter, one up at a time, this many more after it)
+    ...[0, 1, 2, 3].map(k => ({ kind: 'heli', ship: k, r: 420, a: k * 1.9, up: 130 + k * 12, own: 2 })),   // (own: a ship's own helicopter, one up at a time, this many more after it)
   ],
-  aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.014 }, samTune: { reach: 8000, lock: 4, reload: 32, first: [10, 26] },
+  aaTune: { burst: [0.6, 1.1], pause: [2.0, 3.4], lead: [0.3, 0.7], spread: 0.014 }, samTune: { reach: 8000, min: 3000, lock: 4, reload: 40, first: [10, 26] }, battery: { gap: 14, up: 2 },   // (as Mission 12's: the ships are all close together)
   fighterTune: MISSION2.fighterTune, lost: 0.2,
 };
 // Mission 12 (mode 'mission15'): sink the carrier. Its escort (a destroyer, two frigates) needn't go down; its jets stand on
@@ -222,7 +223,9 @@ export function mission2Layout(M, terrain = null) {
   const mid = baseSpots.length ? [baseSpots.reduce((n, b) => n + b.x, 0) / baseSpots.length, baseSpots.reduce((n, b) => n + b.z, 0) / baseSpots.length] : [sx, sz];
   const RW = M.runway;
   // (the ships as they start: where each is on its route)
-  const ships = (M.ships || []).map(s => { const p = sail(s.route, s.at * routeLength(s.route) + s.along, s.side); return { ...s, x: p.x, z: p.z, yaw: p.yaw, dir: [Math.sin(p.yaw), Math.cos(p.yaw)] }; });
+  const ships = (M.ships || []).map(s => { const p = sail(s.route, s.at * routeLength(s.route) + s.along, s.side); const D = s.at * routeLength(s.route) + s.along, pts = (d0, d1, n) => Array.from({ length: n + 1 }, (_, i) => { const q = sail(s.route, D + d0 + (d1 - d0) * i / n, s.side); return [q.x, q.z]; });
+    // (for the briefing: the wake it has laid, where its company's leader is heading, and the whole oval it sails, once per company)
+    return { ...s, x: p.x, z: p.z, yaw: p.yaw, dir: [Math.sin(p.yaw), Math.cos(p.yaw)], wake: pts(s.lead ? -1300 : -700, 0, 10), course: s.lead ? pts(0, 2400, 14) : null, oval: pts(0, routeLength(s.route), 90) }; });
   const posts = M.fighters.map(F => {
     // (standing on a carrier's deck, carried along with it; a rotor craft circling a ship, a base or a spot, low)
     if (F.deck != null) { const s = ships[F.ship]; return { x: s.x, y: 0, z: s.z, parked: true, deck: F.deck, ship: F.ship, fwd: s.dir, at: null, dir: s.dir, light: F.light, heavy: F.heavy, kind: F.kind, own: F.own }; }
