@@ -155,22 +155,28 @@ function findWater(t) {
   return out;
 }
 
-// 128x128 tileable ripple normals (xy = slope), from wrapped value noise at a few octaves
+// 256 x 256 tileable water (xy = its slope, z = its height), from wrapped ridged gradient noise at a few octaves: rounded
+// troughs between sharper crests (our helicopter game's recipe)
 function rippleTexture() {
-  const N = 128, h = new Float32Array(N * N), d = new Uint8Array(N * N * 4);
-  for (const [cells, amp] of [[8, 1], [16, 0.5], [32, 0.25]]) {
-    const g = Array.from({ length: cells * cells }, () => Math.random());
-    const at = (i, j) => g[((j % cells + cells) % cells) * cells + ((i % cells + cells) % cells)];
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const fx = x / N * cells, fy = y / N * cells, i = Math.floor(fx), j = Math.floor(fy);
-      let tx = fx - i, ty = fy - j; tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
-      h[y * N + x] += amp * ((at(i, j) * (1 - tx) + at(i + 1, j) * tx) * (1 - ty) + (at(i, j + 1) * (1 - tx) + at(i + 1, j + 1) * tx) * ty);
-    }
+  const N = 256, h = new Float32Array(N * N), d = new Uint8Array(N * N * 4), fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+  let a = 1, top = -1e9, low = 1e9, seed = 7;
+  const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };   // (the same water every time)
+  for (const n of [5, 11, 23, 47]) {
+    const g = Array.from({ length: n * n }, () => { const q = rnd() * 6.2832; return [Math.cos(q), Math.sin(q)]; });
+    for (let y = 0; y < N; y++) { const fy = y / N * n, j = Math.floor(fy), ty = fy - j, wy = fade(ty), j1 = (j + 1) % n;
+      for (let x = 0; x < N; x++) {
+        const fx = x / N * n, i = Math.floor(fx), tx = fx - i, wx = fade(tx), i1 = (i + 1) % n;
+        const p = g[j * n + i], q = g[j * n + i1], r = g[j1 * n + i], s = g[j1 * n + i1];
+        const u = p[0] * tx + p[1] * ty, v = q[0] * (tx - 1) + q[1] * ty, w = r[0] * tx + r[1] * (ty - 1), z = s[0] * (tx - 1) + s[1] * (ty - 1);
+        h[y * N + x] += a * (1 - Math.abs((u + (v - u) * wx) + ((w + (z - w) * wx) - (u + (v - u) * wx)) * wy) * 2.2);
+      } }
+    a *= 0.5;
   }
+  for (const v of h) { if (v > top) top = v; if (v < low) low = v; }
+  const c = (v) => Math.max(0, Math.min(255, v));
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const dx = h[y * N + (x + 1) % N] - h[y * N + (x + N - 1) % N], dy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x];
-    const k = (y * N + x) * 4;
-    d[k] = Math.max(0, Math.min(255, 128 - dx * 300)); d[k + 1] = Math.max(0, Math.min(255, 128 - dy * 300)); d[k + 3] = 255;
+    const dx = h[y * N + (x + 1) % N] - h[y * N + (x + N - 1) % N], dy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x], k = (y * N + x) * 4;
+    d[k] = c(128 - dx * 200); d[k + 1] = c(128 - dy * 200); d[k + 2] = c((h[y * N + x] - low) / (top - low) * 255); d[k + 3] = 255;
   }
   const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
@@ -274,6 +280,14 @@ export class Terrain {
         layout(location = 0) out highp vec4 outColor;
         #define gl_FragColor outColor
         ${FOG_GLSL}
+        // the sky as water mirrors it: skyCol made cheap (one bearing, no band of haze), with the glow round the sun
+        vec3 skyMirror(vec3 r, float up) {
+          float ws = warmSide(r), q = sqrt(up), mu = max(dot(r, uSkySun), 0.0);
+          vec3 c = mix(mix(uFogCool * 1.12, uSkyH, ws), uSkyZ, mix(q * 0.85, mix(q, sqrt(q), 0.5), uTwilight));
+          if (uTwilight > 0.001) { float lo = 1.0 / (1.0 + 9.0 * up + 30.0 * up * up); c = mix(c, mix(uSkyH, uSunGlow, 0.55), uTwilight * lo * 0.92 * ws) + uSunGlow * (ws * ws * lo * lo * 0.45 * uTwilight); }
+          mu *= mu * mu; return c + mix(vec3(1.0, 0.82, 0.55) * 0.1, vec3(1.0, 0.5, 0.22) * 0.25, uTwilight) * mu * mu * (1.0 - uNight);
+        }
+        vec2 swell(vec2 p, vec2 u, float l, float h) { float a = cos(dot(p, u) * 6.2832 / l + uTime * sqrt(61.6 / l)); return u * (a - 0.7 * a * a + 0.35) * h; }   // (how steeply a wave of length l stands there)
         void main() {
           vec2 g = (vWorld.xz - uOrigin) / uSpacing;
           vec2 size = vec2(uSize);
@@ -315,25 +329,43 @@ export class Terrain {
           }
           // water: slightly reflective (sky at grazing angles, a soft sun glint) over the lake's own colour
           if (water > 0.0) {
-            vec3 v = normalize(cameraPosition - vWorld);
-            // ripples: a small tileable normal texture at two unrelated scales and directions (cheap, no visible repeat)
-            vec2 r1 = texture(uRipple, vWorld.xz * 0.0071 + vec2(uTime * 0.004, uTime * 0.0027)).xy * 2.0 - 1.0;
-            vec2 r2 = texture(uRipple, mat2(0.8, -0.6, 0.6, 0.8) * vWorld.xz * 0.0263 - vec2(uTime * 0.011, -uTime * 0.008)).xy * 2.0 - 1.0;
-            vec3 wn = normalize(vec3((r1.x + 0.6 * r2.x) * 0.05, 1.0, (r1.y + 0.6 * r2.y) * 0.05));
-            vec3 r = reflect(-v, wn);
-            float fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(v, wn), 0.0, 1.0), 5.0);
-            // (the sky it mirrors is the sky of the hour: its horizon and zenith, the glow on the sun's side at dawn and dusk;
-            // the haze later tints everything by uTint, so the reflection is divided by it to come out as the sky's own colour)
-            vec3 skyH = mix(uFogCool * 1.12, uSkyH, warmSide(r));   // (dawn and dusk: cool away from the sun)
-            vec3 sky = mix(skyH, mix(skyH, uSkyZ, mix(0.5, 0.95, uNight)), clamp(r.y * 2.0, 0.0, 1.0)) * (vec3(0.62, 0.72, 0.86) / vec3(0.48, 0.69, 0.87));   // (at noon: as it was tuned)
-            sky += uSunGlow * pow(max(dot(r, uSkySun), 0.0), 6.0) * 0.8 * uTwilight;
-            sky /= max(uTint, vec3(0.08));
-            vec3 wcol = mix(col * 0.9, sky, min(fres * 0.5 + 0.04, 0.55));          // slightly reflective, not a mirror
-            // the sun's reflection (the moon's at night): a tight patch of glitter (twinkling cells), not a soft white blob;
-            // warm and on the drawn sun at dawn and dusk, cool and fainter under the moon
-            float glit = step(0.8, fract(sin(dot(floor(vWorld.xz * 0.9), vec2(12.9898, 78.233)) + floor(uTime * 6.0) * 7.31) * 43758.5453));
-            vec3 gc = mix(mix(vec3(1.0, 0.95, 0.85), vec3(1.0, 0.62, 0.32), uTwilight), vec3(0.8, 0.88, 1.0) * 0.55, uNight) / max(uTint, vec3(0.08));
-            wcol += gc * pow(max(dot(r, normalize(mix(uSunDir, uSkySun, uTwilight))), 0.0), mix(2500.0, 420.0, uNight)) * (0.25 + 1.6 * glit);   // (the moon's path: longer, broader)
+            // (after the open sea of our helicopter game: ripples at several sizes, a real swell, the sky mirrored by the
+            // angle, white caps, and the sun as a path of glitter; its sizes spread out for a jet's height)
+            vec3 v = cameraPosition - vWorld; float vd = length(v); v /= vd;
+            float open1 = clamp(max(open, smoothstep(0.03, 0.12, sea)), 0.0, 1.0), wide = smoothstep(150.0, 3500.0, vd);   // (1 the sea, 0 a lake)
+            vec2 P = vWorld.xz;
+            vec3 r1 = texture(uRipple, P / 19.0 + uTime * vec2(0.021, 0.013)).rgb, r2 = texture(uRipple, P.yx / 47.0 - uTime * vec2(0.009, 0.014)).rgb,
+                 r3 = texture(uRipple, P / 210.0 + uTime * vec2(0.0021, 0.0012)).rgb, r4 = texture(uRipple, P.yx / 1170.0 + 0.2 + uTime * 0.0002).rgb;
+            float gust = mix(smoothstep(0.38, 0.75, r4.b), 0.35 + 0.3 * r4.b, wide * 0.85), calm = mix(0.6, 1.0, open1);   // (the wind's patches: rougher and smoother water)
+            vec2 s = ((r1.xy - 0.5) * 0.34 + (r2.xy - 0.5) * 0.40 + (r3.xy - 0.5) * 0.34 + (r4.xy - 0.5) * 0.10) * calm;
+            float crest = 0.0;
+            if (open1 > 0.0 && vd < 6000.0) {                      // the swell: three trains of waves, bent and gathered in groups
+              vec2 w = P + (r3.xy - 0.5) * 60.0 + (r4.xy - 0.5) * 260.0;
+              vec2 sw = swell(w, vec2(0.94, -0.34), 88.0, 0.075) + swell(w, vec2(0.99, 0.12), 47.0, 0.07) + swell(w, vec2(0.72, 0.69), 27.0, 0.05);
+              sw *= (0.25 + 1.3 * r3.b * r4.b / 0.5) * mix(1.0, 0.0, smoothstep(900.0, 6000.0, vd)) * open1; s += sw; crest = sw.x + sw.y;
+            }
+            s *= mix(0.6, 1.15, gust) * mix(1.0, 0.7, wide);
+            vec3 wn = normalize(vec3(s.x, 1.0, s.y));
+            vec3 r = reflect(-v, wn); r.y = abs(r.y) + 0.004; r = normalize(r);
+            // (far off a rough sea is seen by the sides of its waves that lean toward us: they mirror the sky higher up, and less of it)
+            float up = clamp(r.y + 0.10 * wide * calm, 0.0, 1.0);
+            float f1 = 1.0 - clamp(max(dot(v, wn), 0.0) + 0.10 * wide * calm, 0.0, 1.0), f2 = f1 * f1, fres = 0.02 + 0.98 * f2 * f2 * f1;
+            vec3 inv = 1.0 / max(uTint, vec3(0.08));                 // (the haze later tints everything by the hour's light: what is mirrored comes out as the sky's own colour)
+            vec3 wcol = mix(col * mix(0.9, 0.8 + 0.3 * r4.b, open1), skyMirror(r, up) * inv, min(fres, 0.92));
+            // the sun's path (the moon's at night): how many of the waves too small to see lean just so as to mirror it to us;
+            // near, single glints, far off a broad shining road that narrows toward the horizon
+            vec3 L = normalize(mix(uSunDir, uSkySun, uTwilight)); L.y = max(L.y, 0.02);
+            vec3 hv = normalize(v + L); vec2 off = hv.xz / max(hv.y, 0.05) - s;
+            float s2 = mix(0.0035, 0.02, wide) * mix(0.55, 1.35, gust) * calm;
+            float g1 = 1.0 - clamp(dot(hv, v), 0.0, 1.0), g2 = g1 * g1, lobe = exp(-dot(off, off) / s2) / s2 * 0.0042 * (0.02 + 0.98 * g2 * g2 * g1) / max(max(v.y, L.y), 0.12);
+            float gl = lobe * mix(0.35 + 5.0 * smoothstep(0.60, 0.80, r1.b * 0.5 + r2.b * 0.5), 1.0, smoothstep(300.0, 2500.0, vd));
+            vec3 gc = mix(mix(vec3(1.0, 0.95, 0.85) * 9.0, vec3(1.0, 0.62, 0.32) * 3.0, uTwilight), vec3(0.8, 0.88, 1.0) * 3.0, uNight);
+            wcol += gc * min(gl, 1.2) * inv;
+            // white caps where the wind is up (a sea only), lost to the eye further out
+            if (open1 > 0.0 && vd < 5000.0) {
+              float cap = smoothstep(1.05, 1.18, r2.b * 0.5 + r3.b * 0.5 + r4.b * 0.25 + crest * 0.7) * smoothstep(0.42, 0.72, r1.b) * (1.0 - smoothstep(900.0, 5000.0, vd)) * (0.15 + 0.85 * gust);
+              wcol = mix(wcol, vec3(0.85, 0.9, 0.93) * mix(1.0, 0.16, uNight), clamp(cap, 0.0, 1.0) * 0.7 * open1);
+            }
             col = mix(col, wcol, water);
           }
           // the player's shadow: their silhouette seen from the sun, on ground beyond them from the sun
@@ -359,7 +391,7 @@ export class Terrain {
             // mist lying in the valleys, pale under the moon, glowing a little over the towns
             float b2 = 1.0 / 95.0, a2 = 0.0007 * exp(-(cameraPosition.y - uValley - 40.0) * b2);
             float D = abs(rv.y) < 1e-4 ? a2 * dl : a2 * (1.0 - exp(clamp(-dl * rv.y * b2, -60.0, 60.0))) / (rv.y * b2);
-            float m = (1.0 - exp(-clamp(D, 0.0, 6.0))) * 0.6 * uNight;
+            float m = (1.0 - exp(-clamp(D, 0.0, 6.0))) * 0.6 * uNight * (uSeaOn > 0.5 ? 0.2 * (1.0 - max(open, smoothstep(0.004, 0.05, sea))) : 1.0);   // (none over an open sea: it would end in a line at the horizon)
             float glow = textureLod(uLights, g / size, 4.0).r;
             col = mix(col, vec3(0.040, 0.053, 0.080) + uSunGlow * 0.05 * pow(max(dot(rv, uSunDir), 0.0), 4.0) + vec3(0.09, 0.052, 0.022) * glow, m);
           }

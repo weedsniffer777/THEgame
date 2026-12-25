@@ -266,7 +266,7 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     if (st.flares) { f.innerHTML = `${st.flares.key ? '<kbd></kbd>' : ''}<span>Flares</span><b></b>`; if (st.flares.key) f.querySelector('kbd').textContent = st.flares.key; f.querySelector('b').textContent = st.flares.n;
       // (more of them, a step at a time: a tall bar each, white once bought, and what the next one costs)
       const F = st.flares;
-      if (F.of && !planes.find(q => q.id === plane)?.locked) f.insertAdjacentHTML('beforeend', `<i class="ups">${Array.from({ length: F.of }, (_, i) => `<s class="${i < F.up ? 'on' : ''}"></s>`).join('')}</i>${F.price ? `<button class="fup${F.price > xpNow ? ' poor' : ''}" aria-label="More flares">+<span class="cost"><b>${F.price}</b><em>XP</em></span></button>` : ''}`); }
+      if (F.of && !planes.find(q => q.id === plane)?.locked) f.insertAdjacentHTML('beforeend', `<i class="ups">${Array.from({ length: F.of + 1 }, (_, i) => `<s class="${i <= F.up ? 'on' : ''}"></s>`).join('')}</i>${F.price ? `<button class="fup${F.price > xpNow ? ' poor' : ''}" aria-label="More flares"><span class="cost"><b>${F.price}</b><em>XP</em></span></button>` : ''}`); }
     // (a jet that vectors its thrust: the key that brings it in, held: the airbrake's)
     if (st.tvc) { tv.innerHTML = `${st.tvc.key ? '<kbd></kbd>' : ''}<span>Thrust vectoring</span>`; if (st.tvc.key) tv.querySelector('kbd').textContent = st.tvc.key; }
   }

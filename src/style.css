@@ -686,7 +686,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .stats .flares[hidden] { display: none; }
 #lobby .stats .flares kbd { min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; display: grid; place-items: center; border: 1.5px solid rgba(255,255,255,0.85); border-bottom-width: 3px; border-radius: 5px; font: 700 12px/1 system-ui, sans-serif; background: rgba(12,16,22,0.5); }
 #lobby .stats .flares b { font-variant-numeric: tabular-nums; }
-/* (more flares to buy: a tall bar a step, white once bought, then + and the price) */
+/* (more flares to buy: tall bars, the first white from the start, one more for each step bought, then the price) */
 #lobby .stats .flares .ups { display: flex; gap: 3px; margin-left: 2px; }
 #lobby .stats .flares .ups s { width: 5px; height: 17px; box-sizing: border-box; background: rgba(8,12,18,0.6); border: 1px solid rgba(236,246,238,0.35); }
 #lobby .stats .flares .ups s.on { background: #fff; border-color: #fff; }

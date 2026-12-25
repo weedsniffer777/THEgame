@@ -398,7 +398,7 @@ export const HANGAR = [
 // the specials that must be bought with XP in the hangar ('jet:special'); every other one (each jet's default, bare
 // pylons) is the jet's from the start
 // more flares for a jet, bought in the hangar a step at a time: how many each adds, and each step's price in XP
-export const FLARE_UP = { add: 6, price: [400, 700, 1100, 1600, 2200] };
+export const FLARE_UP = { add: 6, price: [400, 700, 1100, 1600] };
 export const PRICES = { 'f5:gunpod-rotary': 1500, 'su25:gunpod-twin': 2000, 'su25:bomb250': 3000, 'f16:bomb': 3000, 'su30:heavy': 4500, 'f35:gbomb': 3000, 'f35:agm': 4500, 'f22:heavy': 4500 };
 // the same for jets flown only from the dev kit (no card yet)
 export const DEV_LOADOUTS = [];

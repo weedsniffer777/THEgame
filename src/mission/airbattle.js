@@ -63,13 +63,15 @@ export const STEALTH = {
   areaPoly: [[-17000, -4000], [15000, -4000], [15000, 28000], [-17000, 28000]],
   wave1: [
     ['stealth', 1, -3500, 13500, 4000, 2000],
-    ['stealth', 1, 3500, 20500, 4800, 2400],
+    ['stealth', 1, 3500, 16500, 4800, 2400],
   ],
   wave2: null,
   slot: AIRBATTLE.slot,
   fighterTune: AIRBATTLE.fighterTune, lightTune: AIRBATTLE.lightTune, heavyTune: AIRBATTLE.heavyTune,
-  stealthTune: { g: 8.5, g0: 10, rollRate: 5, accel: 26, vMax: 330, mach: [0.98, 1.6], speed: [225, 300], react: [0.4, 0.8], loopChance: 0.12, spot: 11000, dmg: 0.6, evadeRange: 3600,
-    missileOn: true, anyAspect: true, missiles: 3, mslRange: [2000, 9000], mslKind: 'long', mslCone: 0.3, mslGap: 16 },
+  // (both come for us from the start, whatever we fly (seesAll), and fight at missile range: standoff)
+  stealthTune: { g: 9.5, g0: 11, rollRate: 6, accel: 30, vMax: 360, mach: [1.08, 1.6], speed: [235, 315], react: [0.35, 0.7], loopChance: 0.02, spot: 24000, seesAll: true, dmg: 0.6, evadeRange: 3600,
+    standoff: [1800, 6500], turnIn: 4, share: 5, eager: 4, evadeT: 2.5, nerve: 8, corner: 215,   // (nerve: s after a break before it breaks from another missile: it trusts its flares and presses on; corner: the speed it turns at)
+    missileOn: true, anyAspect: true, missiles: 6, mslRange: [900, 6000], mslKind: 'long', mslCone: 0.4, mslGap: 7 },
 };
 
 // Mission 3 (mode 'mission7'): the radar plane over the GLACIER (terrain/jungfrau). It circles high over the

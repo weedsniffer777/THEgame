@@ -42,6 +42,36 @@ float warmSide(vec3 rd) {
   return mix(1.0, mix(0.45, smoothstep(0.22, 0.95, clamp(s, 0.0, 1.0)), smoothstep(0.0, 0.6, l)), uTwilight);
 }
 vec3 fogTint(vec3 rd) { return mix(mix(uFogCool, uFogColor, warmSide(rd)), uSunGlow, pow(max(dot(rd, uSkySun), 0.0), 6.0) * (0.5 + 0.4 * uTwilight)); }
+// the warm light round the drawn sun: a bright corona close in, a wide soft glow, the forward-scattering haze over a big
+// part of that side of the sky (yellow-white, low in blue, so it never turns the blue sky violet)
+vec3 sunWarm(vec3 rd) {
+  float c = dot(rd, uSkySun), ang = sqrt(max(2.0 - 2.0 * c, 0.0)), m = max(c, 0.0), wide = m * m * m;   // (ang: the chord, near enough the angle itself)
+  return mix(vec3(1.0, 0.82, 0.55), vec3(1.0, 0.5, 0.22), uTwilight)
+    * mix(exp(-ang * 14.0) * 1.5 + exp(-ang * 4.0) * 0.3 + wide * 0.12, exp(-ang * 11.0) * 2.2 + exp(-ang * 3.2) * 0.45 + wide * 0.14, uTwilight) * (1.0 - uNight);
+}
+// the sky's gradient that way, up: 0 at the horizon .. 1 overhead (no sun, no clouds): the sky itself, the haze and what
+// water mirrors all take it from here
+vec3 skyCol(vec3 rd, float up) {
+  float ws = warmSide(rd);                                     // (dawn and dusk: 1 on the sun's side, 0 opposite; else 1)
+  vec3 c = mix(mix(uFogCool * 1.12, uSkyH, ws), uSkyZ, pow(up, mix(0.62, mix(0.5, 0.36, uTwilight), ws)));
+  c = mix(c, mix(uFogCool, uFogColor, ws), exp(-up * 30.0) * 0.6);              // haze band right at the horizon
+  // dawn and dusk: the sky isn't one colour all round. Low on the sun's side the glow burns (strongest in a band just over
+  // the horizon, fading up through the zenith's blue); the other side stays a cool grey-blue; the sides are in between
+  if (uTwilight > 0.001) {
+    float sa = clamp(dot(normalize(rd.xz + vec2(1e-4)), normalize(uSkySun.xz + vec2(1e-4))) * 0.5 + 0.5, 0.0, 1.0);   // 1 toward the sun .. 0 away from it (clamped: a hair below 0 straight away from it makes pow() NaN on real GPUs)
+    c = mix(c, mix(uSkyH, uSunGlow, 0.55), uTwilight * exp(-up * 7.0) * 0.92 * ws);   // (the glow: the sun's side only)
+    c += uSunGlow * pow(sa, 3.0) * exp(-up * 14.0) * 0.45 * uTwilight;     // the burning rim along the sun's side
+  }
+  return c;
+}
+// right at the horizon: what haze thickens to in the end, so sky, sea and far land meet with no line between them at any hour
+vec3 lowSky(vec3 rd) { return skyCol(rd, 0.0) + sunWarm(rd); }
+// the haze's colour, by how much gets through it: near ridges the air's own, the far distance the low sky's
+vec3 hazeCol(vec3 rd, vec3 t) {
+  float k = smoothstep(0.3, 0.96, 1.0 - t.g);
+  vec3 c = fogTint(rd);
+  return k > 0.0 ? mix(c, lowSky(rd), k) : c;
+}
 float fogDepth(vec3 ro, vec3 rd, float dist) {
   float b = uFogFalloff, a = uFogDensity * exp(-ro.y * b);
   return abs(rd.y) < 1e-4 ? a * dist : a * (1.0 - exp(-dist * rd.y * b)) / (rd.y * b);
@@ -51,7 +81,7 @@ vec3 applyFog(vec3 col, vec3 ro, vec3 p) {
   vec3 t = exp(-fogDepth(ro, rd, dist) * RAYLEIGH);
   // (the ground's light the same: less orange looking away from the sun)
   vec3 tint = mix(mix(uTint, vec3(dot(uTint, vec3(0.3, 0.55, 0.15))) * vec3(0.95, 0.99, 1.08), 0.6), uTint, warmSide(rd));
-  return col * tint * t + fogTint(rd) * (1.0 - t);
+  return col * tint * t + hazeCol(rd, t) * (1.0 - t);
 }`;
 
 export function setSun() {
@@ -166,18 +196,10 @@ export function createSky() {
         float dip = -sqrt(max(2.0 * H / R, 0.0));
         if (uOpen > 0.5) { float q = rd.y - dip; rd.y = dip + 0.02 + 0.5 * (q + sqrt(q * q + 0.01)); }   // (no ground at all, the scene editor's 'Sky only': no horizon line, the haze simply carries on down)
         float up = max((rd.y - dip) / (1.0 - dip), 0.0);
-        float ws = warmSide(rd);                                     // (dawn and dusk: 1 on the sun's side, 0 opposite; else 1)
-        vec3 col = mix(mix(uFogCool * 1.12, uHorizon, ws), uZenith, pow(up, mix(0.62, mix(0.5, 0.36, uTwilight), ws)));
-        col = mix(col, mix(uFogCool, uFogColor, ws), exp(-up * 30.0) * 0.6);              // haze band right at the horizon
-        // dawn and dusk: the sky isn't one colour all round. Low on the sun's side the glow burns (strongest in a band
-        // just over the horizon, fading up through the zenith's blue); opposite it the sky stays a cool grey-blue
-        // with a faint pink band low over the horizon; the sides are in between. Everything eases with the angle from the sun's bearing.
+        vec3 col = skyCol(rd, up);
         if (uTwilight > 0.001) {
           vec2 h2 = normalize(rd.xz + vec2(1e-4)), s2 = normalize(uSkySun.xz + vec2(1e-4));
-          float sa = clamp(dot(h2, s2) * 0.5 + 0.5, 0.0, 1.0);         // 1 toward the sun .. 0 away from it (clamped: a hair below 0 straight away from it makes pow() NaN on real GPUs)
-          float lowK = exp(-up * 7.0), band = exp(-up * 14.0);
-          col = mix(col, mix(uHorizon, uSunGlow, 0.55), uTwilight * lowK * 0.92 * ws);   // (the glow: the sun's side only)
-          col += uSunGlow * pow(sa, 3.0) * band * 0.45 * uTwilight;     // the burning rim along the sun's side
+          float sa = clamp(dot(h2, s2) * 0.5 + 0.5, 0.0, 1.0);
           // opposite: the sky stays blue, a soft pink band lying low over a grey-blue foot (the Earth's shadow)
           float pk = (up - 0.10) / 0.055, pink = exp(-pk * pk);         // (never pow(x, 2.0): x is negative here, and real cards give NaN for that: a flat orange strip over the horizon)
           col = mix(col, uAnti, uTwilight * pow(1.0 - sa, 1.3) * pink * 0.42);
@@ -201,16 +223,16 @@ export function createSky() {
         }
         // below it (past where the terrain is drawn): distant land on a sphere, seen through the haze along the real
         // path to it, so the drawn terrain's edge fades into land of its own colour, and the horizon into haze
-        float bq = (R + H) * rd.y, dq = bq * bq - (2.0 * R * H + H * H);
+        float land = 0.0, bq = (R + H) * rd.y, dq = bq * bq - (2.0 * R * H + H * H);
         if (dq > 0.0 && bq < 0.0) {
           float t = -bq - sqrt(dq);
           vec3 lit = uGround * uTint * (0.45 + 1.4 * max(uSunDir.y, 0.0));    // (lit like the terrain: measured against it at the drawn edge)
           // (the haze along a path that comes down H over t: as a straight ray at that slope)
           vec3 rd2 = normalize(vec3(rd.x, -H / t, rd.z));
           vec3 tr = exp(-fogDepth(cameraPosition, rd2, t) * RAYLEIGH);
-          col = lit * tr + fogTint(rd) * (1.0 - tr);
-        } else if (rd.y < dip + 0.002) {
-          col = mix(col, uFogColor, 0.6);
+          col = lit * tr + hazeCol(rd, tr) * (1.0 - tr);
+          col = mix(col, lowSky(rd), exp(min(rd.y - dip, 0.0) * 260.0));   // (right at the horizon exactly the sky's colour there, however short the way to it)
+          land = 1.0;
         }
         // the sun: drawn about 3x its real 0.53 deg (a real-size disc reads as a dot on screen, games do the same),
         // with a bright glare that stands in for camera bloom and a soft forward-scattering glow around it
@@ -221,10 +243,8 @@ export function createSky() {
         float seen = smoothstep(dip - 0.004, dip + 0.006, rd.y);   // (a sun below the horizon isn't drawn over the land)
         float discR = mix(2.0, 2.9, uTwilight);                       // (bigger low down, as the eye sees it)
         float disc = (1.0 - smoothstep(discR - 0.12, discR + 0.06, degrees(ang))) * day * seen;
-        // warm light added around the sun (yellow-white, low in blue, so it never turns the blue sky violet): a bright
-        // corona close in, a wide soft glow, and the forward-scattering haze over a big part of that side of the sky
-        vec3 warm = mix(vec3(1.0, 0.82, 0.55), vec3(1.0, 0.5, 0.22), uTwilight);
-        col += warm * mix(exp(-ang * 14.0) * 1.5 + exp(-ang * 4.0) * 0.3 + pow(max(c, 0.0), 3.0) * 0.12, exp(-ang * 11.0) * 2.2 + exp(-ang * 3.2) * 0.45 + pow(max(c, 0.0), 3.0) * 0.14, uTwilight) * day * mix(1.0, seen, 0.85);   // (high up at noon as it was; low down the bigger glow)
+        // (its warm light, sunWarm: over the land the haze carries it already)
+        col += sunWarm(rd) * (1.0 - land);
         float glare = exp(-max(degrees(ang) - discR, 0.0) * 0.55) * day * mix(0.35, 1.0, seen);   // (after tone mapping: the disc's edge blooms)
         // night: stars (sparse points that twinkle, none near or below the horizon) and the moon where the sun stands
         float moon = 0.0;

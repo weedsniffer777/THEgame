@@ -321,7 +321,7 @@ if (SURV) {
       o.material = dark.get(o.material);
     }
     j.stations = { ...j.stations, rails: [], kinds: [] };
-    const p = await foeJet(j, 'none', { speed: [225, 300], radius: [1200, 2400], hitRadius: 9, toughness: 1.4, missileHits: 3, stealth: 4600, flareNotice: 3500, flareCap: 40, flarePairs: [6, 10], flareCool: 3, flareTake: 3.2, crippled: 'fighter', label: 'Stealth fighter' }, 1.4);
+    const p = await foeJet(j, 'none', { speed: [225, 300], radius: [1200, 2400], hitRadius: 9, toughness: 2, missileHits: 4, stealth: 4600, flareNotice: 3500, flareCap: 40, flarePairs: [6, 10], flareCool: 3, flareTake: 3.2, crippled: 'fighter', label: 'Stealth fighter' }, 2);
     if (gone()) return;
     p.userData.role = 'stealth'; stealthProtos.push(p);
   }

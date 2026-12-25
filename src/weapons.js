@@ -1663,6 +1663,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     const many = by === 'missile' && (!sure || d.def.stealth) && d.def.missileHits > 1 && (d.mHits = (d.mHits || 0) + (sure ? 2 : 1)) < d.def.missileHits;   // (a stealth fighter: a heavy missile counts as two, and one that took its flare not at all)
     const save = many || (by === 'missile' && !sure && !d.spared && !Object.values(P).some(q => q.broken) && Math.random() < (d.def.missileSave || 0));
     let spared = false;
+    const T1 = model.userData.toughness || 1, body0 = d.dmg.bodyHp / (BODY_HP * T1), was = {}; for (const n in P) was[n] = P[n].hp;   // (never left with more than it had)
+    const floor = many ? Math.max(0.25, 0.9 * (1 - d.mHits / d.def.missileHits)) : 0.25;   // (what it's left with at least: for one that takes several, less with each)
     const fatal = save ? new Set([...FATAL, 'wingOuterL', 'wingOuterR', ...(model.userData.regions?.fatal || [])]) : null;   // (an enemy goes down on losing any wing section: flyDrone)
     // (a part it can't fly without: a fatal one, any wing section, the second stabiliser)
     const essential = (n) => fatal.has(n) || ((n === 'stabL' || n === 'stabR') && P[n === 'stabL' ? 'stabR' : 'stabL']?.broken) || ((n === 'finL' || n === 'finR') && P[n === 'finL' ? 'finR' : 'finL']?.broken);
@@ -1680,10 +1682,10 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     hits.sort((a, b) => a[1] - b[1]);
     for (const [n, dist] of hits) { const part = P[n]; if (part.broken) continue; part.hp -= D * fall(dist);
       if (part.hp > 0) continue;
-      if (save && essential(n)) { part.hp = 0.25 * (PART_HP[n] || 5) * (model.userData.toughness || 1); spared = true; continue; }
+      if (save && essential(n)) { part.hp = Math.min(floor * (PART_HP[n] || 5) * T1, Math.max(was[n], 0.25 * (PART_HP[n] || 5) * T1)); spared = true; continue; }
       d.dmg.breakPart(n, d.vel, 6); }
     d.dmg.bodyHp -= D * fall(nearest);
-    if (save && d.dmg.bodyHp < 0.25 * BODY_HP * (model.userData.toughness || 1)) { d.dmg.bodyHp = 0.25 * BODY_HP * (model.userData.toughness || 1); spared = true; }   // (a quarter left: it takes another missile, or a burst of the gun, to finish it)
+    if (save && d.dmg.bodyHp < Math.min(floor, Math.max(body0, 0.25)) * BODY_HP * T1) { d.dmg.bodyHp = Math.min(floor, Math.max(body0, 0.25)) * BODY_HP * T1; spared = true; }   // (a quarter left: it takes another missile, or a burst of the gun, to finish it)
     // spared: it still loses something it can fly without (the nearest such piece to the burst, if the blast took
     // none): smoke and a ragged airframe, and it may yet go down later from what's left; never spared again
     if (spared) {

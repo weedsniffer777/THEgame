@@ -21,6 +21,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
   const F = { ...ENEMY_FIGHTER, ...tune };   // (a mission may make them easier: slower decisions, a weaker gun)
   const mid = area ? [area.reduce((n, p) => n + p[0], 0) / area.length, area.reduce((n, p) => n + p[1], 0) / area.length] : null;   // (the area's middle)
   const _to = new THREE.Vector3(), _of = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1);
+  let lastShot = -1e9;   // (F.share: the group's missiles come one after another, never all at once)
   return {
     place(d) {
       const P = d.post || { x: d.pos.x, y: d.pos.y, z: d.pos.z };
@@ -36,7 +37,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       const s = d.fs; if (!s) return this.place(d);
       const onNose = () => -_a.set(0, 0, 1).applyQuaternion(ac.quat).dot(_to) > Math.cos(0.3);
       if (d.wait) return;                                                  // (held back until the mission sends it)
-      s.t += dt; s.mslT -= dt; s.cool -= dt; s.loopCool = (s.loopCool || 0) - dt;
+      s.t += dt; s.mslT -= dt; s.cool -= dt; s.nerve = (s.nerve || 0) - dt; s.loopCool = (s.loopCool || 0) - dt;
       // a take-off run (mission2.js lift): along the ground, joining the runway's line if it has one (s.rw) and rolling down
       // its length, quickening until it rotates and climbs away ('climb' from there)
       if (s.mode === 'roll') {
@@ -82,22 +83,22 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
         s.think = F.react[0] + Math.random() * (F.react[1] - F.react[0]);
         // a missile of ours coming at it, near enough: it breaks (beaming it, diving) once it has noticed
         const msl = S && S.missiles.find(m => m.owner === 'player' && m.target === d && m.t < 1e9 && m.p.distanceToSquared(d.pos) < F.evadeRange * F.evadeRange);
-        if (msl && s.mode !== 'evade') { s.mode = 'evade'; s.t = 0; s.seen = msl; s.breakDir = right0.dot(_a.subVectors(msl.p, d.pos)) > 0 ? -1 : 1; }
-        else if (s.mode === 'evade' && (!s.seen || s.seen.t >= 1e9 || s.t > 6)) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; s.seen = null; }
-        const stl = hostile?.PLAYER?.stealth ?? 1;   // (a stealthy jet: seen only from nearer)
+        if (msl && s.mode !== 'evade' && !(s.nerve > 0)) { s.mode = 'evade'; s.t = 0; s.seen = msl; s.breakDir = right0.dot(_a.subVectors(msl.p, d.pos)) > 0 ? -1 : 1; }
+        else if (s.mode === 'evade' && (!s.seen || s.seen.t >= 1e9 || s.t > (F.evadeT || 6))) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; s.seen = null; s.nerve = F.nerve || 0; }
+        const stl = F.seesAll ? 1 : hostile?.PLAYER?.stealth ?? 1;   // (a stealthy jet: seen only from nearer; not by a stealth fighter, F.seesAll)
         if (s.mode === 'patrol' && live && !d.calm && (d.sent || s.aggro || d.lastHit || dist < F.spot * stl)) { s.mode = 'attack'; s.t = 0; }   // (once it has gone for us, or we've hit it, it stays after us: s.aggro)   // (calm: held back by a tutorial, circling on)
         // an escort turns on us once we come near it or its charge, and breaks off back to its charge once it has
         // strayed too far from it (F.leash), not turning on us again for a while unless we're right there
         if (G && s.mode === 'escort' && live && (s.cool <= 0 || dist < 1500) && (dist < F.spot * stl || ac.pos.distanceTo(G.pos) < F.guardSpot * stl)) { s.mode = 'attack'; s.t = 0; }
         if (G && s.mode !== 'escort' && s.mode !== 'evade' && (gDist > F.leash || !live)) { s.mode = 'escort'; s.t = 0; s.cool = F.cool; }
-        if (s.mode === 'attack' && live && dist < 1600 && onOurNose && ourFwd.dot(d.fs.fwd) > 0.3 && Math.random() < 0.5) {
+        if (s.mode === 'attack' && live && dist < 1600 && onOurNose && ourFwd.dot(d.fs.fwd) > 0.3 && Math.random() < (F.corner ? 0.15 : 0.5)) {
           // we're on its tail: a break turn, or now and then up into a loop (over the top and back down on us)
           s.t = 0; s.breakDir = Math.random() < 0.5 ? -1 : 1;
           if (Math.random() < 0.35 && canLoop(d, s) && s.speed > 200) { s.mode = 'loop'; s.loopR.copy(right0); s.loopCool = 15; } else s.mode = 'defend';
         }
         // a loop or an over-the-top now and then just to fly at us from above (BFM: trading speed for height)
         else if (s.mode === 'attack' && live && dist > 900 && dist < 3500 && s.speed > 230 && ac.pos.y > d.pos.y + 200 && Math.random() < F.loopChance && canLoop(d, s)) { s.mode = 'loop'; s.t = 0; s.loopR.copy(right0); s.loopCool = 15; }
-        if ((s.mode === 'defend' && s.t > 3 + Math.random() * 3) || (s.mode === 'extend' && s.t > 2.5 && (dist > 900 || s.t > 6))) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
+        if ((s.mode === 'defend' && s.t > 3 + Math.random() * 3) || (s.mode === 'extend' && s.t > 2.5 && (dist > (F.standoff?.[0] ?? 900) || s.t > 6))) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
         if (!live && s.mode !== 'patrol' && s.mode !== 'evade' && s.mode !== 'escort') s.mode = G ? 'escort' : 'patrol';
         if (s.mode === 'evade' && !s.seen && G && gDist > F.leash) s.mode = 'escort';
         // an escort whose charge (or itself) is fired on: a missile of ours after the charge, or our gun firing at either
@@ -141,6 +142,16 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       if (s.mode === 'attack') {
         const lead = dist / (F.mv + 100);
         want.copy(ac.pos).addScaledVector(ac.vel, lead).sub(d.pos).normalize();
+        // F.standoff [near, far] (the stealth fighters): it fights at missile range. In to shoot, then, while the next one
+        // gets ready, across our nose at that distance, edging away when we're nearer (its side, so it can turn straight back
+        // in); inside `near` it doesn't run (a straight line away is a gift): it turns and fights
+        s.stand = false;
+        if (F.standoff && s.msl > 0 && s.mslT > F.turnIn && dist > F.standoff[0] && dist < F.standoff[1]) {
+          if (!s.side || (s.sideT = (s.sideT || 0) - dt) < 0) { s.side = right0.dot(to) > 0 ? -1 : 1; s.sideT = 6; }
+          const k = THREE.MathUtils.clamp((F.standoff[0] * 1.8 - dist) / F.standoff[0], -0.25, 0.7);
+          want.set(to.z * s.side, 0, -to.x * s.side).normalize().addScaledVector(to, -k).setY(THREE.MathUtils.clamp((ac.pos.y + 500 - d.pos.y) / 2500, -0.25, 0.25)).normalize();
+          s.stand = true;
+        }
       } else if (s.mode === 'raid') {                                       // a pass at a bomber: in with lead, past it, out and round again
         const pp = _a.subVectors(prey.pos, d.pos), pr = pp.length(); s.preyR = pr;
         if (!(s.outT > 0) && (pr < 200 || (pr < 1000 && s.fwd.dot(pp) < 0))) { s.outT = 6 + Math.random() * 4; s.outY = Math.random() < 0.5 ? 0.3 : -0.2; s.outS = Math.random() < 0.5 ? -1 : 1; }
@@ -212,7 +223,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       if (s.mode !== 'loop') { s.fwd.y = THREE.MathUtils.clamp(s.fwd.y, -0.6, 0.75); s.fwd.normalize(); }
       s.bank += THREE.MathUtils.clamp((s.mode === 'loop' ? 0 : wantBank) - s.bank, -F.rollRate * dt, F.rollRate * dt);
       // its speed: faster in a dive, slower climbing, toward its fighting speed
-      const target = s.mode === 'escort' ? THREE.MathUtils.clamp(G.vel.length() + (s.gap2 || 0) / 15, 120, F.vMax) : s.mode === 'patrol' ? F.speed[0] + 20 : s.mode === 'raid' ? (s.preyR > 2500 || s.outT > 0 ? F.vMax : prey.vel.length() + 85) : s.mode === 'attack' && dist > 2500 ? F.vMax : s.mode === 'attack' ? Math.min(F.speed[1], Math.max(F.speed[0], ac.vel.length() + 15)) : F.speed[1];   // (running in: fast; closing in: just faster than us, so it turns tight enough to stay on us)
+      const target = s.mode === 'escort' ? THREE.MathUtils.clamp(G.vel.length() + (s.gap2 || 0) / 15, 120, F.vMax) : s.mode === 'patrol' ? F.speed[0] + 20 : s.mode === 'raid' ? (s.preyR > 2500 || s.outT > 0 ? F.vMax : prey.vel.length() + 85) : s.mode === 'attack' && s.stand ? F.speed[1] : F.corner && (s.mode === 'attack' || s.mode === 'defend') && dist < 3000 && s.fwd.dot(to) < 0.6 ? F.corner : s.mode === 'extend' && F.standoff ? F.vMax : s.mode === 'attack' && dist > 2500 ? F.vMax : s.mode === 'attack' ? Math.min(F.speed[1], Math.max(F.speed[0], ac.vel.length() + 15)) : F.speed[1];   // (running in: fast; closing in: just faster than us, so it turns tight enough to stay on us)
       s.speed += THREE.MathUtils.clamp(target - s.speed, -F.accel * dt, F.accel * dt) - 9.81 * s.fwd.y * dt * 0.5;
       s.minV = s.mode === 'escort' ? 140 : 140 + 60 * (1 - hiK) / 0.35;
       if (s.up != null) { s.up += dt; const v = 72 + 11 * s.up; if (v < s.minV) s.minV = v; else s.up = null; }   // (just off the ground: gathering speed)
@@ -262,7 +273,8 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       // a heat seeker: behind us (our tail toward it; a heavy fighter from any side: tune anyAspect), near its nose, in its
       // range, now and then (only where the mission's tune lets them, missileOn, or FEATURES.enemyMissiles)
       const behind = ourFwd.dot(to) > 0.5;
-      if ((F.missileOn ?? FEATURES.enemyMissiles) && s.mode === 'attack' && s.msl > 0 && s.mslT <= 0 && (behind || F.anyAspect) && nose > Math.cos(F.mslCone) && dist > F.mslRange[0] && dist < F.mslRange[1] && Math.random() < dt * 2) {
+      if ((F.missileOn ?? FEATURES.enemyMissiles) && s.mode === 'attack' && s.msl > 0 && s.mslT <= 0 && (behind || F.anyAspect) && nose > Math.cos(F.mslCone) && dist > F.mslRange[0] && dist < F.mslRange[1] && !(F.share && S.simT - lastShot < F.share) && Math.random() < dt * (F.eager || 2)) {
+        lastShot = S?.simT ?? 0;
         s.msl--; s.mslT = F.mslGap + Math.random() * 4;
         hostile.launch(d, F.mslKind);
       }
