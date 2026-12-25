@@ -1,8 +1,8 @@
 # the covers' finish: contrast, a deeper sky, burners warm (they show violet over blue), a soft glow, light vignette; full size and the store's size
 import numpy as np, sys
 from PIL import Image, ImageFilter
-OUT={'sqA':('cover_square',(800,800)),'sqB':('cover_square_alt',(800,800)),'ptA':('cover_portrait',(800,1200))}
-BOX={'sqA':(.335,.325,.11),'ptA':(.32,.47,.15)}
+OUT={'sqF':('cover_square',(800,800)),'sqA':('cover_square',(800,800)),'sqB':('cover_square_alt',(800,800)),'ptA':('cover_portrait',(800,1200))}
+BOX={'sqF':(.72,.51,.16),'sqA':(.335,.325,.11),'ptA':(.32,.47,.15)}
 W3=np.array([.2126,.7152,.0722],np.float32); bl=lambda m,r:np.asarray(Image.fromarray((np.clip(m,0,1)*255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r))).astype(np.float32)/255
 for n in sys.argv[1:]:
     o,(tw,th)=OUT[n]; a=np.asarray(Image.open(f'big/c2_{n}_big.png').convert('RGB')).astype(np.float32)/255; H,W,_=a.shape
