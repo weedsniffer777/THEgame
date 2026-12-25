@@ -19,7 +19,7 @@ export default defineConfig({
     const mask = 'ui/enemies/bomber.png', js = readFileSync(B + '/game.js', 'utf8'); writeFileSync(OUT + '/files/game.js', js.replaceAll(mask, 'data:image/png;base64,' + readFileSync('public/' + mask).toString('base64')));
     const css = readdirSync(B).filter(f => f.endsWith('.css')).map(f => readFileSync(`${B}/${f}`, 'utf8')).join('\n');
     let h = readFileSync(B + '/index.html', 'utf8');
-    h = swap(h, /<script[^>]*src="[^"]*game\.js"[^>]*><\/script>/, ''); h = swap(h, /<script id="cgsdk"[^>]*><\/script>/, ''); h = swap(h, /<link rel="stylesheet"[^>]*>/, `<style>${css}</style>`);
+    h = swap(h, /<script[^>]*src="[^"]*game\.js"[^>]*><\/script>/, ''); h = swap(h, /<script id="cgsdk"[^>]*><\/script>/, ''); h = swap(h, /<link rel="stylesheet"[^>]*>/, `<style>${css}\n#perf { display: none !important; }</style>`);
     h = swap(h, '<title>THEgame</title>', `<title>${NAME}</title>\n<script>${SHIM(packed, NAME)}</script>`);
     h = swap(h, '</body>', `<script>__portal.script(false); __shot.ready.then(function () { var s = document.createElement('script'); s.src = 'files/game.js'; s.onerror = __missing; document.body.append(s); });</script>\n</body>`);
     writeFileSync(`${OUT}/${NAME}.html`, h);

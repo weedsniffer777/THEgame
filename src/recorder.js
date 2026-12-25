@@ -150,7 +150,8 @@ export function installRecorder() {
   const st = document.createElement('style'); st.id = 'recstyle'; st.textContent = `
 html.framed { background: #000; }
 html.framed body { position: fixed; left: 0; top: 0; width: var(--fw); height: var(--fh); overflow: hidden; transform-origin: 0 0; transform: translate(var(--fx), var(--fy)) scale(var(--fk)); }
-html.filming :is(#devkit, #devmenu, #perf, .lil-gui) { visibility: hidden !important; }
+html.framed #perf { display: none; }
+html.filming :is(#devkit, #devmenu, .lil-gui) { visibility: hidden !important; }
 #recstrip { position: fixed; left: 0; top: 0; right: 0; height: ${STRIP}px; box-sizing: border-box; padding: 0 8px; display: flex; align-items: center; gap: 6px; z-index: 2000; background: #101317; color: #fff; font: 700 11px/1 ui-monospace, monospace; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; }
 #recstrip[hidden] { display: none; }
 #recstrip button { font: inherit; letter-spacing: inherit; color: #fff; background: #2a3038; border: 0; border-radius: 4px; padding: 7px 9px; cursor: pointer; }
