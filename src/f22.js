@@ -109,6 +109,21 @@ const STENCILS = {   // (small grey lettering only: no coloured dots, triangles,
     ['data', 3, 3.62, 4.64, 1, [1, 0.45, 0]], ['latch', 3, 2.45, 5.0], ['nostep', 3.7, 2.75, -5.1, 1, [1, -0.35, 0]], ['data', 3.7, 2.75, -5.95, 1, [1, -0.35, 0]],
   ],
 };
+// the HUD's glass: nearly clear, with a soft green glow in it, brightest low down by its projector
+function hudGlow(mesh) {
+  const N = 64, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), im = g.createImageData(N, N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = (x + 0.5) / N - 0.5, v = (y + 0.5) / N, d2 = (u + 0.08) ** 2 * 1.2 + (v - 0.76) ** 2, core = Math.exp(-d2 / 0.012), wide = Math.exp(-d2 / 0.16);
+    const edge = Math.min(1, (0.5 - Math.abs(u)) / 0.16, v / 0.16, (1 - v) / 0.12), k = (y * N + x) * 4;
+    im.data.set([26 + 120 * core, 190 + 60 * core, 84 + 80 * core, 255 * Math.min(1, (0.05 + 0.3 * wide + 0.4 * core) * edge)], k);
+  }
+  g.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  mesh.geometry.computeBoundingBox(); const b = mesh.geometry.boundingBox, P = mesh.geometry.attributes.position, uv = new Float32Array(P.count * 2);
+  for (let i = 0; i < P.count; i++) { uv[i * 2] = (P.getX(i) - b.min.x) / (b.max.x - b.min.x); uv[i * 2 + 1] = (P.getY(i) - b.min.y) / (b.max.y - b.min.y); }
+  mesh.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  mesh.material = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false });
+}
 export async function loadF22(url, cfg) {
   const gltf = await loadGltfJson(url);
   tagTextures(gltf);
@@ -124,6 +139,7 @@ export async function loadF22(url, cfg) {
     // (a gold-tinted canopy, see-through)
     canopy: std(0xa85f1c, 0.75, 0.06, { transparent: true, opacity: 0.46, envMapIntensity: 1.7, depthWrite: false }) };
   for (const o of all) { const k = o.name.split('_')[1]; if (k) o.material = mats[k]; if (o !== M.Hull) o.userData.noSplit = o.userData.noBulk = true; }
+  if (M.Sight_glass) hudGlow(M.Sight_glass);
   const put = (geo, m, parent = model) => { const ms = new THREE.Mesh(geo, m); ms.userData.noSplit = ms.userData.noBulk = true; parent.add(ms); return ms; };
   const group = (re) => all.filter(o => re.test(o.name));
   const s = {}, extra = [];
