@@ -335,8 +335,10 @@ export class Terrain {
             vec3 v = cameraPosition - vWorld; float vd = length(v); v /= vd;
             float open1 = clamp(max(open, smoothstep(0.03, 0.12, sea)), 0.0, 1.0), wide = smoothstep(150.0, 3500.0, vd);   // (1 the sea, 0 a lake)
             vec2 P = vWorld.xz;
-            vec3 r2 = texture(uRipple, P.yx / 34.0 - uTime * vec2(0.012, 0.018)).rgb,
-                 r3 = texture(uRipple, P / 210.0 + uTime * vec2(0.0021, 0.0012)).rgb, r4 = texture(uRipple, P.yx / 1170.0 + 0.2 + uTime * 0.0002).rgb;
+            // (each size turned its own way and bent by the next bigger one, so no repeat shows from high up)
+            vec3 r4 = texture(uRipple, vec2(0.84 * P.x - 0.54 * P.y, 0.54 * P.x + 0.84 * P.y) / 1370.0 + 0.2 + uTime * 0.0002).rgb;
+            vec3 r3 = texture(uRipple, (vec2(0.93 * P.x + 0.37 * P.y, -0.37 * P.x + 0.93 * P.y) + (r4.xy - 0.5) * 45.0) / 210.0 + uTime * vec2(0.0021, 0.0012)).rgb,
+                 r2 = texture(uRipple, (P.yx + (r3.xy - 0.5) * 3.0) / 34.0 - uTime * vec2(0.012, 0.018)).rgb;
             float gust = mix(smoothstep(0.38, 0.75, r4.b), 0.35 + 0.3 * r4.b, wide * 0.85), calm = mix(0.6, 1.0, open1);   // (the wind's patches: rougher and smoother water)
             vec2 s = ((r2.xy - 0.5) * 0.46 + (r3.xy - 0.5) * 0.34 + (r4.xy - 0.5) * 0.10) * calm;
             // the nearer, the finer: a chop of 2-6 m waves from 1.6 km in, ripples of 0.7-2 m from 400 m (clean shapes of their
@@ -344,7 +346,7 @@ export class Terrain {
             // (between its short and long side, a little under: seen at a slant they'd smear into streaks; anisotropic
             // filtering doubled the water's cost and drew faint lines)
             float fine = 0.0;
-            vec2 dPx = dFdx(P), dPy = dFdy(P);
+            vec2 dPx = dFdx(P), dPy = dFdy(P); float px = max(length(dPx), length(dPy)), melt = 1.0 - 0.85 * smoothstep(3.0, 60.0, px);   // (px: a pixel's longer side on the water, m; melt: the pattern dies away as it gets too small to see, its mean colour staying)
             if (vd < 1600.0) {
               float lod = 0.25 * log2(max(dot(dPx, dPx) * dot(dPy, dPy), 1e-12)) + 7.2, k1 = 1.0 - smoothstep(400.0, 1600.0, vd);
               vec3 r1 = textureLod(uNear, (P + r3.xy * 14.0) / 25.0 + uTime * vec2(0.030, 0.019), lod - 4.64).rgb;
@@ -358,19 +360,19 @@ export class Terrain {
             float crest = 0.0;
             if (open1 > 0.0 && vd < 6000.0) {                      // the swell: two trains of waves, bent and gathered in groups
               vec2 w = P + (r3.xy - 0.5) * 60.0 + (r4.xy - 0.5) * 260.0;
-              vec2 sw = swell(w, vec2(0.94, -0.34), 88.0, 0.085) + swell(w, vec2(0.86, 0.51), 41.0, 0.075);
+              vec2 sw = swell(w, vec2(0.94, -0.34), 88.0, 0.085) * (1.0 - smoothstep(9.0, 36.0, px)) + swell(w, vec2(0.86, 0.51), 41.0, 0.075) * (1.0 - smoothstep(4.0, 17.0, px));   // (a train too fine for the pixels would turn into stripes)
               sw *= (0.25 + 1.3 * r3.b * r4.b / 0.5) * mix(1.0, 0.0, smoothstep(900.0, 6000.0, vd)) * open1; s += sw; crest = sw.x + sw.y;
             }
-            s *= mix(0.6, 1.15, gust) * mix(1.0, 0.7, wide);
+            s *= mix(0.6, 1.15, gust) * melt;
             vec3 wn = normalize(vec3(s.x, 1.0, s.y));
             vec3 r = reflect(-v, wn); r.y = abs(r.y) + 0.004; r = normalize(r);
             // (far off a rough sea is seen by the sides of its waves that lean toward us: they mirror the sky higher up, and less of it)
             float up = clamp(r.y + 0.10 * wide * calm, 0.0, 1.0);
-            float f1 = 1.0 - clamp(max(dot(v, wn), 0.0) + 0.10 * wide * calm, 0.0, 1.0), f2 = f1 * f1, fres = 0.02 + 0.98 * f2 * f2 * f1;
+            float f1 = 1.0 - clamp(max(dot(v, wn), 0.0) + 0.055 * wide * calm, 0.0, 1.0), f2 = f1 * f1, fres = 0.02 + 0.98 * f2 * f2 * f1;
             vec3 inv = 1.0 / max(uTint, vec3(0.08));                 // (the haze later tints everything by the hour's light: what is mirrored comes out as the sky's own colour)
             // (the water's own colour: each wave's side toward the light paler, its far side darker, and a little light through
             // the crests, so the sea has its grain looking straight down too, where it mirrors next to nothing)
-            float lit = clamp(dot(s, normalize(uSunDir.xz)) * 2.2 + fine * 1.5 + (r2.b - 0.5) * 0.7 + (r3.b - 0.5) * 1.7 + (r4.b - 0.5) * 0.8, -0.7, 1.2) * mix(0.6, 1.0, open1);
+            float lit = clamp(dot(s, normalize(uSunDir.xz)) * 2.2 + fine * 1.5 + (r2.b - 0.5) * 0.7 + (r3.b - 0.5) * 1.7 + (r4.b - 0.5) * 0.8, -0.7, 1.2) * melt * mix(0.6, 1.0, open1);
             col *= 1.0 + 0.62 * lit; col += vec3(0.004, 0.020, 0.024) * max(lit, 0.0) * (1.0 - 0.9 * uNight);
             vec3 wcol = mix(col * mix(0.9, 0.8 + 0.3 * r4.b, open1), skyMirror(r, up) * inv, min(fres, 0.92));
             // the sun's path (the moon's at night): how many of the waves too small to see lean just so as to mirror it to us;
@@ -387,8 +389,8 @@ export class Terrain {
               float cap = smoothstep(1.05, 1.2, r2.b * 0.55 + r3.b * 0.45 + r4.b * 0.25 + crest * 0.7) * (1.0 - smoothstep(900.0, 5000.0, vd)) * (0.15 + 0.85 * gust);
               wcol = mix(wcol, vec3(0.85, 0.9, 0.93) * mix(1.0, 0.16, uNight), clamp(cap, 0.0, 1.0) * 0.7 * open1);
             }
-            // (far out it goes over into the very colour the sea ends in at the horizon, so there's no darker strip there)
-            float fk = smoothstep(4000.0, 22000.0, vd) * open1; if (fk > 0.0) wcol = mix(wcol, farSea(-v, warmSide(-v)) * inv, fk);
+            // (the air over the sea: from the very first metres on, ever more of the colour the sea ends in at the horizon; nothing else changes with distance)
+            float fk = vd / 21000.0; fk = (1.0 - exp(-fk * sqrt(fk))) * open1; if (fk > 0.0) wcol = mix(wcol, farSea(-v, warmSide(-v)) * inv, fk);
             col = mix(col, wcol, water);
           }
           // the player's shadow: their silhouette seen from the sun, on ground beyond them from the sun
@@ -479,7 +481,7 @@ export class Terrain {
   }
 
   update(camera) {
-    fogUniforms.uSeaZ.value = this.sea ? -this.oz : 1e9;   // (where the open sea begins, for the sky's far ground)
+    fogUniforms.uSeaZ.value = this.sea ? -this.oz * 0.3 : 1e9;   // (where the open sea begins, for the sky's far ground: at the coast map's east and west sides it's water from here on south, well inside the map; land painted there drew a dark line along the horizon)
     this.frustum.setFromProjectionMatrix(this.mat4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.cam = camera.position;
     this.nFull = this.nHalf = 0;

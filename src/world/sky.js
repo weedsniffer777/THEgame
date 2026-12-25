@@ -76,14 +76,14 @@ vec3 farLand(vec3 rd, vec3 tint, float ws) {
   return mix(c, tint, 0.35) * vec3(0.80, 0.84, 0.90);
 }
 vec3 farSea(vec3 rd, float ws) {
-  vec3 c = mix(mix(uFogCool * 1.12, uSkyH, ws), uSkyZ, 0.32 + 0.2 * uTwilight * ws);
+  vec3 c = mix(mix(uFogCool * 1.12, uSkyH, ws), uSkyZ, 0.16 + 0.2 * uTwilight * ws);
   float s = sunSide(rd), a = 2.0 - 2.0 * s;
-  if (uTwilight > 0.001) c = mix(c, mix(uSkyH, uSunGlow, 0.55), uTwilight * 0.3 * ws) + uSunGlow * (s * s * s * 0.048 * uTwilight);
+  if (uTwilight > 0.001) c = mix(c, mix(uSkyH, uSunGlow, 0.55), uTwilight * 0.45 * ws) + uSunGlow * (s * s * s * 0.10 * uTwilight);
   vec3 sk = c; float s6 = s * s * s; s6 *= s6;
-  c = mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.8) * mix(vec3(0.50, 0.59, 0.68), vec3(0.465, 0.55, 0.67), uTwilight) + vec3(0.004, 0.014, 0.034) * uTwilight * (1.0 - uNight);
+  c *= mix(vec3(0.62, 0.76, 0.88), vec3(0.64, 0.68, 0.80), uTwilight) * (1.0 - 0.2 * uNight) + vec3(0.004, 0.014, 0.034) * uTwilight * (1.0 - uNight);
   c += uSunGlow * (s6 * 0.10 * uTwilight);                       // (the sun's side as warm as the water in front of it)
   // (its last few pixels ease toward the sky over them: a soft edge, never a dark line drawn along it)
-  c = mix(c, sk, 0.38 * exp(min(rd.y + sqrt(max(cameraPosition.y - 1800.0, 50.0) / 3185500.0), 0.0) * 130.0));
+  c = mix(c, sk, 0.45 * exp(min(rd.y + sqrt(max(cameraPosition.y - 1800.0, 50.0) / 3185500.0), 0.0) * 130.0));
   if (a < 0.2) c += mix(mix(vec3(1.0, 0.95, 0.85) * 0.10, vec3(1.0, 0.66, 0.36) * 0.62, uTwilight), vec3(0.03, 0.036, 0.048), uNight) * (exp(-a * 700.0) + 0.12 * exp(-a * 60.0));   // (its road of light)
   return c;
 }
