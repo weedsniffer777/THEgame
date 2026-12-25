@@ -6,4 +6,6 @@ const pictureFirst = { name: 'picture-first', apply: 'build', transformIndexHtml
   html = html.replace(/\s*<link rel="modulepreload"[^>]*>/g, '');
   return html.replace('</body>', () => `  <script>window.__boot('${src}');</script>\n</body>`);
 } } };
-export default defineConfig({ base: './', build: { target: 'es2022', rollupOptions: { output: { codeSplitting: false } } }, plugins: [pictureFirst] });
+// (the dev server: the same wait for CrazyGames' SDK as the built page's)
+const sdkFirst = { name: 'sdk-first', apply: 'serve', transformIndexHtml: { order: 'pre', handler: (html) => html.replace('<script type="module" src="/src/main.js"></script>', '<script type="module">await __portal.ready; await import("/src/main.js");</script>') } };
+export default defineConfig({ base: './', build: { target: 'es2022', rollupOptions: { output: { codeSplitting: false } } }, plugins: [pictureFirst, sdkFirst] });

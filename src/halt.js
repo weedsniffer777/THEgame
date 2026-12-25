@@ -4,16 +4,19 @@
 // dust, the game's CSS animations: body.halted) and draws only after a resize; flying, the game also drops to the
 // pause menu, so coming back is a choice (RESUME), never a surprise.
 // Sound follows it too (audio.js: onHalt(on => on ? ctx.suspend() : ctx.resume()) for its AudioContext).
-const reasons = new Set(), subs = new Set();
+const reasons = new Set(), subs = new Set(), watchers = new Set();
 
 export const halt = {
   get on() { return reasons.size > 0; },
   has(reason) { return reasons.has(reason); },
+  // (told of every change of any reason, for as long as the page lives: portal.js)
+  watch(f) { watchers.add(f); },
   set(reason, on) {
     const was = reasons.size > 0;
     if (on) reasons.add(reason); else reasons.delete(reason);
     const now = reasons.size > 0;
     document.body.classList.toggle('halted', now);
+    for (const f of watchers) try { f(); } catch (e) { console.warn('halt', e); }
     if (now !== was) for (const f of [...subs]) try { f(now); } catch (e) { console.warn('halt', e); }
   },
 };

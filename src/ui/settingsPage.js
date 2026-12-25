@@ -5,11 +5,13 @@
 //  - CONTROLS on touch screens: the button layout, edited full screen over a picture of the game (touchLayout.js).
 import { settings, setSetting } from '../settings.js';
 import { FEATURES } from '../config.js';
-import { ACTIONS, bindings, bind, resetBindings, onBindings, keyLabel, mouseIcon } from '../controls.js';
+import { ACTIONS, bindings, bind, resetBindings, onBindings, keyLabel, mouseIcon, bindable } from '../controls.js';
 import { ICONS } from './tutorial.js';
 import { isTouch } from '../touch.js';
 import { openLayoutEditor, resetLayout, LAYOUT_PICTURE } from './touchLayout.js';
 import { creditsHTML } from '../credits.js';
+import { portal } from '../portal.js';
+import { onEnd } from '../realm.js';
 
 const showKeys = !isTouch || matchMedia('(any-pointer: fine)').matches;   // (a touch screen with a mouse too: both)
 const ARROW = `<svg viewBox="0 0 24 14" width="24" height="14"><path d="M3 3l9 8 9-8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -94,8 +96,8 @@ export function createSettingsPage({ onBack }) {
   const slotHtml = (code) => { const i = mouseIcon(code); return i ? ICONS[i] : code ? `<b>${keyLabel(code)}</b>` : '<b class="none">–</b>'; };
   const syncKeys = () => el.querySelectorAll('.bind').forEach(r => r.querySelectorAll('.slot').forEach(s => {
     if (s === listening?.slot) return;
-    const code = bindings[r.dataset.id][+s.dataset.k];
-    if (s._code !== code) { s._code = code; s.innerHTML = slotHtml(code); }
+    const h = slotHtml(bindings[r.dataset.id][+s.dataset.k]);   // (its label too can change: the keyboard's layout, once known)
+    if (s._code !== h) { s._code = h; s.innerHTML = h; }
   }));
   onBindings(syncKeys);
 
@@ -127,7 +129,7 @@ export function createSettingsPage({ onBack }) {
     if (e.repeat) return;
     if (e.code === 'Escape') stop();
     else if (e.code === 'Backspace' || e.code === 'Delete') take(null);
-    else take(e.code);
+    else if (bindable(e.code)) take(e.code);   // (1-4 are the weapons': the slot keeps waiting)
   }
   // (a mouse binding: the click that follows mustn't also press whatever is under the pointer, or start another)
   let eatClick = false;
@@ -155,6 +157,9 @@ export function createSettingsPage({ onBack }) {
     else if (b.dataset.v) { setSetting(b.closest('.seg').dataset.set, b.dataset.v); syncSeg(); }
   });
   const pic = el.querySelector('.layout'); if (pic) pic.style.backgroundImage = `url(${LAYOUT_PICTURE})`;
+  // (CrazyGames' own mute is on: ours do nothing for now, dimmed)
+  const mutedTab = () => el.querySelector('.tab[data-tab="audio"]').classList.toggle('muted', portal.muted);
+  mutedTab(); onEnd(portal.onMute(mutedTab));
   syncSeg(); syncKeys(); syncRng(); syncVol();
   return { el, sync() { stop(); syncSeg(); syncKeys(); syncRng(); syncVol(); requestAnimationFrame(syncScroll); }, stop };
 }

@@ -45,16 +45,15 @@ export function bakeRigid(root, { probe = null, skip = null, palette = false } =
     if (!(m.isMeshStandardMaterial || m.isMeshBasicMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) continue;
     if (!g.attributes.position || g.morphAttributes?.position || g.groups?.length > 1) continue;
     const a = anchorOf(o); if (!a) continue;
-    o.userData.__anchor = a;
     const pk = palette && g.attributes.normal && !live.has(m) ? paletteKey(m) : null;   // (plain: with any other plain one)
-    const key = [a.uuid, ...(pk !== null ? [pk] : [m.uuid, Object.keys(g.attributes).sort().join(',')]), o.castShadow, o.receiveShadow, o.renderOrder, o.frustumCulled, o.layers.mask].join('|');
-    if (!groups.has(key)) groups.set(key, []);
+    const key = [a.uuid, ...(pk !== null ? [pk] : [m.uuid, Object.keys(g.attributes).sort().map(k => { const t = g.attributes[k]; return k + t.itemSize + (t.normalized ? 'n' : '') + (t.array || t.data?.array)?.constructor.name; }).join(',')]), o.castShadow, o.receiveShadow, o.renderOrder, o.frustumCulled, o.layers.mask].join('|');
+    if (!groups.has(key)) { groups.set(key, []); groups.get(key).anchor = a; }   // (kept here, never on the meshes: one left on a mesh that wasn't merged after all made every clone of the model fail)
     groups.get(key).push(o);
   }
   let saved = 0;
   for (const list of groups.values()) {
-    if (list.length < 2) { delete list[0].userData.__anchor; continue; }
-    const a = list[0].userData.__anchor, inv = new THREE.Matrix4().copy(a.matrixWorld).invert(), M = new THREE.Matrix4();
+    if (list.length < 2) continue;
+    const a = list.anchor, inv = new THREE.Matrix4().copy(a.matrixWorld).invert(), M = new THREE.Matrix4();
     const geos = list.map(o => {
       M.multiplyMatrices(inv, o.matrixWorld);   // (the mesh in its rigid frame's space)
       const gg = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
@@ -67,15 +66,15 @@ export function bakeRigid(root, { probe = null, skip = null, palette = false } =
       }
       return gg;
     });
-    const f = list[0], many = list.some(o => o.material !== f.material);
+    const f = list[0], sets = (o) => Object.keys(o.geometry.attributes).sort().join(','), many = list.some(o => o.material !== f.material || sets(o) !== sets(f));   // (plain pieces of one paint, some of them carrying texture places they don't use: joined as the palette's do)
     let merged = many ? paletteGeo(geos.map((geo, k) => ({ geo, mat: list[k].material }))) : mergeGeometries(geos);
-    if (!merged) continue;
+    if (!merged) { console.warn('bake: not merged', root.name || root.userData?.role || '', f.name); continue; }
     // (every triangle's corners were listed on their own: the ones exactly alike shared again, so the card works each out once)
     if (Object.values(merged.attributes).every(t => t.array instanceof Float32Array && !t.isInterleavedBufferAttribute)) { merged.setIndex([...Array(merged.attributes.position.count).keys()]); merged = weld(merged); }
     const mesh = new THREE.Mesh(merged, many ? paletteMat(f.material) : f.material);
     Object.assign(mesh, { castShadow: f.castShadow, receiveShadow: f.receiveShadow, renderOrder: f.renderOrder, frustumCulled: f.frustumCulled, name: 'baked' });
     mesh.layers.mask = f.layers.mask;
-    const { __anchor, ...ud } = f.userData; mesh.userData = { ...ud, baked: list.length };
+    mesh.userData = { ...f.userData, baked: list.length };
     a.add(mesh);
     for (const o of list) o.removeFromParent();
     saved += list.length - 1;

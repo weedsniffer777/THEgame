@@ -27,7 +27,7 @@ import { createMap } from './hudMap.js';
 import { createPauseMenu } from './ui/pauseMenu.js';
 import { loadGltfJson } from './gltf.js';
 import { applyLayout } from './ui/touchLayout.js';
-import { held, press, release, releaseAll, actionsOf, isBound, codeOfMouse, capOf, primary, bindings, onBindings, keyLabel } from './controls.js';
+import { held, press, release, releaseAll, actionsOf, isBound, codeOfMouse, capOf, primary, bindings, onBindings, keyLabel, mouseIcon } from './controls.js';
 import { paintEnemy } from './enemy.js';
 import { createMission1, MISSION1, FULL_SLOTS, BOMBING } from './mission/mission1.js';
 import { createMission2, MISSION2, MISSION4, MISSION9, MISSION10, MISSION12, MISSION14, MISSION15, mission2Layout } from './mission/mission2.js';
@@ -42,7 +42,7 @@ import { loadGround } from './ground.js';
 import { createRing, ringPointer } from './hudRing.js';
 import { edgeDistance, bandArea } from './mission/area.js';
 import { confirmBox } from './ui/confirm.js';
-import { createOverlay } from './ui/tutorial.js';
+import { createOverlay, ICONS } from './ui/tutorial.js';
 import { save, writeSave, clearSave, unlock, isUnlocked, seen, visitMap, UNLOCKS } from './save.js';
 import { units, settings, onSetting, applyHud, setSetting } from './settings.js';
 import { jetPerf } from './flight/perf.js';
@@ -59,6 +59,7 @@ import { isTouch, createTouch } from './touch.js';
 import { PART_HP, BODY_HP, attachToPart } from './damage.js';
 import { loading } from './ui/loading.js';
 import { halt, onHalt, portraitQuery } from './halt.js';
+import { portal } from './portal.js';
 import { audio } from './audio.js';
 import { createQuality } from './quality.js';
 
@@ -71,7 +72,18 @@ import { createQuality } from './quality.js';
 try { sessionStorage.removeItem('thegame.launch'); } catch { /* (the old one-shot reload request) */ }
 const BOOT = new URLSearchParams(location.search);
 // fromClick: started by a click (START), so it goes straight into flying with the mouse captured then
-function lockMouse() { try { const l = document.body.requestPointerLock?.(); l?.catch?.(() => {}); } catch { /* no pointer lock here */ } }
+// (for about a second after Esc has freed the mouse browsers refuse to capture it again: asked again until it's in, or
+// until something else wants the mouse free: lockTill)
+let lockTill = 0, lockTimer = 0, everLocked = false;
+const mouse = createMouse();   // (here already: the mouse can be captured or freed while the level is still loading)
+function lockMouse() { lockTill = performance.now() + 2600; tryLock(); }
+function tryLock() {
+  clearTimeout(lockTimer);
+  if (document.pointerLockElement || performance.now() > lockTill) return;
+  try { const l = document.body.requestPointerLock?.(); l?.catch?.(() => {}); } catch { /* no pointer lock here */ }
+  lockTimer = rawTimeout(tryLock, 300);
+}
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) everLocked = true; });   // (for the page's life)
 let boots = 0;
 function boot(want, fromClick = false) {
   loading.show();
@@ -127,6 +139,7 @@ const startEl = document.getElementById('start');
 let ready = false, wantStart = params.has('autostart'), running = false, locked = !!document.pointerLockElement, started = false;
 // paused after the first start: the pause menu, not the start screen (menu=false: something else takes the screen)
 function setRunning(on, menu = true) {
+  if (!on && ready) lockTill = 0;
   wantStart = on; running = on && ready;
   if (running) {
     if (!started && MODE !== 'free' && MODE !== 'lobby') visitMap(MAP);   // (a map flown for the first time opens in free flight)
@@ -162,14 +175,28 @@ document.addEventListener('visibilitychange', haltSync);
 portraitQuery.addEventListener('change', haltSync);
 const haltCheck = (on) => {
   redraw = 3;
+  if (!ready) return;   // (still loading: nothing flies yet)
   // (the mission over: halted without the pause menu, and back to the ending by itself)
   if (on && running && !halt.has('menu')) { if (document.pointerLockElement) document.exitPointerLock(); setRunning(false, !over()); }
   else if (!on && !running && started && over()) setRunning(true);
 };
 onEnd(onHalt(haltCheck));
+// pausing: the pause key, and whatever takes the player out of the game: the mouse freed (Esc does that in the browser,
+// whatever we'd like; the key itself does nothing here), fullscreen left (CrazyGames' button, F11), another tab or
+// window, the phone turned upright
+function pauseNow() {
+  if (!ready || !running || over() || viewer.on) return;
+  if (document.pointerLockElement) document.exitPointerLock(); else setRunning(false);
+}
+const fullQuery = matchMedia('(display-mode: fullscreen)');
+const isFull = () => !!document.fullscreenElement || fullQuery.matches || (innerWidth >= screen.width - 1 && innerHeight >= screen.height - 1);   // (the site makes the page around us fullscreen: only the size tells then)
+let full = isFull();
+const fullCheck = () => { const f = isFull(); if (full && !f) pauseNow(); full = f; };
+addEventListener('resize', fullCheck); document.addEventListener('fullscreenchange', fullCheck); fullQuery.addEventListener('change', fullCheck);
+addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus()) pauseNow(); }, 60));   // (another window; not a passing loss within the page)
 function togglePause() {                                                 // the pause binding (P): pause / resume
   if (viewer.on || (over() && running)) return;                           // (no pausing once the mission is over, or we're down)
-  if (running) { if (document.pointerLockElement) document.exitPointerLock(); else setRunning(false); }
+  if (running) pauseNow();
   else if (started) resume();
 }
 document.addEventListener('pointerlockchange', () => {
@@ -1499,7 +1526,7 @@ spawn();
 // input
 // every key and mouse button goes through the bindings (controls.js, rebindable in the settings); held actions are
 // read every frame (held('airbrake')), pressed ones act here
-let mouseDX = 0, mouseDY = 0, abHold = 0; const mouse = createMouse();
+let mouseDX = 0, mouseDY = 0, abHold = 0;
 function actDown(id) {
   if (id === 'pause') togglePause();
   else if (id === 'gear') toggleGear();
@@ -1526,7 +1553,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => inputUp(e.code));
 // mouse buttons count only on the game itself (not on menus and buttons over it)
-addEventListener('mousedown', e => { if (e.target === canvas || document.pointerLockElement) inputDown(codeOfMouse(e.button)); });
+addEventListener('mousedown', e => { if (running && !locked && !isTouch && everLocked && e.target === canvas) lockMouse(); if (e.target === canvas || document.pointerLockElement) inputDown(codeOfMouse(e.button)); });
 addEventListener('mouseup', e => inputUp(codeOfMouse(e.button)));
 addEventListener('blur', () => { releaseAll(); weapons.setFiring(false); rig.zooming = false; });
 // With pointer lock the mouse turns the camera directly. Where the page can't lock the pointer
@@ -1536,9 +1563,8 @@ addEventListener('mousemove', e => {
   cursorX = e.clientX; cursorY = e.clientY;
   if (running && locked) { const k = settings.mouseSens || 1, m = mouse.take(e.movementX, e.movementY, e.timeStamp); mouseDX += m.x * k; mouseDY += m.y * k; }
 });
-addEventListener('keydown', e => { if (e.code === 'Escape' && !locked && !over()) setRunning(false); });   // (no pausing once the mission is over)
 function cursorSteer(dt) {
-  if (locked || cursorX === null || isTouch) return;   // phones fake mouse moves on taps: never steer from those
+  if (locked || cursorX === null || isTouch || (everLocked && performance.now() < lockTill)) return;   // phones fake mouse moves on taps: never steer from those
   const s = Math.min(view.w, view.h) / 2;
   const dead = (v) => Math.sign(v) * Math.max(Math.abs(v) - 0.06, 0);
   mouseDX += dead((cursorX - view.w / 2) / s) * 900 * dt;
@@ -1759,6 +1785,7 @@ function physics(dt) {
   }
   document.body.classList.toggle('lost', lost);
   ac.step(dt);
+  weapons.S.point = { o: camera.position, d: rig.fwd, r: isTouch ? 3.6 : 2.4 };   // (what the cursor is on, for swapping targets: weapons.js pointing)
   weapons.S.aimDir = _aimD.subVectors(aimPoint, ac.pos).normalize();   // (where the player aims: a helmet sight's seeker looks there)
   weapons.step(dt, performance.now() / 1000);
   hostile.step(dt, FEATURES.flares && !ending.on && (held('flare') || touchFlare || flareLatch > 0)); flareLatch = Math.max(0, flareLatch - dt);   // (a latch: a quick tap, up again before the next frame, still drops its pair)
@@ -1886,7 +1913,7 @@ function notes(dt) {
   const fpT = fp;   // (the flares prompt is the one shared by the flare lesson and the game: the same keycap and line)
   const w = show ? warn.join('|') + '#' + rdy.map(r => r.id).join(',') + (fpT ? 'F' + flarePromptId : '') : '';
   if (w !== lastWarns) {   // (rebuilt only when something comes or goes; a notice already up carries on where its fade was)
-    warnsEl.innerHTML = show ? (fpT ? `<div class="rdy flr">${isTouchDev ? '' : `<b>${flareKey.textContent || 'F'}</b>`}Flares</div>` : '') + warn.map(t => t === 'Retract landing gear!' ? `<div class="flash">${t}</div>${isTouchDev || !primary('gear') ? '' : `<div class="wkey"><b>${escapeHtml(keyLabel(primary('gear')))}</b></div>`}` : row(t)).join('') + rdy.map(r => `<div class="rdy" data-k="${r.k}" style="animation-delay:-${r.t.toFixed(2)}s"><b>${r.k}</b>${READY[r.kind]}</div>`).join('')
+    warnsEl.innerHTML = show ? (fpT ? `<div class="rdy flr">${isTouchDev ? '' : keyHtml('flare', 'b')}Flares</div>` : '') + warn.map(t => t === 'Retract landing gear!' ? `<div class="flash">${t}</div>${isTouchDev || !primary('gear') ? '' : `<div class="wkey">${keyHtml('gear', 'b')}</div>`}` : row(t)).join('') + rdy.map(r => `<div class="rdy" data-k="${r.k}" style="animation-delay:-${r.t.toFixed(2)}s"><b>${r.k}</b>${READY[r.kind]}</div>`).join('')
       : '';
     lastWarns = w;
   }
@@ -2133,8 +2160,8 @@ function flarePlace() {   // (just left of the weapon panel, whatever its width)
 }
 addEventListener('resize', () => requestAnimationFrame(flarePlace));
 function guideDraw() {
-  { const c = primary('flare'); flareKey.textContent = c ? keyLabel(c) : ''; }
-  const cap = (id) => { const c = primary(id); return `<kbd>${c ? escapeHtml(keyLabel(c)) : ''}</kbd>`; };
+  flareKey.innerHTML = keyIn('flare');
+  const cap = (id) => keyHtml(id) || '<kbd class="none">–</kbd>';
   const off = settings.guide === false;
   guideEl.classList.toggle('off', off);
   guideEl.innerHTML = (off ? '' : `<div class="g gear">${cap('gear')}<span>Gear</span></div><div class="g">${cap('airbrake')}<span>Airbrake</span></div>`)
@@ -2145,9 +2172,12 @@ function guideDraw() {
   if (mm && !mk && !guideEl.hidden) { mk = Object.assign(document.createElement('div'), { className: 'mk' }); mm.append(mk); }
   if (mk) { mk.hidden = off; mk.innerHTML = `${cap('map')}<span>Map</span>`; }
 }
+// an action's key as the bindings have it now, for a keycap: its name on the player's keyboard, or a picture of the mouse button
+function keyIn(id) { const c = primary(id), i = mouseIcon(c); return i ? ICONS[i] : c ? escapeHtml(keyLabel(c)) : ''; }
+function keyHtml(id, tag = 'kbd') { const k = keyIn(id); return k && `<${tag}>${k}</${tag}>`; }
 function escapeHtml(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 guideDraw();
-onBindings(guideDraw);
+onBindings(() => { guideDraw(); lastWarns = ''; });
 function guideHud() {
   if (guideEl.hidden) return;
   guideEl.style.display = running && !dead && !ending.on ? '' : 'none';
@@ -2424,7 +2454,9 @@ const ENGAGED = new Set(['attack', 'loop', 'extend', 'break', 'wide']);   // (an
     let best = null, bestS = Infinity;
     if (c) for (const d of weapons.drones) { const sc = score(d); if (sc < bestS) { bestS = sc; best = d; } }
     const cur = W.target, curS = c ? score(cur) : Infinity;
-    if (!isFinite(curS)) { W.target = best; tgtSwitch = 0; }                 // current gone, hidden or off screen
+    const pick = W.pointed && c && weapons.drones.includes(W.pointed) && isFinite(score(W.pointed)) ? W.pointed : null;
+    if (pick) { W.target = pick; tgtSwitch = 0; }                             // the cursor held on it: that one, whatever is nearer (weapons.js pointing)
+    else if (!isFinite(curS)) { W.target = best; tgtSwitch = 0; }            // current gone, hidden or off screen
     else if (best && best !== cur && bestS < curS * 0.6) {                    // clearly better...
       tgtSwitch += dt;
       if (tgtSwitch > 0.35) { W.target = best; tgtSwitch = 0; }               // ...for a moment, not a sweep past
@@ -2528,6 +2560,8 @@ onSetting((k) => { if (k === 'quality') quality.mode(); });
 window.__quality = quality;   // (dev)
 function resize() {
   redraw = 3; readView();
+  // (the results on short screens: zoomed down to fit, their smallest words kept readable: style.css --rz, --rt)
+  { const rz = innerHeight < 560 ? Math.min(1, Math.max(0.5, innerHeight / 500)) : 1, st = document.documentElement.style; st.setProperty('--rz', rz.toFixed(3)); st.setProperty('--rt', Math.min(16, 11.2 / rz).toFixed(1) + 'px'); }
   document.documentElement.style.setProperty('--hk', hudScale().toFixed(3));   // (the HUD's and the menus' scale: hudFlight.js)
   renderer.setSize(view.w, view.h, false);
   camera.aspect = view.w / view.h;
@@ -2686,6 +2720,7 @@ function frameBody(now) {
 const errBox = document.getElementById('errbox') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'errbox' }));
 let errCount = 0, lastErr = '';
 function reportError(e, where) {
+  if (/ResizeObserver loop/.test(e?.message || e)) return;   // (the browser's own note that a box was measured again the next frame: nothing wrong)
   const msg = `${where}: ${e?.message || e}`;
   console.error('[game]', where, e);
   if (msg === lastErr) { errCount++; } else { lastErr = msg; errCount = 1; }
@@ -2974,7 +3009,7 @@ if (MODE === 'lobby') {
   for (const p of HANGAR) for (const [k] of p.specials) {
     const [c, w, tough] = JCFG[p.id], n = countOf(p.id, k), G = STORES[k]?.gun;
     perfOf[`${p.id}:${k}`] = { roll: c.rollRate, vec: c.vectorPitch || 0, ...jetPerf(armedCfg(c, p.id, k), { alt: MISSION1.playerAlt, maxG: c.maxG ?? INSTRUCTOR.maxG, maxAoA: INSTRUCTOR.maxAoA }), tough,
-      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.25 * n : k === 'heavy' ? 1.6 * n : 0), stealth: 1 - (c.stealth ?? 1), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.3 * n : k === 'bomb250' ? 0.3 * n : k === 'gbomb' ? 2.2 * n : k === 'agm' ? 0.9 * n : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
+      aam: (p.fixed.ir || 0) + (k === 'long' ? 1.25 * n : k === 'heavy' ? 1.6 * n : 0), stealth: 1 - (c.stealth ?? 1), agm: k === 'rocket' ? 0.2 * n : k === 'bomb' ? 1.3 * n : k === 'bomb250' ? 0.3 * n : k === 'gbomb' ? 2.2 * n : k === 'agm' ? 0.9 * n : G ? 0.017 * n * G.rate * G.damage : 0, gun: w.gunRate * w.gunDamage + (G ? n * G.rate * G.damage : 0) };
   }
   const best = (k) => Math.max(...Object.values(perfOf).map(q => q[k])) * 1.05;   // (against the best jet and special on offer)
   // (each mission's recommended loadout: how much air-to-air and air-to-ground it wants, on the pentagon's own scale;
@@ -2992,6 +3027,8 @@ if (MODE === 'lobby') {
   const mx = (k) => best(k) / 1.05, agil = (q) => 0.6 * Math.max(0, q.turn - 22) / (mx('turn') - 22) + 0.15 * q.roll / mx('roll') + 0.25 * q.vec / mx('vec');
   const frame = (q) => 0.5 * q.turn / best('turn') + 0.3 * q.vmax / best('vmax') + 0.2 * q.stealth / 0.5;
   const rawAA = (q) => 0.15 * q.gun / best('gun') + 0.5 * q.aam / best('aam') + 0.35 * frame(q);
+  // (gun pods count as ground ordnance too, by their damage a second (0.017 of it: a twin 23 mm pod 0.67, a rotary one 0.77),
+  // so four of them on the Su-25 are enough for the last mission)
   // (air-to-ground counts the airframe too (25 %: how much it takes to bring down, stealth against the guns and missiles
   // on the ground, speed to get in and out), so a stealthy jet with a big guided load reads as full as the Su-25's bombs)
   const frameAG = (q) => 0.45 * q.tough / best('tough') + 0.35 * q.stealth / 0.5 + 0.2 * q.vmax / best('vmax');
@@ -3008,8 +3045,8 @@ if (MODE === 'lobby') {
         { label: 'AIR-TO\nAIR', k: aa },
       ],
       // (under it: its flares, and on PC the key that drops them)
-      flares: FEATURES.flares && { n: flaresOf(save, p.id, JCFG[p.id][1].flares ?? WEAPONS.flares), up: flareUps(save, p.id), of: FLARE_UP.price.length, price: FLARE_UP.price[flareUps(save, p.id)] || 0, add: FLARE_UP.add, key: isTouchDev ? null : keyLabel(primary('flare')) },
-      tvc: JCFG[p.id][0].postStallAoA ? { key: isTouchDev ? null : keyLabel(primary('airbrake')) } : null }; };
+      flares: FEATURES.flares && { n: flaresOf(save, p.id, JCFG[p.id][1].flares ?? WEAPONS.flares), up: flareUps(save, p.id), of: FLARE_UP.price.length, price: FLARE_UP.price[flareUps(save, p.id)] || 0, add: FLARE_UP.add, key: isTouchDev ? null : keyIn('flare') },
+      tvc: JCFG[p.id][0].postStallAoA ? { key: isTouchDev ? null : keyIn('airbrake') } : null }; };
   // the hangar's weapons box: a pentagon of the special's own (what each axis means depends on the kind; each against a
   // fixed best, ARMS_REF, so weapons to come fit on the same scale), with its figures under the names, in the player's
   // units. LOAD is the lighter and slicker the better (its stores' weight and drag). Gun pods: RATE OF FIRE (all pods
@@ -3430,12 +3467,12 @@ if (isTouch) {
     onFlare: (on) => { touchFlare = on; if (on) flareLatch = 0.12; },
     onZoom: (on) => { rig.zooming = on; },
     onGear: () => { if (running && !dead) toggleGear(); },
-    onPause: () => { if (running && !over()) { if (document.pointerLockElement) document.exitPointerLock(); else setRunning(false); } },   // (freeing the mouse pauses too)
+    onPause: pauseNow,
   });
   applyLayout();                                         // (the player's own button positions, if moved)
 }
 
-window.__game = { haze, ac, rig, terrain, camera, jet, renderer, scene, weapons, hostile, bases, crash, wreck, tut, overlay, mission, viewerAnim, ending, state: () => ({ running, locked, started, dead, halt: [...(halt.reasons?.() || [])] }), go: () => setRunning(true), setAreaT: (v) => { areaT = v; } };
+window.__game = { startEnding, haze, ac, rig, terrain, camera, jet, renderer, scene, weapons, hostile, bases, crash, wreck, tut, overlay, mission, viewerAnim, ending, state: () => ({ running, locked, started, dead, halt: [...(halt.reasons?.() || [])] }), go: () => setRunning(true), setAreaT: (v) => { areaT = v; } };
 
 // --- the end of loading: nothing shows until everything is in. Every file and texture fetched (the shelter's, the
 // paints...), the lobby's reflections captured, every shader compiled and every texture on the GPU (hidden things too:
@@ -3471,7 +3508,7 @@ haltSync(); haltCheck(halt.on);   // (already halted as the run starts: straight
 if (fly) resume();
 await frames(4); if (gone()) return;
 loading.mark('frames');
-loading.end();
-setTimeout(() => { try { sessionStorage.removeItem('thegame.lost'); } catch { /* */ } }, 20000);
+loading.end(); portal.loaded();
+setTimeout(() => { try { sessionStorage.removeItem('thegame.lost'); sessionStorage.removeItem('thegame.late'); } catch { /* */ } }, 20000);
 if (!isTouch) lobby?.preload();   // (phones: a jet comes in when it's picked, never all six in memory at once)
 }

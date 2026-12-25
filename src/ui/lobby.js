@@ -91,11 +91,11 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
       <button class="cog" data-act="settings" aria-label="Settings">${ICONS.settings}</button>
     </div>
     <div class="box stats">
-      <svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg>
+      <svg class="penta" aria-hidden="true"></svg>
       <div class="flares"></div>
       <div class="flares tvc" hidden></div>
     </div>
-    <div class="box arms"><div class="gun"></div><div class="fixed"></div><div class="specials"></div><div class="sel"><h3></h3><p></p><svg class="penta" viewBox="-138 -122 276 232" aria-hidden="true"></svg><button class="buyb" hidden></button></div></div>
+    <div class="box arms"><div class="gun"></div><div class="fixed"></div><div class="specials"></div><div class="sel"><h3></h3><p></p><svg class="penta" aria-hidden="true"></svg><button class="buyb" hidden></button></div></div>
     <div class="unlk"><i class="ico">${LOCK}</i><span></span></div>
     <div class="cards">${planes.map(p => `<button class="card${p.locked ? ' locked' : ''}" data-jet="${p.id}" aria-label="Aircraft"><img src="${p.img}" alt="" draggable="false">${p.locked ? `<i class="ico">${LOCK}</i>${p.by ? tag(`MISSION ${p.by}`) : ''}` : ''}</button>`).join('')}</div>
     <div class="modes">${modes.map(m => `<button class="mode${m.locked ? ' locked' : ''}" data-mode="${m.id}"${m.locked ? ' disabled' : ''}>${m.name}${m.locked ? tag(`MISSION ${m.by}`) : ''}</button>`).join('')}</div>
@@ -114,7 +114,8 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
   // a mode's mission to show first: the highest one unlocked (or the mode's own current one: free flight's map last flown)
   const latest = (M) => { if (M.current && M.missions.some(q => q.id === M.current)) return M.current; const open = M.missions.filter(q => !q.locked); return open[open.length - 1].id; };
   let screen = 'hangar', mode = modes[0].id, mis = latest(modes[0]);
-  let zoom = 1;   // (the lobby's zoom for this screen: fit())
+  let zoom = 1, tiny = 11;
+  const small = () => innerHeight < 560 || innerWidth < 840;   // (the compact layout: short screens, and small squarish windows; the same as style.css's)   // (the lobby's zoom for this screen: fit())
   const modeOf = (id) => modes.find(m => m.id === id), misOf = (id) => modes.flatMap(m => m.missions).find(q => q.id === id);
 
   // what the jet carries, the box on the right: its fixed heat seekers (always there) and its gun under them, then a row
@@ -215,16 +216,18 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
           : `<polygon class="gap" points="${kite(want)}"/><polygon class="need" points="${kite(have)}"/>`)
         + `<polygon class="edge" points="${kite(1)}"/>`
         + (want ? `<polygon class="want" points="${kite(want)}"/>` : '')
-        + `</svg><span>${label}</span></div>`;
+        + `</svg><span>${label.replace('AIR-TO-', '<i>AIR-TO-</i>')}</span></div>`;
     };
     return `<div class="slices">${one('AIR-TO-AIR', h.aa, need.aa)}${one('AIR-TO-GROUND', h.ag, need.ag)}</div>`;
   }
   // a pentagon (the jet's numbers; the special's in the weapons box): its five axes clockwise from the top, each 0..1,
   // its shape easing from the last one shown to this one
-  const R = 70, corner = (i, r) => { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; return [Math.cos(a) * r, Math.sin(a) * r]; };
+  const corner = (i, r) => { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; return [Math.cos(a) * r, Math.sin(a) * r]; };
   const ring = (r) => [0, 1, 2, 3, 4].map(i => corner(i, r).map(v => v.toFixed(1)).join(',')).join(' ');
+  // (drawn at the box's own size, never scaled: its words are as big as any other small word of the lobby (tiny, fit()),
+  // and the shape takes the room they leave, down to `most` of height if that's given)
   function pentagon(svg, fillId) {
-    let shape = null, shapeTo = null, anim = 0;
+    let shape = null, shapeTo = null, anim = 0, R = 0, last = null, key = '';
     function draw() {
       let moving = false;
       shape = shape.map((v, i) => { const d = shapeTo[i] - v; if (Math.abs(d) > 0.002) moving = true; return v + d * 0.18; });
@@ -233,29 +236,50 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
       svg.querySelectorAll('.dot').forEach((c, i) => { c.setAttribute('cx', pts[i][0].toFixed(1)); c.setAttribute('cy', pts[i][1].toFixed(1)); });
       anim = moving ? requestAnimationFrame(draw) : 0;
     }
-    return function set(axes) {
-      if (!svg.firstChild && axes.length === 5) {
-        // (the shape's fill by distance from the middle: a muted red there, then orange, yellow and green taking most of it, through blue, to navy blue at the outer ring)
-        svg.innerHTML = `<defs><radialGradient id="${fillId}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${R}">`
-          + [['0', '#e88a8a'], ['0.07', '#e89a80'], ['0.2', '#e8b486'], ['0.42', '#e6df96'], ['0.68', '#96d4a7'], ['0.86', '#8eb4e6'], ['1', '#5a6aac']].map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')
-          + `</radialGradient></defs>`
-          + [1 / 3, 2 / 3, 1].map(f => `<polygon class="grid" points="${ring(R * f)}"/>`).join('')
-          + [0, 1, 2, 3, 4].map(i => `<line class="grid" x1="0" y1="0" x2="${corner(i, R)[0].toFixed(1)}" y2="${corner(i, R)[1].toFixed(1)}"/>`).join('')
-          + `<polygon class="shape" fill="url(#${fillId})"/>` + [0, 1, 2, 3, 4].map(() => `<circle class="dot" r="2.6"/>`).join('') + `<g class="labels"></g>`;
-      }
+    // its height once laid out (0: nothing to show, or its box is hidden)
+    function layout(most = Infinity) {
+      const w = svg.parentElement.clientWidth - parseFloat(getComputedStyle(svg.parentElement).paddingLeft) - parseFloat(getComputedStyle(svg.parentElement).paddingRight);
+      if (!last || !(w > 40)) return 0;
+      const f = Math.max(small() ? 8.2 : 10.5, tiny), lh = f * 1.06, gap = f * 0.6, CH = 0.66;   // (CH: a letter's width, its spacing in)
+      const size = (subs) => {
+      const L = last.map(a => [...a.label.split('\n').map(l => ['name', l]), ...(subs && a.sub || []).map(l => ['sub', l])]);
+      const wide = (i) => Math.max(...L[i].map(l => l[1].length)) * f * CH;
+      const top = L[0].length * lh + gap * 0.7, low = Math.max(L[2].length, L[3].length) * lh + gap;
+      R = small() ? 46 : 62;
+      for (const i of [1, 2, 3, 4]) R = Math.min(R, (w / 2 - wide(i) - gap) / Math.abs(corner(i, 1)[0]));
+      R = Math.max(16, Math.min(R, (most - top - low) / 1.81));
+      return { L, top, low };
+      };
+      let { L, top, low } = size(true); if (R < 28 && last.some(a => a.sub?.length)) ({ L, top, low } = size(false));   // (very little room: the shape before the figures)
+      const h = top + 1.81 * R + low, k = [w, h, R, f, JSON.stringify(L)].join();
+      if (k === key) return h;
+      key = k;
+      svg.setAttribute('viewBox', `${(-w / 2).toFixed(1)} ${(-R - top).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`); svg.style.width = w.toFixed(1) + 'px'; svg.style.height = h.toFixed(1) + 'px';
+      // (the shape's fill by distance from the middle: a muted red there, then orange, yellow and green taking most of it, through blue, to navy blue at the outer ring;
+      // the axis names white (a two-word one on two lines: AIR-TO / AIR) with any figures under them, fainter: the top one stacks upward, the upper sides centre on their corner, the lower ones hang down)
+      svg.innerHTML = `<defs><radialGradient id="${fillId}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${R}">`
+        + [['0', '#e88a8a'], ['0.07', '#e89a80'], ['0.2', '#e8b486'], ['0.42', '#e6df96'], ['0.68', '#96d4a7'], ['0.86', '#8eb4e6'], ['1', '#5a6aac']].map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')
+        + `</radialGradient></defs>`
+        + [1 / 3, 2 / 3, 1].map(q => `<polygon class="grid" points="${ring(R * q)}"/>`).join('')
+        + [0, 1, 2, 3, 4].map(i => `<line class="grid" x1="0" y1="0" x2="${corner(i, R)[0].toFixed(1)}" y2="${corner(i, R)[1].toFixed(1)}"/>`).join('')
+        + `<polygon class="shape" fill="url(#${fillId})"/>` + [0, 1, 2, 3, 4].map(() => `<circle class="dot" r="2.2"/>`).join('')
+        + `<g class="labels" font-size="${f.toFixed(2)}">` + L.map((lines, i) => {
+          const [cx, cy] = corner(i, R), x = !i ? 0 : cx + Math.sign(cx) * gap, n = lines.length;
+          const y0 = !i ? -R - gap * 0.7 - (n - 1) * lh : cy < 0 ? cy + f * 0.35 - (n - 1) * lh / 2 : cy + gap * 0.5 + f * 0.75;
+          return `<text x="${x.toFixed(1)}" y="${y0.toFixed(1)}" text-anchor="${!i ? 'middle' : x > 0 ? 'start' : 'end'}">${lines.map(([c, l], q) => `<tspan class="${c}" x="${x.toFixed(1)}" dy="${q ? lh.toFixed(2) : 0}">${l}</tspan>`).join('')}</text>`;
+        }).join('') + '</g>';
+      if (!anim && shape) anim = requestAnimationFrame(draw);
+      return h;
+    }
+    function set(axes) {
       if (axes.length !== 5) return;
-      // the axis names (white; a two-word one on two lines: AIR-TO / AIR) with any figures under them, smaller and
-      // fainter (the top one stacks upward, the upper sides centre on their corner, the lower ones hang down)
-      svg.querySelector('.labels').innerHTML = axes.map((a, i) => {
-        const [x, y] = corner(i, R + 13), name = a.label.split('\n'), sub = a.sub || [], n = name.length + sub.length, h = (n - 1) * 11;
-        const y0 = y + 3.5 - (Math.abs(x) < 4 ? h : y < 0 ? h / 2 : 0);
-        const lines = [...name.map(l => ['name', l]), ...sub.map(l => ['sub', l])];
-        return `<text x="${x.toFixed(1)}" y="${y0.toFixed(1)}" text-anchor="${Math.abs(x) < 4 ? 'middle' : x > 0 ? 'start' : 'end'}">${lines.map(([c, l], k) => `<tspan class="${c}" x="${x.toFixed(1)}" dy="${k ? 11 : 0}">${l}</tspan>`).join('')}</text>`;
-      }).join('');
-      shapeTo = axes.map(a => Math.max(0.1, Math.min(1, a.k)));
+      last = axes; shapeTo = axes.map(a => Math.max(0.1, Math.min(1, a.k)));
       if (!shape) shape = shapeTo.slice();
+      layout(set.most);
       if (!anim) anim = requestAnimationFrame(draw);
-    };
+    }
+    set.layout = (m) => layout(set.most = m);
+    return set;
   }
   const jetPenta = pentagon($('.stats .penta'), 'pentaFill'), armsPenta = pentagon($('.arms .penta'), 'pentaFillW');
   // (under it the flares the jet carries: the key that drops them (on PC), Flares and how many)
@@ -263,12 +287,12 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
     const st = stats?.(planes.find(q => q.id === plane), pv || undefined) || { axes: [] };
     jetPenta(st.axes);
     const f = $('.stats .flares'), tv = $('.stats .tvc'); f.hidden = !st.flares; tv.hidden = !st.tvc;
-    if (st.flares) { f.innerHTML = `${st.flares.key ? '<kbd></kbd>' : ''}<span>Flares</span><b></b>`; if (st.flares.key) f.querySelector('kbd').textContent = st.flares.key; f.querySelector('b').textContent = st.flares.n;
+    if (st.flares) { f.innerHTML = `${st.flares.key ? '<kbd></kbd>' : ''}<span>Flares</span><b></b>`; if (st.flares.key) f.querySelector('kbd').innerHTML = st.flares.key; f.querySelector('b').textContent = st.flares.n;
       // (more of them, a step at a time: a tall bar each, white once bought, and what the next one costs)
       const F = st.flares;
       if (F.of && !planes.find(q => q.id === plane)?.locked) f.insertAdjacentHTML('beforeend', `<i class="ups">${Array.from({ length: F.of + 1 }, (_, i) => `<s class="${i <= F.up ? 'on' : ''}"></s>`).join('')}</i>${F.price ? `<button class="fup${F.price > xpNow ? ' poor' : ''}" aria-label="More flares"><span class="cost"><b>${F.price}</b><em>XP</em></span></button>` : ''}`); }
     // (a jet that vectors its thrust: the key that brings it in, held: the airbrake's)
-    if (st.tvc) { tv.innerHTML = `${st.tvc.key ? '<kbd></kbd>' : ''}<span>Thrust vectoring</span>`; if (st.tvc.key) tv.querySelector('kbd').textContent = st.tvc.key; }
+    if (st.tvc) { tv.innerHTML = `${st.tvc.key ? '<kbd></kbd>' : ''}<span>Thrust vectoring</span>`; if (st.tvc.key) tv.querySelector('kbd').innerHTML = st.tvc.key; }
   }
   // free flight's settings (the box under its name: the hour; how many enemy aircraft and of which kinds; how many enemy
   // bases, what each has, and whether a base that falls comes back): sliders, a number and picture chips, no sentences
@@ -502,37 +526,49 @@ export function createLobby({ free = null, planes, modes, plane, xp = 0, stats, 
   // 560 px of height: the compact layout's 620 x 300), never smaller than it can be read nor bigger than it needs
   function fit() {
     const W = innerWidth, H = innerHeight;
-    zoom = H < 560 ? Math.min(1.35, Math.max(0.8, Math.min(H / 300, W / 620))) : Math.min(1.6, Math.max(0.78, Math.min(W / 1280, H / 720)));
+    zoom = small() ? Math.min(1.35, Math.max(0.8, Math.min(H / 300, W / 620))) : Math.min(1.6, Math.max(0.66, Math.min(W / 1280, H / 720)));
     root.style.zoom = zoom.toFixed(3);
+    // (the smallest words: at least 11 px on the screen, whatever the zoom (CrazyGames' rule); on phones smaller than
+    // its test size a little less, or nothing would fit)
+    tiny = Math.min(11.2 / zoom, small() ? 9.9 : 20); root.style.setProperty('--t', tiny.toFixed(2) + 'px');
+    jetPenta.layout();
   }
   // (the enemies list shrinks its words and pictures until it fits across its box: long names like
   // 'Light fighter ×10' on a phone)
   function fitFoes() {
     const f = $('.foes'); if (!f) return;
-    let k = 1; f.style.setProperty('--fk', k);
+    f.classList.remove('tall'); f.style.setProperty('--fk', 1);
     if (!f.clientWidth) return;   // (hidden: fitted again once it shows, by the observer below)
-    while (f.scrollWidth > f.clientWidth + 1 && k > 0.55) { k -= 0.05; f.style.setProperty('--fk', k.toFixed(2)); }
+    // (still too wide with everything at its smallest: ENEMIES goes over the list instead of beside it)
+    for (const tall of [false, true]) {
+      if (tall) f.classList.add('tall');
+      let k = 1; f.style.setProperty('--fk', k);
+      while (f.scrollWidth > f.clientWidth + 1 && k > 0.55) { k -= 0.05; f.style.setProperty('--fk', k.toFixed(2)); }
+      if (f.scrollWidth <= f.clientWidth + 1) break;
+    }
   }
   // (the hangar's weapons box: laid out at its own size, then the whole box scaled down, everything in it alike, until
   // it fits the screen's height: a jet with many specials never squeezes the pentagon on its own)
   function fitArms() {
     const a = $('.arms'), pe = $('.arms .sel .penta'); if (!a || !a.offsetHeight) return;
-    const was = [a.style.getPropertyValue('--rk'), a.style.getPropertyValue('--pk')];
-    a.style.setProperty('--rk', 1); a.style.setProperty('--pk', 1);
-    const compact = innerHeight < 560, room = innerHeight / zoom - (compact ? 58 : 110);
-    const H = a.offsetHeight, P = pe && !pe.classList.contains('off') ? pe.getBoundingClientRect().height / zoom : 0;
-    let rk = 1, pk = 1;
-    if (H > room) {
-      rk = Math.max(0.6, (room - P) / Math.max(1, H - P));
-      if (rk === 0.6 && P) pk = Math.max(0.4, (room - 0.6 * (H - P)) / P);
-    }
-    const now = [rk.toFixed(3), pk.toFixed(3)];
-    a.style.setProperty('--rk', now[0]); a.style.setProperty('--pk', now[1]);
-    void was;   // (same as before: the box ends the size it was, so the observer isn't woken again)
+    a.style.setProperty('--rk', 1);
+    const compact = small(), room = innerHeight / zoom - (compact ? 58 : 110), on = pe && !pe.classList.contains('off');
+    const P = on ? armsPenta.layout(Infinity) : 0;
+    if (a.offsetHeight <= room) return;
+    a.style.setProperty('--rk', Math.max(0.6, (room - P) / Math.max(1, a.offsetHeight - P)).toFixed(3));
+    if (on && a.offsetHeight > room) armsPenta.layout(P - (a.offsetHeight - room));
   }
   fit(); addEventListener('resize', fit); addEventListener('resize', fitFoes); addEventListener('resize', fitArms);
+  const later = (f) => { let q = 0; return () => { if (!q) q = requestAnimationFrame(() => { q = 0; f(); }); }; };   // (next frame: never inside an observer's own pass)
+  { const a = $('.stats'); if (a) new ResizeObserver(later(() => jetPenta.layout())).observe(a); }
+  // (a short screen and much to say: everything in the mission's column a little tighter, so START stays in its box)
+  function fitDetail() {
+    const d = $('.detail'); d.classList.remove('tight');
+    if (d.clientHeight && (d.scrollHeight > d.clientHeight + 1 || d.getBoundingClientRect().bottom > innerHeight - 8 * zoom)) d.classList.add('tight');
+  }
+  { const f = later(() => { fitFoes(); fitDetail(); }); new MutationObserver(f).observe($('.info'), { childList: true, subtree: true }); addEventListener('resize', f); }
   { const a = $('.arms'); let q = 0; if (a) new ResizeObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; fitArms(); }); }).observe(a); }   // (next frame: never inside the observer's own pass)
-  { let fw = 0; new ResizeObserver(() => { const w = $('.foes')?.clientWidth || 0; if (w !== fw) { fw = w; fitFoes(); } }).observe($('.foes')); }
+  { let fw = 0; new ResizeObserver(later(() => { const w = $('.foes')?.clientWidth || 0; if (w !== fw) { fw = w; fitFoes(); fitDetail(); } })).observe($('.foes')); }
   // (the map redrawn whenever its box changes size: the window, or the rows below it settling as their pictures load)
   const mapBox = new ResizeObserver(() => { if (!root.isConnected) mapBox.disconnect(); else if (screen === 'missions') paintMap(); });
   mapBox.observe($('.map'));

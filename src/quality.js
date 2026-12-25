@@ -2,15 +2,15 @@
 // drawn in full detail) a step at a time until the game runs smoothly, and carefully goes back up when there's room;
 // HIGH never lowers it, LOW stays at a low step. The step AUTO found is kept on this device, so the next run starts there.
 import { settings } from './settings.js';
+import { device, writeSave } from './save.js';
 // each step: the share of the full resolution, and of the full-detail ground's reach
 const STEPS = [{ r: 1, d: 1 }, { r: 0.82, d: 0.85 }, { r: 0.68, d: 0.7 }, { r: 0.55, d: 0.6 }], LOW = 2, MIN_RATIO = 0.6;
 const SLOW = 24, FAST = 18, WINDOW = 2;      // ms a frame on average: over SLOW for two windows running goes down, under FAST for long goes up; s
-const KEY = 'thegame.quality';
 export function createQuality(apply) {       // apply(ratio share, detail share)
-  let kept = 0; try { kept = Math.min(STEPS.length - 1, Math.max(0, +localStorage.getItem(KEY) || 0)); } catch { /* */ }
+  let kept = Math.min(STEPS.length - 1, Math.max(0, +device().quality || 0));
   let step = settings.quality === 'auto' ? kept : 0, cur = -1, n = 0, t = 0, skip = 3, slow = 0, good = 0, from = 0, at = 0, wait = 0, roof = 0, up = false;
   const set = (s) => { step = s; if (cur === s) return; cur = s; apply(STEPS[s].r, STEPS[s].d); };
-  const keep = () => { try { localStorage.setItem(KEY, step); } catch { /* */ } };
+  const keep = () => { device().quality = step; writeSave(); };
   const mode = () => { n = t = slow = good = from = wait = 0; skip = 1; up = false; roof = 0; set(settings.quality === 'high' ? 0 : settings.quality === 'low' ? LOW : kept); };
   mode(); skip = 3;
   return {

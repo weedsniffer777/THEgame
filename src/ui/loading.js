@@ -10,18 +10,18 @@ import { DefaultLoadingManager as M, ImageLoader } from 'three';
 import { rawRaf, rawTimeout } from '../realm.js';
 
 import { rawFetch } from '../rawFetch.js';
+import { device, writeSave } from '../save.js';
 const el = document.getElementById('loading'), bar = el.querySelector('i s');
-const KEY = 'thegame.loadtimes';
 // (first time on a device: rough shares from a test machine)
 const DEFAULT = { files: 0.34, enemies: 0.42, weapons: 0.5, build: 0.62, quiet: 0.74, shaders: 0.94, frames: 1 };
 // (and roughly what each step downloads)
 const BYTES = { files: 12e6, enemies: 2.5e6, weapons: 1e6 };
 let run = null, anim = false;
 
-// the shots: each load shows the next one (kept over visits). The page's first is asked for by index.html itself, before
+// the shots: each load shows the next one (in order). The page's first is asked for by index.html itself, before
 // the game's script (window.__shot); each later one is fetched as soon as the load before it is over and kept here, so
 // it's up at once. A load only starts once its picture is up (picture()). Not counted by the bar.
-const FIRST = window.__shot, SHOTS = FIRST?.n || 11, SHOT_KEY = 'thegame.loadshot';
+const FIRST = window.__shot, SHOTS = FIRST?.n || 11;
 let pic = FIRST?.img || null, up = FIRST?.ready || Promise.resolve(), shot = FIRST?.next || 0, ahead = null, shotUp = !!FIRST;
 const fetchShot = (i) => { const im = new Image(); im.alt = ''; im.draggable = false; im.fetchPriority = 'high'; im.src = `ui/load/${(i % SHOTS) + 1}.jpg`; return im; };
 const lookAhead = () => { ahead ??= fetchShot(shot); };
@@ -29,7 +29,6 @@ function nextShot() {
   if (shotUp) return;   // (this load's is already up)
   shotUp = true; pic?.remove();
   const im = pic = ahead || fetchShot(shot); ahead = null; shot = (shot + 1) % SHOTS;
-  try { localStorage.setItem(SHOT_KEY, shot); } catch { /* */ }
   if (im.complete && im.naturalWidth) im.classList.add('in');   // (already here: up at once, no fade)
   el.prepend(im);
   up = new Promise(r => { rawTimeout(r, 8000); im.decode().then(() => { im.classList.add('in'); rawRaf(() => r()); rawTimeout(r, 100); }, r); });
@@ -105,7 +104,7 @@ ImageLoader.prototype.load = function (url, onLoad, _, onError) {
   M.itemEnd = (u) => { const l = ids.get(u); if (l) { finish(l.shift()); if (!l.length) ids.delete(u); } e0(u); };
 }
 
-function times() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
+const times = () => (device().load ||= {});   // (in the save, per kind of device)
 // The bar moves by CSS transitions, which the browser runs on its own even while the page is held (parsing a model,
 // compiling shaders): on a phone those holds last seconds, and a bar moved frame by frame stood still through them.
 // While files are coming in it follows them (what's in of what's asked for; time may carry it at most a little ahead);
@@ -177,7 +176,8 @@ export const loading = {
     if (run) {
       const total = performance.now() - run.t0, share = {};
       for (const n of run.order) share[n] = Math.min(1, (run.at[n] ?? total) / total);
-      try { const all = times(); all[run.kind] = all['~' + run.order.join()] = { total, share, bytes: run.got }; localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* */ }
+      const all = times(); for (const n in share) share[n] = +share[n].toFixed(3);
+      all[run.kind] = all['~' + run.order.join()] = { total: Math.round(total), share, bytes: run.got }; writeSave();
       window.__loadTimes = { kind: run.kind, total, share };
     }
     run = null; glide(1, 200, 'net');

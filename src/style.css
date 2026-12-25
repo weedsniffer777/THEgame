@@ -165,8 +165,8 @@ body.touch #thrScale { display: none; }
 .t-fire.locked { border-color: #ff5541; }
 .t-brake { left: max(186px, calc(env(safe-area-inset-left) + 168px)); bottom: 36px; width: 52px; height: 52px; }
 .t-gear { right: max(29px, calc(env(safe-area-inset-right) + 5px)); bottom: 116px; width: 52px; height: 52px; }   /* (above zoom, bottom right: off the left thumb's cluster and the tapes) */
-.t-flare { left: max(470px, calc(env(safe-area-inset-left) + 452px)); bottom: 22px; width: 52px; height: 52px; font-size: 10px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }   /* (on the bottom row, right of the weapon panel: touch.js setFlares lines it up with the panel's edge) */
-.t-flare b { font: 600 10px/1 system-ui, sans-serif; opacity: 0.75; }
+.t-flare { left: max(470px, calc(env(safe-area-inset-left) + 452px)); bottom: 22px; width: 52px; height: 52px; font-size: 11px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }   /* (on the bottom row, right of the weapon panel: touch.js setFlares lines it up with the panel's edge) */
+.t-flare b { font: 600 11px/1 system-ui, sans-serif; opacity: 0.75; }
 .t-flare { position: absolute; overflow: hidden; align-items: center; }
 .t-flare .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(255,255,255,0.5); pointer-events: none; }   /* (reloading: fills with white from the bottom, as the PC's flare box) */
 .t-flare span, .t-flare b { position: relative; }
@@ -210,7 +210,7 @@ body.clean #devkit, body.clean #devmenu, body.clean .lil-gui, body.clean #hud, b
 #hud .gbox.friend { border-color: #3d8bff; }   /* (our own anti-aircraft guns) */
 /* the gun-solution target: a square around the aircraft itself */
 #selbox { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -12.6px 0 0 -12.6px; border: 1.6px solid #ff5541; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); }
-#hud .mtag.m b small { font-size: 9px; margin-left: 2px; opacity: 0.85; }
+#hud .mtag.m b small { font-size: 11px; margin-left: 2px; opacity: 0.85; }
 #gunsol { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 1.5px rgba(0,0,0,0.6)); }
 #gunsol rect, #gunsol circle, #gunsol line { fill: none; stroke: #ff5541; stroke-width: 1.6; }
 #perf { position: fixed; top: 40px; right: 10px; z-index: 20; font: 700 10px/1.35 ui-monospace, monospace; color: #fff; text-align: right; white-space: pre; text-shadow: 0 1px 2px rgba(0,0,0,0.8); pointer-events: none; }
@@ -233,7 +233,7 @@ body.clean #perf { display: none; }
 #hud .bmark .hp { fill: none; stroke: var(--bc); stroke-width: 3.2; }
 #hud .bmark .star { fill: var(--bc); }
 #hud .mtag.bm b { position: absolute; left: -30px; top: calc(19px * var(--hk, 1) * var(--bs, 1)); width: 60px; text-align: center; font: 700 11px/1 ui-monospace, monospace; color: #fff; opacity: 0.9; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
-#hud .mtag.bm b small { font-size: 9px; margin-left: 2px; opacity: 0.85; }
+#hud .mtag.bm b small { font-size: 11px; margin-left: 2px; opacity: 0.85; }
 body.hud-green #hud .mtag.bm b { color: var(--hg); }
 /* the controls guide (PC): bottom left, a keycap and a word a row; under them, small, grey and slanted, the key that hides it */
 #guide { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: 18px; zoom: var(--hk, 1); display: flex; flex-direction: column; gap: 6px; color: #fff; font: 600 13px/1 system-ui, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,0.8); pointer-events: none; }
@@ -254,7 +254,7 @@ body.hud-green #flarebox kbd, body.hud-green #flarebox .bx { border-color: var(-
 #guide .g[hidden] { display: none; }
 #guide kbd, #minimap .mk kbd { min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; display: grid; place-items: center; border: 1.5px solid rgba(255,255,255,0.85); border-bottom-width: 3px; border-radius: 5px; background: rgba(12,16,22,0.55); font: 700 12px/1 system-ui, sans-serif; text-shadow: none; }
 #guide .h { margin-top: 2px; color: rgba(210,214,220,0.7); font: italic 500 11px/1 system-ui, sans-serif; }
-#guide .h kbd { min-width: 17px; height: 17px; border-width: 1px; border-bottom-width: 2px; border-radius: 4px; font-size: 10px; color: rgba(220,224,230,0.8); border-color: rgba(200,205,212,0.6); font-style: normal; }
+#guide .h kbd { min-width: 17px; height: 17px; border-width: 1px; border-bottom-width: 2px; border-radius: 4px; font-size: 11px; color: rgba(220,224,230,0.8); border-color: rgba(200,205,212,0.6); font-style: normal; }
 #guide.off .h { margin-top: 0; }
 /* (PC: the big map's key under the minimap, as the guide's rows; gone with the guide) */
 #minimap .mk { position: absolute; left: 0; top: calc(100% + 8px); display: flex; align-items: center; gap: 8px; color: #fff; font: 600 13px/1 system-ui, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,0.8); pointer-events: none; white-space: nowrap; }
@@ -262,11 +262,11 @@ body.hud-green #flarebox kbd, body.hud-green #flarebox .bx { border-color: var(-
 #hud .mmark { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; --mc: #ffffff; }
 #hud .mmark.foe { --mc: #ff6a5a; }
 /* MSL on each missile, in its own colour with a soft glow (like the map) */
-#hud .mmark u { position: absolute; left: -20px; top: -6px; width: 40px; text-align: center; text-decoration: none; font: 700 10px/12px ui-monospace, monospace; letter-spacing: 0.5px; color: var(--mc); text-shadow: 0 0 3px var(--mc), 0 1px 2px rgba(0,0,0,0.8); }
-#hud .mmark b { position: absolute; left: -30px; top: -20px; width: 60px; text-align: center; font: 700 10px/1 ui-monospace, monospace; color: #fff; opacity: 0.9; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
+#hud .mmark u { position: absolute; left: -20px; top: -6px; width: 40px; text-align: center; text-decoration: none; font: 700 11px/12px ui-monospace, monospace; letter-spacing: 0.5px; color: var(--mc); text-shadow: 0 0 3px var(--mc), 0 1px 2px rgba(0,0,0,0.8); }
+#hud .mmark b { position: absolute; left: -30px; top: -20px; width: 60px; text-align: center; font: 700 11px/1 ui-monospace, monospace; color: #fff; opacity: 0.9; text-shadow: 0 1px 2px rgba(0,0,0,0.8); font-variant-numeric: tabular-nums; }
 #hud .mmark.foe u svg { display: block; margin: -2px auto 0; fill: #fff; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.8)); }   /* (an enemy missile: the flashing warning triangle in place of MSL) */
 #hud .mmark.foe.hot u svg { fill: #ff4b3e; filter: drop-shadow(0 0 3px rgba(255,90,70,0.8)) drop-shadow(0 1px 2px rgba(0,0,0,0.8)); }
-#hud .mmark b small { font-size: 8px; margin-left: 2px; opacity: 0.85; }
+#hud .mmark b small { font-size: 11px; margin-left: 2px; opacity: 0.85; }
 
 /* flight HUD: one SVG, thin single-colour strokes, cockpit-display typeface */
 #fhud { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 1.5px rgba(0,0,0,0.75)); }
@@ -274,10 +274,10 @@ body.hud-green #flarebox kbd, body.hud-green #flarebox .bx { border-color: var(-
 #fhud .box { fill: rgba(0,0,0,0.18); }
 #fhud .ladder { stroke: rgba(236,246,238,0.42); stroke-width: 1.3; }
 #fhud text { fill: rgba(236,246,238,0.95); font-family: 'B612 Mono', ui-monospace, monospace; font-weight: 700; font-variant-numeric: tabular-nums; }
-#fhud .tl { font-size: 10px; opacity: 0.85; }
+#fhud .tl { font-size: 11px; opacity: 0.85; }
 #fhud .bv { font-size: 12.5px; }
 #fhud .gv { font-size: 12px; }
-#fhud .unit { font-size: 9px; opacity: 0.75; }
+#fhud .unit { font-size: 11px; opacity: 0.75; }
 #fhud .chev { fill: rgba(236,246,238,0.95); }
 #fhud .chev.ab { fill: #ffa640; }
 #fhud .thrv { font-size: 11px; }
@@ -540,9 +540,9 @@ body[data-tut-w="1"] #arms .col:not([data-w="1"]), body[data-tut-w="2"] #arms .c
 #ring .ptr.foebase i svg .rh { stroke: #ff4b3e; }
 #ring .ptr.friend i svg .rh { stroke: #3d8bff; }
 #ring .ptr b { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; text-shadow: 0 1px 2px rgba(0,0,0,0.85); }
-#ring .ptr b i { font: 600 9px/1 ui-monospace, monospace; font-style: normal; color: #ff5a4a; }
-#ring .ptr b span { font: 700 10px/1 ui-monospace, monospace; color: #fff; font-variant-numeric: tabular-nums; }
-#ring .ptr b small { font-size: 8px; margin-left: 2px; opacity: 0.85; }
+#ring .ptr b i { font: 600 11px/1 ui-monospace, monospace; font-style: normal; color: #ff5a4a; }
+#ring .ptr b span { font: 700 11px/1 ui-monospace, monospace; color: #fff; font-variant-numeric: tabular-nums; }
+#ring .ptr b small { font-size: 11px; margin-left: 2px; opacity: 0.85; }
 body.bigmap #ring { visibility: hidden; }
 #mend { position: fixed; inset: 0; z-index: 46; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.35); }
 #mend.on { display: flex; }
@@ -576,15 +576,15 @@ body.bigmap #ring { visibility: hidden; }
 #mend .nu b { font-size: 30px; }
 #mend .nu.wpn img { max-width: 86%; max-height: 60%; }
 #mend .news { row-gap: 30px; }
-#mend .nu .nl { position: absolute; left: 0; right: 0; top: calc(100% + 4px); text-align: center; font-size: 10px; letter-spacing: 0.02em; white-space: nowrap; color: rgba(236,246,238,0.85); }
+#mend .nu .nl { position: absolute; left: 0; right: 0; top: calc(100% + 4px); text-align: center; letter-spacing: 0; white-space: nowrap; color: rgba(236,246,238,0.85); }
 #mend .nu i { position: absolute; top: -9px; right: -10px; padding: 3px 6px; font: 700 11px/1 'B612 Mono', ui-monospace, monospace; font-style: normal; letter-spacing: 0.08em; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.35); background: #2fb45a; transform: rotate(6deg); box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
 #mend .snap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 #mend .snap > img { width: 130px; height: 162px; object-fit: contain; display: block; }
 #mend .snap .by { display: flex; align-items: center; gap: 8px; font-size: 12px; opacity: 0.9; }
 #mend .snap .by img { height: 30px; width: auto; display: block; }
-@media (max-height: 559px) {
-  #mend .res { zoom: 0.62; }
-}
+#mend .res { zoom: var(--rz, 1); }
+#mend .nu .nl, #mend .nu i, #mend .lbl, #mend .snap .by { font-size: var(--rt, 11px); } #mend .dr { font-size: max(13px, var(--rt, 11px)); }
+#mend .res .btns button:not(.big) { font-size: max(15px, var(--rt, 11px)); } #mend .xp span, #mend .res .cause { font-size: max(16px, var(--rt, 11px)); }
 #mend .h { font-size: 26px; margin-bottom: 20px; text-align: center; }
 #mend .row { display: flex; justify-content: space-between; margin: 10px 0; opacity: 0.9; }
 #mend .time { font-size: 44px; text-align: center; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
@@ -695,7 +695,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .stats .flares .fup em { font-style: normal; font-size: 0.8em; color: #8dffb0; }
 #lobby .stats .flares .fup.poor .cost b { color: #ff6a58; }
 #lobby .stats .flares .fup.shake { animation: spShake 0.35s; }
-@media (max-height: 559px) {
+@media (max-height: 559px), (max-width: 839px) {
   #lobby .stats .flares { font-size: 10px; gap: 5px; margin-bottom: 5px; }
   #lobby .stats .flares .ups { gap: 2px; margin-left: 0; }
   #lobby .stats .flares .ups s { width: 4px; height: 13px; }
@@ -710,9 +710,9 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .penta .grid { fill: none; stroke: rgba(236,246,238,0.18); stroke-width: 1; }
 #lobby .penta .shape { fill-opacity: 0.52; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; }
 #lobby .penta .dot { fill: #fff; }
-#lobby .penta text { font-size: 10.5px; letter-spacing: 0.12em; font-weight: 700; }
+#lobby .penta text { letter-spacing: 0.05em; font-weight: 700; }
 #lobby .penta .name { fill: #fff; }
-#lobby .penta .sub { fill: rgba(236,246,238,0.55); font-size: 9px; letter-spacing: 0.06em; }
+#lobby .penta .sub { fill: rgba(236,246,238,0.55); letter-spacing: 0.02em; }
 /* the weapons box on the right: its fixed heat seekers (dim: always there) and its gun, then a row per special it can
    take (the store's side picture, every picture at one scale (--ppm a metre), and how many), the one it carries filled
    in; under them the special's name, its line and its bars */
@@ -736,7 +736,6 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 /* (fitted to the screen's height without changing the box's width: its rows and words shrink alike (--rk) and the pentagon
    keeps its size, shrinking (--pk) only once the rows can't give more: lobby.js fitArms) */
 #lobby .arms > :not(.sel), #lobby .arms .sel > :not(.penta) { zoom: var(--rk, 1); }
-#lobby .arms .sel .penta { width: calc(100% * var(--pk, 1)); margin-left: auto; margin-right: auto; }
 #lobby .sp { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 36px; padding: 0 10px !important; background: rgba(8,12,18,0.5) !important; border: 1.5px solid rgba(236,246,238,0.22) !important; transition: border-color 0.15s, background 0.15s; }
 #lobby .sp img, #lobby .sp .pylon { opacity: 0.65; transition: opacity 0.15s; }
 #lobby .sp:hover { border-color: rgba(236,246,238,0.6) !important; }
@@ -805,7 +804,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .ours { grid-area: ours; }
 #lobby .start { grid-area: start; }
 /* (the box only as tall as the column beside the map, ending under START, so the map comes out about square) */
-@media (min-height: 560px) { #lobby .detail { bottom: auto; } }
+@media (min-height: 560px) and (min-width: 840px) { #lobby .detail { bottom: auto; } }
 #lobby .detail[data-kind="list"] .map, #lobby .detail:not([data-kind="list"]) .list { display: none; }
 /* (free flight's maps: the picked one's picture in the column beside the list, under the jet we have) */
 #lobby .mpic { grid-area: 5 / 2 / 6 / 4; position: relative; min-height: 0; display: none; }
@@ -839,7 +838,7 @@ body.lobby #devkit { top: auto; bottom: 10px; }   /* (out of the top bar's way) 
 #lobby .fset .lbl { margin-bottom: 0 !important; }
 #lobby .fset .sh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 10px; border-top: 1px solid rgba(236,246,238,0.15); }   /* (a section's name, its RESPAWNS on the right) */
 #lobby .fset .sh .rsp { align-self: auto; font-size: 10px; }
-@media (max-height: 559px) {
+@media (max-height: 559px), (max-width: 839px) {
   #lobby .detail[data-mode="free"] { bottom: 10px; grid-template-columns: minmax(0, 0.25fr) minmax(0, 0.4fr) minmax(0, 0.35fr); }
   #lobby .detail[data-mode="free"] .ours { --ppm: 8px; height: 30px; gap: 4px; }
   #lobby .detail[data-mode="free"] .ours .small { padding: 3px 6px; font-size: 8px; }
@@ -907,7 +906,7 @@ body:has(#lobby.viewlock) #game { filter: brightness(0.55) saturate(0.7); transi
 #lobby .detail .best { position: absolute; right: 0; top: 0; font: 600 14px/1.2 system-ui, sans-serif; color: rgba(236,246,238,0.75); white-space: nowrap; }
 #lobby .detail .best b { color: #fff; font-variant-numeric: tabular-nums; }
 #lobby .detail .best[hidden] { display: none; }
-@media (max-height: 559px) { #lobby .detail .best { font-size: 10px; } }
+@media (max-height: 559px), (max-width: 839px) { #lobby .detail .best { font-size: 10px; } }
 #lobby .map { flex: 1; min-height: 0; overflow: hidden; position: relative; }
 #lobby .map canvas { display: block; position: absolute; left: 0; top: 0; }   /* (no size of its own: the map is as tall as the column beside it) */
 /* its enemies on their own row, the aircraft recommended on the row below (HANGAR on its right) */
@@ -915,7 +914,7 @@ body:has(#lobby.viewlock) #game { filter: brightness(0.55) saturate(0.7); transi
 #lobby .info > :empty { display: none; }
 #lobby .suits { padding-top: 10px; border-top: 1px solid rgba(236,246,238,0.15); }
 #lobby .suits .row { display: flex; align-items: center; gap: 10px; }
-@media (min-height: 560px) { #lobby .foes:has(.foe:nth-of-type(5)), #lobby .foes:has(> :nth-child(6)) { display: grid; grid-template-columns: repeat(2, max-content); column-gap: 34px; align-items: center; } #lobby .foes:has(> :nth-child(6)) .lbl { grid-column: 1 / -1; } #lobby .info .foes:has(.foe:nth-of-type(5)):has(> :nth-child(8)) { grid-template-columns: repeat(3, max-content); column-gap: 24px; } }   /* (five kinds or more: two columns, seven: three, so START stays in view) */
+@media (min-height: 560px) and (min-width: 840px) { #lobby .foes:has(.foe:nth-of-type(5)), #lobby .foes:has(> :nth-child(6)) { display: grid; grid-template-columns: repeat(2, max-content); column-gap: 34px; align-items: center; } #lobby .foes:has(> :nth-child(6)) .lbl { grid-column: 1 / -1; } #lobby .info .foes:has(.foe:nth-of-type(5)):has(> :nth-child(8)) { grid-template-columns: repeat(3, max-content); column-gap: 24px; } }   /* (five kinds or more: two columns, seven: three, so START stays in view) */
 #lobby .info:has(.foes:empty):has(.suits:empty):has(.fset:empty) { display: none; }
 #lobby .info .lbl { display: block; font-size: 10px; letter-spacing: 0.14em; opacity: 0.6; margin-bottom: 7px; }
 #lobby .foe { display: flex; align-items: center; gap: 8px; }
@@ -926,7 +925,8 @@ body:has(#lobby.viewlock) #game { filter: brightness(0.55) saturate(0.7); transi
 .slices { display: flex; gap: 18px; align-items: flex-end; }
 .slice { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .slice svg { width: 60px; height: 66px; display: block; overflow: visible; }
-.slice span { font-size: 9px; letter-spacing: 0.12em; color: rgba(236,246,238,0.85); white-space: nowrap; }
+.slice span i { font-style: normal; }
+.slice span { font-size: 11px; letter-spacing: 0.08em; color: rgba(236,246,238,0.85); white-space: nowrap; }
 .slice .g { fill: none; stroke: rgba(236,246,238,0.18); stroke-width: 0.8; }
 .slice .edge { fill: none; stroke: rgba(255,255,255,0.85); stroke-width: 1.4; stroke-linejoin: round; }
 .slice .have { fill: rgba(96,214,124,0.8); }
@@ -1001,7 +1001,7 @@ body.lobby #game { transition: filter 0.6s; }
 /* short screens (phones on their side, a short window): compact. The hangar's box runs down the left, the cards
    between it and PLAY; PLAY's box beside the modes holds the carousel across its top, the map on the left and the rest
    in a column on the right, so the map keeps its size */
-@media (max-height: 559px) {
+@media (max-height: 559px), (max-width: 839px) {
   #lobby { --pad: max(12px, env(safe-area-inset-left)); --playw: 124px; }
   #lobby .top { height: 46px; }
   #lobby .xp b { font-size: 16px; }
@@ -1021,7 +1021,7 @@ body.lobby #game { transition: filter 0.6s; }
   #lobby .arms > * { flex: none; }
   #lobby .arms .sel { display: flex; flex-direction: column; }
   #lobby .arms .sel > * { flex: none; }
-  #lobby .arms .sel .penta { flex: none; margin: 0 auto 2px; width: calc(92% * var(--pk, 1)); }
+  #lobby .arms .sel .penta { flex: none; margin: 0 0 2px; }
   #lobby .arms b { font-size: 10px; }
   #lobby .arms .fixed { padding: 0 7px 4px; margin-bottom: 2px; gap: 10px; }
   #lobby .arms .specials { gap: 3px; }
@@ -1206,7 +1206,7 @@ body.bigmap #basehp { visibility: hidden; }
 #lobby .mpic .fsp button:hover { border-color: #fff; }
 #lobby .mpic .fsp button.on { background: #fff; color: #0b0f14; border-color: #fff; }
 #lobby .mpic .mbox .roll[hidden] { display: none; }
-@media (max-height: 559px) {
+@media (max-height: 559px), (max-width: 839px) {
   #lobby .fset, #lobby .fset .fsea { gap: 4px; }
   #lobby .frow { gap: 6px; }
   #lobby .frow .ico { width: 14px; height: 14px; }
@@ -1226,3 +1226,66 @@ body.bigmap #basehp { visibility: hidden; }
   #lobby .mpic .fsp .fb { gap: 3px; }
   #lobby .mpic .fsp button { padding: 3px 5px; font-size: 7px; border-width: 1px; }
 }
+
+/* a mouse button on a keycap: its picture, the size of the letters it stands in for */
+#guide kbd svg, #minimap .mk kbd svg, #flarebox kbd svg, #lobby .stats .flares kbd svg, #warns b svg { display: block; width: auto; height: 1.35em; }
+#pause .tab.muted .row { opacity: 0.35; }
+
+/* no word in the lobby smaller than 11 px on the screen, whatever its zoom (--t: ui/lobby.js fit; CrazyGames' rule) */
+#lobby .xp span, #lobby .stats .flares, #lobby .stats .flares kbd, #lobby .stats .flares .fup, #lobby .stats .flares .fup .cost, #lobby .stats .flares .fup em, #lobby .ntag,
+#lobby .detail .head p, #lobby .info .lbl, #lobby .suits .slice span, #lobby .ours .w b, #lobby button.small, #lobby .detail[data-mode="free"] .ours .small, #lobby .detail .best,
+#lobby .fset .sh .rsp, #lobby .rsp, #lobby .pk, #lobby .frow .v, #lobby .mpic .fsp .fl, #lobby .mpic .fsp button, #lobby .mpic .mbox .roll, #lobby .bar, #lobby.viewlock .unlk { font-size: max(var(--fs, 11px), var(--t, 11px)); }
+#lobby .foe span, #lobby .foe b { font-size: max(calc(13px * var(--fk, 1)), var(--t, 11px)); }
+#lobby .arms .gun span, #lobby .arms b, #lobby .arms .sel h3, #lobby .arms .sel p, #lobby .sp .cost, #lobby .sp .cost em, #lobby .arms .sel .buyb, #lobby .arms .sel .buyb .cost, #lobby .arms .sp .npt { font-size: max(var(--fs, 11px), calc(var(--t, 11px) / var(--rk, 1))); }
+#lobby .arms b, #lobby .arms .sel h3, #lobby .sp .cost, #lobby .ours .w b, #lobby .stats .flares, #lobby .stats .flares .fup, #lobby .xp span, #lobby button.small { --fs: 13px; }
+#lobby .detail .head p { --fs: 12px; } #lobby .detail .best, #lobby .arms .sel .buyb .cost { --fs: 14px; } #lobby .frow .v, #lobby .bar { --fs: 15px; }
+#lobby .sp .cost em, #lobby .stats .flares .fup em { --fs: 0.8em; }
+#lobby .card .tag { height: max(18px, calc(1.52 * var(--t, 11px))); } #lobby .mode .tag { height: max(14px, calc(1.52 * var(--t, 11px))); }
+@media (max-height: 559px), (max-width: 839px) {
+  #lobby .xp span, #lobby .arms .gun span, #lobby .arms b, #lobby .arms .sel h3, #lobby .arms .sel p, #lobby .sp .cost, #lobby .arms .sel .buyb, #lobby .arms .sel .buyb .cost, #lobby .arms .sp .npt, #lobby .ntag,
+  #lobby .stats .flares, #lobby .stats .flares kbd, #lobby .stats .flares .fup, #lobby .stats .flares .fup .cost, #lobby .ours .w b, #lobby button.small, #lobby .detail[data-mode="free"] .ours .small, #lobby .detail .best, #lobby .detail .head p, #lobby .info .lbl,
+  #lobby .suits .slice span, #lobby .fset .sh .rsp, #lobby .rsp, #lobby .pk, #lobby .frow .v, #lobby .mpic .fsp .fl, #lobby .mpic .fsp button, #lobby .mpic .mbox .roll { --fs: 8px; }
+  #lobby .xp span, #lobby button.small, #lobby .frow .v { --fs: 10px; } #lobby .bar, #lobby.viewlock .unlk { --fs: 11px; }
+  #lobby .foe span, #lobby .foe b { font-size: max(calc(10px * var(--fk, 1)), var(--t, 9px)); }
+  #lobby .card .tag, #lobby .mode .tag { height: calc(1.52 * var(--t, 9px)); }
+  #lobby .foes { grid-template-columns: auto repeat(2, max-content); }
+  #lobby .foes.tall { grid-template-columns: repeat(2, max-content); } #lobby .foes.tall .lbl { grid-row: auto; grid-column: 1 / -1; }
+  #lobby .suits .slice span i { display: block; }   /* (AIR-TO- / GROUND, on two lines) */
+  #lobby .suits .slice span { line-height: 1.1; letter-spacing: 0.06em; }
+  #lobby .info .lbl { letter-spacing: 0.06em; } #lobby .suits .lbl { width: min-content; }
+  #lobby .fset .sh .rsp { letter-spacing: 0.02em; } #lobby .fset .lbl { letter-spacing: 0; }
+  #lobby .bar .ntag { margin-left: 5px; padding: 2px 3px; letter-spacing: 0; } #lobby .detail[data-mode="free"] .bar { padding: 0 7px !important; letter-spacing: 0.08em; }
+  #lobby .stats .penta { margin-bottom: 6px; }
+  #lobby .detail.tight { row-gap: 2px; } #lobby .tight .tile { width: 28px; height: 28px; } #lobby .tight .arr { height: 22px; } #lobby .tight .ours { height: 26px; } #lobby .tight button.small { padding: 4px 8px; }
+  #lobby .tight .start { height: 25px; } #lobby .detail.tight .head { padding-bottom: 1px; } #lobby .detail.tight .head p { line-height: 1.15; margin-top: 0; } #lobby .tight .info { gap: 2px; } #lobby .tight .suits { padding-top: 2px; }
+}
+/* (squarish screens: the locked jet's line sits above the two boxes instead of across them; small cards: the tag alone, no lock behind it) */
+@media (max-aspect-ratio: 5/4) { #lobby.viewlock[data-screen="hangar"] .unlk { top: 22%; } }
+@media (max-width: 900px), (max-height: 559px) { #lobby .card.locked .ico { display: none; } }
+@media (min-height: 560px) and (min-width: 840px) {
+  #lobby .tight .tile { width: 46px; height: 46px; } #lobby .detail.tight { row-gap: 8px; padding: 10px 14px; } #lobby .tight .info { gap: 6px; } #lobby .tight .suits { padding-top: 6px; } #lobby .tight .info .lbl { margin-bottom: 4px; }
+  #lobby .tight .foe img { width: calc(32px * var(--fk, 1)); height: calc(32px * var(--fk, 1)); } #lobby .tight .slice svg { width: 48px; height: 53px; } #lobby .tight .ours { height: 76px; } #lobby .tight .start { height: 50px; }
+  /* (free flight's settings: every section in view on the smaller screens too, a two-word kind on two lines where it's narrow) */
+  #lobby .detail[data-mode="free"] { grid-template-columns: minmax(0, 0.23fr) minmax(0, 0.39fr) minmax(0, 0.38fr); }
+  #lobby .fset, #lobby .fset .fsea { gap: 6px; } #lobby .fset .sh { margin-top: 3px; padding-top: 7px; } #lobby .picks { gap: 3px 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; } #lobby .pk { gap: 1px; letter-spacing: 0; } #lobby .pk img { height: 20px; }
+  #lobby .pk .pn { white-space: normal; line-height: 1.05; } #lobby .fset .lbl { white-space: nowrap; letter-spacing: 0.08em; } #lobby .fset .sh .rsp { letter-spacing: 0.06em; }
+}
+/* (a small squarish window wears the compact layout too: its box no taller than it needs, in the middle of the height left) */
+@media (max-width: 839px) and (min-height: 560px) { #lobby .detail { bottom: auto; height: 330px; } #lobby .detail[data-mode="free"] { bottom: auto; } }
+#lobby .detail[data-mode="free"] .ours { --ppm: 14px; }
+/* (narrow windows: no room for the map's key beside the throttle's figures; tiny phones: the counters and the bottom row's panels a little smaller, clear of the tapes and of each other) */
+@media (max-width: 759px) { #minimap .mk { display: none; } }
+@media (max-width: 639px) { #prog { zoom: 0.8; } #prog.beside { left: calc(50% + 28px); } #prog.raid { right: calc(50% + 28px); } body.touch #arms { zoom: 0.84; left: calc(max(250px, env(safe-area-inset-left) + 232px) / 0.84); } body.touch #xray { zoom: 0.8; } }
+/* (short screens: the gear's reminder waits while a banner is across the same place) */
+@media (max-height: 559px) { body:has(#banner.on) #warns .flash, body:has(#banner.on) #warns .wkey { display: none; } }
+/* (short screens: the lessons' keycaps smaller and a little higher, clear of the reticle and its spotlight) */
+@media (max-height: 559px) {
+  #tut .card { top: 88px; gap: 9px; font-size: 16px; }
+  #tut .cap:not(.small):not(.none) { width: 42px; height: 42px; font-size: 17px; border-bottom-width: 4px; }
+  #tut .cap.wide:not(.none) { width: 70px; font-size: 14px; }
+  #tut .cap:not(.small) svg { transform: scale(0.78); }
+  #tut .keys { gap: 6px; } #tut .kgrp { gap: 5px; } #tut .klabel { font-size: 13px; } #tut .keys > .krow:has(.kgrp) { gap: 20px; }
+}
+@media (max-height: 559px) { #tut .keys:has(> .krow + .krow) { flex-direction: row; gap: 24px; } }
+@media (max-width: 639px) { #tut .card { font-size: 14px; } }
+@media (min-height: 560px) { body:has(#basehp:not([hidden]), #prog:not([hidden])) #tut .card { top: max(132px, 18%); } }

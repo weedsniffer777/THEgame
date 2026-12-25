@@ -9,6 +9,7 @@
 import { onHalt, halt } from './halt.js';
 import { settings, onSetting } from './settings.js';
 import { onEnd } from './realm.js';
+import { portal } from './portal.js';
 
 const C = 343;   // the speed of sound (m/s): far explosions come late, passing jets drop in pitch
 const FILES = ['roar', 'whine', 'start', 'spoolup', 'spooldown', 'fire', 'flyby', 'boom1', 'boom2', 'boom3', 'boom4', 'launch', 'flare', 'clank', 'iron1', 'iron2', 'gun', 'cannon', 'bleep', 'click', 'kaching', 'crash2', 'rifle', 'prop', 'squeal'];
@@ -18,7 +19,8 @@ let ctx = null, out = null;
 const buf = {};
 let noise = null;
 
-function vol() { return Math.max(0, Math.min(1, settings.volume ?? 0.8)); }
+// (the site's own mute wins over everything set in the game: portal.js)
+function vol() { return portal.muted ? 0 : Math.max(0, Math.min(1, settings.volume ?? 0.8)); }
 // three groups under the master volume, each its own slider (settings volFx / volEng / volUi, 0..1): explosions and
 // weapons (everything placed in the world but engines), engines (ours, the enemies', flybys, the airflow), UI (menu
 // clicks, buying, the lock tone, the missile warning)
@@ -52,6 +54,7 @@ function loopify(b, xf = 0.35) {
   for (let i = 0; i < X; i++) { const k = i / X; d[i] = s[i] * Math.sqrt(k) + s[L + i] * Math.sqrt(1 - k); }
   return o;
 }
+portal.onMute(() => { if (ctx && out) out.gain.setTargetAtTime(vol(), ctx.currentTime, 0.02); });
 let started = false;
 function unlock() { if (!ensure()) return; started = true; if (!halt.on && ctx.state !== 'running') ctx.resume(); }
 ensure();

@@ -1219,6 +1219,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
     if (jet.helmet && S.aimDir) { const off = Math.acos(THREE.MathUtils.clamp(fwd.dot(S.aimDir), -1, 1)), lim = (cfg.helmetMax ?? 80) * Math.PI / 180;
       if (off < lim) sdir.copy(S.aimDir); else if (off > 1e-4) sdir.copy(fwd).lerp(S.aimDir, lim / off).normalize(); }
     S.seekDir = sdir;
+    pointing(dt);
     if (!isMsl(S.sel) && !isAg(S.sel)) S.seeker = null;
     S.gbox = null;
     if (S.sel === 'bomb' && BT.guided && S.stocks.bomb > 0) {
@@ -1238,7 +1239,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
           if (q < 1 && cur) S.boxOut = S.simT;   // (last seen inside)
           const held = cur && S.simT - (S.boxOut ?? -9) < 0.3;   // (a moment's grace: the box jumps when its middle crosses a ridge)
           if (!held && (cur || q >= 1 || g.pos.distanceTo(ac.pos) > Math.max(cfg.gbomb?.lockRange ?? 8000, imp.distanceTo(ac.pos) + 2 * R) || !groundClear(ac.pos, g.pos))) continue;   // (held: kept while it stays in the box, sight or not)
-          const sc = cur ? -1e9 : q;   // (the one held keeps it for as long as it stays inside the box; otherwise the nearest the box's middle)
+          const sc = g === S.pointed && q < 1 ? -2e9 : cur ? -1e9 : q;   // (the one the cursor is held on takes it; the one held keeps it for as long as it stays inside the box; otherwise the nearest the box's middle)
           if (sc >= bd) continue;
           best = g; bd = sc;
         }
@@ -1257,7 +1258,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         const ang = Math.acos(THREE.MathUtils.clamp(to.dot(sdir) / dist, -1, 1)) * 180 / Math.PI;
         const cur = g === S.seeker && S.lock > 0, lim = cur ? half * (S.locked ? 1.7 : 1.4) : half;
         if (ang >= lim || !groundClear(ac.pos, g.pos)) continue;
-        const sc = cur ? -1e9 : ang;   // (the one held keeps it until it's well out of the circle: sliding onto another doesn't take over)
+        const sc = g === S.pointed ? -2e9 : cur ? -1e9 : ang;   // (the one held keeps it until it's well out of the circle: sliding onto another doesn't take over, holding the cursor on it does: pointing)
         if (sc >= bestAng) continue;
         best = g; bestAng = sc;
       }
@@ -1280,7 +1281,7 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
         // ahead (1 deg), so it doesn't flicker between two side by side)
         const cur = d === S.seeker && S.lock > 0;
         if (dist >= range || ang >= half * (cur ? 1.1 : 1)) continue;
-        const score = (cur ? ang - 1 : ang) + (ang < cfg.lockCentre ? 0 : chased(d) ? 2000 : 1000);
+        const score = d === S.pointed ? -1e6 : (cur ? ang - 1 : ang) + (ang < cfg.lockCentre ? 0 : chased(d) ? 2000 : 1000);
         if (score < bestAng) { best = d; bestAng = score; }
       }
       if (best && best !== S.seeker) S.lock = 0;
@@ -1488,6 +1489,30 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
   // what the air-to-ground weapons can lock: the enemy's things on the ground, and their aircraft standing or rolling on it
   // (parked on an airfield, or on the take-off run: the ones with a ground target's box)
   const onGround = (d) => d.alive && !d.falling && !d.hidden && !d.noLock && (d.parked || d.fs?.mode === 'roll');
+  // Swapping targets: the cursor held on another enemy for a moment (HOLD_T) makes it the target, for the gun and every
+  // weapon that locks, whatever the usual rules prefer (S.pointed, for as long as the cursor stays on it). A sweep past
+  // doesn't, nor a drift between two side by side: it must be clearly the one meant, well nearer the cursor than the
+  // target now. One whose box isn't drawn (it lies under another's: main.js, it.under) can't be picked.
+  const HOLD_T = 0.3, _pt = new THREE.Vector3();
+  let holdOn = null, holdT = 0;
+  function pointing(dt) {
+    S.pointed = null; const P = S.point; if (!P) return;
+    const ground = isAg(S.sel) || (S.sel === 'bomb' && BT.guided), cur = S.sel === 'gun' ? S.target : ground || isMsl(S.sel) ? S.seeker : S.target;
+    const off = (o) => { _pt.subVectors(o.pos, P.o); const l = _pt.length(); return l < 1 ? 180 : Math.acos(THREE.MathUtils.clamp(_pt.dot(P.d) / l, -1, 1)) * 57.2958; };
+    let best = null, ba = Infinity;
+    for (const o of ground ? groundMarks() : drones) {
+      if (!o.alive || (ground ? o.under && o !== cur : o.falling || o.hidden || o.noLock || o.faint)) continue;
+      const a = off(o) * (o === holdOn ? 0.8 : 1);
+      if (a < ba) { ba = a; best = o; }
+    }
+    // (on it: within r degrees, or its own size when it's near)
+    if (best) { const near = Math.atan2((best.def?.hitRadius ?? best.r ?? 8) * 0.8, best.pos.distanceTo(P.o)) * 57.2958; if (ba > Math.max(P.r, near)) best = null; }
+    if (best && cur && cur !== best && cur.alive && ba > 0.55 * off(cur) - 0.15) best = null;
+    if (best !== holdOn) { holdOn = best; holdT = 0; }
+    if (!best) return;
+    holdT += dt;
+    if (best === cur || (holdT >= HOLD_T && (ground ? groundClear(ac.pos, best.pos) : clearLine(ac.pos, best.pos)))) S.pointed = best;
+  }
   function groundMarks() {
     const L = S.ground.filter(g => g.alive && g.side === 'foe' && !g.hard);
     for (const d of drones) if (onGround(d)) L.push(d);

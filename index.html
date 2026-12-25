@@ -8,13 +8,25 @@
     // the loading screen's picture, asked for before anything else on the page: the game's own files wait until it's up
     // (or failed, or 8 s have gone by), so a slow load never starts on a black screen (ui/loading.js takes over from here)
     (function () {
-      var n = 11, k = 'thegame.loadshot', i = 0, im = new Image(); try { i = +localStorage.getItem(k) || 0; } catch (e) { /* */ }
+      var n = 11, i = Math.floor(Math.random() * n), im = new Image();   // (any of them; the next ones follow in order: nothing kept for it)
       im.alt = ''; im.draggable = false; im.fetchPriority = 'high';
       var ready = new Promise(function (r) {
         im.onload = function () { (im.decode ? im.decode() : Promise.resolve()).catch(function () { /* */ }).then(function () { im.className = 'in'; requestAnimationFrame(function () { r(); }); setTimeout(r, 100); }); };
         im.onerror = r; setTimeout(r, 8000);
       });
-      im.src = 'ui/load/' + (i % n + 1) + '.jpg'; try { localStorage.setItem(k, (i + 1) % n); } catch (e) { /* */ }
+      im.src = 'ui/load/' + (i % n + 1) + '.jpg';
+      // CrazyGames' SDK (the script tag under this one, not there in every copy of the page): initialised as soon as it's in;
+      // done: true once it can be used; ready: the same, but false after 12 s at most, so the game never waits for it for ever
+      var said, P = window.__portal = { on: false, done: new Promise(function (r) { said = r; }) };
+      P.script = function (ok) {
+        var S = ok && window.CrazyGames && window.CrazyGames.SDK; if (!S) { said(false); return; }
+        Promise.resolve().then(function () { return S.init(); }).then(function () {
+          P.on = S.environment === 'crazygames' || S.environment === 'local';
+          if (P.on) try { S.game.loadingStart(); } catch (e) { /* */ }
+          said(P.on);
+        }).catch(function (e) { console.warn('sdk', e && (e.message || e)); said(false); });
+      };
+      P.ready = Promise.race([P.done, new Promise(function (r) { setTimeout(function () { r(false); }, 12000); })]);
       window.__shot = { n: n, img: im, next: (i + 1) % n, ready: ready };
       // the game's own script, once the picture is up: fetched whole first and asked for again if the download fails or
       // stalls (a script tag gets one try, and a dropped one left the loading screen up for ever), then run from the cache
@@ -24,7 +36,8 @@
           return fetch(src, { credentials: 'same-origin', cache: k ? 'reload' : 'default', signal: c ? c.signal : undefined }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
             .then(function () { clearTimeout(t); }, function (e) { clearTimeout(t); if (k >= 5) return; return new Promise(function (r) { setTimeout(r, 500 * (k + 1)); }).then(function () { return get(k + 1); }); });
         }
-        ready.then(function () { return get(0); }).then(function () {
+        if (!document.getElementById('cgsdk')) said(false);
+        ready.then(function () { return get(0); }).then(function () { return P.ready; }).then(function () {
           var s = document.createElement('script'); s.type = 'module'; s.crossOrigin = ''; s.src = src;
           // (failed all the same: the page once more, from the start; only once, then the error shows)
           s.onerror = function () { try { if (!sessionStorage.getItem('thegame.again')) { sessionStorage.setItem('thegame.again', '1'); location.reload(); } } catch (e) { /* */ } };
@@ -34,6 +47,7 @@
       };
     })();
   /*shot end*/</script>
+  <script id="cgsdk" async src="https://sdk.crazygames.com/crazygames-sdk-v3.js" onload="__portal.script(true)" onerror="__portal.script(false)"></script>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
@@ -75,7 +89,7 @@
       var box = document.getElementById('errbox');
       function show(m) { box.style.display = 'block'; box.textContent = (box.textContent ? box.textContent + '\n' : '') + m; }
       window.__bootErr = show;
-      addEventListener('error', function (e) { var t = e.target; if (t && t.tagName === 'IMG') { console.warn('image failed to load: ' + t.src); return; }   /* (a picture that won't load isn't worth stopping the game over: logged only) */
+      addEventListener('error', function (e) { var t = e.target; if (t && t.id === 'cgsdk') return;   /* (no CrazyGames here: the game runs without it) */ if (t && t.tagName === 'IMG') { console.warn('image failed to load: ' + t.src); return; }   /* (a picture that won't load isn't worth stopping the game over: logged only) */
       show(t && t !== window && (t.src || t.href) ? 'failed to load: ' + (t.src || t.href) : 'error: ' + (e.message || e) + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); }, true);
       addEventListener('unhandledrejection', function (e) { var r = e.reason; show('promise: ' + (r && (r.message || r)) + (r && r.stack ? '\n' + String(r.stack).split('\n').slice(0, 3).join('\n') : '')); });
       // (the first load only: once it's through, a later loading screen never brings this up, and a load that was only slow takes it away again)

@@ -1,5 +1,6 @@
 import { MISSILE, MISSILE_LONG, MISSILE_HEAVY, MISSILE_SLIM, AGM_ICON, ROCKET, BOMB_ICON, GBOMB_ICON, FAB_ICON } from './hudArms.js';
 import { save } from './save.js';
+import { portal } from './portal.js';
 // Touch controls (phones, tablets). The buttons are under the left thumb; the right thumb aims (and zooms). Icons, plus GEAR and BRAKE.
 //  - drag anywhere else to move the aim, like the mouse; tap and then touch again and hold to zoom in on an enemy (as the
 //    zoom button does) while still aiming with that finger;
@@ -10,7 +11,9 @@ import { save } from './save.js';
 //  - right: only the zoom button (hold), in the corner by the aiming thumb.
 // (a touchscreen laptop or Chromebook, its main pointer a mouse or trackpad, plays with mouse and keys: only a device whose main
 // pointer is a finger, or that has touch and no mouse at all, gets these)
-export const isTouch = matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window && !matchMedia('(any-pointer: fine)').matches);
+// (on CrazyGames its own word for the device first: a phone or a tablet always gets them; what it calls a desktop is judged as
+// above, since an iPad passes for a Mac)
+export const isTouch = ['mobile', 'tablet'].includes(portal.device) || matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window && !matchMedia('(any-pointer: fine)').matches);
 
 let MIL = 0.84;   // where the full-dry-power gate sits on the lever's travel (above it: afterburner)
 // icons

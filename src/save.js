@@ -4,13 +4,20 @@
 //
 // Where it's kept is a store with localStorage's calls (getItem / setItem / removeItem): this browser's storage, or a
 // portal's cloud save. CrazyGames' SDK v3 has exactly that (SDK.data, saved to the player's account when they're
-// logged in, else to the browser): once its SDK is initialised, before the game's modules start reading the save,
-// call useStore(portalStore()) and the save moves there (the cloud's copy wins; with none yet, this browser's goes up).
+// logged in, else to the browser; logging in, the site loads the page afresh): there it's the only place anything is
+// kept. The game's script only runs once the SDK is up (index.html), so it's asked first; the cloud's copy wins, and
+// with none yet this browser's goes up and its own copy goes. What belongs to the device and not the player (the picture
+// quality found, how long loads take: the loading bar) is in the same save, apart for phones and computers (device()).
 const KEY = 'thegame.save', VERSION = 4;
 const DEFAULTS = () => ({ v: VERSION, tutorialDone: false, agDone: false, flareDone: false, xp: 0, beaten: [], unlocked: { planes: [], missions: [], maps: [] }, fresh: [], plane: 'f5', specials: {}, owned: [], map: 'engadin', free: { tod: 12 }, settings: {} });   // (specials: the special picked per jet, loadout.js; map: free flight's)
 
 const browser = (() => { try { return localStorage; } catch { return null; } })();   // (blocked storage: nothing is kept)
-let store = browser;
+let store = cloud() || browser;
+// CrazyGames' data module as a store (null when the game isn't running there, or its Progress Save is off for the game)
+function cloud() {
+  if (!globalThis.__portal?.on) return null;
+  try { const d = globalThis.CrazyGames.SDK.data; d.getItem(KEY); return { getItem: (k) => d.getItem(k), setItem: (k, v) => d.setItem(k, v), removeItem: (k) => d.removeItem(k) }; } catch (e) { console.warn('sdk data', e?.message || e); return null; }
+}
 
 function read(st) {
   try { const r = JSON.parse(st?.getItem(KEY) || 'null'); return r && typeof r === 'object' ? r : null; } catch { return null; }
@@ -22,6 +29,9 @@ function migrate(r) {
   try {
     if (v < 1) { const old = JSON.parse(browser?.getItem('thegame.settings') || 'null'); if (old) s.settings = old; }   // (before the one save file)
     if (v < 2) { const p = browser?.getItem('thegame.devplane'); if (p) s.plane = p; }                                     // (the jet was a loose key)
+    // (two that were kept beside the save: the picture quality found on this device, the loads' timings)
+    const q = browser?.getItem('thegame.quality'), l = browser?.getItem('thegame.loadtimes');
+    if (q || l) { const d = ((s.device ||= {})[KIND] ||= {}); if (q) d.quality = +q || 0; if (l) d.load = JSON.parse(l); }
     const m = browser?.getItem('thegame.devmap'); if (m) s.map = m;                                                    // (free flight's map was the dev kit's loose key)
   } catch { /* */ }
   if (!s.unlocked || typeof s.unlocked !== 'object') s.unlocked = { planes: [], missions: [], maps: [] };
@@ -91,28 +101,26 @@ export const isUnlocked = (kind, id) => (save.unlocked?.[kind] || []).includes(i
 // (seen in the lobby: no longer marked as new)
 export const seen = (id) => { const i = save.fresh.indexOf(id); if (i >= 0) { save.fresh.splice(i, 1); writeSave(); } };
 
-export const save = migrate(read(store));
+const KIND = matchMedia('(pointer: coarse)').matches ? 'touch' : 'pc';
+export const save = migrate(read(store) || (store !== browser ? read(browser) : null));
+// what's kept for this kind of device (its quality step, its loads' timings)
+export const device = () => ((save.device ||= {})[KIND] ||= {});
 // (the loose keys older builds kept: the jet moved into the save; the mode is no longer kept, see main.js MODE)
-try { browser?.removeItem('thegame.devplane'); browser?.removeItem('thegame.devmode'); browser?.removeItem('thegame.devmap'); browser?.removeItem('thegame.settings'); } catch { /* */ }
+for (const k of ['devplane', 'devmode', 'devmap', 'settings', 'quality', 'loadtimes', 'loadshot']) try { browser?.removeItem(`thegame.${k}`); } catch { /* */ }
 writeSave();
+const moved = () => { try { if (store !== browser && store.getItem(KEY)) browser?.removeItem(KEY); } catch { /* */ } };   // (one save, in one place)
+moved();
+// (the SDK was so slow that the game started without it: with nothing saved there yet, this save goes up; with something,
+// the page starts afresh with it, once)
+globalThis.__portal?.done.then(ok => {
+  if (!ok || store !== browser) return;
+  const c = cloud(); if (!c) return;
+  if (!read(c)) { store = c; writeSave(); moved(); return; }
+  try { if (!sessionStorage.getItem('thegame.late')) { sessionStorage.setItem('thegame.late', '1'); location.reload(); } } catch { /* */ }
+});
 
 export function writeSave() {
   try { store?.setItem(KEY, JSON.stringify(save)); } catch { /* full or blocked: kept for this session only */ }
-}
-
-// keep the save somewhere else from now on (a portal's cloud save): what's there wins; if it has nothing yet, this
-// browser's save is copied up
-export function useStore(st) {
-  if (!st) return;
-  store = st;
-  const r = read(st);
-  if (r) { for (const k of Object.keys(save)) delete save[k]; Object.assign(save, migrate(r)); }
-  writeSave();
-}
-// CrazyGames' data module as a store (null when the game isn't running there)
-export function portalStore() {
-  const d = globalThis.CrazyGames?.SDK?.data;
-  return d ? { getItem: (k) => d.getItem(k), setItem: (k, v) => d.setItem(k, v), removeItem: (k) => d.removeItem(k) } : null;
 }
 
 // wipes everything (dev kit: clear all player data)
