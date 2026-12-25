@@ -77,7 +77,8 @@ export class CameraRig {
     const sk = this.sizeK || 1;   // (a bigger jet: a little further back, main.js)
     this.camera.position.copy(target).addScaledVector(_vu, c.height * sk * (0.4 + 0.6 * this.distK)).addScaledVector(_vf, -c.distance * sk * this.distK);
     this.camera.quaternion.copy(q);
-    const fov = THREE.MathUtils.lerp(c.fov + c.speedFov * speedFrac, c.zoomFov, this.zoom);
+    let fov = THREE.MathUtils.lerp(c.fov + c.speedFov * speedFrac, c.zoomFov, this.zoom);
+    if (this.wide) fov = 2 * Math.atan(Math.tan(fov * Math.PI / 360) * this.wide) * 180 / Math.PI;   // (the dev kit's portrait window: a wider lens, so the jet's wings fit)
     if (Math.abs(fov - this.camera.fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
   }
 }

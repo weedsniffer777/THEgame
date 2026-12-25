@@ -1,6 +1,7 @@
 import { view, readView } from './view.js';
 import './zoomRect.js';
 import { realm, begin, end, onEnd, rawTimeout } from './realm.js';
+import { frame as devFrame, force as forceFrame, installRecorder } from './recorder.js';
 import * as THREE from 'three';
 import { F5, SU25, SU25_WEAPONS, F16, F16_WEAPONS, SU30, SU30_WEAPONS, F35, F35_WEAPONS, F22, F22_WEAPONS, INSTRUCTOR, CAMERA, WORLD, WEAPONS, HANGAR, STORES, FLARE_UP, FEATURES, loadTuning, MISSION_TOD } from './config.js';
 import { arm, armedCfg, specialOf, planeOf, countOf, storesOf, storeOf, showTanks, priceOf, owns, flareUps, flaresOf } from './loadout.js';
@@ -72,6 +73,7 @@ import { createQuality } from './quality.js';
 // tutorial: the lessons alone (only their two bombers; it ends once both are down)
 try { sessionStorage.removeItem('thegame.launch'); } catch { /* (the old one-shot reload request) */ }
 const DEVKIT = __DEVKIT__;   // (vite.config.js: off in the CrazyGames build: no DEV KIT, no ` panel, no readout, no error box, no ?mode=)
+if (DEVKIT) installRecorder();
 const BOOT = new URLSearchParams(DEVKIT ? location.search : '');
 // fromClick: started by a click (START), so it goes straight into flying with the mouse captured then
 // (for about a second after Esc has freed the mouse browsers refuse to capture it again: asked again until it's in, or
@@ -2595,6 +2597,7 @@ let hazeArgs = null;   // (the last frame's heat haze, for the cinematic camera'
 const fullRatio = () => Math.min(devicePixelRatio, WORLD.pixelRatio);
 const quality = createQuality((r, d) => { renderer.setPixelRatio(Math.min(fullRatio(), Math.max(fullRatio() * r, 0.6))); terrain.setDetail(WORLD.terrainDetail * d); resize(); });
 onSetting((k) => { if (k === 'quality') quality.mode(); });
+if (DEVKIT) { const f = () => { quality.hold(devFrame.on); rig.wide = devFrame.size?.wide || 0; }; addEventListener('devframe', f); f(); }   // (a forced window: always the full picture)
 window.__quality = quality;   // (dev)
 function resize() {
   redraw = 3; readView();
@@ -3482,7 +3485,10 @@ if (DEVKIT) {
     clearSave(); try { localStorage.removeItem('thegame.tune2'); } catch { /* */ }
     relaunch('tutorial');                                 // a fresh start: the tutorial
   });
-  for (const el of [lv, pl]) el.addEventListener('click', (e) => e.stopPropagation());
+  // (WINDOW: the game as if in a window of CrazyGames' video sizes, with the recorder's strip over it: recorder.js)
+  const wn = document.getElementById('kit-window'), wnNow = () => { wn.value = devFrame.name || 'auto'; }; wnNow(); addEventListener('devframe', wnNow);
+  wn.addEventListener('change', () => { kitMenu.hidden = true; wn.blur(); forceFrame(wn.value); });
+  for (const el of [lv, pl, wn]) el.addEventListener('click', (e) => e.stopPropagation());
 }
 if (DEVKIT) kitBtn.addEventListener('click', e => { e.stopPropagation(); kitMenu.hidden = !kitMenu.hidden; });
 if (DEVKIT) document.getElementById('kit-viewer').addEventListener('click', e => {
