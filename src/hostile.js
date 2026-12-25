@@ -20,15 +20,15 @@ export const HOSTILE = {
   round: { speed: 720, life: 2.6, hitR: 5.5, tracerLen: 26, tracerPx: 3.0 },
   // (easy to beat: a hard turn outruns its fins, flying across its line (the beam) loses it, flares fool it; it only
   // surely hits a jet flying straight; and it hurts, it doesn't kill outright: about two to bring a jet down)
-  missile: { reach: 9000, thrust: 80, motor: 10, drag: 4.5e-5, maxG: 16, lead: 0.6, life: 20, ignite: 0.15, seeker: 30 * Math.PI / 180, fuse: 8, warhead: 70, blast: 18, miss: 3000 },
+  missile: { reach: 9000, thrust: 80, motor: 10, drag: 4.5e-5, maxG: 16, lead: 0.6, life: 20, ignite: 0.15, seeker: 30 * Math.PI / 180, fuse: 8, warhead: 92, blast: 18, miss: 3000 },
   // a surface-to-air missile (base.js SAM): a big, slower-turning missile with a long motor, fired from the ground out
   // to ~20 km; flares decoy it as they do a heat seeker; one never kills a whole jet (playerBlast)
   // (a long-range missile, the light and heavy fighters' (tune mslKind 'long'): fired from ~13 km out, a longer, harder motor,
   // giving up after 22 km of flight; as easy to notch and decoy as the heat seeker)
-  long: { reach: 22000, thrust: 55, motor: 18, drag: 4e-5, maxG: 14, lead: 0.6, life: 45, ignite: 0.3, seeker: 30 * Math.PI / 180, fuse: 9, warhead: 70, blast: 18, miss: 3000 },
+  long: { reach: 22000, thrust: 55, motor: 18, drag: 4e-5, maxG: 14, lead: 0.6, life: 45, ignite: 0.3, seeker: 30 * Math.PI / 180, fuse: 9, warhead: 92, blast: 18, miss: 3000 },
   // (every launcher's: 10 G, most of the lead, able to lose us after 1.8 s, and slow to read a change of course (vLag): a
   // target flying straight is hit, one that keeps turning is led wrong)
-  sam: { reach: 26000, thrust: 75, motor: 16, drag: 3.2e-5, maxG: 10, lead: 0.8, vLag: 1.5, life: 45, ignite: 0.05, seeker: 30 * Math.PI / 180, fuse: 14, warhead: 90, blast: 26, leadV: 800, gate: 1.8, boost: 1.4, boostEl: 0.62, miss: 3000 },
+  sam: { reach: 26000, thrust: 75, motor: 16, drag: 3.2e-5, maxG: 10, lead: 0.8, vLag: 1.5, life: 45, ignite: 0.05, seeker: 30 * Math.PI / 180, fuse: 14, warhead: 105, blast: 26, leadV: 800, gate: 1.8, boost: 1.4, boostEl: 0.62, miss: 3000 },
   flare: { reload: 20, wait: 1, eject: 24, life: 4.2, every: 0.35, decoy: 0.85, decoyOld: 0.5, view: 32 * Math.PI / 180 },   // (at any range: a flare in its seeker's view is judged once)
   // the enemy's flares (attackers, bombers, escorts): a missile of ours seen coming (within `notice` m) is weighed once by
   // the plane it's after and by each escort guarding that plane: with a chance of its own (25-50 %, fixed per plane) it
@@ -99,7 +99,8 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg, flares: f
     S.hurt = { by, t: S.simT || 0 };   // (the last thing to hurt us: the results' Shot down by)
     let part = null;
     if (a && b) ({ at, part } = strikePoint(a, b));
-    dmg *= 2.3 * Math.pow(jet.model.userData.toughness || 1, 0.4);   // (every enemy round on us: fighters and anti-aircraft guns)
+    // (every enemy round on us; the anti-aircraft guns' and the tiltrotor's a little softer than a fighter's)
+    dmg *= (/AA gun|Tiltrotor/.test(by || '') ? 2.3 : 3.2) * Math.pow(jet.model.userData.toughness || 1, 0.4);
     // (the part the round was picked to strike takes it: the point alone, sorted by the regions, nearly always read as fuselage)
     if (part) jet.damage.hitPart(part, ac.vel, dmg); else jet.damage.hit(at, ac.vel, dmg);
     weapons.hitFx(at, ac.vel);
@@ -115,6 +116,17 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg, flares: f
   function hullDist(p) {
     const L = 0.42 * (jet.length || 15); _nf.set(0, 0, 1).applyQuaternion(ac.quat); _nd.subVectors(p, ac.pos);
     return _nd.addScaledVector(_nf, -THREE.MathUtils.clamp(_nd.dot(_nf), -L, L)).length();
+  }
+  // how near a missile comes to our airframe over this step (nose to tail, not only where it is now, so it never steps past
+  // us); within its fuse it's moved to where it's nearest, to burst there; still closing at the step's end: not yet (1e9).
+  // A missile that has just lost sight of us right beside us still has its fuse: in a hard turn or a pull they lose us in
+  // the very step before they hit, and used to fly through us and do nothing (9 of 22)
+  function passing(m, tg, M, dt) {
+    _b.subVectors(m.v, tg.vel).multiplyScalar(dt); _c.subVectors(tg.pos, m.p);
+    const k = THREE.MathUtils.clamp(_c.dot(_b) / (_b.lengthSq() || 1), 0, 1);
+    const near = hullDist(_c.copy(m.p).addScaledVector(_b, k));
+    if (near < M.fuse) { if (k >= 1 && !M.sure) return 1e9; m.p.addScaledVector(_b, k); }
+    return near;
   }
   function playerBlast(p, D, R, by = null) {
     if (!PLAYER.alive) return;
@@ -328,18 +340,11 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg, flares: f
           m.hidden = blocked ? (m.hidden || 0) + 0.25 : 0;
           if (m.hidden >= 0.75) lost = true;
         }
-        if (lost) { m.target = null; m.missAt ??= m.flown || 0; }
+        if (lost) { m.target = null; m.missAt ??= m.flown || 0; if (tg.player) m.by_ = true; }   // (by_: it no longer steers, but its fuse still works: below)
         else { const turn = M.maxG * G / Math.max(speed, 1) * dt; if (off > 1e-4) m.dir.lerp(_a, Math.min(1, turn / off)).normalize(); }
-        // (how near it comes over this whole step, not only where it is now, so it never steps past us; from our airframe, nose
-        // to tail; it bursts where it's nearest)
         let near = r;
-        if (tg.player) {
-          _b.subVectors(m.v, tg.vel).multiplyScalar(dt); _c.subVectors(tg.pos, m.p); const k = THREE.MathUtils.clamp(_c.dot(_b) / (_b.lengthSq() || 1), 0, 1);
-          near = hullDist(_c.copy(m.p).addScaledVector(_b, k));
-          if (near < M.fuse && k >= 1 && !M.sure) near = 1e9;                 // (still closing: a moment later it's nearer)
-          else if (near < M.fuse) m.p.addScaledVector(_b, k);
-        }
-        if (m.target && m.t > 0.6 && near < (tg.player ? M.fuse : tg.friend ? M.fuse + 9 : 5)) {
+        if (tg.player) near = passing(m, tg, M, dt);
+        if ((m.target || tg.player) && m.t > 0.6 && near < (tg.player ? M.fuse : tg.friend ? M.fuse + 9 : 5)) {
           m.t = 1e9; weapons.explode(m.p, tg.vel, tg.player ? 0.8 : 0.5);
           // (sure: the flare lesson's missile: it never loses us, and brings the jet down)
           if (tg.player && M.sure) { S.hurt = { by: m.by, t: S.simT || 0 }; S.onSure?.(); return; }
@@ -348,6 +353,9 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg, flares: f
         }
       } else {
         if (!tg || !tg.alive) m.missAt ??= m.flown || 0;
+        if (m.by_ && !tg && PLAYER.alive && m.t > 0.6 && passing(m, PLAYER, M, dt) < M.fuse) {
+          m.t = 1e9; weapons.explode(m.p, PLAYER.vel, 0.8); playerBlast(m.p, M.warhead, M.blast, m.by); continue;
+        }
         if (m.v.dot(m.dir) > 30) m.dir.lerp(_b.copy(m.v).normalize(), Math.min(1, dt * 2)).normalize();
       }
       // its path follows where it points by its fins' lift (as ours: weapons.js)
