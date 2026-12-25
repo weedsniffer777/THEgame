@@ -3,8 +3,8 @@
 // [source title, author, licence, link]; drawn as a compact list: "title" by author, licence, link (plain text).
 const BY = 'CC BY 4.0', CC0 = 'CC0 1.0', PIX = 'Pixabay Content License', OFL = 'SIL Open Font License 1.1';
 const SK = (id) => 'https://skfb.ly/' + id, AC = (id) => 'https://ambientcg.com/view?id=' + id;
-// (the store page's landscape cover: made for the game, so a plain line of its own above everything else)
-export const COVER = '1920 x 1080 cover art by TheIceTrident';
+// (the store page's covers: our own shots, touched up by a friend, so a plain line of its own above everything else)
+export const COVER = 'Cover art editing by TheIceTrident';
 export const CREDITS = [
   ['MAPS', [
     ['swissALTI3D (elevation), SWISSIMAGE (aerial photos)', '© swisstopo (Federal Office of Topography)', 'Free geodata, with attribution', 'https://www.swisstopo.admin.ch'],
