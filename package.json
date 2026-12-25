@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:crazygames": "vite build --mode crazygames",
     "preview": "vite preview",
     "editor": "vite build -c vite.editor.config.js",
     "editor:zip": "vite build -c vite.disk.config.js"

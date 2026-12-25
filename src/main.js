@@ -70,7 +70,8 @@ import { createQuality } from './quality.js';
 // tutorial. 'tutorial' is Mission 1 with the lessons; 'mission1' is Mission 1 without them; 'basic' is the lobby's Basic
 // tutorial: the lessons alone (only their two bombers; it ends once both are down)
 try { sessionStorage.removeItem('thegame.launch'); } catch { /* (the old one-shot reload request) */ }
-const BOOT = new URLSearchParams(location.search);
+const DEVKIT = __DEVKIT__;   // (vite.config.js: off in the CrazyGames build: no DEV KIT, no ` panel, no readout, no error box, no ?mode=)
+const BOOT = new URLSearchParams(DEVKIT ? location.search : '');
 // fromClick: started by a click (START), so it goes straight into flying with the mouse captured then
 // (for about a second after Esc has freed the mouse browsers refuse to capture it again: asked again until it's in, or
 // until something else wants the mouse free: lockTill)
@@ -1544,7 +1545,7 @@ function actUp(id) {
 const inputDown = (code) => { press(code); for (const id of actionsOf(code)) actDown(id); };
 const inputUp = (code) => { release(code); for (const id of actionsOf(code)) actUp(id); };
 addEventListener('keydown', e => {
-  if (e.code === 'Backquote') import('./dev.js').then(m => m.toggleDev({ ac, terrain, renderer, spawn }));
+  if (DEVKIT && e.code === 'Backquote') import('./dev.js').then(m => m.toggleDev({ ac, terrain, renderer, spawn }));
   if (isBound(e.code) || e.code === 'Tab') e.preventDefault();
   if (!e.repeat) inputDown(e.code);
   // the weapon keys: 1-4 pick that slot of the weapon panel (fixed, not rebindable; unless bound to something else)
@@ -2545,6 +2546,7 @@ let perfFps = 60, perfT = 0;
 let wallsNote = '';   // (the lobby's walls had to be remade: hangar.js watchWalls)
 const BUILD = import.meta.url.match(/index-([\w-]+)\.js/)?.[1] || 'dev';   // (which build this is: the bundle's own name)
 function perf(dt) {
+  if (!DEVKIT) return;
   perfFps += (1 / Math.max(dt, 1e-3) - perfFps) * 0.08;
   if ((perfT += dt) < 0.25) return;
   perfT = 0;
@@ -2723,6 +2725,7 @@ function reportError(e, where) {
   if (/ResizeObserver loop/.test(e?.message || e)) return;   // (the browser's own note that a box was measured again the next frame: nothing wrong)
   const msg = `${where}: ${e?.message || e}`;
   console.error('[game]', where, e);
+  if (!DEVKIT) return;   // (players never see it: only the console)
   if (msg === lastErr) { errCount++; } else { lastErr = msg; errCount = 1; }
   errBox.textContent = `${msg}${errCount > 1 ? `  (x${errCount})` : ''}\n${(e?.stack || '').split('\n').slice(1, 5).join('\n')}`;
   errBox.style.display = 'block';
@@ -3152,14 +3155,13 @@ if (MODE === 'lobby') {
       // (free flight: its maps as a list, as the tutorials are; it opens on the one last flown)
       { id: 'free', name: 'FREE FLIGHT', list: true, locked: !isUnlocked('missions', 'mission9'), by: MISSION_NUM.mission2,   // (shut until Mission 2 is beaten, which opens Mission 3 with it)
         current: `free:${MAPS.includes(save.map) && isUnlocked('maps', save.map) ? save.map : 'engadin'}`, missions: MAPS.map(m => ({ id: `free:${m}`, title: MAP_NAME[m], pic: `ui/maps/${m}.jpg`, start: [0.5, 0.5, 0], locked: !isUnlocked('maps', m), named: true })) },
-      // (the tutorials as a list: the Basic tutorial (the lessons on their two bombers), then room for more to come)
+      // (the tutorials as a list: the Basic tutorial (the lessons on their two bombers), then the others; no empty boxes for ones to come)
       { id: 'tutorial', name: 'TUTORIAL', list: true, missions: [{ id: 'basic', title: 'BASIC TUTORIAL', stock: true, foes: [{ ...BOMBERS, n: 2 }] },
         // (the air-to-ground lessons alone, on the Su-25: open with it, after Mission 1)
         { id: 'basic2', title: 'AIR-TO-GROUND TUTORIAL', named: true, locked: !isUnlocked('planes', 'su25'), foes: [['truck', 'Truck', 'truck'], ['car', 'APC', 'apc'], ['spaag', 'AA gun', 'aagun']].map(([k, name, img]) => ({ img: `ui/enemies/${img}.png`, name, n: MISSION2.tut.targets.filter(t => t[0] === k).length })).filter(f => f.n) },
         // (the flare lesson alone: one light fighter sure to fire a missile at us; open with Mission 3)
         { id: 'basic3', title: 'FLARES TUTORIAL', named: true, locked: !isUnlocked('missions', 'mission7'), foes: [{ img: 'ui/enemies/escort.png', name: 'Light fighter', n: 1 }] },
-        { id: 'basic4', title: 'THRUST VECTORING TUTORIAL', named: true, jet: 'su30', locked: !isUnlocked('planes', 'su30'), foes: [] },   // (the Su-30's cobra: no enemies)
-        { locked: true }] }],
+        { id: 'basic4', title: 'THRUST VECTORING TUTORIAL', named: true, jet: 'su30', locked: !isUnlocked('planes', 'su30'), foes: [] }] }],   // (the Su-30's cobra: no enemies)
     onPick: showJet,
     special: (id) => specialOf(save, id), onSpecial: setSpecial, bars,
     // (the specials bought with XP: config.js PRICES, save.owned)
@@ -3388,7 +3390,7 @@ function openModels() {
   document.body.classList.add('viewing');
   models.open(() => { document.body.classList.remove('viewing', 'clean'); if (started) pauseMenu.open(); else startEl.classList.add('show'); });
 }
-document.getElementById('kit-models').addEventListener('click', e => { e.stopPropagation(); kitMenu.hidden = true; openModels(); });
+if (DEVKIT) document.getElementById('kit-models').addEventListener('click', e => { e.stopPropagation(); kitMenu.hidden = true; openModels(); });
 // Space in the cinematic camera: hide / show every overlay for clean shots (not in the model viewer)
 addEventListener('keydown', e => {
   if (e.code !== 'Space' || !viewer.on) return;
@@ -3397,7 +3399,7 @@ addEventListener('keydown', e => {
 });
 const kitBtn = document.getElementById('devkit'), kitMenu = document.getElementById('devmenu');
 // dev kit: level, player aircraft, clear all player data
-{
+if (DEVKIT) {
   const lv = document.getElementById('kit-level'), pl = document.getElementById('kit-plane');
   lv.value = TUT_MODE ? 'tutorial' : MODE;
   lv.addEventListener('change', () => relaunch(lv.value));
@@ -3446,8 +3448,8 @@ const kitBtn = document.getElementById('devkit'), kitMenu = document.getElementB
   });
   for (const el of [lv, pl]) el.addEventListener('click', (e) => e.stopPropagation());
 }
-kitBtn.addEventListener('click', e => { e.stopPropagation(); kitMenu.hidden = !kitMenu.hidden; });
-document.getElementById('kit-viewer').addEventListener('click', e => {
+if (DEVKIT) kitBtn.addEventListener('click', e => { e.stopPropagation(); kitMenu.hidden = !kitMenu.hidden; });
+if (DEVKIT) document.getElementById('kit-viewer').addEventListener('click', e => {
   e.stopPropagation(); kitMenu.hidden = true;
   setViewer(true);
   import('./dev.js').then(m => m.openViewer(viewerAnim, () => setViewer(false), jet.damage, jet, viewer));

@@ -8,4 +8,19 @@ const pictureFirst = { name: 'picture-first', apply: 'build', transformIndexHtml
 } } };
 // (the dev server: the same wait for CrazyGames' SDK as the built page's)
 const sdkFirst = { name: 'sdk-first', apply: 'serve', transformIndexHtml: { order: 'pre', handler: (html) => html.replace('<script type="module" src="/src/main.js"></script>', '<script type="module">await __portal.ready; await import("/src/main.js");</script>') } };
-export default defineConfig({ base: './', build: { target: 'es2022', rollupOptions: { output: { codeSplitting: false } } }, plugins: [pictureFirst, sdkFirst] });
+// (the CrazyGames build: `npm run build:crazygames`, into dist-crazygames/: the page without the dev kit, its readout and the red error box)
+const cut = (html, re, by = '') => { if (!re.test(html)) throw new Error('no-dev-kit: not in the page: ' + re); return html.replace(re, by); };
+const noDevKit = { name: 'no-dev-kit', transformIndexHtml: { order: 'pre', handler: (html) => {
+  html = cut(html, /\s*<button id="devkit">[^<]*<\/button>/);
+  html = cut(html, /\s*<div id="perf"><\/div>/);
+  html = cut(html, /\s*<div id="devmenu" hidden>.*?<\/div>/s);
+  return cut(html, /function show\(m\) \{/, "function show(m) { console.warn('[game]', m); return;");
+} } };
+export default defineConfig(({ mode }) => {
+  const site = mode === 'crazygames';
+  return {
+    base: './', define: { __DEVKIT__: JSON.stringify(!site) },
+    build: { target: 'es2022', outDir: site ? 'dist-crazygames' : 'dist', rollupOptions: { output: { codeSplitting: false } } },
+    plugins: site ? [noDevKit, pictureFirst] : [pictureFirst, sdkFirst],
+  };
+});
