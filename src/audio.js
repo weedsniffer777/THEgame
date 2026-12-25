@@ -12,8 +12,11 @@ import { onEnd } from './realm.js';
 import { portal } from './portal.js';
 
 const C = 343;   // the speed of sound (m/s): far explosions come late, passing jets drop in pitch
-const FILES = ['roar', 'whine', 'start', 'spoolup', 'spooldown', 'fire', 'flyby', 'boom1', 'boom2', 'boom3', 'boom4', 'launch', 'flare', 'clank', 'iron1', 'iron2', 'gun', 'cannon', 'bleep', 'click', 'kaching', 'crash2', 'rifle', 'prop', 'squeal'];
-const LOOPS = new Set(['roar', 'whine', 'gun', 'fire', 'prop', 'squeal']);
+const FILES = ['roar', 'whine', 'start', 'spoolup', 'spooldown', 'fire', 'flyby', 'boom1', 'boom2', 'boom3', 'boom4', 'launch', 'flare', 'clank', 'iron1', 'iron2', 'gun', 'cannon', 'bleep', 'click', 'kaching', 'crash2', 'rifle', 'prop', 'rotor', 'squeal'];
+const LOOPS = new Set(['roar', 'whine', 'gun', 'fire', 'prop', 'rotor', 'squeal']);
+// what flies on propellers: its own recording in place of the jet roar (tools/sound/prop.py), how fast it's played and how
+// loud; none of these ever gets the jet flyby (their own blades carry a pass)
+const PROPS = { Bomber: { name: 'prop', rate: 1, gain: 1.6 }, Tiltrotor: { name: 'prop', rate: 0.86, gain: 1.6 }, Helicopter: { name: 'rotor', rate: 1, gain: 1.9 } };
 const AC = window.AudioContext || window.webkitAudioContext;
 let ctx = null, out = null;
 const buf = {};
@@ -153,7 +156,7 @@ function motor(p, ref, gain, len, { rate = 0.62, low = 240, mid = 850, top = 260
 // a jet's engine, its recordings at their own pitch (only doppler moves it): the roar (the deep 'thoom' of the air,
 // always there: most at idle and in burner), the turbine whine (more with power), and in burner a deeper rumble (the
 // roar low-passed) with a faint crackle of fire in it
-function engine(big = false, own = false, prop = false) {   // (prop: the bomber's turboprops, the propeller recording in place of the roar)
+function engine(big = false, own = false, prop = null) {   // (prop: one of PROPS)
   const ch = chain('eng');
   const mk = (name, lp, band) => {
     const s = src(name, 1, true); if (!s) return null;
@@ -161,7 +164,7 @@ function engine(big = false, own = false, prop = false) {   // (prop: the bomber
     if (lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; s.connect(f); f.connect(g); } else if (band) { band = ctx.createBiquadFilter(); band.type = 'bandpass'; band.Q.value = 4; s.connect(band); band.connect(g); } else s.connect(g);
     g.connect(ch.in); s.start(0, Math.random() * 3); return { s, g, f: band };   // (band: follows the squeal's pitch, so a pitched-down copy has no ghost of itself up high)
   };
-  return { ch, big, prop, roar: mk(prop ? 'prop' : 'roar'), whine: big || prop || own ? null : mk('whine'), sq: own ? mk('squeal', 0, true) : null, ab: own ? mk('roar', 380) : null, fire: own ? mk('fire') : null, own };
+  return { ch, big, prop, roar: mk(prop ? prop.name : 'roar'), whine: big || prop || own ? null : mk('whine'), sq: own ? mk('squeal', 0, true) : null, ab: own ? mk('roar', 380) : null, fire: own ? mk('fire') : null, own };
 }
 // Our turbine's squeal (Hz as heard): idle and full dry power; and where the same line is in the two spool recordings
 // (file seconds, file Hz: measured by tools/sound/squeal.py). The spool-up plays at 1.6x and is let go as its line
@@ -197,7 +200,7 @@ function shaft(e, pw, v, dt) {
 // quiet: ahead of a supersonic jet (its engines can't be heard there: only the air's deep rumble)
 function engineSet(e, pw, b, dop, t = 0.15, front = 0, quiet = 0) {
   const at = ctx.currentTime, set = (prm, v) => prm.setTargetAtTime(v, at, t);
-  const r = (e.big && !e.prop ? 0.7 : 1) * dop, eng = (1 - quiet) * (e.prop ? 1.6 : 1);
+  const r = (e.prop ? e.prop.rate : e.big ? 0.7 : 1) * dop, eng = (1 - quiet) * (e.prop ? e.prop.gain : 1);
   if (e.roar) { set(e.roar.g.gain, (0.1 + 0.05 * (1 - pw) + 0.04 * pw * pw + 0.16 * b) * (1 - 0.45 * front) * eng); set(e.roar.s.playbackRate, r); }
   // (the whine stays with any power setting: steady under the roar, not only while it spools)
   // (ours: the spool-up's own very high squeal, held: always there, its pitch the shaft's (e.tone, shaft() below), so it
@@ -363,14 +366,14 @@ export const audio = {
     for (const d of drones) {
       if (!d.alive || d.falling || d.gone || d.wait || d.parked || !d.obj?.visible) continue;
       const big = /Bomber|Radar/.test(d.def?.label || ''), r = rel(d.pos);
-      if (r < (big ? 9000 : 6000)) want.push([d, r, big, d.def?.label === 'Bomber']);
+      if (r < (big ? 9000 : 6000)) want.push([d, r, big, PROPS[d.def?.label] || null]);
     }
     want.sort((a, b) => a[1] - b[1]); want.length = Math.min(want.length, 5);
     const keep = new Set(want.map(w => w[0]));
     for (const [d, e2] of R.foes) if (!keep.has(d)) { engineStop(e2); R.foes.delete(d); }
     for (const [d, r, big, prop] of want) {
       let e2 = R.foes.get(d);
-      if (!e2) { if (!buf.roar || (prop && !buf.prop)) continue; e2 = engine(big, false, prop); R.foes.set(d, e2); }
+      if (!e2) { if (!buf.roar || (prop && !buf[prop.name])) continue; e2 = engine(big, false, prop); R.foes.set(d, e2); }
       const pass = R.passes.get(d), duck = pass && !pass.off && ctx.currentTime < pass.end ? 0.35 : 1;
       engineSet(e2, 0.85, 0, dop(d.pos, d.vel));
       place(e2.ch, d.pos, big ? 260 : 150, (big ? 2 : 1.7) * duck, 0.06);
@@ -379,7 +382,7 @@ export const audio = {
       // turn read as a jet rushing past), once per pass (again only once it has been well away), and checked every frame until
       // the closest point: a pass that isn't coming any more is dropped (below)
       const P = passOf(d, ac, cp);
-      if (P && P.w > (P.along ? 150 : 110) && P.tca > 0 && P.tca < 2.6 && P.dca < 450 && !pass && buf.flyby && !prop) {   // (no jet flyby for the propeller bomber: its own engines carry the pass)
+      if (P && P.w > (P.along ? 150 : 110) && P.tca > 0 && P.tca < 2.6 && P.dca < 450 && !pass && buf.flyby && !prop) {   // (no jet flyby for anything on propellers)
         // (sped up to the jet's pace, faster the faster the pass; its loudest moment is 3.7 s into the clip)
         const rate = big ? 0.85 : Math.min(1.45, 1.1 + P.w / 1200), s = src('flyby', rate), ch = chain(); s.connect(ch.in);
         const off = Math.max(0, 3.7 - P.tca * rate); s.start(0, off);

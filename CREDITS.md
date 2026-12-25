@@ -86,7 +86,7 @@ All under the [Pixabay Content License](https://pixabay.com/service/license-summ
 | clank.mp3 | "Clank1" (91862) | freesound_community | bomb releases (its click, with its whoosh laid quietly under it) |
 | fire.mp3 | "Crackling fire" (584730) | dragon-studio | a faint crackle in the afterburner |
 | crash2.mp3 | "Car crash swerving and crash" (cut to the crash) | RSF Studios | hits on our jet (from the user's sidepixelgame, its audio/cars/crash2.ogg, credited there in assets/CREDITS.md) |
-| prop.mp3 | "Airship propeller engine" (94298), 0.6-11.3 s, +14 dB | freesound_community | the bombers' turboprop engines |
+| prop.mp3 | "Airship propeller engine" (94298), 0.6-11.3 s, +14 dB | freesound_community | the bombers' turboprop engines and the tiltrotor; rotor.mp3 (the helicopter) is made from it too (`tools/sound/prop.py`) |
 | rifle.mp3 | one shot of sidepixelgame's M16 sound (assets/audio/guns/gun_complex_assault_rifle_0.ogg) | not recorded (a Pixabay sound, carried over into sidepixelgame from the user's Shoot Them Off project) | a faint crack under the 30 mm guns |
 | iron1.mp3, iron2.mp3 | "Iron smash with debris" (351841), its two smashes cut apart | soumages | parts torn off, wreckage in big explosions (from the user's bouncing-game) |
 | click.mp3 | "Mouse click" (290204) | matthewvakaliuk73627 | menu and lobby buttons (from the user's bouncing-game, where it is credited) |
