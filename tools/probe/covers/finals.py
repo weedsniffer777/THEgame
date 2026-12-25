@@ -46,6 +46,16 @@ HAZE=0.13
 Lum=L@np.array([.3,.59,.11]); w=np.zeros_like(Lum); w[118:530,165:940]=1; w=G(w,3)*np.clip((165-Lum)/90,0,1)
 sky=np.array([150,200,228.]); L=L+(sky-L)*(w*HAZE)[...,None]
 L,_=hud(L,[(1367.5,535.5),(1375,535.5),(1386,541.5),(1394,551),(1379,570.5),(1370,566),(1357,553),(1358,546)],(1372,557),grow=5)
+# the signature under the canopy: a soft shade up from its bottom end, gone by about 60 % of the way up; its strokes sink into the paint with it
+from scipy.ndimage import median_filter
+def sign(L,shade=.17,sink=.5):
+    x0,x1,y0,y1=1215,1470,590,745; A=L[y0:y1,x0:x1]; yy,xx=np.mgrid[y0:y1,x0:x1].astype(float)
+    bot=679+(xx-1262)*.15; t=(bot-yy)/62                      # 0 at its bottom end, 1 at its top, along its slant
+    up=np.clip(1-t/.62,0,1); up=up*up*(3-2*up)
+    side=np.clip((xx-1238)/34,0,1)*np.clip((1462-xx)/36,0,1); below=np.clip(1+(t+.12)/.45,0,1); side=side*side*(3-2*side); below=below*below*(3-2*below)
+    m=G(up*side*below,2.5); bg=np.stack([median_filter(A[...,k],13) for k in range(3)],-1); d=A-bg; lit=np.clip(d,0,None)*np.clip((26-d.max(-1,keepdims=True))/8,0,1)
+    B=A-lit*(m*sink)[...,None]; L=L.copy(); L[y0:y1,x0:x1]=B*(1-shade*m)[...,None]; return L
+L0=L; L=sign(L)
 Q=load('32.webp'); Q,_=hud(Q,[(326,389.5),(331,387.5),(341,385.5),(344.5,388),(345.5,397),(340,402),(331,404),(329,402)],(338,398),grow=2)
 P=load('33.webp'); P,_=hud(P,[(482.5,909.5),(488.5,909.5),(497,918.5),(487,929),(484,928),(477.5,918),(477.5,914)],(487,917),along=(23,28),grow=1.8)
 for a,n,sz in ((L,'cover_landscape',(1920,1080)),(Q,'cover_square',(800,800)),(P,'cover_portrait',(800,1200))):
@@ -58,3 +68,9 @@ for k,(a,n,b) in enumerate(((L,'31.webp',(1240,500,1400,620)),(Q,'32.webp',(270,
 b=(150,100,1000,560)
 for k,a in enumerate((load('31.webp'),L)): o.paste(Image.fromarray(np.clip(a,0,255).astype('uint8')).crop(b).resize((895,484),Image.LANCZOS),(905*k,920))
 o.save(S+'e.jpg',quality=93)
+
+b=(1180,560,1500,760)
+o=Image.new('RGB',(1800,1130))
+for k,a in enumerate((L0,L)): o.paste(Image.fromarray(np.clip(a,0,255).astype('uint8')).crop(b).resize((895,560),Image.LANCZOS),(905*k,0))
+o.paste(Image.open(S+'final/cover_landscape_1920x1080.png').crop((560,240,1900,960)).resize((1040,559),Image.LANCZOS),(0,565)); o.paste(Image.open(S+'final/cover_landscape_1920x1080.png').resize((640,360),Image.LANCZOS),(1060,565))
+o.save(S+'e2.jpg',quality=94)
