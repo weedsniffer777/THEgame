@@ -157,11 +157,12 @@ function findWater(t) {
 
 // 256 x 256 tileable water (xy = its slope, z = its height), from wrapped ridged gradient noise at a few octaves: rounded
 // troughs between sharper crests (our helicopter game's recipe)
-function rippleTexture() {
+// (sizes: waves across the tile, an octave each; fall: how much weaker each smaller one; steep: its slopes' strength)
+function rippleTexture(sizes = [5, 11, 23, 47], fall = 0.5, steep = 200) {
   const N = 256, h = new Float32Array(N * N), d = new Uint8Array(N * N * 4), fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
   let a = 1, top = -1e9, low = 1e9, seed = 7;
   const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };   // (the same water every time)
-  for (const n of [5, 11, 23, 47]) {
+  for (const n of sizes) {
     const g = Array.from({ length: n * n }, () => { const q = rnd() * 6.2832; return [Math.cos(q), Math.sin(q)]; });
     for (let y = 0; y < N; y++) { const fy = y / N * n, j = Math.floor(fy), ty = fy - j, wy = fade(ty), j1 = (j + 1) % n;
       for (let x = 0; x < N; x++) {
@@ -170,13 +171,13 @@ function rippleTexture() {
         const u = p[0] * tx + p[1] * ty, v = q[0] * (tx - 1) + q[1] * ty, w = r[0] * tx + r[1] * (ty - 1), z = s[0] * (tx - 1) + s[1] * (ty - 1);
         h[y * N + x] += a * (1 - Math.abs((u + (v - u) * wx) + ((w + (z - w) * wx) - (u + (v - u) * wx)) * wy) * 2.2);
       } }
-    a *= 0.5;
+    a *= fall;
   }
   for (const v of h) { if (v > top) top = v; if (v < low) low = v; }
   const c = (v) => Math.max(0, Math.min(255, v));
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const dx = h[y * N + (x + 1) % N] - h[y * N + (x + N - 1) % N], dy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x], k = (y * N + x) * 4;
-    d[k] = c(128 - dx * 200); d[k + 1] = c(128 - dy * 200); d[k + 2] = c((h[y * N + x] - low) / (top - low) * 255); d[k + 3] = 255;
+    d[k] = c(128 - dx * steep); d[k + 1] = c(128 - dy * steep); d[k + 2] = c((h[y * N + x] - low) / (top - low) * 255); d[k + 3] = 255;
   }
   const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
@@ -233,7 +234,7 @@ export class Terrain {
       uBright: { value: WORLD.terrainBrightness }, uRelief: { value: WORLD.terrainRelief }, uSat: { value: WORLD.saturation },
       uLights: { value: NONE }, uValley: { value: this.valley }, uFlash: { value: new THREE.Vector4(0, 0, 0, 1) }, uFlashK: { value: 0 },   // (night: the towns' glow, the mist's level, the last big blast's light on the ground)
       uSea: { value: NONE }, uSeaOn: { value: 0 }, uSeaY: { value: 0 },
-      uTime: { value: 0 }, uRipple: { value: rippleTexture() },
+      uTime: { value: 0 }, uRipple: { value: rippleTexture() }, uNear: { value: rippleTexture([4, 9, 21], 0.36, 420) },
       uShadow: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowPos: { value: new THREE.Vector3() }, uShadowK: { value: 0 }, uShadowSoft: { value: 0.004 },
     };
     // (the sea: how much of it lies over each spot, 0 land .. 1 open water; on for ever past the south edge)
@@ -272,7 +273,7 @@ export class Terrain {
       fragmentShader: /* glsl */`
         uniform sampler2D uNormal; uniform sampler2D uColor;
         uniform ivec2 uSize; uniform float uSpacing; uniform vec2 uOrigin;
-        uniform float uBright; uniform float uRelief; uniform float uSat; uniform float uTime; uniform sampler2D uRipple;
+        uniform float uBright; uniform float uRelief; uniform float uSat; uniform float uTime; uniform sampler2D uRipple; uniform sampler2D uNear;
         uniform sampler2D uShadow; uniform mat4 uShadowMat; uniform vec3 uShadowPos; uniform float uShadowK; uniform float uShadowSoft;
         uniform sampler2D uLights; uniform float uValley; uniform vec4 uFlash; uniform float uFlashK;
         uniform sampler2D uSea; uniform float uSeaOn; uniform float uSeaY;
@@ -338,6 +339,22 @@ export class Terrain {
                  r3 = texture(uRipple, P / 210.0 + uTime * vec2(0.0021, 0.0012)).rgb, r4 = texture(uRipple, P.yx / 1170.0 + 0.2 + uTime * 0.0002).rgb;
             float gust = mix(smoothstep(0.38, 0.75, r4.b), 0.35 + 0.3 * r4.b, wide * 0.85), calm = mix(0.6, 1.0, open1);   // (the wind's patches: rougher and smoother water)
             vec2 s = ((r2.xy - 0.5) * 0.46 + (r3.xy - 0.5) * 0.34 + (r4.xy - 0.5) * 0.10) * calm;
+            // the nearer, the finer: a chop of 2-6 m waves from 1.6 km in, ripples of 0.7-2 m from 400 m (clean shapes of their
+            // own, uNear; read only there). How fine to read them is worked out once, from the pixel's size on the water
+            // (between its short and long side, a little under: seen at a slant they'd smear into streaks; anisotropic
+            // filtering doubled the water's cost and drew faint lines)
+            float fine = 0.0;
+            vec2 dPx = dFdx(P), dPy = dFdy(P);
+            if (vd < 1600.0) {
+              float lod = 0.25 * log2(max(dot(dPx, dPx) * dot(dPy, dPy), 1e-12)) + 7.2, k1 = 1.0 - smoothstep(400.0, 1600.0, vd);
+              vec3 r1 = textureLod(uNear, (P + r3.xy * 14.0) / 25.0 + uTime * vec2(0.030, 0.019), lod - 4.64).rgb;
+              s += (r1.xy - 0.5) * 0.50 * k1 * calm; fine += (r1.b - 0.55) * k1;
+              if (vd < 400.0) {
+                float k0 = 1.0 - smoothstep(80.0, 400.0, vd);
+                vec3 r0 = textureLod(uNear, (P.yx + r2.xy * 3.0) / 8.3 + uTime * vec2(-0.05, 0.07), lod - 3.05).rgb;
+                s += (r0.xy - 0.5) * 0.34 * k0 * calm; fine += (r0.b - 0.55) * 0.6 * k0;
+              }
+            }
             float crest = 0.0;
             if (open1 > 0.0 && vd < 6000.0) {                      // the swell: two trains of waves, bent and gathered in groups
               vec2 w = P + (r3.xy - 0.5) * 60.0 + (r4.xy - 0.5) * 260.0;
@@ -351,6 +368,10 @@ export class Terrain {
             float up = clamp(r.y + 0.10 * wide * calm, 0.0, 1.0);
             float f1 = 1.0 - clamp(max(dot(v, wn), 0.0) + 0.10 * wide * calm, 0.0, 1.0), f2 = f1 * f1, fres = 0.02 + 0.98 * f2 * f2 * f1;
             vec3 inv = 1.0 / max(uTint, vec3(0.08));                 // (the haze later tints everything by the hour's light: what is mirrored comes out as the sky's own colour)
+            // (the water's own colour: each wave's side toward the light paler, its far side darker, and a little light through
+            // the crests, so the sea has its grain looking straight down too, where it mirrors next to nothing)
+            float lit = clamp(dot(s, normalize(uSunDir.xz)) * 2.2 + fine * 1.5 + (r2.b - 0.5) * 0.7 + (r3.b - 0.5) * 1.7 + (r4.b - 0.5) * 0.8, -0.7, 1.2) * mix(0.6, 1.0, open1);
+            col *= 1.0 + 0.62 * lit; col += vec3(0.004, 0.020, 0.024) * max(lit, 0.0) * (1.0 - 0.9 * uNight);
             vec3 wcol = mix(col * mix(0.9, 0.8 + 0.3 * r4.b, open1), skyMirror(r, up) * inv, min(fres, 0.92));
             // the sun's path (the moon's at night): how many of the waves too small to see lean just so as to mirror it to us;
             // near, single glints, far off a broad shining road that narrows toward the horizon
