@@ -491,3 +491,6 @@ npm install, then npm run dev. Press ` in game for the tuning panel.
 ## Skipping a tutorial (latest)
 - main.js askSkip / skipStep / SKIP_TO, #skip: only the lessons at the start of Mission 1 (the first run, 'tutorial') and Mission 2 ('tutorial2'); no other lesson, nor the lobby's replays, can be skipped (the user's call). Offered top right from the first prompt or spotlight on until the lessons are over: T (a fixed key, not a binding and not in the settings; not shown while the player has T bound to something), a SKIP button on touch.
 - It halts the game (halt 'menu', no pause menu) under a plain question with two equal buttons; SKIP marks the lessons done, fades to black and starts the mission itself afresh ('mission1' / 'mission2').
+
+## Su-30 unlock (latest)
+- The Su-30 is given by Mission 8's win (the enemy ships, 'mission14'), no longer Mission 7's: so it comes right before Mission 9, the air battle, not before an air-to-ground mission. Jets by lobby number now: 1 the Su-25, 3 the F-16, 8 the Su-30, 10 the F-35, 12 the F-22 (save.js UNLOCKS). Saves that already have it keep it.

@@ -58,8 +58,8 @@ export const UNLOCKS = [
   { by: 'mission8', missions: ['mission7'], maps: ['zermatt'] },                                    // (the radar plane, with the flares lesson)
   { by: 'mission7', missions: ['mission13'], maps: ['jungfrau'] },                                   // (the night intercept)
   { by: 'mission13', missions: ['mission10'] },                                                       // (the base among the missile launchers)
-  { by: 'mission10', planes: ['su30'], missions: ['mission14'] },                 // (the Su-30, and the enemy ships)
-  { by: 'mission14', missions: ['mission6'], maps: ['coast'] },                                      // (the air battle)
+  { by: 'mission10', missions: ['mission14'] },                                                       // (the enemy ships)
+  { by: 'mission14', planes: ['su30'], missions: ['mission6'], maps: ['coast'] },                    // (the Su-30, for the air battle)
   { by: 'mission6', missions: ['mission5'], maps: ['ticino'] },
   { by: 'mission5', planes: ['f35'], missions: ['mission3'], maps: ['jura'] },
   { by: 'mission3', missions: ['mission15'] },                                                        // (the carrier)
