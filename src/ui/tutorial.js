@@ -133,6 +133,7 @@ export function createOverlay() {
 
   return {
     // the game stands still while true (a hold, or the end card)
+    get shown() { return root.classList.contains('on'); },   // (a line, keys or a light is up)
     get open() { return holdT > 0; },                     // (the end card doesn't stop the game: the ending shot plays on behind it)
     get endOpen() { return end.classList.contains('on'); },
     get holdLeft() { return holdT; },

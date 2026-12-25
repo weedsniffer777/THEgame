@@ -294,7 +294,7 @@ body.hud-green #hud .mtag.bm b { color: var(--hg); }
 body.hud-green #flarebox kbd, body.hud-green #flarebox .bx { border-color: var(--hg); }
 #guide .g, #guide .h { display: flex; align-items: center; gap: 8px; }
 #guide .g[hidden] { display: none; }
-#guide kbd, #minimap .mk kbd { min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; display: grid; place-items: center; border: 1.5px solid rgba(255,255,255,0.85); border-bottom-width: 3px; border-radius: 5px; background: rgba(12,16,22,0.55); font: 700 12px/1 system-ui, sans-serif; text-shadow: none; }
+#guide kbd, #minimap .mk kbd, #skip kbd { min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; display: grid; place-items: center; border: 1.5px solid rgba(255,255,255,0.85); border-bottom-width: 3px; border-radius: 5px; background: rgba(12,16,22,0.55); font: 700 12px/1 system-ui, sans-serif; text-shadow: none; }
 #guide .h { margin-top: 2px; color: rgba(210,214,220,0.7); font: italic 500 11px/1 system-ui, sans-serif; }
 #guide .h kbd { min-width: 17px; height: 17px; border-width: 1px; border-bottom-width: 2px; border-radius: 4px; font-size: 11px; color: rgba(220,224,230,0.8); border-color: rgba(200,205,212,0.6); font-style: normal; }
 #guide.off .h { margin-top: 0; }
@@ -550,6 +550,12 @@ body.hud-green #warns .rdy b { border-color: var(--hg); }
 .tfinger b.tr { left: -11px; top: -11px; width: 22px; height: 22px; background: rgba(255,255,255,0.3); box-shadow: none; }
 .tfinger i:nth-child(2) b.tr { opacity: 0.5; } .tfinger i:nth-child(1) b.tr { opacity: 0.25; }
 #tut .tfinger.held b:not(.tr) { transform: scale(0.88); box-shadow: 0 0 0 9px rgba(255,255,255,0.3), 0 0 22px rgba(255,255,255,0.7), 0 2px 6px rgba(0,0,0,0.5); }
+/* skipping the first two tutorials (main.js askSkip): the key and its words, or a button on touch; clear of the dev kit's */
+#skip { position: fixed; z-index: 46; top: max(18px, env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right)); zoom: var(--hk, 1); display: flex; align-items: center; gap: 8px; color: #fff; font: 600 13px/1 system-ui, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,0.8); pointer-events: none; }
+#skip[hidden] { display: none; }
+#skip.dev { right: 118px; }
+button#skip { pointer-events: auto; height: 38px; padding: 0 16px; border: 1.5px solid rgba(255,255,255,0.8); border-radius: 8px; background: rgba(12,16,22,0.5); letter-spacing: 0.08em; font-weight: 700; touch-action: manipulation; }
+body.clean #skip, body.halted #skip { display: none; }
 /* the tutorial's revive: a quick fade to black and back */
 body::after { content: ''; position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.4s; z-index: 60; }
 body.tut-fade::after { opacity: 1; }

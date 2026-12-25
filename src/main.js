@@ -139,6 +139,7 @@ scene.environment = pmrem.fromScene(envScene, 0, 1, 2000).texture;
 // start screen works while the world is still loading; the game begins as soon as both are ready
 // HOW TO PLAY (ui/howto.js): what a start that needs a click shows (the first ever above all)
 const howTo = createHowTo(document.getElementById('start'), { touch: isTouch, onPlay: () => resume(), onEdit: () => { howTo.show(false); pauseMenu.openSettings(() => { if (!running && !started) howTo.show(true); }); } });
+let skipAsk = false;   // (the 'Skip the tutorial?' question is up)
 let ready = false, wantStart = params.has('autostart'), running = false, locked = !!document.pointerLockElement, started = false;
 // paused after the first start: the pause menu, not the start screen (menu=false: something else takes the screen)
 function setRunning(on, menu = true) {
@@ -197,7 +198,7 @@ const fullCheck = () => { const f = isFull(); if (full && !f) pauseNow(); full =
 addEventListener('resize', fullCheck); document.addEventListener('fullscreenchange', fullCheck); fullQuery.addEventListener('change', fullCheck);
 addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus()) pauseNow(); }, 60));   // (another window; not a passing loss within the page)
 function togglePause() {                                                 // the pause binding (P): pause / resume
-  if (viewer.on || (over() && running)) return;                           // (no pausing once the mission is over, or we're down)
+  if (viewer.on || skipAsk || (over() && running)) return;                // (no pausing once the mission is over, or we're down)
   if (running) pauseNow();
   else if (started) resume();
 }
@@ -205,7 +206,7 @@ document.addEventListener('pointerlockchange', () => {
   const was = locked;
   locked = !!document.pointerLockElement; mouse.reset();
   if (!ready) return;   // (still loading: at the end it starts if the mouse is still captured, else asks for a click)
-  if (was && !locked && !isTouch && !overlay?.open && !overlay?.endOpen && !over()) setRunning(false);   // (the end card frees the mouse without pausing)
+  if (was && !locked && !isTouch && !skipAsk && !overlay?.open && !overlay?.endOpen && !over()) setRunning(false);   // (the end card frees the mouse without pausing)
 });
 
 // the player's aircraft: the one last chosen (the lobby's cards, or the dev kit), kept in the save; the jet-specific numbers come from the jet and its config
@@ -1019,6 +1020,7 @@ let tutBlow = 1 + Math.floor(Math.random() * 3);
 }
 function tutGo(step, wait = 0.4) { tut.redo = null; tut.fs = []; tut.showT = 0; tut.after = null; tut.step = step; tut.t = 0; tut.wait = wait; tut.entered = false; tut.f = 0; tut.doneT = 0; tut.lost = 0; overlay.clear(); }
 function tutReset() {
+  tut.shown = false;
   overlay.hold(0, null); overlay.clear();
   const on = !!tutActive(), W = weapons.S;
   document.body.classList.toggle('tut-noarms', on); document.body.classList.toggle('tut-nomap', on); document.body.classList.toggle('tut-nobrake', on); document.body.classList.toggle('tut-nozoom', on); document.body.classList.toggle('tut-noflare', on); document.body.classList.toggle('tut-noguide', on && TUT_MODE);
@@ -1359,6 +1361,38 @@ function skipTutorial() {
   if (FLT) { flt.st = 'off'; flt.endAt = weapons.S.simT || 0; overlay.clear(); save.flareDone = true; writeSave(); return; }
   if (AGT) { tutGo('ag_base', 0); return; }
   if (TUT_MODE) tutGo('final', 0);
+}
+// skipping: only the lessons at the start of Missions 1 and 2 (tutorial, tutorial2), offered from their first prompt or
+// spotlight on: T on the keyboard (fixed, not a binding; not offered while the player has T on something), a button on
+// touch. It asks first, the game standing still; then black, and the mission itself from its start, without lessons
+const SKIP_TO = { tutorial: 'mission1', tutorial2: 'mission2' }[WANT];
+const skipEl = SKIP_TO ? document.createElement(isTouch ? 'button' : 'div') : null;
+if (skipEl) {
+  skipEl.id = 'skip'; skipEl.hidden = true; skipEl.classList.toggle('dev', DEVKIT); document.body.append(skipEl);
+  const label = () => { skipEl.innerHTML = isTouch ? 'SKIP' : '<kbd></kbd><span>Skip tutorial</span>'; if (!isTouch) skipEl.firstChild.textContent = keyLabel('KeyT'); };
+  label(); onBindings(label);
+  if (isTouch) skipEl.addEventListener('click', askSkip);
+  else addEventListener('keydown', (e) => { if (e.code === 'KeyT' && !e.repeat && !skipEl.hidden) askSkip(); });
+}
+function skipStep() {
+  if (!skipEl) return;
+  if (overlay.shown) tut.shown = true;
+  const off = !(running && tut.shown && lessons() && tut.step !== 'ag_base' && !dead && !ending.on && !viewer.on && (isTouch || !isBound('KeyT')));
+  if (skipEl.hidden !== off) skipEl.hidden = off;
+}
+function askSkip() {
+  if (skipAsk || !running) return;
+  skipAsk = true; let go = false; weapons.setFiring(false);
+  setRunning(false, false); halt.set('menu', true); skipEl.hidden = true;
+  if (document.pointerLockElement) document.exitPointerLock();
+  // (an onClose comes before its button's act: back into the lesson only if that wasn't SKIP)
+  confirmBox({ title: 'Skip the tutorial?', text: 'You can replay it later.', warn: false,
+    buttons: [{ label: 'CANCEL' }, { label: 'SKIP', act: () => {
+      go = true; if (WANT === 'tutorial') save.tutorialDone = true; else save.agDone = true; writeSave();
+      if (!isTouch) lockMouse();
+      document.body.classList.add('tut-fade'); setTimeout(() => relaunch(SKIP_TO, true), 420);
+    } }],
+    onClose: () => queueMicrotask(() => { if (go) return; skipAsk = false; resume(); }) });
 }
 window.__skipTut = skipTutorial; window.__tut = { go: tutGo, get step() { return tut.step; } };   // (dev tests)
 function agStep(dt) {
@@ -2181,6 +2215,7 @@ function escapeHtml(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp
 guideDraw();
 onBindings(() => { guideDraw(); lastWarns = ''; });
 function guideHud() {
+  skipStep();
   if (guideEl.hidden) return;
   guideEl.style.display = running && !dead && !ending.on ? '' : 'none';
   if (guideGear) { const on = (ac.t.ias || 0) <= GEAR_WARN; if (guideGear.hidden === on) guideGear.hidden = !on; }
