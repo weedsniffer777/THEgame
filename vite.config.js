@@ -20,7 +20,8 @@ export default defineConfig(({ mode }) => {
   const site = mode === 'crazygames';
   return {
     base: './', define: { __DEVKIT__: JSON.stringify(!site) },
-    build: { target: 'es2022', outDir: site ? 'dist-crazygames' : 'dist', rollupOptions: { output: { codeSplitting: false } } },
+    build: { target: 'es2022', cssTarget: ['chrome107', 'firefox104', 'safari16'],   // (adds -webkit-backdrop-filter by itself; written by hand beside it, the plain one is dropped: no blur in a build)
+      outDir: site ? 'dist-crazygames' : 'dist', rollupOptions: { output: { codeSplitting: false } } },
     plugins: site ? [noDevKit, pictureFirst] : [pictureFirst, sdkFirst],
   };
 });

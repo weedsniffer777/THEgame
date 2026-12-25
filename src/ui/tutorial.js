@@ -9,6 +9,16 @@ const RMB = `<svg viewBox="0 0 24 34" width="22" height="31" aria-hidden="true">
 const DRAG = `<svg viewBox="0 0 34 34" width="30" height="30" aria-hidden="true"><circle cx="17" cy="17" r="5" fill="currentColor"/><path d="M17 3v6M17 25v6M3 17h6M25 17h6M17 3l-3 3M17 3l3 3M17 31l-3-3M17 31l3-3M3 17l3-3M3 17l3 3M31 17l-3-3M31 17l-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const TAP = `<svg viewBox="0 0 34 34" width="30" height="30" aria-hidden="true"><circle cx="17" cy="17" r="6" fill="currentColor"/><circle cx="17" cy="17" r="12" fill="none" stroke="currentColor" stroke-width="2" opacity="0.6"/></svg>`;
 const MMB = `<svg viewBox="0 0 24 34" width="22" height="31" aria-hidden="true"><rect x="2" y="2" width="20" height="30" rx="10" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M2 13h20" stroke="currentColor" stroke-width="2"/><rect x="9.5" y="4.5" width="5" height="7" rx="2.5" fill="currentColor"/></svg>`;
+// the steering finger (shared with ui/howto.js): its sweep round a point c at time t, a slow side to side with a slight
+// arc; the tip (last) with its trail before it, oldest first; F.hist where it was, newest first
+export const sweepAt = (c, t) => { const A = Math.min(150, innerWidth * 0.16), w = 2 * Math.PI / 3.4; return [c[0] + A * Math.sin(w * t), c[1] - A * 0.16 * Math.cos(2 * w * t)]; };
+export const FINGER = [3, 2, 1, 0].map(k => `<i><b class="${k ? 'tr' : ''}"></b></i>`).join('');
+export function placeFinger(F) {
+  [...F.el.children].forEach((el, i) => {
+    const q = F.hist[Math.min(F.hist.length - 1, (3 - i) * 4)], tf = `translate(${q[0].toFixed(1)}px, ${q[1].toFixed(1)}px)`;
+    if (el._tf !== tf) { el.style.transform = tf; el._tf = tf; }
+  });
+}
 export const ICONS = { mouse: MOUSE, lmb: LMB, rmb: RMB, mmb: MMB, drag: DRAG, tap: TAP };
 const SVGNS = 'http://www.w3.org/2000/svg';
 
@@ -110,18 +120,13 @@ export function createOverlay() {
     const F = finger, c = F.at(); if (!c) { F.el.style.display = 'none'; return; }
     F.el.style.display = '';
     F.t += dt;
-    const A = Math.min(150, innerWidth * 0.16), w = 2 * Math.PI / 3.4;
-    const want = touchAt || [c[0] + A * Math.sin(w * F.t), c[1] - A * 0.16 * Math.cos(2 * w * F.t)];
+    const want = touchAt || sweepAt(c, F.t);
     if (!F.p) F.p = want.slice();
     const k = touchAt ? Math.min(1, dt * 18) : Math.min(1, dt * 5);
     F.p[0] += (want[0] - F.p[0]) * k; F.p[1] += (want[1] - F.p[1]) * k;
     F.hist.unshift(F.p.slice()); if (F.hist.length > 13) F.hist.length = 13;
     F.el.classList.toggle('held', !!touchAt);
-    [...F.el.children].forEach((el, i) => {   // (last child: the tip; before it, the trail, oldest first)
-      const q = F.hist[Math.min(F.hist.length - 1, (3 - i) * 4)];
-      const tf = `translate(${q[0].toFixed(1)}px, ${q[1].toFixed(1)}px)`;
-      if (el._tf !== tf) { el.style.transform = tf; el._tf = tf; }
-    });
+    placeFinger(F);
   }
   const ARROW = `<svg viewBox="0 0 46 30" width="46" height="30"><path d="M0 10h26V2l20 13-20 13v-8H0z"/></svg>`;
   const CHEV = `<svg viewBox="0 0 16 24" width="16" height="24"><path d="M3 3l10 9-10 9"/></svg>`;
@@ -201,7 +206,7 @@ export function createOverlay() {
       finger?.el.remove(); finger = null;
       if (at) {
         const el = document.createElement('div'); el.className = 'tfinger';
-        el.innerHTML = [3, 2, 1, 0].map(k => `<i><b class="${k ? 'tr' : ''}"></b></i>`).join('');
+        el.innerHTML = FINGER;
         fx.appendChild(el); finger = { at, el, t: 0, p: null, hist: [] };
         stepFinger(0);
       }

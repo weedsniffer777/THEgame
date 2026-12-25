@@ -26,7 +26,7 @@ export function createPauseMenu({ onResume, onRestart, onMenu }) {
     </div>`;
   document.body.appendChild(root);
   const panel = root.querySelector('.panel');
-  let only = false;   // (opened straight into the settings, from the lobby: BACK closes the menu)
+  let only = false, after = null;   // (opened straight into the settings, from the lobby: BACK closes the menu)
   const settingsPage = createSettingsPage({ onBack: () => only ? close() : show('main') });
   panel.appendChild(settingsPage.el);
   function show(page) {
@@ -43,10 +43,11 @@ export function createPauseMenu({ onResume, onRestart, onMenu }) {
   });
   show('main');
   // (open, everything on the game's clock halts: halt.js)
-  function close() { only = false; settingsPage.stop(); document.body.classList.remove('paused'); halt.set('menu', false); }
+  function close() { only = false; settingsPage.stop(); document.body.classList.remove('paused'); halt.set('menu', false); const f = after; after = null; f?.(); }
   return {
     open() { only = false; show('main'); document.body.classList.add('paused'); halt.set('menu', true); },
-    openSettings() { only = true; show('settings'); document.body.classList.add('paused'); halt.set('menu', true); },
+    openSettings(then = null) { only = true; after = then;   // (then: what follows once they're closed)
+      show('settings'); document.body.classList.add('paused'); halt.set('menu', true); },
     close,
     get isOpen() { return document.body.classList.contains('paused'); },
   };

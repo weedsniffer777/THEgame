@@ -56,6 +56,7 @@ import { createModelViewer } from './modelViewer.js';
 import { createArmsHud } from './hudArms.js';
 import { createXray } from './hudXray.js';
 import { isTouch, createTouch } from './touch.js';
+import { createHowTo } from './ui/howto.js';
 import { PART_HP, BODY_HP, attachToPart } from './damage.js';
 import { loading } from './ui/loading.js';
 import { halt, onHalt, portraitQuery } from './halt.js';
@@ -136,7 +137,8 @@ const envScene = new THREE.Scene(); envScene.add(createSky());
 scene.environment = pmrem.fromScene(envScene, 0, 1, 2000).texture;
 
 // start screen works while the world is still loading; the game begins as soon as both are ready
-const startEl = document.getElementById('start');
+// HOW TO PLAY (ui/howto.js): what a start that needs a click shows (the first ever above all)
+const howTo = createHowTo(document.getElementById('start'), { touch: isTouch, onPlay: () => resume(), onEdit: () => { howTo.show(false); pauseMenu.openSettings(() => { if (!running && !started) howTo.show(true); }); } });
 let ready = false, wantStart = params.has('autostart'), running = false, locked = !!document.pointerLockElement, started = false;
 // paused after the first start: the pause menu, not the start screen (menu=false: something else takes the screen)
 function setRunning(on, menu = true) {
@@ -147,7 +149,7 @@ function setRunning(on, menu = true) {
     started = true; pauseMenu.close();
   }
   else if (started && menu) pauseMenu.open();
-  startEl.classList.toggle('show', !running && !started);
+  howTo.show(!running && !started);
 }
 function resume() {
   // (touch screens never ask for the pointer lock: a phone that grants it and drops it at once would read as a pause,
@@ -166,7 +168,6 @@ function askMenu(go) {
   confirmBox({ title: t ? 'Quit tutorial?' : 'Exit early?', text: t ? 'You can replay it from the menu.' : 'Mission progress will be lost!',
     buttons: [{ label: t ? 'QUIT' : 'EXIT', main: true, act: go }, { label: 'CANCEL' }] });
 }
-startEl.addEventListener('click', resume);
 // halting (halt.js): the tab in the background or a phone held upright stops everything; flying, it drops to the pause
 // menu (so coming back is the player's choice); a menu left open by the last run doesn't carry over
 let redraw = 3;   // (halted, frames are drawn only just after a resize: it clears the canvas)
@@ -3317,8 +3318,8 @@ function setViewer(on) {
   document.body.classList.toggle('viewing', on);
   if (lobby) { document.body.classList.toggle('lobby', !on); renderer.shadowMap.autoUpdate = on; lobby.shadows(); }   // (the model viewer moves things: its shadows follow every frame)
   if (!on) document.body.classList.remove('clean');
-  if (on) { if (document.pointerLockElement) document.exitPointerLock(); setRunning(false, false); pauseMenu.close(); startEl.classList.remove('show'); }
-  else if (started) pauseMenu.open(); else startEl.classList.add('show');
+  if (on) { if (document.pointerLockElement) document.exitPointerLock(); setRunning(false, false); pauseMenu.close(); howTo.show(false); }
+  else if (started) pauseMenu.open(); else howTo.show(true);
 }
 canvas.addEventListener('pointerdown', e => { if (viewer.on) { viewer.drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); } });
 canvas.addEventListener('pointermove', e => {
@@ -3386,9 +3387,9 @@ function openModels() {
   if (!extrasAsked) { extrasAsked = true; viewerExtras(); }
   if (viewer.on) { setViewer(false); document.querySelectorAll('.lil-gui').forEach(g => { if (g.querySelector('.lil-title')?.textContent === 'cinematic camera') g.style.display = 'none'; }); }
   if (document.pointerLockElement) document.exitPointerLock();
-  setRunning(false, false); pauseMenu.close(); startEl.classList.remove('show');
+  setRunning(false, false); pauseMenu.close(); howTo.show(false);
   document.body.classList.add('viewing');
-  models.open(() => { document.body.classList.remove('viewing', 'clean'); if (started) pauseMenu.open(); else startEl.classList.add('show'); });
+  models.open(() => { document.body.classList.remove('viewing', 'clean'); if (started) pauseMenu.open(); else howTo.show(true); });
 }
 if (DEVKIT) document.getElementById('kit-models').addEventListener('click', e => { e.stopPropagation(); kitMenu.hidden = true; openModels(); });
 // Space in the cinematic camera: hide / show every overlay for clean shots (not in the model viewer)
@@ -3480,7 +3481,7 @@ window.__game = { startEnding, haze, ac, rig, terrain, camera, jet, renderer, sc
 // paints...), the lobby's reflections captured, every shader compiled and every texture on the GPU (hidden things too:
 // effects, wrecks, the vapour cone, so nothing stalls the first time it shows), a few frames drawn behind the cover
 // (the HUD laid out), then the screen fades and it starts: straight into flying after a click (START), else (the
-// first entry, the mouse not captured yet) CLICK TO START over the blurred scene
+// first entry, the mouse not captured yet) HOW TO PLAY over the blurred scene
 async function warm(root, cam = camera) {
   const hidden = [];
   root.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
@@ -3499,6 +3500,7 @@ await loading.quiet(); if (gone()) return;
 window.__loadStage = 'decode';
 await within(Promise.all([document.fonts?.ready, ...[...document.images].map(i => i.decode?.().catch(() => {}))]), 4000);
 loading.mark('quiet'); await loading.frame();
+if (MODE !== 'lobby' && !(fromClick && (isTouch || document.pointerLockElement))) howTo.ready();   // (its clip, in while the shaders compile)
 lobby?.capture();
 window.__loadStage = 'shaders';
 await warm(scene); if (gone()) return;

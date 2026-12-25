@@ -21,10 +21,52 @@ body.hud-green #rpip svg { stroke: var(--hg); } body.hud-green #rpip .dot { fill
 #throttle { position: absolute; right: 24px; bottom: 24px; width: 8px; height: 110px; background: rgba(0,0,0,0.3); border-radius: 4px; overflow: hidden; }
 #throttle i { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,0.85); }
 #throttle.ab i { background: #ffa640; }
-/* CLICK TO START (the first entry into flying, where the mouse has to be captured): over the scene, blurred */
-#start { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); cursor: pointer; }
-#start.show { display: flex; }
-#start span { font: 800 28px/1 system-ui, sans-serif; letter-spacing: 0.12em; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,0.5); }
+/* HOW TO PLAY (ui/howto.js; the first entry into flying, where the mouse has to be captured): over the scene, blurred; a press anywhere plays */
+#start { position: fixed; inset: 0; z-index: 39; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.42); backdrop-filter: blur(7px); cursor: pointer; color: #fff; font-family: 'B612 Mono', ui-monospace, monospace; font-weight: 700; }
+#start.show { display: flex; animation: hin 0.25s ease-out; }
+@keyframes hin { from { opacity: 0; } }
+body.howto #hud, body.howto #touch, body.howto #devkit, body.howto #perf { visibility: hidden; }
+#start .hcard { flex: none; box-sizing: border-box; width: 900px; padding: 14px 18px 14px; background: rgba(8,12,18,0.93); border: 1.5px solid rgba(236,246,238,0.35); }
+#start .hedit { display: inline-flex; align-items: center; gap: 9px; height: 36px; padding: 0 14px; font: inherit; font-size: 14px; letter-spacing: 0.1em; color: rgba(236,246,238,0.92); background: rgba(8,12,18,0.6); border: 1.5px solid rgba(236,246,238,0.45); cursor: pointer; white-space: nowrap; }
+#start .hedit:hover { color: #fff; border-color: #fff; background: rgba(236,246,238,0.12); }
+#start .hedit svg { display: block; width: 19px; height: 19px; }
+#start .hclips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+#start .hi { display: flex; flex-direction: column; border: 1.5px solid rgba(236,246,238,0.28); background: rgba(236,246,238,0.05); }
+#start .hvid { height: 148px; background: #8fb4da; overflow: hidden; }
+#start .hvid video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+#start .novid .hvid { display: none; }
+#start .hbar { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px 6px 11px; }
+#start .hcard b { font: 700 14px/1.15 system-ui, sans-serif; color: #fff; }
+#start .ks { display: flex; align-items: center; justify-content: center; gap: 4px; }
+#start .ks kbd { box-sizing: border-box; min-width: 28px; height: 28px; padding: 0 6px; display: grid; place-items: center; border: 1.5px solid rgba(255,255,255,0.9); border-bottom-width: 3.5px; border-radius: 6px; background: rgba(12,16,22,0.6); color: #fff; font: 700 14px/1 system-ui, sans-serif; white-space: nowrap; transition: background 0.08s, border-color 0.08s; }
+#start .ks kbd.ms { border: 0; background: none; padding: 0; min-width: 24px; }
+#start .ks kbd.ms svg { display: block; width: auto; height: 30px; }
+#start .ks kbd.mv svg { height: 46px; } #start .ks kbd.mv { margin-right: 18px; animation: hmouse 1.8s ease-in-out infinite; }
+#start .ks kbd.held { background: #35c46a; border-color: #8ff0b4; transform: translateY(2px); }
+#start .ks kbd.ms.held { background: none; color: #4fe08a; }
+@keyframes hmouse { 0%, 100% { transform: none; } 25% { transform: translate(9px, -2px); } 70% { transform: translate(-9px, 2px); } }
+/* (the keys as they lie on a keyboard: pitch over, roll either side, the yaw pair beside them) */
+#start .wasd { display: grid; grid-template-columns: repeat(3, auto); gap: 3px; } #start .wasd kbd:first-child { grid-column: 2; } #start .wasd kbd:nth-child(2) { grid-column: 1; }
+#start .qe { display: flex; gap: 3px; margin-left: 9px; }
+#start .hfoot { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 11px; }
+#start .hrest { display: flex; gap: 20px; } #start .hrest > div { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+#start .hgo { margin: 12px 0 0; text-align: center; font-size: 18px; line-height: 1; letter-spacing: 0.14em; white-space: nowrap; animation: hgo 1.1s ease-in-out infinite alternate; }
+@keyframes hgo { to { opacity: 0.45; } }
+/* (touch: the phone's screen in small, the real controls on it, copied where they are; a fingertip dragging) */
+#start .hphone { width: auto; padding: 8px 12px 9px; }
+#start .hphone .hedit { height: 30px; padding: 0 10px; font-size: 11px; letter-spacing: 0.06em; gap: 7px; } #start .hphone .hedit svg { width: 15px; height: 15px; }
+#start .hphone .hfoot { margin-top: 7px; } #start .hphone .hgo { margin: 0 6px 0 0; font-size: 13px; letter-spacing: 0.1em; }
+#start .hscr { position: relative; overflow: hidden; margin: 0 auto; background: #8fb4da center / cover no-repeat; border: 1.5px solid rgba(236,246,238,0.7); border-radius: 10px; }
+#start .hreal { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+#start .hc, #start #arms.hc { pointer-events: none; visibility: visible !important; }
+#start .t-fire.hc, #start .t-btn.hc { background: rgba(8,12,18,0.6); border-color: #fff; opacity: 1; }
+#start #arms.hc { filter: none; background: rgba(8,12,18,0.6); box-shadow: 0 0 0 6px rgba(8,12,18,0.6); }
+#start .t-throttle.hc .pct { display: none; }
+#start .t-throttle.hc .grip { animation: hthr 2.6s ease-in-out infinite; }
+@keyframes hthr { 0%, 12% { bottom: 25%; } 45%, 62% { bottom: 78%; } 95%, 100% { bottom: 25%; } }
+#start .hw { position: absolute; padding: 3px 6px; background: rgba(8,12,18,0.88); color: #fff; font: 700 11px/1 system-ui, sans-serif; white-space: nowrap; pointer-events: none; }
+#start .hsay { font-size: 13px; }
+#start .hbox { position: absolute; box-sizing: border-box; border: 2.5px solid rgba(255,255,255,0.95); background: rgba(255,255,255,0.14); box-shadow: 0 0 0 1px rgba(0,0,0,0.25); }
 #dev { position: fixed; left: 8px; top: 8px; font: 12px/1.35 ui-monospace, monospace; color: #fff; background: rgba(0,0,0,0.5); padding: 6px 8px; white-space: pre; pointer-events: none; }
 /* the loading screen (ui/loading.js): an action shot (black until it's in), a white bar low in the middle with LOADING over it; up from the first paint
    (index.html) until everything is in; quiet: just black (a short fade, the hangar's jet swap) */
@@ -32,7 +74,7 @@ body.hud-green #rpip svg { stroke: var(--hg); } body.hud-green #rpip .dot { fill
 #loading.show { display: flex; }
 #loading.quiet { animation: loadIn 0.25s ease-out; }
 #loading.fade { opacity: 0; transition: opacity 0.3s ease-out; }
-#loading.blur { background: rgba(0,0,0,0.25); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+#loading.blur { background: rgba(0,0,0,0.25); backdrop-filter: blur(10px); }
 #loading > div { display: none; flex-direction: column; align-items: center; gap: 14px; }
 #loading.bar > div { display: flex; }
 #loading:not(.blur) { align-items: flex-end; }
@@ -177,7 +219,7 @@ body.touch #thrScale { display: none; }
 .t-zoom { right: max(24px, env(safe-area-inset-right)); bottom: 40px; width: 62px; height: 62px; }
 body.touch #arms { right: auto; left: max(250px, calc(env(safe-area-inset-left) + 232px)); }
 /* held upright on a touch screen: the game halts (halt.js) and, over it blurred, a phone turns onto its side */
-#rotate { position: fixed; inset: 0; z-index: 2000; display: none; place-items: center; background: rgba(6,10,16,0.45); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); touch-action: none; }
+#rotate { position: fixed; inset: 0; z-index: 2000; display: none; place-items: center; background: rgba(6,10,16,0.45); backdrop-filter: blur(14px); touch-action: none; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid; } }
 #rotate .rot { display: flex; flex-direction: column; align-items: center; gap: 18px; filter: drop-shadow(0 2px 10px rgba(0,0,0,0.5)); }
 #rotate svg { width: min(40vw, 170px); aspect-ratio: 1; display: block; overflow: visible; }
@@ -501,12 +543,12 @@ body.hud-green #warns .rdy b { border-color: var(--hg); }
 @keyframes tutchev { 0% { transform: translateX(0); opacity: 0; } 20%, 70% { opacity: 1; } 100% { transform: translateX(var(--len, 60px)); opacity: 0; } }
 /* touch, the steering lesson: a fingertip sweeping smoothly side to side, a short trail behind it (placed each frame by
    ui/tutorial.js; it follows the player's finger while one is down) */
-#tut .tfinger { position: absolute; left: 0; top: 0; width: 0; height: 0; }
-#tut .tfinger i { position: absolute; left: 0; top: 0; will-change: transform; }
-#tut .tfinger b { position: absolute; left: -21px; top: -21px; width: 42px; height: 42px; border-radius: 50%; background: rgba(255,255,255,0.9);
+.tfinger { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.tfinger i { position: absolute; left: 0; top: 0; will-change: transform; }
+.tfinger b { position: absolute; left: -21px; top: -21px; width: 42px; height: 42px; border-radius: 50%; background: rgba(255,255,255,0.9);
   box-shadow: 0 0 0 7px rgba(255,255,255,0.22), 0 0 18px rgba(255,255,255,0.55), 0 2px 6px rgba(0,0,0,0.5); transition: transform 0.15s; }
-#tut .tfinger b.tr { left: -11px; top: -11px; width: 22px; height: 22px; background: rgba(255,255,255,0.3); box-shadow: none; }
-#tut .tfinger i:nth-child(2) b.tr { opacity: 0.5; } #tut .tfinger i:nth-child(1) b.tr { opacity: 0.25; }
+.tfinger b.tr { left: -11px; top: -11px; width: 22px; height: 22px; background: rgba(255,255,255,0.3); box-shadow: none; }
+.tfinger i:nth-child(2) b.tr { opacity: 0.5; } .tfinger i:nth-child(1) b.tr { opacity: 0.25; }
 #tut .tfinger.held b:not(.tr) { transform: scale(0.88); box-shadow: 0 0 0 9px rgba(255,255,255,0.3), 0 0 22px rgba(255,255,255,0.7), 0 2px 6px rgba(0,0,0,0.5); }
 /* the tutorial's revive: a quick fade to black and back */
 body::after { content: ''; position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.4s; z-index: 60; }

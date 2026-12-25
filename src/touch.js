@@ -20,7 +20,7 @@ let MIL = 0.84;   // where the full-dry-power gate sits on the lever's travel (a
 const ZOOM = `<svg viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.2" fill="#fff" stroke="none"/></svg>`;
 // the fire button shows the selected weapon as a white silhouette: guns a bullet with its trail, missiles the missile
 // itself, bombs (later) a bomb; all pointing up and to the right
-const BULLET = `<svg class="wpn" viewBox="0 0 48 16"><path d="M1 8h22" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity="0.5"/><path d="M9 4.2h15M9 11.8h15" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity="0.4"/><path d="M27 3.5h9c6 0 10.5 2.3 11.5 4.5c-1 2.2-5.5 4.5-11.5 4.5h-9z" fill="#fff"/></svg>`;
+export const BULLET = `<svg class="wpn" viewBox="0 0 48 16"><path d="M1 8h22" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity="0.5"/><path d="M9 4.2h15M9 11.8h15" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity="0.4"/><path d="M27 3.5h9c6 0 10.5 2.3 11.5 4.5c-1 2.2-5.5 4.5-11.5 4.5h-9z" fill="#fff"/></svg>`;
 
 const PAUSE = `<svg viewBox="0 0 24 24"><path d="M8.5 5v14M15.5 5v14" stroke-width="3.2" stroke-linecap="round"/></svg>`;
 
