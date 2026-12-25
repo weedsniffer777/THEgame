@@ -3,6 +3,9 @@
 Every third-party asset goes here, with its source, author and license. Everything marked CC-BY must also appear on the in-game credits screen.
 Real aircraft names below only identify the source files; in game, every aircraft gets a fictional name, our own paint and no real markings.
 
+## Cover
+- The store page's landscape cover (1920 x 1080): cover art by TheIceTrident, made for this game from its own scene editor's pictures. First line of the in-game credits.
+
 ## Terrain
 - Engadin map: swissALTI3D elevation and SWISSIMAGE aerial photos, © swisstopo (Federal Office of Topography), free geodata with attribution. Processed with `tools/terrain/build_terrain.py`.
 
