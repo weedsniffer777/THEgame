@@ -110,23 +110,34 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg, flares: f
   // bring us down (the wing roots, the tail, both stabilisers, the airframe: left at a quarter, the airframe at 30 %), so
   // one missile never kills a whole jet; the more damaged, the less of both: no sparing once h is below 0.7 (a second
   // hit usually is), full damage at h 0
+  // how far p is from our airframe's middle line, nose to tail (a jet is ~15-20 m long: something through its nose or tail is a hit)
+  const _nf = new THREE.Vector3(), _nd = new THREE.Vector3(), _jp = new THREE.Vector3(), _jq = new THREE.Quaternion(), _iq = new THREE.Quaternion();
+  function hullDist(p) {
+    const L = 0.42 * (jet.length || 15); _nf.set(0, 0, 1).applyQuaternion(ac.quat); _nd.subVectors(p, ac.pos);
+    return _nd.addScaledVector(_nf, -THREE.MathUtils.clamp(_nd.dot(_nf), -L, L)).length();
+  }
   function playerBlast(p, D, R, by = null) {
     if (!PLAYER.alive) return;
-    const dmgr = jet.damage, P = dmgr.parts, d0 = ac.pos.distanceTo(p), tough = jet.model.userData.toughness || 1;
+    const dmgr = jet.damage, P = dmgr.parts, d0 = hullDist(p), tough = jet.model.userData.toughness || 1;
     if (d0 > R + 8) return;
     S.hurt = { by, t: S.simT || 0 };
     const max = (n) => (PART_HP[n] || 5) * tough, bodyMax = BODY_HP * tough, names = Object.keys(P);
     const h = 0.5 * THREE.MathUtils.clamp(dmgr.bodyHp / bodyMax, 0, 1) + 0.5 * (names.length ? names.reduce((a, n) => a + (P[n].broken ? 0 : THREE.MathUtils.clamp(P[n].hp / max(n), 0, 1)), 0) / names.length : 1);
     const k = 1 - 0.3 * h, spare = THREE.MathUtils.clamp((h - 0.7) / 0.25, 0, 1);
     const vital = (n) => FATAL.includes(n) || dmgr.fatal(n) || n === 'stabL' || n === 'stabR';
-    const near = names.filter(n => !P[n].broken).map(n => [n, P[n].obj.getWorldPosition(_a).distanceTo(p)]).sort((x, y) => x[1] - y[1]);
-    for (const [n, d] of near) {
-      const hit = k * D * Math.max(0, 1 - d / R) / 10;
+    // (the parts from where the jet IS: its model stands where it was last drawn, up to a frame behind, ~10 m at speed, and
+    // the blast used to go off beside it: the faster we flew the less a missile did)
+    jet.object.updateMatrixWorld(); jet.object.getWorldPosition(_jp); jet.object.getWorldQuaternion(_jq);
+    const q = _a.subVectors(p, ac.pos).applyQuaternion(_iq.copy(ac.quat).invert()).applyQuaternion(_jq).add(_jp).clone();
+    const near = names.filter(n => !P[n].broken).map(n => [n, P[n].obj.getWorldPosition(_a).distanceTo(q)]).sort((x, y) => x[1] - y[1]);
+    // (what it bursts beside takes the brunt, the next piece half, the rest only splinters: not the whole tail end at once)
+    for (const [i, [n, d]] of near.entries()) {
+      const hit = k * D * Math.max(0, 1 - d / R) / 10 * (i === 0 ? 1 : i === 1 ? 0.5 : 0.2);
       let hp = P[n].hp - hit;
       if (vital(n) && spare > 0) hp = Math.min(P[n].hp, Math.max(hp, 0.25 * spare * max(n)));
       if ((P[n].hp = hp) <= 0) dmgr.breakPart(n, ac.vel, 6);
     }
-    const bhit = k * D * Math.max(0, 1 - Math.max(0, d0 - 3) / R) / 6;
+    const bhit = k * D * Math.max(0, 1 - Math.max(0, d0 - 3) / R) / 4.6;
     dmgr.bodyHp = spare > 0 ? Math.min(dmgr.bodyHp, Math.max(dmgr.bodyHp - bhit, 0.3 * spare * bodyMax)) : dmgr.bodyHp - bhit;
     for (let i = 0; i < 6; i++) weapons.hitFx(_a.copy(ac.pos).add(_b.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(6)), ac.vel);
     S.onPlayerHit?.();
@@ -319,9 +330,15 @@ export function createHostile({ scene, weapons, ac, jet, terrain, cfg, flares: f
         }
         if (lost) { m.target = null; m.missAt ??= m.flown || 0; }
         else { const turn = M.maxG * G / Math.max(speed, 1) * dt; if (off > 1e-4) m.dir.lerp(_a, Math.min(1, turn / off)).normalize(); }
-        // (sure: how near it comes over this whole step, not only where it is now: at a slow frame rate it could step past us)
+        // (how near it comes over this whole step, not only where it is now, so it never steps past us; from our airframe, nose
+        // to tail; it bursts where it's nearest)
         let near = r;
-        if (M.sure && tg.player) { _b.subVectors(m.v, tg.vel).multiplyScalar(dt); _c.subVectors(tg.pos, m.p); const k = THREE.MathUtils.clamp(_c.dot(_b) / (_b.lengthSq() || 1), 0, 1); near = _c.addScaledVector(_b, -k).length(); }
+        if (tg.player) {
+          _b.subVectors(m.v, tg.vel).multiplyScalar(dt); _c.subVectors(tg.pos, m.p); const k = THREE.MathUtils.clamp(_c.dot(_b) / (_b.lengthSq() || 1), 0, 1);
+          near = hullDist(_c.copy(m.p).addScaledVector(_b, k));
+          if (near < M.fuse && k >= 1 && !M.sure) near = 1e9;                 // (still closing: a moment later it's nearer)
+          else if (near < M.fuse) m.p.addScaledVector(_b, k);
+        }
         if (m.target && m.t > 0.6 && near < (tg.player ? M.fuse : tg.friend ? M.fuse + 9 : 5)) {
           m.t = 1e9; weapons.explode(m.p, tg.vel, tg.player ? 0.8 : 0.5);
           // (sure: the flare lesson's missile: it never loses us, and brings the jet down)

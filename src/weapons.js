@@ -1154,7 +1154,8 @@ export async function createWeapons(scene, jet, ac, cfg, terrain, enemyProto = n
       r.t += dt;
       for (const d of drones) if (d.alive && segDist(r.prev, r.p, d.pos) < (d.def.hitRadius || cfg.hitRadius) * S.hitScale) {   // (going-down wrecks still take hits)
         r.t = 1e9; const at = closestOnSeg(r.prev, r.p, d.pos); hitFx(at, d.vel);
-        d.dmg.hit(at, d.vel, r.dmg ?? cfg.gunDamage ?? 1); d.lastHit = 'gun'; S.hits++;
+        d.dmg.hit(at, d.vel, (r.dmg ?? cfg.gunDamage ?? 1) * (1 - (d.def.gunArmor || 0)));   // (def.gunArmor: the tough ones, the stealth fighters and the radar plane, shrug off that share of every round)
+        d.lastHit = 'gun'; S.hits++;
         if (d.dmg.dead) killDrone(d); else S.onHit?.(d);   // (hit but flying: the mission's AI may react)
         break;
       }

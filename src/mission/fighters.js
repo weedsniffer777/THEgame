@@ -22,6 +22,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
   const mid = area ? [area.reduce((n, p) => n + p[0], 0) / area.length, area.reduce((n, p) => n + p[1], 0) / area.length] : null;   // (the area's middle)
   const _to = new THREE.Vector3(), _of = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1);
   let lastShot = -1e9;   // (F.share: the group's missiles come one after another, never all at once)
+  let inClose = null;   // (F.dogfight: the one of the group fighting us close in)
   return {
     place(d) {
       const P = d.post || { x: d.pos.x, y: d.pos.y, z: d.pos.z };
@@ -113,10 +114,28 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
           }
         } else if (s.mode === 'cover' && (s.t > 6 || !G)) { s.mode = G ? 'escort' : live ? 'attack' : 'patrol'; s.t = 0; s.cool = Math.max(s.cool, 2); }
       }
+      // F.dogfight (the stealth fighters): with us on its tail it breaks hard into us, braking, and keeps the turn on (now and
+      // then tipping it over the top or under) until our nose is well off it or we've slid out in front; then it goes for our tail
+      if (F.dogfight && live && s.mode !== 'evade') {
+        // (one of them in close at a time, the other holding off at missile range; and one that has sat on our tail for a few
+        // seconds overcooks it and slides off wide, so we always get our turn)
+        if (inClose && (inClose === d ? dist > 2600 : !inClose.alive || inClose.falling || inClose.gone)) inClose = null;
+        if (!inClose && dist < 1900) inClose = d;
+        s.sat = s.fwd.dot(to) > 0.85 && ourFwd.dot(s.fwd) > 0.3 && dist < 1200 ? (s.sat || 0) + dt : Math.max(0, (s.sat || 0) - dt * 0.5);
+        if (s.sat > 6 && s.mode === 'attack') { s.sat = 0; s.mode = 'wide'; s.t = 0; s.breakDir = Math.random() < 0.5 ? -1 : 1; }
+        if (s.mode === 'wide' && s.t > 4.5) { s.mode = 'attack'; s.t = 0; }
+        const saddled = dist < 2200 && onOurNose && ourFwd.dot(s.fwd) > 0.2;
+        if (saddled && s.mode !== 'break' && s.mode !== 'wide') { s.mode = 'break'; s.t = 0; s.tip = 0; s.flipT = 3.5 + Math.random() * 2; s.breakDir = right0.dot(to) > 0 ? 1 : -1; }
+        else if (s.mode === 'break') {
+          if (saddled) s.free = 0; else s.free = (s.free || 0) + dt;
+          if (s.free > 0.6) { s.mode = 'attack'; s.t = 0; s.free = 0; }
+          else if ((s.flipT -= dt) < 0) { s.flipT = 3 + Math.random() * 2.5; s.tip = [0.75, -0.35, 0][Math.floor(Math.random() * 3)]; if (Math.random() < 0.4) s.breakDir = -s.breakDir; }   // (we're still there: another plane, or the other way)
+        }
+      }
       // not ramming us (head-on above all): checked every frame, from where the two paths pass closest. Closing to pass
       // within ~300 m in the next 3.5 s (so from ~700-1000 m head-on), it breaks off along the side it would pass on,
       // then extends away before coming round again
-      if (live && s.mode !== 'avoid' && s.mode !== 'evade') {
+      if (live && s.mode !== 'avoid' && s.mode !== 'evade' && s.mode !== 'break' && !(F.dogfight && ourFwd.dot(s.fwd) > 0 && (s.fwd.dot(to) < 0 || dist > 160))) {   // (nor when it's us coming up behind it)
         const rx = d.pos.x - ac.pos.x, ry = d.pos.y - ac.pos.y, rz = d.pos.z - ac.pos.z, vx = d.vel.x - ac.vel.x, vy = d.vel.y - ac.vel.y, vz = d.vel.z - ac.vel.z;
         const vv = vx * vx + vy * vy + vz * vz, tc = vv > 1 ? -(rx * vx + ry * vy + rz * vz) / vv : -1;
         if (tc > 0 && tc < 3.5 && dist < 1400) {
@@ -129,7 +148,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       }
       if (s.mode === 'avoid' && s.t > 1.5) {
         const away = _a.subVectors(d.pos, ac.pos), opening = away.dot(_b.subVectors(d.vel, ac.vel)) > 0;
-        if (opening || s.t > 4) { s.mode = 'extend'; s.t = 0; }
+        if (opening || s.t > 4) { s.mode = F.dogfight ? 'attack' : 'extend'; s.t = 0; }   // (a dogfighter turns straight back in)
       }
       // a loop ends once it's come round and down to level flight heading back (or it's slow at the top: it gives up)
       if (s.mode === 'loop' && ((s.t > 4 && s.fwd.y < 0.1 && s.fwd.y > -0.5 && _c.crossVectors(s.loopR, UP).dot(s.fwd) > 0.2) || s.t > 10 || (s.speed < (s.minV ?? 150) + 25 && s.fwd.y > 0))) { s.mode = live ? 'attack' : 'patrol'; s.t = 0; }
@@ -146,7 +165,8 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
         // gets ready, across our nose at that distance, edging away when we're nearer (its side, so it can turn straight back
         // in); inside `near` it doesn't run (a straight line away is a gift): it turns and fights
         s.stand = false;
-        if (F.standoff && s.msl > 0 && s.mslT > F.turnIn && dist > F.standoff[0] && dist < F.standoff[1]) {
+        const off2 = F.dogfight && inClose && inClose !== d && dist < 3200;   // (the other one's in there: this one stays out)
+        if (off2 || (F.standoff && s.msl > 0 && s.mslT > F.turnIn && dist > F.standoff[0] && dist < F.standoff[1])) {
           if (!s.side || (s.sideT = (s.sideT || 0) - dt) < 0) { s.side = right0.dot(to) > 0 ? -1 : 1; s.sideT = 6; }
           const k = THREE.MathUtils.clamp((F.standoff[0] * 1.8 - dist) / F.standoff[0], -0.25, 0.7);
           want.set(to.z * s.side, 0, -to.x * s.side).normalize().addScaledVector(to, -k).setY(THREE.MathUtils.clamp((ac.pos.y + 500 - d.pos.y) / 2500, -0.25, 0.25)).normalize();
@@ -161,6 +181,12 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
           if (pr < 420) want.y += 60;                                       // (over the top of it, never into it)
           want.normalize();
         }
+      } else if (s.mode === 'wide') {
+        const right = _b.crossVectors(s.fwd, UP).normalize();
+        want.copy(s.fwd).addScaledVector(right, 0.22 * s.breakDir).setY(0.12).normalize();
+      } else if (s.mode === 'break') {
+        const right = _b.crossVectors(s.fwd, UP).normalize();
+        want.copy(s.fwd).setY(s.fwd.y * 0.6).addScaledVector(right, 3 * s.breakDir); want.y += 3 * (s.tip || 0) * (d.pos.y > 9000 && s.tip > 0 ? 0 : 1); want.normalize();
       } else if (s.mode === 'defend') {
         const right = _b.crossVectors(s.fwd, UP).normalize();
         if (s.t > 1.8 && s.t < 2.1) s.breakDir = -s.breakDir;               // (a reversal)
@@ -214,7 +240,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       const fx = d.dmg.effects();
       // (high up the thin air takes some of it: ~0.8x at the bombers' 9.5 km, ~0.65x by 13 km, as on our own jets)
       const hiK = 1 - 0.35 * THREE.MathUtils.smoothstep(d.pos.y, 6000, 13000);
-      const v = s.speed, maxW = (s.mode === 'loop' || s.mode === 'evade' || s.mode === 'avoid' ? F.g0 : F.g) * hiK * 9.81 / Math.max(v, 50) * (1 - 0.4 * (fx.wobble || 0));
+      const v = s.speed, maxW = (s.mode === 'loop' || s.mode === 'evade' || s.mode === 'avoid' || s.mode === 'break' || (F.dogfight && s.mode === 'attack' && dist < 1800) ? F.g0 : F.g) * hiK * 9.81 / Math.max(v, 50) * (1 - 0.4 * (fx.wobble || 0));
       const ang = Math.acos(THREE.MathUtils.clamp(s.fwd.dot(want), -1, 1));
       const turn = Math.min(ang, maxW * dt);
       const right = _b.crossVectors(s.fwd, UP); if (right.lengthSq() < 1e-6) right.set(1, 0, 0); right.normalize();
@@ -223,7 +249,7 @@ export function fighterAI({ ac, terrain, hostile, area = null, S = null, tune = 
       if (s.mode !== 'loop') { s.fwd.y = THREE.MathUtils.clamp(s.fwd.y, -0.6, 0.75); s.fwd.normalize(); }
       s.bank += THREE.MathUtils.clamp((s.mode === 'loop' ? 0 : wantBank) - s.bank, -F.rollRate * dt, F.rollRate * dt);
       // its speed: faster in a dive, slower climbing, toward its fighting speed
-      const target = s.mode === 'escort' ? THREE.MathUtils.clamp(G.vel.length() + (s.gap2 || 0) / 15, 120, F.vMax) : s.mode === 'patrol' ? F.speed[0] + 20 : s.mode === 'raid' ? (s.preyR > 2500 || s.outT > 0 ? F.vMax : prey.vel.length() + 85) : s.mode === 'attack' && s.stand ? F.speed[1] : F.corner && (s.mode === 'attack' || s.mode === 'defend') && dist < 3000 && s.fwd.dot(to) < 0.6 ? F.corner : s.mode === 'extend' && F.standoff ? F.vMax : s.mode === 'attack' && dist > 2500 ? F.vMax : s.mode === 'attack' ? Math.min(F.speed[1], Math.max(F.speed[0], ac.vel.length() + 15)) : F.speed[1];   // (running in: fast; closing in: just faster than us, so it turns tight enough to stay on us)
+      const target = s.mode === 'break' ? F.dogfight : F.dogfight && s.mode === 'attack' && dist < 900 && s.fwd.dot(to) > 0.8 && ourFwd.dot(s.fwd) > 0.3 ? THREE.MathUtils.clamp(ac.vel.length() + (dist - 380) / 5, 150, F.speed[1]) : s.mode === 'escort' ? THREE.MathUtils.clamp(G.vel.length() + (s.gap2 || 0) / 15, 120, F.vMax) : s.mode === 'patrol' ? F.speed[0] + 20 : s.mode === 'raid' ? (s.preyR > 2500 || s.outT > 0 ? F.vMax : prey.vel.length() + 85) : s.mode === 'attack' && s.stand ? F.speed[1] : F.corner && (s.mode === 'attack' || s.mode === 'defend') && dist < 3000 && s.fwd.dot(to) < 0.6 ? F.corner : s.mode === 'extend' && F.standoff ? F.vMax : s.mode === 'attack' && dist > 2500 ? F.vMax : s.mode === 'attack' ? Math.min(F.speed[1], Math.max(F.speed[0], ac.vel.length() + 15)) : F.speed[1];   // (running in: fast; closing in: just faster than us, so it turns tight enough to stay on us)
       s.speed += THREE.MathUtils.clamp(target - s.speed, -F.accel * dt, F.accel * dt) - 9.81 * s.fwd.y * dt * 0.5;
       s.minV = s.mode === 'escort' ? 140 : 140 + 60 * (1 - hiK) / 0.35;
       if (s.up != null) { s.up += dt; const v = 72 + 11 * s.up; if (v < s.minV) s.minV = v; else s.up = null; }   // (just off the ground: gathering speed)

@@ -334,14 +334,14 @@ export class Terrain {
             vec3 v = cameraPosition - vWorld; float vd = length(v); v /= vd;
             float open1 = clamp(max(open, smoothstep(0.03, 0.12, sea)), 0.0, 1.0), wide = smoothstep(150.0, 3500.0, vd);   // (1 the sea, 0 a lake)
             vec2 P = vWorld.xz;
-            vec3 r1 = texture(uRipple, P / 19.0 + uTime * vec2(0.021, 0.013)).rgb, r2 = texture(uRipple, P.yx / 47.0 - uTime * vec2(0.009, 0.014)).rgb,
+            vec3 r2 = texture(uRipple, P.yx / 34.0 - uTime * vec2(0.012, 0.018)).rgb,
                  r3 = texture(uRipple, P / 210.0 + uTime * vec2(0.0021, 0.0012)).rgb, r4 = texture(uRipple, P.yx / 1170.0 + 0.2 + uTime * 0.0002).rgb;
             float gust = mix(smoothstep(0.38, 0.75, r4.b), 0.35 + 0.3 * r4.b, wide * 0.85), calm = mix(0.6, 1.0, open1);   // (the wind's patches: rougher and smoother water)
-            vec2 s = ((r1.xy - 0.5) * 0.34 + (r2.xy - 0.5) * 0.40 + (r3.xy - 0.5) * 0.34 + (r4.xy - 0.5) * 0.10) * calm;
+            vec2 s = ((r2.xy - 0.5) * 0.46 + (r3.xy - 0.5) * 0.34 + (r4.xy - 0.5) * 0.10) * calm;
             float crest = 0.0;
-            if (open1 > 0.0 && vd < 6000.0) {                      // the swell: three trains of waves, bent and gathered in groups
+            if (open1 > 0.0 && vd < 6000.0) {                      // the swell: two trains of waves, bent and gathered in groups
               vec2 w = P + (r3.xy - 0.5) * 60.0 + (r4.xy - 0.5) * 260.0;
-              vec2 sw = swell(w, vec2(0.94, -0.34), 88.0, 0.075) + swell(w, vec2(0.99, 0.12), 47.0, 0.07) + swell(w, vec2(0.72, 0.69), 27.0, 0.05);
+              vec2 sw = swell(w, vec2(0.94, -0.34), 88.0, 0.085) + swell(w, vec2(0.86, 0.51), 41.0, 0.075);
               sw *= (0.25 + 1.3 * r3.b * r4.b / 0.5) * mix(1.0, 0.0, smoothstep(900.0, 6000.0, vd)) * open1; s += sw; crest = sw.x + sw.y;
             }
             s *= mix(0.6, 1.15, gust) * mix(1.0, 0.7, wide);
@@ -358,14 +358,16 @@ export class Terrain {
             vec3 hv = normalize(v + L); vec2 off = hv.xz / max(hv.y, 0.05) - s;
             float s2 = mix(0.0035, 0.02, wide) * mix(0.55, 1.35, gust) * calm;
             float g1 = 1.0 - clamp(dot(hv, v), 0.0, 1.0), g2 = g1 * g1, lobe = exp(-dot(off, off) / s2) / s2 * 0.0042 * (0.02 + 0.98 * g2 * g2 * g1) / max(max(v.y, L.y), 0.12);
-            float gl = lobe * mix(0.35 + 5.0 * smoothstep(0.60, 0.80, r1.b * 0.5 + r2.b * 0.5), 1.0, smoothstep(300.0, 2500.0, vd));
+            float gl = lobe * mix(0.35 + 5.0 * smoothstep(0.62, 0.86, r2.b), 1.0, smoothstep(300.0, 2500.0, vd));
             vec3 gc = mix(mix(vec3(1.0, 0.95, 0.85) * 9.0, vec3(1.0, 0.62, 0.32) * 3.0, uTwilight), vec3(0.8, 0.88, 1.0) * 3.0, uNight);
             wcol += gc * min(gl, 1.2) * inv;
             // white caps where the wind is up (a sea only), lost to the eye further out
             if (open1 > 0.0 && vd < 5000.0) {
-              float cap = smoothstep(1.05, 1.18, r2.b * 0.5 + r3.b * 0.5 + r4.b * 0.25 + crest * 0.7) * smoothstep(0.42, 0.72, r1.b) * (1.0 - smoothstep(900.0, 5000.0, vd)) * (0.15 + 0.85 * gust);
+              float cap = smoothstep(1.05, 1.2, r2.b * 0.55 + r3.b * 0.45 + r4.b * 0.25 + crest * 0.7) * (1.0 - smoothstep(900.0, 5000.0, vd)) * (0.15 + 0.85 * gust);
               wcol = mix(wcol, vec3(0.85, 0.9, 0.93) * mix(1.0, 0.16, uNight), clamp(cap, 0.0, 1.0) * 0.7 * open1);
             }
+            // (far out it goes over into the very colour the sea ends in at the horizon, so there's no darker strip there)
+            float fk = smoothstep(4000.0, 22000.0, vd) * open1; if (fk > 0.0) wcol = mix(wcol, farSea(-v, warmSide(-v)) * inv, fk);
             col = mix(col, wcol, water);
           }
           // the player's shadow: their silhouette seen from the sun, on ground beyond them from the sun
@@ -380,7 +382,7 @@ export class Terrain {
               col *= 1.0 - sh * uShadowK;
             }
           }
-          col = applyFog(col, cameraPosition, vWorld);
+          col = applyHaze(col, cameraPosition, vWorld, uSeaOn > 0.5 ? water * clamp(max(open, smoothstep(0.03, 0.12, sea)), 0.0, 1.0) : 0.0);
           if (uNight > 0.01) {
             vec3 dv = vWorld - cameraPosition; float dl = length(dv); vec3 rv = dv / dl;
             vec3 tr = exp(-fogDepth(cameraPosition, rv, dl) * RAYLEIGH);
@@ -456,6 +458,7 @@ export class Terrain {
   }
 
   update(camera) {
+    fogUniforms.uSeaZ.value = this.sea ? -this.oz : 1e9;   // (where the open sea begins, for the sky's far ground)
     this.frustum.setFromProjectionMatrix(this.mat4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.cam = camera.position;
     this.nFull = this.nHalf = 0;

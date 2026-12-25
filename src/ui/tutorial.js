@@ -232,7 +232,7 @@ export function createOverlay() {
     // failed), under it how we went down (failed) and the time; on the left a box DESTROYED with everything we destroyed
     // (its picture, the plain word, ×count and its XP); on the right the XP counting up and what was just unlocked (a
     // picture each with a NEW! flag), or, lost, a snapshot of the damage view as it was when the jet was lost (and who
-    // shot it down); then the buttons: won, REPLAY and the prominent LOBBY; failed, LOBBY and the prominent REPLAY
+    // shot it down); then the buttons: won, REPLAY and the prominent HANGAR (back to the lobby); failed, HANGAR and the prominent REPLAY
     showEnd(R, onReplay, onLobby) {
       R = R || {};
       const win = !!R.win, t = R.time || 0, mm = Math.floor(t / 60), ss = String(Math.floor(t % 60)).padStart(2, '0');
@@ -245,7 +245,7 @@ export function createOverlay() {
         ? (news ? `<div class="news">${news}</div>` : '')
         : (R.snap ? `<div class="snap"><img src="${R.snap}" alt="" draggable="false">${R.by && R.cause?.startsWith('Shot down') ? `<div class="by">Shot down by ${R.byPic ? `<img src="${R.byPic}" alt="" draggable="false">` : ''}</div>` : ''}</div>` : '');
       const tri = win ? 'M3 1.5 L11.5 7 L3 12.5 Z' : 'M11 1.5 L2.5 7 L11 12.5 Z';
-      const lobbyB = `<button class="lobby${win ? ' big' : ''}"><svg class="bk" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="${tri}" fill="currentColor"/></svg>LOBBY</button>`, replayB = `<button class="replay${win ? '' : ' big'}">${R.free ? 'RESPAWN' : 'REPLAY'}</button>`;
+      const lobbyB = `<button class="lobby${win ? ' big' : ''}"><svg class="bk" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="${tri}" fill="currentColor"/></svg>HANGAR</button>`, replayB = `<button class="replay${win ? '' : ' big'}">${R.free ? 'RESPAWN' : 'REPLAY'}</button>`;
       end.innerHTML = `<div class="res ${win ? 'win' : 'fail'}${R.free ? ' free' : ''}"><div class="band">${R.free ? 'Free flight' : win ? 'Mission complete' : 'Mission failed'}</div>
         <div class="box">${cause}<div class="time">${mm}:${ss}</div>
         <div class="cols"><div class="dest"${rows ? '' : ' style="visibility:hidden"'}><span class="lbl">DESTROYED</span><div class="list">${rows}</div></div>

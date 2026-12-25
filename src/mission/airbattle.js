@@ -69,8 +69,8 @@ export const STEALTH = {
   slot: AIRBATTLE.slot,
   fighterTune: AIRBATTLE.fighterTune, lightTune: AIRBATTLE.lightTune, heavyTune: AIRBATTLE.heavyTune,
   // (both come for us from the start, whatever we fly (seesAll), and fight at missile range: standoff)
-  stealthTune: { g: 9.5, g0: 11, rollRate: 6, accel: 30, vMax: 360, mach: [1.08, 1.6], speed: [235, 315], react: [0.35, 0.7], loopChance: 0.02, spot: 24000, seesAll: true, dmg: 0.6, evadeRange: 3600,
-    standoff: [1800, 6500], turnIn: 4, share: 5, eager: 4, evadeT: 2.5, nerve: 8, corner: 215,   // (nerve: s after a break before it breaks from another missile: it trusts its flares and presses on; corner: the speed it turns at)
+  stealthTune: { g: 9, g0: 10.5, rollRate: 6, accel: 30, vMax: 360, mach: [1.08, 1.6], speed: [235, 315], react: [0.35, 0.7], loopChance: 0.02, spot: 24000, seesAll: true, dmg: 0.35, evadeRange: 3600,
+    standoff: [1800, 6500], turnIn: 4, share: 5, eager: 4, evadeT: 2.5, nerve: 8, corner: 205, dogfight: 185,   // (nerve: s after a break before it breaks from another missile: it trusts its flares and presses on; corner: the speed it turns at)
     missileOn: true, anyAspect: true, missiles: 6, mslRange: [900, 6000], mslKind: 'long', mslCone: 0.4, mslGap: 7 },
 };
 

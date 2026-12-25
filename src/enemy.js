@@ -55,6 +55,7 @@ export const ENEMIES = {
     // where each engine's exhaust is (model space after the turn): its contrail starts there
     engines: [[-15.5, 2.4, 1.0], [-9.8, 1.6, 5.4], [9.8, 1.6, 5.4], [15.5, 2.4, 1.0]],
     speed: [165, 185], radius: [4500, 5500], hitRadius: 24, toughness: 3.5, crippled: 'bomber', label: 'Radar plane',
+    gunArmor: 0.65,                      // (that share off every cannon round's damage: weapons.js)
     missileHits: 4,                      // (the first three missiles are spared whatever they'd have done: weapons.js warheadBlast)
     flareCap: 90, flarePairs: [14, 22], flareCool: 3, flareNotice: 3000, flareTake: 1.6,   // (no breaking: it just spams flares, each pair no better than a fighter's)
   },

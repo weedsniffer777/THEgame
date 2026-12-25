@@ -201,8 +201,7 @@ body.clean #devkit, body.clean #devmenu, body.clean .lil-gui, body.clean #hud, b
 #hud .mark.sel i { color: #ff7a6c; }
 #hud .mark i, #hud .mtag b, #ring .ptr { transition: opacity 0.35s; }
 #hud .mark.faint i { color: #e0685c; opacity: 0.4; } #hud .mtag.faint b { opacity: 0.4 !important; } #ring .ptr.faint { opacity: 0.45; }   /* (a stealth fighter too far off to lock: weapons.js d.faint) */
-#hud .mark.quiet i, #hud .mark.crowd i { visibility: hidden; }
-#hud .mtag.crowd b { visibility: hidden; }   /* (another label in its place: main.js words) */
+#hud .mark.quiet i { visibility: hidden; }
 #hud .mark .gb { position: absolute; border: 1.2px solid #ff5541; opacity: 0.85; box-shadow: 0 0 2px rgba(0,0,0,0.5); pointer-events: none; }   /* (an aircraft on the ground: the ground targets' box, main.js) */
 #hud .mark .gb[hidden] { display: none; }
 #hud .gbox { position: absolute; left: 0; top: 0; border: 1.2px solid #ff5541; opacity: 0.85; will-change: transform; box-shadow: 0 0 2px rgba(0,0,0,0.5); pointer-events: none; }

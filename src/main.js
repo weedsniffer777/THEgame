@@ -321,7 +321,7 @@ if (SURV) {
       o.material = dark.get(o.material);
     }
     j.stations = { ...j.stations, rails: [], kinds: [] };
-    const p = await foeJet(j, 'none', { speed: [225, 300], radius: [1200, 2400], hitRadius: 9, toughness: 2, missileHits: 4, stealth: 4600, flareNotice: 3500, flareCap: 40, flarePairs: [6, 10], flareCool: 3, flareTake: 3.2, crippled: 'fighter', label: 'Stealth fighter' }, 2);
+    const p = await foeJet(j, 'none', { speed: [225, 300], radius: [1200, 2400], hitRadius: 9, toughness: 2, missileHits: 4, gunArmor: 0.65, stealth: 4600, flareNotice: 3500, flareCap: 40, flarePairs: [6, 10], flareCool: 4, flareTake: 1.8, crippled: 'fighter', label: 'Stealth fighter' }, 2);
     if (gone()) return;
     p.userData.role = 'stealth'; stealthProtos.push(p);
   }
@@ -2207,7 +2207,6 @@ function hud(dt = 1 / 60) {
       const px = Math.hypot(q[0] - view.w / 2, q[1] - view.h / 2); if (px < midPx) { midPx = px; midD = d; }
     }
   }
-  const words = [];   // (the labels up this frame, for declutter below)
   weapons.drones.forEach((d, k) => {
     let el = tgtEls[k];
     if (!el) {
@@ -2226,7 +2225,6 @@ function hud(dt = 1 / 60) {
     const txt = el._los && (d === nearD || d === midD || sel) ? distText(d.pos.distanceTo(ac.pos)) : '';
     if (txt !== el._txt) { el._b.innerHTML = txt; el._txt = txt; }
     const quiet = !!d.parked && !(d === nearD || d === midD || sel);
-    { const q = quiet ? null : screenOf(d.obj.position); if (q && q[0] > -60 && q[0] < view.w + 60 && q[1] > -20 && q[1] < view.h + 40) words.push({ el, x: q[0], y: q[1], w: (d.def.label || 'Fighter').length * 6.8, tag: !!txt, at: (sel ? 0 : d === nearD ? 1e5 : d === midD ? 2e5 : 1e6) + d.pos.distanceTo(ac.pos) }); }
     el.classList.toggle('quiet', quiet);   // (an airfield's parked jets: the type word only on the nearest, the one by the middle and the target, not ten in a heap)
     el.classList.toggle('sel', d === W.target);
     if (el._faint !== !!d.faint) { el._faint = !!d.faint; el.classList.toggle('faint', el._faint); el._tag.classList.toggle('faint', el._faint); }
@@ -2237,15 +2235,6 @@ function hud(dt = 1 / 60) {
     if (gbOn) { const s2 = Math.round(THREE.MathUtils.clamp(11 * 1400 / Math.max(1, d.pos.distanceTo(camera.position)), 12, 56));
       if (el._gs !== s2) { el._gs = s2; Object.assign(el._gb.style, { width: s2 + 'px', height: s2 + 'px', left: -s2 / 2 + 'px', top: -s2 / 2 + 'px' }); } }
   });
-  // (labels never pile up: the target's, the nearest's and the middle one's first, then nearer before further; one that
-  // would lie over another already up is left out, word and distance; one that was out needs a little more room to come back)
-  words.sort((a, b) => a.at - b.at);
-  for (let i = 0; i < words.length; i++) {
-    const a = words[i], m = a.el._crowd ? 5 : 0, h = 26;
-    a.out = false;
-    for (let j = 0; j < i && !a.out; j++) { const b = words[j]; if (!b.out && Math.abs(a.x - b.x) < Math.max(34, (a.w + b.w) / 2) + 2 + m && Math.abs(a.y - b.y) < (b.tag || a.tag ? h : 13) + m) a.out = true; }
-    if (a.el._crowd !== a.out) { a.el._crowd = a.out; a.el.classList.toggle('crowd', a.out); a.el._tag.classList.toggle('crowd', a.out); }
-  }
   // ground targets (an enemy base's buildings, vehicles and guns, the convoys): a red box on each still standing, at
   // any distance, unless the ground hides it (looked at again every ~0.3 s each, in turn); bigger the closer
   {
@@ -2262,12 +2251,21 @@ function hud(dt = 1 / 60) {
         if (!(now < it.losT)) { it.losT = now + 250 + Math.random() * 150; _gb.copy(it.pos).y += Math.min(it.r * 0.5, 4); it.los = weapons.clearLine(_gb, camera.position); }
         if (!it.los) continue;
         it.seen = true;
+        // (one lying almost wholly over another that's up already isn't drawn as well: past 85 % of it, back once under 65 %;
+        // never the target, a ship's vital part or a convoy's vehicle. Aircraft always keep theirs)
+        const bs = Math.round(THREE.MathUtils.clamp(it.r * 1400 / Math.max(1, it.pos.distanceTo(camera.position)), 12, 56));
+        let over = false;
+        if (!it.vital && !b.marked && it !== W.seeker && it !== W.target) for (let k = 0; k < n && !over; k++) {
+          const o = gboxEls[k], w = Math.min(q[0] + bs / 2, o._x + o._s / 2) - Math.max(q[0] - bs / 2, o._x - o._s / 2), h = Math.min(q[1] + bs / 2, o._y + o._s / 2) - Math.max(q[1] - bs / 2, o._y - o._s / 2);
+          if (w > 0 && h > 0 && w * h > (it.under ? 0.65 : 0.85) * Math.max(bs, o._s) ** 2) over = true;
+        }
+        it.under = over; if (over) continue;
         let el = gboxEls[n];
         if (!el) { el = gboxEls[n] = document.createElement('div'); el.className = 'gbox'; underAim(el); }
         if (el._f !== ours) { el._f = ours; el.classList.toggle('friend', ours); }
         if (el._v !== !!it.vital) { el._v = !!it.vital; el.classList.toggle('vital', el._v); }   // (a ship's magazine, engine, bridge: what sinks it)
         el.hidden = false; el.style.transform = `translate(${q[0].toFixed(1)}px, ${q[1].toFixed(1)}px)`;
-        const s2 = Math.round(THREE.MathUtils.clamp(it.r * 1400 / Math.max(1, it.pos.distanceTo(camera.position)), 12, 56));
+        const s2 = bs; el._x = q[0]; el._y = q[1];
         if (el._s !== s2) { el._s = s2; el.style.width = el.style.height = s2 + 'px'; el.style.margin = `${-s2 / 2}px 0 0 ${-s2 / 2}px`; if (el._tag) el._b.style.top = `${-s2 / 2 - 13}px`; }
         el._it = b.marked ? it : null;   // (distances only on convoys the mission is about: the siege's, the lessons' targets)
         if (b.marked) { const dd = it.pos.distanceToSquared(ac.pos), dm = (q[0] - cx0) ** 2 + (q[1] - cy0) ** 2; if (dd < cNd) { cNd = dd; cNear = it; } if (dm < cMd) { cMd = dm; cMid = it; } }
@@ -2283,7 +2281,7 @@ function hud(dt = 1 / 60) {
       syncTag(el); if (!txt && el._tag.style.display !== 'none') el._tag.style.display = 'none';
     }
   }
-const ENGAGED = new Set(['attack', 'loop', 'extend']);   // (an enemy fighter's modes that count as engaging us)
+const ENGAGED = new Set(['attack', 'loop', 'extend', 'break', 'wide']);   // (an enemy fighter's modes that count as engaging us)
   // the ring round the reticle: a pointer toward the nearest enemy, only while no enemy at all is on screen
   {
     let near = null, nd = Infinity, seen = false;

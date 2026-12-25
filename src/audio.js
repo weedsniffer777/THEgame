@@ -88,6 +88,15 @@ function src(name, rate = 1, loop = false) {
   live.add(s); s.onended = () => live.delete(s);
   return s;
 }
+// how a jet is about to pass us: the speed between us, how long to the closest point and how close, and whether we fly much
+// the same way; seen from our own jet while the camera is with it, else from the camera
+function passOf(d, ac, cp) {
+  const own = ac.pos.distanceTo(cp) < 400, o = own ? ac.pos : cp, v = own ? ac.vel : L.vel;
+  const wx = d.vel.x - v.x, wy = d.vel.y - v.y, wz = d.vel.z - v.z, w2 = wx * wx + wy * wy + wz * wz; if (w2 < 1) return null;
+  const x = d.pos.x - o.x, y = d.pos.y - o.y, z = d.pos.z - o.z, tca = -(x * wx + y * wy + z * wz) / w2;
+  const vl = Math.hypot(v.x, v.y, v.z) * d.vel.length();
+  return { w: Math.sqrt(w2), tca, dca: Math.hypot(x + wx * tca, y + wy * tca, z + wz * tca), along: vl > 1 && (d.vel.x * v.x + d.vel.y * v.y + d.vel.z * v.z) / vl > 0.7 };
+}
 // a sound once, at p (or on us: p null): delayed by its distance, as loud and dull as that distance makes it
 function once(name, p, { ref = 40, gain = 1, rate = 1, dur = 0, offset = 0, delay = true, maxD = 9000, roll = 1, air = 900, hp = 0, peak = 0, lp = 0 } = {}) {
   if (!ctx || !R || !buf[name]) return;
@@ -359,26 +368,31 @@ export const audio = {
     for (const [d, r, big, prop] of want) {
       let e2 = R.foes.get(d);
       if (!e2) { if (!buf.roar || (prop && !buf.prop)) continue; e2 = engine(big, false, prop); R.foes.set(d, e2); }
-      const pass = R.passes.get(d), duck = pass && ctx.currentTime < pass.end ? 0.35 : 1;
+      const pass = R.passes.get(d), duck = pass && !pass.off && ctx.currentTime < pass.end ? 0.35 : 1;
       engineSet(e2, 0.85, 0, dop(d.pos, d.vel));
       place(e2.ch, d.pos, big ? 260 : 150, (big ? 2 : 1.7) * duck, 0.06);
-      // closest approach ahead: within ~2.5 s and ~260 m, fast enough: the flyby, timed so its loudest is then
-      const wx = d.vel.x - L.vel.x, wy = d.vel.y - L.vel.y, wz = d.vel.z - L.vel.z, w2 = wx * wx + wy * wy + wz * wz;
-      if (w2 > 50 * 50 && (!pass || ctx.currentTime > pass.end + 2)) {
-        rel(d.pos); const tca = -(_d.x * wx + _d.y * wy + _d.z * wz) / w2;
-        const dca = Math.hypot(_d.x + wx * tca, _d.y + wy * tca, _d.z + wz * tca);
-        if (tca > 0 && tca < 3 && dca < 600 && buf.flyby && !prop) {   // (no jet flyby for the propeller bomber: its own engines carry the pass)
-          // (sped up to the jet's pace, faster the faster the pass; its loudest moment, 3.7 s into the clip, lands on the closest approach)
-          const rate = big ? 0.85 : Math.min(1.45, 1.1 + Math.sqrt(w2) / 1200), s = src('flyby', rate), ch = chain(); s.connect(ch.in);
-          const off = Math.max(0, 3.7 - tca * rate); s.start(0, off);
-          R.passes.set(d, { s, ch, end: ctx.currentTime + (12.9 - off) / rate - 4, g: (big ? 4 : 3.4) * (dca < 250 ? 1 : 0.75) });
-          s.onended = () => { live.delete(s); try { ch.g.disconnect(); ch.p?.disconnect(); } catch (x) { } };
-          if (d.vel.length() > 320 && dca < 900) once('boom1', d.pos, { ref: 120, gain: 2.4, rate: 0.9, roll: 0.6 });   // (a supersonic pass)
-        }
+      // a real pass: it goes by us fast (crossing, head-on, or one overtaking the other with a big difference in speed), its
+      // loudest moment timed onto the closest point. Judged by our jet's own way, not the camera's (a view swinging round in a
+      // turn read as a jet rushing past), once per pass (again only once it has been well away), and checked every frame until
+      // the closest point: a pass that isn't coming any more is dropped (below)
+      const P = passOf(d, ac, cp);
+      if (P && P.w > (P.along ? 150 : 110) && P.tca > 0 && P.tca < 2.6 && P.dca < 450 && !pass && buf.flyby && !prop) {   // (no jet flyby for the propeller bomber: its own engines carry the pass)
+        // (sped up to the jet's pace, faster the faster the pass; its loudest moment is 3.7 s into the clip)
+        const rate = big ? 0.85 : Math.min(1.45, 1.1 + P.w / 1200), s = src('flyby', rate), ch = chain(); s.connect(ch.in);
+        const off = Math.max(0, 3.7 - P.tca * rate); s.start(0, off);
+        R.passes.set(d, { s, ch, at: ctx.currentTime + P.tca, end: ctx.currentTime + (12.9 - off) / rate - 4, g: (big ? 4 : 3.4) * (P.dca < 250 ? 1 : 0.75) });
+        s.onended = () => { live.delete(s); try { ch.g.disconnect(); ch.p?.disconnect(); } catch (x) { } };
       }
     }
     for (const [d, p] of R.passes) {
-      if (ctx.currentTime > p.end + 6) { R.passes.delete(d); continue; }
+      const now = ctx.currentTime;
+      if (now > p.end && (!d.alive || d.pos.distanceTo(ac.pos) > 1500 || now > p.end + 12)) { R.passes.delete(d); continue; }
+      if (p.off) continue;
+      if (!p.by) {
+        const P = d.alive ? passOf(d, ac, cp) : null, left = p.at - now;
+        if (left < 0.12) { p.by = true; if (d.alive && d.vel.length() > 320) once('boom1', d.pos, { ref: 120, gain: 2.4, rate: 0.9, roll: 0.6 }); }   // (a supersonic pass, as it goes by)
+        else if (!P || P.w < 90 || P.dca > 700 || P.tca <= 0 || P.tca > left + 1) { p.off = true; p.ch.g.gain.setTargetAtTime(0, now, 0.08); p.s.stop(now + 0.5); p.end = now; continue; }   // (it turned away, or we did: no pass after all)
+      }
       if (!d.alive) continue;
       place(p.ch, d.pos, 120, p.g, 0.05);
     }

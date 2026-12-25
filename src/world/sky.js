@@ -17,6 +17,7 @@ export const SKY = {
 export const fogUniforms = {
   uSunDir: { value: new THREE.Vector3() },
   uSkySun: { value: new THREE.Vector3(0, 1, 0) },   // (where the sun is DRAWN: lower than the light's at dawn and dusk; the light and the baked shadows stay put)
+  uSeaZ: { value: 1e9 },                            // (a map with an open sea: from which z on it is; none: 1e9)
   uTwilight: { value: 0 },                          // (0 day / night .. 1 dawn or dusk: the sky's glow and its colours by direction)
   uFogColor: { value: SKY.haze },
   uSunGlow: { value: SKY.sun },
@@ -32,7 +33,7 @@ export const fogUniforms = {
 // Near ridges darken toward blue, far ones fade into the pale horizon.
 export const FOG_GLSL = /* glsl */`
 uniform vec3 uSunDir; uniform vec3 uSkySun; uniform float uTwilight; uniform vec3 uFogColor; uniform vec3 uFogCool; uniform vec3 uSunGlow;
-uniform float uFogDensity; uniform float uFogFalloff; uniform vec3 uTint; uniform float uNight; uniform vec3 uSkyH; uniform vec3 uSkyZ;
+uniform float uFogDensity; uniform float uFogFalloff; uniform vec3 uTint; uniform float uNight; uniform vec3 uSkyH; uniform vec3 uSkyZ; uniform float uSeaZ;
 #define RAYLEIGH mix(vec3(0.38, 0.62, 1.0), vec3(0.62, 0.66, 0.72), uNight)   // (by night hardly any colour to it: far ridges stay grey-blue, never brown)
 // dawn and dusk: how warm it is that way: 1 toward the sun's bearing, 0 away from it (straight up or down in between);
 // 1 all round by day and by night
@@ -64,25 +65,48 @@ vec3 skyCol(vec3 rd, float up) {
   }
   return c;
 }
-// right at the horizon: what haze thickens to in the end, so sky, sea and far land meet with no line between them at any hour
-vec3 lowSky(vec3 rd) { return skyCol(rd, 0.0) + sunWarm(rd); }
-// the haze's colour, by how much gets through it: near ridges the air's own, the far distance the low sky's
-vec3 hazeCol(vec3 rd, vec3 t) {
-  float k = smoothstep(0.3, 0.96, 1.0 - t.g);
-  vec3 c = fogTint(rd);
-  return k > 0.0 ? mix(c, lowSky(rd), k) : c;
+// what the far distance under the horizon ends in, a clear step darker than the sky over it, so the horizon is a real, crisp
+// line at any hour. Land: the low sky's colour through the air, a shade deeper. The sea: its own dark water mirroring the sky a
+// little way up, with the sun's road (the moon's) on it, never the sky's glow itself
+// (both are skyCol at a set height, 0.02 and 0.16 up, its powers and falloffs worked out beforehand: they run for every far pixel)
+float sunSide(vec3 rd) { float s = clamp(dot(rd.xz, uSkySun.xz) / max(length(rd.xz) * length(uSkySun.xz), 1e-4) * 0.5 + 0.5, 0.0, 1.0); return s; }
+vec3 farLand(vec3 rd, vec3 tint, float ws) {
+  vec3 c = mix(mix(mix(uFogCool * 1.12, uSkyH, ws), uSkyZ, 0.09 + 0.1 * uTwilight * ws), mix(uFogCool, uFogColor, ws), 0.33);
+  if (uTwilight > 0.001) { float s = sunSide(rd); c = mix(c, mix(uSkyH, uSunGlow, 0.55), uTwilight * 0.8 * ws) + uSunGlow * (s * s * s * 0.34 * uTwilight); }
+  return mix(c, tint, 0.35) * vec3(0.80, 0.84, 0.90);
+}
+vec3 farSea(vec3 rd, float ws) {
+  vec3 c = mix(mix(uFogCool * 1.12, uSkyH, ws), uSkyZ, 0.32 + 0.2 * uTwilight * ws);
+  float s = sunSide(rd), a = 2.0 - 2.0 * s;
+  if (uTwilight > 0.001) c = mix(c, mix(uSkyH, uSunGlow, 0.55), uTwilight * 0.3 * ws) + uSunGlow * (s * s * s * 0.048 * uTwilight);
+  vec3 sk = c; float s6 = s * s * s; s6 *= s6;
+  c = mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.8) * mix(vec3(0.50, 0.59, 0.68), vec3(0.465, 0.55, 0.67), uTwilight) + vec3(0.004, 0.014, 0.034) * uTwilight * (1.0 - uNight);
+  c += uSunGlow * (s6 * 0.10 * uTwilight);                       // (the sun's side as warm as the water in front of it)
+  // (its last few pixels ease toward the sky over them: a soft edge, never a dark line drawn along it)
+  c = mix(c, sk, 0.38 * exp(min(rd.y + sqrt(max(cameraPosition.y - 1800.0, 50.0) / 3185500.0), 0.0) * 130.0));
+  if (a < 0.2) c += mix(mix(vec3(1.0, 0.95, 0.85) * 0.10, vec3(1.0, 0.66, 0.36) * 0.62, uTwilight), vec3(0.03, 0.036, 0.048), uNight) * (exp(-a * 700.0) + 0.12 * exp(-a * 60.0));   // (its road of light)
+  return c;
+}
+// the haze's colour, by how much gets through it: near ridges the air's own, the far distance as above (sea: 1 over open water)
+vec3 hazeAt(vec3 rd, vec3 t, float sea, float ws) {
+  float k = smoothstep(0.3, 0.96, 1.0 - t.g), q = max(dot(rd, uSkySun), 0.0); q *= q * q;
+  vec3 c = mix(mix(uFogCool, uFogColor, ws), uSunGlow, q * q * (0.5 + 0.4 * uTwilight));   // (fogTint)
+  if (sea > 0.0) { vec3 w = farSea(rd, ws); c = mix(c, mix(w, c, 0.08 * (1.0 - k)), sea); if (sea > 0.999) return c; }
+  return k > 0.0 ? mix(c, farLand(rd, c, ws), k * (1.0 - sea)) : c;
 }
 float fogDepth(vec3 ro, vec3 rd, float dist) {
   float b = uFogFalloff, a = uFogDensity * exp(-ro.y * b);
   return abs(rd.y) < 1e-4 ? a * dist : a * (1.0 - exp(-dist * rd.y * b)) / (rd.y * b);
 }
-vec3 applyFog(vec3 col, vec3 ro, vec3 p) {
+vec3 applyHaze(vec3 col, vec3 ro, vec3 p, float sea) {
   vec3 d = p - ro; float dist = length(d); vec3 rd = d / dist;
   vec3 t = exp(-fogDepth(ro, rd, dist) * RAYLEIGH);
   // (the ground's light the same: less orange looking away from the sun)
-  vec3 tint = mix(mix(uTint, vec3(dot(uTint, vec3(0.3, 0.55, 0.15))) * vec3(0.95, 0.99, 1.08), 0.6), uTint, warmSide(rd));
-  return col * tint * t + hazeCol(rd, t) * (1.0 - t);
-}`;
+  float ws = warmSide(rd);
+  vec3 tint = mix(mix(uTint, vec3(dot(uTint, vec3(0.3, 0.55, 0.15))) * vec3(0.95, 0.99, 1.08), 0.6), uTint, ws);
+  return col * tint * t + hazeAt(rd, t, sea, ws) * (1.0 - t);
+}
+vec3 applyFog(vec3 col, vec3 ro, vec3 p) { return applyHaze(col, ro, p, 0.0); }`;
 
 export function setSun() {
   const az = WORLD.sunAzimuth * Math.PI / 180, el = WORLD.sunElevation * Math.PI / 180;
@@ -230,8 +254,10 @@ export function createSky() {
           // (the haze along a path that comes down H over t: as a straight ray at that slope)
           vec3 rd2 = normalize(vec3(rd.x, -H / t, rd.z));
           vec3 tr = exp(-fogDepth(cameraPosition, rd2, t) * RAYLEIGH);
-          col = lit * tr + hazeCol(rd, tr) * (1.0 - tr);
-          col = mix(col, lowSky(rd), exp(min(rd.y - dip, 0.0) * 260.0));   // (right at the horizon exactly the sky's colour there, however short the way to it)
+          // (the open sea past a coast map's south edge: uSeaZ)
+          float sea = step(uSeaZ, cameraPosition.z + rd.z * t);
+          float ws = warmSide(rd);
+          col = sea > 0.5 ? farSea(rd, ws) : lit * tr + hazeAt(rd, tr, 0.0, ws) * (1.0 - tr);
           land = 1.0;
         }
         // the sun: drawn about 3x its real 0.53 deg (a real-size disc reads as a dot on screen, games do the same),
