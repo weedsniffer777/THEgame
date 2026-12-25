@@ -241,6 +241,7 @@ const PLANE0 = TVT ? 'su30' : ['su25', 'f16', 'su30', 'f35', 'f22'].includes(sav
 const PLANE = MODE === 'lobby' && !isUnlocked('planes', PLANE0) ? 'f5' : PLANE0;
 const KIND = PLANE;
 const PCFG = KIND === 'su25' ? SU25 : KIND === 'f16' ? F16 : KIND === 'su30' ? SU30 : KIND === 'f35' ? F35 : KIND === 'f22' ? F22 : F5;
+if (MODE === 'lobby') howTo.show = () => {};   // (nothing to start in the hangar: open there unseen, it hid the DEV KIT button, took Enter and Space and played its clips)
 const TUT_MODE = WANT === 'tutorial' || WANT === 'basic';
 // the map (public/terrain/<map>/, tools/terrain): Mission 1 and the lobby are on the Engadin, Mission 2 on the Rhone; free flight flies the
 // one picked in the lobby's FREE FLIGHT list (or the dev kit's MAP), kept in the save (save.map)

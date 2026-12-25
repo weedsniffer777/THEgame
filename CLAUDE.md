@@ -75,6 +75,8 @@
 - Missiles and rockets fly the way they are mounted (their velocity turns onto their nose by fin lift), even launched while flying backwards.
 
 ## Run
+The test game (the artifact) and anything sent to the user to try is always the dev kit build (`npm run build`); the one without (`npm run build:crazygames`) only when they ask to test that one.
+
 npm install, then npm run dev. Press ` in game for the tuning panel.
 
 ## Next (planned)
@@ -484,6 +486,7 @@ npm install, then npm run dev. Press ` in game for the tuning panel.
 - bake.js: meshes of one paint with different attributes (the F-16's bomb racks) go into groups of their own; nothing of a merge may be left in userData (a leftover made every mission with the F-16's bombs fail to load).
 
 ## How to play (latest)
+- Never in the lobby (main.js): it used to be open there unseen, hiding the DEV KIT button and taking Enter and Space.
 - `src/ui/howto.js` fills #start (CLICK TO START is gone): shown whenever a start needs a click: the first run ever, or START's captured mouse lost while loading. After the user's other game (repo `crazy-`, src/ui/controls.js). A press anywhere (or Space / Enter) plays; EDIT CONTROLS opens the settings and comes back to it (pauseMenu.openSettings(then)). `.show` on #start is still what tests wait for.
 - PC: a box drawn 900 px wide, zoomed whole to the screen: six controls that matter (Fly with mouse, Fly with keyboard: WASD as they lie on a keyboard with the yaw pair beside them, Throttle, Fire, Airbrake, Flares), each with its own small clip always playing (public/ui/how/<id>.mp4, H.264, no sound, ~0.5 MB together) over its keys as bound now; a key turns green while it's held in its clip (howto.js CLIPS held: change them together with the clip). Weapons, Track enemy, Map and Pause just their keys along the bottom. The clips are asked for near the end of the loading (ready()), whole, and played from memory; if one doesn't come the box shows the keys alone.
 - Touch: the same box with the phone's own screen in small (the layout editor's picture, clear, never darkened), the real controls on it copied from where the player has them, a word by each, the steering lesson's own box, line and sweeping fingertip in the middle (tutorial.js FINGER / sweepAt / placeFinger), the throttle's block sliding; no video (a phone's download stays small).
