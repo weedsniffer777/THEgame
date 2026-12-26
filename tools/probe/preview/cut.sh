@@ -1,6 +1,6 @@
 # cut.sh L|P : the preview video, hard cuts, no sound. Run in a work folder holding fr/ (film.js, hang.js) and
 # seg/L_flare L_kill L_ship, P_climb P_boom P_miss P_chase (.mp4: cut from the user's own screen recordings).
-exec 9>cut.lock; flock 9; K=$1; [ $K = L ] && { S=1920:1080; C=/home/user/THEgame/store/cover_landscape_1920x1080.png; } || { S=1080:1620; C=/home/user/THEgame/store/cover_portrait_800x1200.png; }
+exec 9>cut.lock; flock 9; K=$1; [ $K = L ] && { S=1920:1080; } || { S=1080:1620; }
 E='-an -c:v libx264 -preset veryfast -crf 12 -r 60'
 cine(){ ffmpeg -v error -y -framerate 60 -start_number $2 -i fr/$1_$K/%04d.jpg -frames:v $3 -vf "scale=$S:in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,setsar=1,format=yuv420p" $E seg/${K}_c_$1.mp4; }
 cine cobra 22 134; cine canyon 14 92; cine bombs 64 108; cine flyby 42 108; cine raptor 24 104; cine hang 0 144
