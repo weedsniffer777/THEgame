@@ -12,6 +12,9 @@ const size = { L: full ? [1920, 1080] : [480, 270], P: full ? [1080, 1620] : [27
     window.fillLight = (c1, k) => { let D; g.scene.traverse(o => { if (o.isDirectionalLight && !D) D = o; }); const F = new D.constructor(c1, k); g.scene.add(F, F.target); window.FL = F; };
     window.smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }; });
   console.log(n, await p.evaluate(([a, st, cam]) => { { let q = 12345; Math.random = () => { q = (q + 0x6D2B79F5) | 0; let t = Math.imul(q ^ (q >>> 15), 1 | q); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; } (0, eval)('(' + a + ')')(); window.STEP = (0, eval)('(' + st + ')'); window.TT = 0; window.CAM = (0, eval)('(' + cam + ')'); return info(); }, [s.setup.toString(), s.step.toString(), s.cam.toString()]));
+  // the page's own drawings (HUD, minimap: never in the picture) pile up unseen, gigabytes of them: off
+  await p.evaluate(() => { const st = document.createElement('style'); st.textContent = 'body > *, body *:not(#game) { display: none !important; animation: none !important; }'; document.head.append(st);
+    const C = CanvasRenderingContext2D.prototype; for (const k of ['drawImage', 'fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'fillText', 'strokeText', 'putImageData', 'clip', 'save', 'restore']) C[k] = () => {}; });
   for (const k of SH) fs.mkdirSync(`fr/${n}_${k}`, { recursive: true });
   for (let i = 0; i < N; i++) { const on = i % every === 0 && i >= +FROM && i <= +TO;
     const im = await p.evaluate(([S]) => { pump(1, 1 / 60, () => { STEP(TT, 1 / 60); TT += 1 / 60; }); return S.map(([w, h]) => pic(w, h)); }, [on ? [...SH].map(k => size[k]) : []]);
